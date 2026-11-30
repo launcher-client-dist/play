@@ -197,6 +197,9 @@ export class PathFollower {
       this.points.shift();
       this._watch = null;
     }
+    // the map holding every step toward the next point (a corner cut too close, a wall the route did not see): planned
+    // again from here, as a refused step is
+    if (this.walker.stopped != null && now - this.walker.stopped > STOPPED_MS) { this.walker.stopped = null; this._refused(); if (!this.points.length) return; }
     const p = this.points[0], d = Math.hypot(p.x - pos.x, p.z - pos.z);
     this.walker.setDir(p.x - pos.x, p.z - pos.z, Math.max(1, Math.ceil(d / step)));
     this._noGain(p, now, step);
@@ -219,4 +222,5 @@ export class PathFollower {
   }
 }
 export const TELEPORT_CELLS = 6, TELEPORT_RISE = 2.5;   // a jump of more than this between frames is a teleport, not walking
-const NO_GAIN_MS = 1200;   // (a doorway's frame slides us slowly through: that is still a way, not a wall)
+const NO_GAIN_MS = 1200;
+const STOPPED_MS = 300;    // the map holding every step this long ends the straight run (re-planned)   // (a doorway's frame slides us slowly through: that is still a way, not a wall)
