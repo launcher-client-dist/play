@@ -6,6 +6,7 @@
 // an NPC's row talks; a right click or Ctrl + click on a player's row opens that player's menu. B opens and closes the
 // window; Space attacks the next creature (Shift + Space: the nearest again). A phone: a tap on a row attacks, and the
 // side column's target button is the Space key.
+import { portraitEl } from "./portrait.js";
 import { AutoTarget, battleRows, nearbyOrder, readOptions, toggleOption, DEFAULT_OPTIONS, OPTION_ROWS, SORT_UP } from "../world/battle.js";
 import { healthBarColor } from "../world/fight.js";
 import { wordsFor } from "./words.js";
@@ -226,7 +227,7 @@ export class BattleList {
     this.lastDraw = now;
     this.rows = this.listRows(now);
     const t = this.attacked();
-    const key = this.rows.map((c) => `${c.id}:${c.name}:${Math.round((c.maxHealth > 0 ? c.health / c.maxHealth : 0) * 100)}:${c.id === t ? 1 : 0}`).join("|");
+    const key = this.rows.map((c) => `${c.id}:${c.actorType}:${c.variant}:${c.name}:${Math.round((c.maxHealth > 0 ? c.health / c.maxHealth : 0) * 100)}:${c.id === t ? 1 : 0}`).join("|");
     if (key === this.drawnKey) return;
     this.drawnKey = key;
     const els = this.rows.map((c) => {
@@ -244,7 +245,14 @@ export class BattleList {
       fill.style.width = `${Math.round(pct * 100)}%`;
       fill.style.background = color;
       bar.append(fill);
-      row.append(name, bar);
+      // the desktop's small picture left of the name (an older assets site has none: the row as before)
+      const face = portraitEl(this.ui, c);
+      if (face) {
+        row.classList.add("has-face");
+        const text = mk("span", "battle-text");
+        text.append(name, bar);
+        row.append(face, text);
+      } else row.append(name, bar);
       return row;
     });
     this.list.replaceChildren(...els);

@@ -3,6 +3,8 @@
 // the same pictures as its page), the floor, and the target's name and health (a creature clicked). DOM only, drawn
 // over the 3D view; the page calls update() each frame.
 
+import { conditionRow, conditionState } from "../world/conditions.js";
+
 const PX = 2;   // one sprite pixel on screen (the game's UI is drawn at whole multiples)
 
 // a 9-slice box of a sprite (sprites.json's borders: top right bottom left)
@@ -87,7 +89,11 @@ export class Hud {
     };
     this.hp = bar("health"); this.mp = bar("mana");
     // (as the client: the two bars at the bottom centre between its brackets, no panel behind; the name and level over them)
-    this.me = el("div", "hud-me", el("div", "hud-title og-outline", this.name, this.level), this.hp.row, this.mp.row);
+    // (the desktop's row of condition icons right over the health bar: world/conditions.js says which; none: empty)
+    this.conds = el("div", "hud-conds");
+    this.conds.setAttribute("role", "list");
+    this.condKey = "";
+    this.me = el("div", "hud-me", el("div", "hud-title og-outline", this.name, this.level), this.conds, this.hp.row, this.mp.row);
 
     // ---- the minimap, its compass, the floor
     this.mapCanvas = document.createElement("canvas");
@@ -159,6 +165,21 @@ export class Hud {
   // minimap, at the frame's edge when farther than it shows (a pointer to them)
   setNotes(notes) { this.notes = (notes || []).filter((n) => Array.isArray(n.pos)); this._lastMap = null; }
 
+  // the condition row: [{key, tip}] in the row's order (each icon's tooltip: the game's line, the mouse over it)
+  drawConditions(list) {
+    const key = list.map((c) => `${c.key}=${c.tip}`).join("|");
+    if (key === this.condKey) return;
+    this.condKey = key;
+    this.conds.replaceChildren(...list.map((c) => {
+      const i = this.ui.icon("conditions", c.key);
+      i.classList.add("hud-cond");
+      i.dataset.cond = c.key;
+      i.setAttribute("role", "listitem");
+      if (c.tip) i.title = c.tip;
+      return i;
+    }));
+  }
+
   // each frame: the world (state.js), where the character is shown, whether something is over its head
   update(world, me, { covered = false, others = [] } = {}) {
     const m = world.me, white = [255, 255, 255];
@@ -171,6 +192,7 @@ export class Hud {
     };
     fill(this.hp, m.health ?? 0, m.maxHealth ?? 0);
     fill(this.mp, m.mana ?? 0, m.maxMana ?? 0);
+    this.drawConditions(conditionRow(conditionState(world), this.ui.icons, this.lang));
     // the target
     const t = this.targetId != null ? world.creatures.get(this.targetId) : null;
     if (this.targetId != null && !t) this.targetId = null;

@@ -1575,3 +1575,27 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   .boss-bar { top: 8px; width: 200px; padding: 0 calc(5 * var(--px)); }
   .boss-on .hud-target { display: none; }
 }
+
+/* ---- the row of condition icons over the health bar (the desktop's: 11 x 12 cells, 2 apart, centred, just over the bar) */
+.hud-conds { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-bottom: 4px; }
+.hud-conds:empty { display: none; }
+.hud-cond { --icon-k: 2; pointer-events: auto; cursor: help;
+  margin: calc((12 - var(--ih)) * 1px) calc((11 - var(--iw)) * 1px); }
+.hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(var(--fs) + 2px + 24px + 4px + 2px); }
+@media (max-width: 520px) { .hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(24px + 4px + 2px); } }
+@media (max-height: 500px) and (orientation: landscape) { .hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(24px + 4px + 2px); } }
+/* the creatures' small pictures: a Battle List row's (left of the name), a death row's (left of its lines), the boss bar's
+   (right of the name); the stats window's icon buttons and the PvP line's symbol */
+.battle-row.has-face { grid-template-columns: auto 1fr; align-items: center; column-gap: 6px; }
+.battle-text { display: grid; gap: 3px; min-width: 0; }
+.battle-row .og-icon-portraits { --icon-k: 2; }
+.boss-name { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.boss-name .og-icon-portraits { --icon-k: 2; }
+.deaths-row.has-face { grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
+.deaths-text { display: grid; gap: 2px; min-width: 0; }
+.deaths-symbol { --icon-k: 2; }
+.stats-iconbtn { padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
+.stats-iconbtn .og-icon { --icon-k: 2; }
+.stats-iconbtn:hover { filter: brightness(1.15); } .stats-iconbtn:active { filter: brightness(0.8); }
+.stats-foot:has(.stats-iconbtn) { align-items: center; }
+.stats-pvp-symbol { --icon-k: 2; display: inline-block; vertical-align: middle; margin-right: 6px; }

@@ -1,9 +1,10 @@
 // The boss bar, as the desktop's: among the bosses the page knows (the game's actor table: world/actors.data.js), the
 // nearest one under 10 cells from the character (straight distance, height included) gets a bar at the top centre: its
 // name (the page's language) over its health, in the health bands' colours (as every health bar); none near: no bar.
-// The page's own target box steps down under it while it shows. A boss's portrait (the desktop's small picture beside the
-// name) is not on the assets site: the bar has none.
+// The page's own target box steps down under it while it shows. The boss's small picture sits right of its name, as the
+// desktop's (an assets site without the pictures: the name alone).
 import { BOSSES } from "../world/actors.data.js";
+import { portraitEl } from "./portrait.js";
 import { healthBarColor } from "../world/fight.js";
 
 export const BOSS_REACH = 10;
@@ -24,8 +25,8 @@ export const bossName = (c, lang = "en") => BOSSES.get(c.actorType)?.[LANG_IX[la
 export const bossFill = (c) => (c.maxHealth > 0 ? Math.max(0, Math.min(1, c.health / c.maxHealth)) : 0);
 
 export class BossBar {
-  constructor(root, s, { lang = "pt" } = {}) {
-    Object.assign(this, { root, s, lang });
+  constructor(root, s, { lang = "pt", ui = null } = {}) {
+    Object.assign(this, { root, s, lang, ui });
     this.el = document.createElement("div");
     this.el.className = "boss-bar";
     this.el.hidden = true;
@@ -51,7 +52,10 @@ export class BossBar {
     const f = bossFill(c), key = `${c.id}|${Math.round(f * 200)}`;
     if (key === this.drawn) return;
     this.drawn = key;
-    this.nameEl.textContent = bossName(c, this.lang);
+    const text = document.createElement("span");
+    text.textContent = bossName(c, this.lang);
+    const face = portraitEl(this.ui, c);
+    this.nameEl.replaceChildren(...(face ? [text, face] : [text]));
     this.fillEl.style.width = `${Math.round(f * 1000) / 10}%`;
     this.fillEl.style.background = healthBarColor(Math.floor(f * 100));
   }

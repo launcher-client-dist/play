@@ -7,7 +7,7 @@ export const TAG = {
   MESSAGE: 0, ENTER_GAME: 3, LEAVE_GAME: 4, ENTITY_APPEAR: 5, ENTITY_DISAPPEAR: 6, ENTITY_UPDATE: 7, ENTITY_MOVE: 8,
   ENTITY_TELEPORT: 9, SPEAK: 11, CREATURE_ANIMATION: 12, CONDITION_FLAGS: 13, CREATURE_DAMAGE: 14, CREATURE_OUTFIT: 15,
   CREATURE_PUSH: 16, CREATURE_TURN: 17, PROJECTILE: 18, EFFECT: 20, RIGHT_CLICK_CREATURE: 31, SET_TARGET: 32,
-  UPDATE_STATS: 43, UPDATE_TIMERS: 45, CAST_GRID_DIRECT: 47, CAST_AIMING: 48, CAST_SELF: 49, KNOWN_SPELL: 50,
+  UPDATE_STATS: 43, UPDATE_BUFFS: 44, UPDATE_TIMERS: 45, CAST_GRID_DIRECT: 47, CAST_AIMING: 48, CAST_SELF: 49, KNOWN_SPELL: 50,
   NPC_DIALOG: 30, OPEN_CHAT_TAB: 34, OPEN_CHANNEL: 82, CLOSE_CHANNEL: 83, NPC_DEF: 0x4f10, NPC_SCRIPT: 0x4f14, QUEST_TRACK: 0x4f15,   // (net/dialogrecs.js)
   // the items (net/itemrecs.js): server records, then the player's requests (31 RightClickItem shares RightClickCreature's tag)
   UPDATE_INVENTORY: 42, OPEN_CONTAINER: 35, CLOSE_CONTAINER: 36, UPDATE_CONTAINER: 39, RIGHT_CLICK_ITEM: 31,
@@ -201,6 +201,12 @@ function updateTimers(r) {
   if (f & 8) out.manaShield = r.u8();
   return out;
 }
+// UpdateBuffs (44): u8 n, n x (u8 buffType, i16 value, u8 duration s): every active buff (n = 0: none left)
+function updateBuffs(r) {
+  const buffs = [];
+  for (let n = r.u8(); n > 0; n--) buffs.push({ buffType: r.u8(), value: r.i16(), duration: r.u8() });
+  return { type: "UpdateBuffs", buffs };
+}
 // KnownSpell (50): u16 spellType (a spell just learned)
 const knownSpell = (r) => ({ type: "KnownSpell", spellType: r.u16() });
 
@@ -210,7 +216,7 @@ const SERVER = {
   [TAG.ENTITY_TELEPORT]: entityTeleport, [TAG.CREATURE_PUSH]: creaturePush, [TAG.CREATURE_TURN]: creatureTurn,
   [TAG.UPDATE_STATS]: updateStats, [TAG.SPEAK]: creatureSpeak,
   [TAG.CREATURE_ANIMATION]: creatureAnimation, [TAG.CONDITION_FLAGS]: conditionFlags, [TAG.CREATURE_DAMAGE]: creatureDamage,
-  [TAG.PROJECTILE]: projectile, [TAG.EFFECT]: effect, [TAG.SET_TARGET]: setTarget, [TAG.UPDATE_TIMERS]: updateTimers,
+  [TAG.PROJECTILE]: projectile, [TAG.EFFECT]: effect, [TAG.SET_TARGET]: setTarget, [TAG.UPDATE_TIMERS]: updateTimers, [TAG.UPDATE_BUFFS]: updateBuffs,
   [TAG.KNOWN_SPELL]: knownSpell,
 };
 

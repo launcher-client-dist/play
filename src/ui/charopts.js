@@ -10,6 +10,7 @@
 // <player> (PVP)", then "Killed at level N | date";
 // none: "Zero Deaths!".
 // Words: the desktop's own tables (pt, en, es), its colour marks <#RRGGBB>...</color> kept.
+import { deathSymbolEl } from "./portrait.js";
 import { Writer } from "../net/bytes.js";
 import { pvpOn } from "../world/houses.js";
 import { registerServer } from "../net/records.js";
@@ -90,8 +91,8 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 
 export class CharOptions {
   // root: the world's element; s: the GameSession; say(text): the page's short notice
-  constructor(root, s, { lang = "pt", say = () => {}, send = (recs) => s.conn.send(recs) } = {}) {
-    Object.assign(this, { root, s, say, send, lang });
+  constructor(root, s, { lang = "pt", ui = null, say = () => {}, send = (recs) => s.conn.send(recs) } = {}) {
+    Object.assign(this, { root, s, say, send, lang, ui });
     this.W = charWords(lang);
     this.sent = [];
     this.dialog = null;
@@ -108,6 +109,8 @@ export class CharOptions {
     const row = el("div", "stats-row stats-pvp");
     row.dataset.stat = "pvp";
     const name = el("span", "stats-name");
+    const sym = this.ui?.icon?.("buttons", on ? "pvpOn" : "pvpOff");   // (the desktop's skull of the line, on or off)
+    if (sym) { sym.classList.add("stats-pvp-symbol"); name.append(sym); }
     name.append(rich(on ? W.pvpOn : W.pvpOff));
     row.title = plain(on ? W.pvpOnDesc : W.pvpOffDesc);
     const tip = el("div", "stats-pvp-tip og-panel");
@@ -117,21 +120,21 @@ export class CharOptions {
     row.append(name, el("span", ""), el("span", ""), tip);
     return row;
   }
-  // the buttons under the stats (the desktop's icons, here with their names)
+  // the buttons under the stats: the desktop's icons, their names as the tooltip (an assets site without the icons: the
+  // names written on the buttons)
   foot() {
     const bar = el("div", "stats-foot");
-    const d = el("button", "og-btn og-btn-small stats-deaths", plain(this.W.openDeaths));
-    d.type = "button";
-    d.onclick = () => this.openDeaths();
-    bar.append(d);
-    const r = el("button", "og-btn og-btn-small stats-reset", plain(this.W.resetStats));
-    r.type = "button";
-    r.onclick = () => this.askReset();
-    bar.append(r);
-    const b = el("button", "og-btn og-btn-small stats-swap", plain(this.W.swapPvp));
-    b.type = "button";
-    b.onclick = () => this.askSwap();
-    bar.append(b);
+    const button = (cls, icon, word, fn) => {
+      const pic = this.ui?.icon?.("buttons", icon);
+      const b = el("button", pic ? `stats-iconbtn ${cls}` : `og-btn og-btn-small ${cls}`, pic ? null : plain(word));
+      b.type = "button";
+      if (pic) { b.append(pic); b.title = plain(word); b.setAttribute("aria-label", plain(word)); }
+      b.onclick = fn;
+      bar.append(b);
+    };
+    button("stats-deaths", "deathList", this.W.openDeaths, () => this.openDeaths());
+    button("stats-reset", "resetStats", this.W.resetStats, () => this.askReset());
+    button("stats-swap", "swapPvp", this.W.swapPvp, () => this.askSwap());
     return bar;
   }
 
@@ -173,7 +176,10 @@ export class CharOptions {
     this.deathsList.replaceChildren(...rows.map(([a, b], i) => {
       const row = el("div", `deaths-row${deaths.length ? "" : " none"}`);
       row.dataset.index = String(i);
-      row.append(el("div", "deaths-first", a), el("div", "deaths-second", b));
+      // the desktop's picture left of the lines: the killer's, a player killer's skull, or the no-deaths symbol
+      const pic = deathSymbolEl(this.ui, deaths[i]?.killer, !deaths.length);
+      const text = [el("div", "deaths-first", a), el("div", "deaths-second", b)];
+      if (pic) { row.classList.add("has-face"); pic.classList.add("deaths-symbol"); const t = el("div", "deaths-text"); t.append(...text); row.append(pic, t); } else row.append(...text);
       return row;
     }));
   }

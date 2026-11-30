@@ -188,15 +188,19 @@ export async function loadUi(base, fetchImpl = (...a) => globalThis.fetch(...a))
   const bannedWords = await fetchImpl(new URL("bannedwords.json", dir).href).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   return { dir: dir.href, font: new PixelFont(fonts, atlases), sprites, messages, spells, items, bannedWords,
     sprite: (n) => new URL(`${n}.png`, dir).href, itemIcon: (t) => new URL(`items/${t}.png`, dir).href,
-    icon: icons ? (group, key) => iconEl(icons, new URL("icons.png", dir).href, group, key) : () => null };
+    icon: icons ? (group, key) => iconEl(icons, new URL("icons.png", dir).href, group, key) : () => null,
+    // the raw index (null: an older site), and one rect of it as an element (the players' symbols are lists)
+    icons, iconAt: icons ? (group, rect) => rectEl(icons, new URL("icons.png", dir).href, group, rect) : () => null };
 }
 
 // one icon of the atlas as an element (null when the atlas has none): a span showing the rect of icons.png at a whole
 // number of screen pixels per sprite pixel (--icon-k, 2 by default: style.css sets it per place), nearest-neighbour
 // group: "spells" (key: the spell type), "sprites" (the client's sprite name), "slots" (the paper doll's slot key)
 export function iconEl(icons, url, group, key) {
-  const r = icons?.[group]?.[String(key)];
-  if (!r) return null;
+  return rectEl(icons, url, group, icons?.[group]?.[String(key)]);
+}
+export function rectEl(icons, url, group, r) {
+  if (!Array.isArray(r) || r.length !== 4) return null;
   const el = document.createElement("span");
   el.className = `og-icon og-icon-${group}`;
   const st = el.style;

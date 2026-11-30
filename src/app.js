@@ -382,7 +382,7 @@ async function play(cfg, ch) {
     if (s.world.entered) gameHud.setNotes(talk.notes());
     fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH });
     window.__og.fight = fight;
-    bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L });   // (ui/bossbar.js: the nearest boss's bar)
+    bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
     // the Battle List (ui/battle.js): the creatures in reach, a click attacks; B opens it, Space attacks the next one
     battle = window.__og.battle = new BattleList(root, s, fight, { ui, lang: L, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } },
@@ -400,7 +400,7 @@ async function play(cfg, ch) {
     inventory.tips = tips;
     shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang });
     // the stats window's PvP line and its buttons (ui/charopts.js: the PvP swap)
-    const charOpts = window.__og.charOpts = new CharOptions(root, s, { lang: L,
+    const charOpts = window.__og.charOpts = new CharOptions(root, s, { lang: L, ui,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
     stats = window.__og.stats = new StatsSheet(root, s, { lang: L, options: charOpts });
     // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here)
