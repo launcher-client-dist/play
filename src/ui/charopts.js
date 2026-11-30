@@ -3,13 +3,14 @@
 // body). With no charge left the desktop sends nothing and says so ("You don't have any PvP Swap charges"). The server
 // answers with its own messages (the swap done, the wait before turning it off, the level needed) and the conditions.
 // "Open Deathlist": the "Deaths" window, filled by the server's DeathList (75; the page asks with an empty 75 when it opens,
-// as the desktop does): per death "You died by <monster>" or "Died to: <player> (PVP)", then "Killed at level N | date";
+// as the desktop does): per death "You died by a Rat." (the monster's description in the page's language) or "Died to:
+// <player> (PVP)", then "Killed at level N | date";
 // none: "Zero Deaths!".
 // Words: the desktop's own tables (pt, en, es), its colour marks <#RRGGBB>...</color> kept.
 import { Writer } from "../net/bytes.js";
 import { pvpOn } from "../world/houses.js";
 import { registerServer } from "../net/records.js";
-import { MONSTER_NAMES } from "../world/actors.data.js";
+import { MONSTER_DESC } from "../world/actors.data.js";
 
 export const TAG_PVP_TOGGLE = 53;
 export const pvpToggle = () => [TAG_PVP_TOGGLE, new Writer().done()];
@@ -38,7 +39,8 @@ export function deathDate(ticks, lang = "en") {
 }
 // a death's two lines, as the desktop writes them
 export function deathLines(W, death, lang = "en") {
-  const first = MONSTER_NAMES.has(death.killer) ? fill(W.diedBy, death.killer) : fill(W.diedTo, death.killer);
+  const desc = MONSTER_DESC.get(death.killer);
+  const first = desc ? fill(W.diedBy, desc[{ en: 0, pt: 1, es: 2 }[lang] ?? 0]) : fill(W.diedTo, death.killer);
   return [first, fill(W.killedAt, death.level, deathDate(death.ticks, lang))];
 }
 

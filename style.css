@@ -1542,7 +1542,8 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .co-buttons { display: flex; justify-content: center; gap: 24px; }
 .co-buttons .og-btn { min-width: 90px; min-height: 36px; }
 /* the death list ("Deaths"): its rows of two lines, the desktop's */
-.deaths-panel { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); z-index: 9; width: min(420px, calc(100% - 16px));
+/* (beside the stats window, on its right, as the desktop's: the stats are centred, 360 px wide) */
+.deaths-panel { position: absolute; left: calc(50% + 188px); top: 80px; z-index: 9; width: min(420px, calc(50% - 204px));
   max-height: calc(100% - 200px); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; padding: 10px; box-sizing: border-box; }
 .deaths-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .deaths-title { font: var(--fs-thick)/1.1 var(--font-thick); color: var(--ink); }
@@ -1550,5 +1551,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .deaths-row { display: grid; gap: 2px; padding: 4px 6px; font: var(--fs)/1.2 var(--font-long); color: var(--ink); }
 .deaths-first { color: var(--ink); }
 .deaths-second { color: var(--ink-dim); }
+/* (narrower: no room beside the stats; over them, centred; a phone: a sheet at the bottom) */
+@media (max-width: 1000px) { .deaths-panel { left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 16px)); } }
 @media (max-width: 520px) { .deaths-panel { top: auto; bottom: 8px; max-height: 60%; } }
 @media (max-height: 500px) and (orientation: landscape) { .deaths-panel { top: 8px; max-height: calc(100% - 16px); } }
