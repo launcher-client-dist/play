@@ -1,0 +1,159 @@
+// The login's words in the page's language (pt, en, es) and every login failure in the game's own words, never a raw
+// code. The pt and en texts are the client's own (its EnumTranslations: LoginWrongPass, LoginAccNotFound, ...); es is
+// the page's own (the client ships no Spanish table yet), as are the few lines the client has none for (the web's
+// "reload the page", too many attempts without a time, the server not answering).
+
+// The page's language: ?lang=pt-BR|es|en first (as the game's), else the browser's.
+export function pageLang(nav = globalThis.navigator, search = globalThis.location?.search || "") {
+  const l = (new URLSearchParams(search).get("lang") || nav?.language || "pt").toLowerCase();
+  return l.startsWith("pt") ? "pt" : l.startsWith("es") ? "es" : "en";
+}
+
+// A window's table {pt, en, es} for a language; a key Spanish lacks falls back to the English (one level deep, for
+// nested groups like the shop's errors).
+export function wordsFor(table, lang) {
+  if (lang === "pt") return table.pt;
+  if (lang !== "es" || !table.es) return table.en;
+  const out = { ...table.en };
+  for (const [k, v] of Object.entries(table.es)) {
+    out[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...table.en[k], ...v } : v;
+  }
+  return out;
+}
+
+export const WORDS = {
+  pt: {
+    login: "Entrar", account: "Conta:", password: "Senha:", character: "Personagem:", charId: "Id:", remember: "Lembrar minha conta",
+    enter: "Entrar", recover: "Recuperar Conta", create: "Criar Conta", typeHere: "Digite o texto...", version: "Versão do Cliente",
+    web: "navegador", connecting: "Conectando ao servidor...", entering: "Entrando no mundo...", chars: "Seus Personagens",
+    play: "Jogar", level: "Nível", world: "Mundo", soon: "Em breve no navegador.", loading: "Carregando o mundo",
+    loadingModels: "Carregando os personagens", ended: "Desconectado do servidor.", again: "Entrar de novo", close: "Fechar",
+    outdated: "Esta versão do jogo está desatualizada.", outdatedHow: "Atualize a página para jogar com a versão nova.",
+    reload: "Atualizar a página", outdatedHard: "Se continuar aparecendo, aguarde alguns minutos ou use Ctrl+F5.",
+    // failures
+    wrongPass: "Senha incorreta.", accNotFound: "Conta não encontrada.", invalidLogin: "Credenciais de login inválidas.",
+    loginShort: "Login muito curto.", loginLong: "Login muito longo.", passShort: "Senha muito curta.", passLong: "Senha muito longa.",
+    invalidPass: "Senha inválida.", banned: "Sua conta está banida.\nEntre em contato com um gerente de comunidade para mais informações.",
+    tooMany: "Muitas tentativas de entrar. Aguarde um pouco e tente de novo.", serverDown: "Servidor não encontrado. Tente de novo em instantes.",
+    signFail: "Login falhou.", noChars: "Esta conta não tem personagens.", accOnline: "Você só pode entrar com um personagem da sua conta por vez.",
+    serverFull: "Servidor está cheio.\nPor favor, tente novamente mais tarde.", internal: "Erro interno do sistema.",
+    // creating an account (the client's own words; the repeat field's, the back link's and the created line are the page's)
+    email: "E-mail:", repeat: "Repetir senha:", back: "Voltar", creating: "Criando Conta...", created: "Conta criada. Entre com ela.",
+    infoCreate: "Digite acima as informações necessárias para criar uma conta.", passMismatch: "As senhas não coincidem.",
+    passWeak: "Senha muito fraca.\nPrecisa de uma maiúscula, minúscula, dígito e caractere especial.",
+    emailEmpty: "O email não pode estar vazio.", emailBad: "O endereço de email não é válido.", emailNoPlus: "Emails não podem ter o sinal '+'.",
+    accInUse: "Conta já está em uso.", emailInUse: "O email já está em uso.", createOff: "Criação de conta está atualmente desativada.",
+    tooManyTries: "Muitas tentativas. Aguarde um pouco e tente de novo.", createAccFail: "Não foi possível criar a conta. Tente de novo.",
+    // creating a character (the client's own words; the first-character, the rule and the session lines are the page's)
+    newChar: "Criar Personagem", charName: "Nome do Personagem:", sexMale: "Sexo: Masculino", sexFemale: "Sexo: Feminino", worldLabel: "Mundo:",
+    creatingChar: "Criando Personagem...", charCreated: "Personagem criado com sucesso.", charInvalid: "Nome de personagem inválido.",
+    charShort: "Nome de personagem muito curto.", charLong: "Nome de personagem muito longo.", charUsed: "Nome de personagem já em uso.",
+    charTooMany: "Muitos personagens criados", charFail: "Criação de personagem falhou.", worldNotFound: "Servidor não encontrado.",
+    firstChar: "Sua conta ainda não tem personagens: crie o primeiro.", charRule: "Só letras e espaços, de 3 a 20.",
+    sessionEnded: "Sua sessão expirou. Entre de novo.",
+  },
+  en: {
+    login: "Login", account: "Account:", password: "Password:", character: "Character:", charId: "Id:", remember: "Remember my account",
+    enter: "Login", recover: "Recover Account", create: "Create Account", typeHere: "Enter text...", version: "Client Version",
+    web: "browser", connecting: "Connecting to server...", entering: "Entering the world...", chars: "Your Characters",
+    play: "Play", level: "Lvl", world: "World", soon: "Coming soon to the browser.", loading: "Loading the world",
+    loadingModels: "Loading the characters", ended: "Disconnected from server.", again: "Enter again", close: "Close",
+    outdated: "This version of the game is out of date.", outdatedHow: "Reload the page to play the new version.",
+    reload: "Reload the page", outdatedHard: "If it keeps showing, wait a few minutes or press Ctrl+F5.",
+    wrongPass: "Incorrect password.", accNotFound: "Account not found.", invalidLogin: "Invalid login credentials.",
+    loginShort: "Login is too short.", loginLong: "Login is too long.", passShort: "Password is too short.", passLong: "Password is too long.",
+    invalidPass: "Invalid password.", banned: "Your account is banned.\nReach out to a community manager for more information.",
+    tooMany: "Too many login attempts. Wait a little and try again.", serverDown: "Server not found. Try again in a moment.",
+    signFail: "Sign-in failed.", noChars: "This account has no characters.", accOnline: "You may only login with one character of your account at the same time.",
+    serverFull: "Server is full.\nPlease, try again later.", internal: "Internal system error.",
+    // creating an account (the client's own words; the repeat field's, the back link's and the created line are the page's)
+    email: "Email:", repeat: "Repeat password:", back: "Back", creating: "Creating Account...", created: "Account created. Log in with it.",
+    infoCreate: "Input above the necessary info for creating an account.", passMismatch: "Passwords don't match.",
+    passWeak: "Password is too weak.\nIt needs one uppercase, lowercase, digit and special character.",
+    emailEmpty: "Email cannot be empty.", emailBad: "Email address is not valid.", emailNoPlus: "Emails cannot have a '+' sign in them.",
+    accInUse: "Account is already in use.", emailInUse: "Email is already in use.", createOff: "Account creation is currently disabled.",
+    tooManyTries: "Too many attempts. Wait a little and try again.", createAccFail: "The account could not be created. Try again.",
+    // creating a character (the client's own words; the first-character, the rule and the session lines are the page's)
+    newChar: "Create Character", charName: "Character Name:", sexMale: "Sex: Male", sexFemale: "Sex: Female", worldLabel: "World:",
+    creatingChar: "Creating Character...", charCreated: "Character successfully created.", charInvalid: "Invalid character name.",
+    charShort: "Character name too short.", charLong: "Character name too long.", charUsed: "Character name already in use.",
+    charTooMany: "Too many characters created", charFail: "Character creation failed.", worldNotFound: "Server not found.",
+    firstChar: "Your account has no characters yet: create the first one.", charRule: "Letters and spaces only, 3 to 20.",
+    sessionEnded: "Your session ended. Log in again.",
+  },
+  es: {
+    login: "Entrar", account: "Cuenta:", password: "Contraseña:", character: "Personaje:", charId: "Id:", remember: "Recordar mi cuenta",
+    enter: "Entrar", recover: "Recuperar Cuenta", create: "Crear Cuenta", typeHere: "Ingresa el texto...", version: "Versión del Cliente",
+    web: "navegador", connecting: "Conectando al servidor...", entering: "Entrando al mundo...", chars: "Tus Personajes",
+    play: "Jugar", level: "Nivel", world: "Mundo", soon: "Pronto en el navegador.", loading: "Cargando el mundo",
+    loadingModels: "Cargando los personajes", ended: "Desconectado del servidor.", again: "Entrar de nuevo", close: "Cerrar",
+    outdated: "Esta versión del juego está desactualizada.", outdatedHow: "Recarga la página para jugar con la versión nueva.",
+    reload: "Recargar la página", outdatedHard: "Si sigue apareciendo, espera unos minutos o usa Ctrl+F5.",
+    wrongPass: "Contraseña incorrecta.", accNotFound: "Cuenta no encontrada.", invalidLogin: "Credenciales de acceso inválidas.",
+    loginShort: "El usuario es muy corto.", loginLong: "El usuario es muy largo.", passShort: "La contraseña es muy corta.", passLong: "La contraseña es muy larga.",
+    invalidPass: "Contraseña inválida.", banned: "Tu cuenta está suspendida.\nContacta a un gestor de la comunidad para más información.",
+    tooMany: "Demasiados intentos. Espera un poco y vuelve a intentarlo.", serverDown: "Servidor no encontrado. Inténtalo de nuevo en un momento.",
+    signFail: "El acceso falló.", noChars: "Esta cuenta no tiene personajes.", accOnline: "Solo puedes entrar con un personaje de tu cuenta a la vez.",
+    serverFull: "El servidor está lleno.\nPor favor, inténtalo más tarde.", internal: "Error interno del sistema.",
+    // creating an account (the page's own Spanish; the client ships none)
+    email: "Correo:", repeat: "Repetir contraseña:", back: "Volver", creating: "Creando la cuenta...", created: "Cuenta creada. Entra con ella.",
+    infoCreate: "Escribe arriba los datos necesarios para crear una cuenta.", passMismatch: "Las contraseñas no coinciden.",
+    passWeak: "La contraseña es muy débil.\nNecesita una mayúscula, una minúscula, un dígito y un carácter especial.",
+    emailEmpty: "El correo no puede estar vacío.", emailBad: "La dirección de correo no es válida.", emailNoPlus: "El correo no puede llevar el signo '+'.",
+    accInUse: "La cuenta ya está en uso.", emailInUse: "El correo ya está en uso.", createOff: "La creación de cuentas está desactivada por ahora.",
+    tooManyTries: "Demasiados intentos. Espera un poco y vuelve a intentarlo.", createAccFail: "No se pudo crear la cuenta. Inténtalo de nuevo.",
+    // creating a character (the page's own Spanish)
+    newChar: "Crear Personaje", charName: "Nombre del personaje:", sexMale: "Sexo: Masculino", sexFemale: "Sexo: Femenino", worldLabel: "Mundo:",
+    creatingChar: "Creando el personaje...", charCreated: "Personaje creado con éxito.", charInvalid: "Nombre de personaje inválido.",
+    charShort: "El nombre del personaje es muy corto.", charLong: "El nombre del personaje es muy largo.", charUsed: "El nombre del personaje ya está en uso.",
+    charTooMany: "Demasiados personajes creados", charFail: "No se pudo crear el personaje.", worldNotFound: "Servidor no encontrado.",
+    firstChar: "Tu cuenta aún no tiene personajes: crea el primero.", charRule: "Solo letras y espacios, de 3 a 20.",
+    sessionEnded: "Tu sesión terminó. Entra de nuevo.",
+  },
+};
+
+// the login service's StatusCode -> the word for it
+export const CODES = {
+  1: "tooMany", 100: "invalidLogin", 101: "loginShort", 102: "loginLong", 200: "invalidPass", 201: "passShort", 202: "passLong",
+  250: "passWeak", 260: "emailBad", 299: "wrongPass", 400: "accNotFound", 401: "accNotFound", 426: "outdated", 500: "accInUse", 502: "emailInUse", 600: "createOff",
+};
+// a new account's answers: the same words, but a busy service is not "too many sign-ins", and any other refusal is "could
+// not create" (never "login failed")
+export const ACCOUNT_CODES = { ...CODES, 1: "tooManyTries" };
+// a new character's answers (the desktop's own table: 500 is a name in use here, not an account; any other refusal is
+// "creation failed")
+export const CHAR_CODES = { 1: "tooManyTries", 300: "charInvalid", 301: "charShort", 302: "charLong", 350: "charTooMany",
+  400: "accNotFound", 402: "worldNotFound", 500: "charUsed" };
+// the game server's refusal Messages before entering (message_names.json) -> the word for it
+const REFUSALS = { AccountNotFound: "accNotFound", AccountBanned: "banned", AccountBannedUntil: "banned", PlayerBanned: "banned",
+  PlayerBannedUntil: "banned", AccountOnline: "accOnline", ServerFull: "serverFull", CompleteFull: "serverFull" };
+
+// An error from the login or the entering -> {key, text} in the page's language; never a raw code. err.code: a login
+// StatusCode; err.http: an HTTP status; err.serverMessage: the Message record the game server refused with (and the
+// messages table to read its own text); err.notice: an OG refusal notice. A network failure: the server down.
+// For another call than the sign-in: `codes` (its StatusCode table) and `fallback` (the word for any other refusal, an
+// unknown StatusCode or none at all).
+export function loginError(err, lang = "pt", messages = null, { codes = CODES, fallback = "signFail" } = {}) {
+  const W = WORDS[lang] || WORDS.en;
+  const pick = (key) => ({ key, text: W[key] });
+  if (!err) return pick(fallback);
+  if (err.notice?.reason === "client_outdated") return pick("outdated");
+  if (err.sessionEnded || (err.http === 401 && codes !== CODES)) return pick("sessionEnded");   // (the sign-in's token refused)
+  if (err.code != null && codes[err.code]) return pick(codes[err.code]);
+  if (err.http === 429 || err.message === "busy") return pick(codes[1] || "tooMany");
+  if (err.serverMessage) {
+    const m = messages?.messages?.[String(err.serverMessage.kind)];
+    const key = m && REFUSALS[m.name];
+    if (key && lang !== "es" && m[lang]) return { key, text: m[lang].replace(/\{\d+\}/g, "").trim() };
+    if (key) return pick(key);
+    if (m && (m[lang] || m.en) && lang !== "es") return { key: "server", text: m[lang] || m.en };
+    return pick("ended");
+  }
+  // (a create call's answer with a StatusCode its table does not know, or none; the sign-in keeps its own path below)
+  if (codes !== CODES && Object.prototype.hasOwnProperty.call(err, "code") && !err.http) return pick(fallback);
+  if (err.noChars) return pick("noChars");
+  if (err.http >= 500) return pick("internal");
+  if (err.name === "TypeError" || /cannot reach|Failed to fetch|NetworkError|timed out|aborted/i.test(err.message || "")) return pick("serverDown");
+  if (/connection ended|closed the connection/i.test(err.message || "")) return pick("ended");
+  return pick(fallback);
+}

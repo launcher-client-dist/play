@@ -1,0 +1,52 @@
+# The page on GitHub Pages (Settings > Pages > Source: GitHub Actions). The runtime config (config.json: the game
+# server's address, the login service, the server's public key) is written into the published files from the
+# repository's variables or secrets at deploy time; it is never committed.
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the published files
+        run: |
+          mkdir _site
+          cp -r index.html style.css src manifest.webmanifest icons _site/
+          if [ -f CNAME ]; then cp CNAME _site/; fi
+      - name: config.json from the repository's settings
+        env:
+          OG_GAME_URL: ${{ secrets.OG_GAME_URL || vars.OG_GAME_URL }}
+          OG_LOGIN_URL: ${{ secrets.OG_LOGIN_URL || vars.OG_LOGIN_URL }}
+          OG_RSA_MODULUS: ${{ secrets.OG_RSA_MODULUS || vars.OG_RSA_MODULUS }}
+          OG_RSA_EXPONENT: ${{ secrets.OG_RSA_EXPONENT || vars.OG_RSA_EXPONENT }}
+          OG_MODE: ${{ vars.OG_MODE }}
+          OG_ASSETS_BASE: ${{ vars.OG_ASSETS_BASE }}
+          OG_MAP_BASE: ${{ vars.OG_MAP_BASE }}
+          OG_TILES_BASE: ${{ vars.OG_TILES_BASE }}
+          OG_NOTICE_SUBPROTOCOL: ${{ vars.OG_NOTICE_SUBPROTOCOL }}
+        run: node tools/write_config.mjs _site/config.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

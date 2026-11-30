@@ -1,0 +1,992 @@
+// The world drawn as the game shows it: the game's camera (as the web map measured it on the real client), the ground
+// from the map's published chunks (the game's own ground mesh where there is one, the server's grid as blocks where
+// not), the creatures as the map's models of their actor type (a capsule when there is none), names above them.
+import * as THREE from "three";
+import { parseGlb } from "../vendor/glb.js";
+import { KINDS, K } from "../vendor/cdata.js";
+import { unpack } from "../world/grid.js";
+import { glbJson } from "../world/assets-cache.js";
+import { liftFor } from "../world/lift.js";
+import { healthBarColor } from "../world/fight.js";
+import { splitParts, crosses } from "./hider.js";
+import { yawFor, turnToward, wantedFacing, smoothSpeed, TURN_RATE, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
+
+// the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
+import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
+export { FOV, PITCH, EYE_UP, EYE_BACK };
+export const STAND = 0.8;   // a position's y is the feet's ground + this
+const KIND_RGB = {
+  grass: "#6aa84f", dirt: "#8c6a43", sand: "#dccb86", rock: "#8a8378", paved: "#b9b4a2", wood: "#9a6b3c", snow: "#eef2f6",
+  lava: "#f07020", other: "#a49c88", slopeN: "#a58a62", slopeE: "#a58a62", slopeS: "#a58a62", slopeW: "#a58a62",
+  water: "#3d7fd0", wall: "#8e96a6", hidden: "#c7ccd6", roof: "#a0473a", object: "#9a9488", none: "#888888",
+};
+const RISE = { slopeN: [0, 1], slopeE: [1, 0], slopeS: [0, -1], slopeW: [-1, 0] };
+const ENTITY_RGB = { me: "#ffd24a", player: "#4aa8ff", npc: "#7bc043", monster: "#e5484d", boss: "#ff9a1f", summon: "#c27bff", mount: "#b0b0b0" };
+THREE.ColorManagement.enabled = false;
+
+const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+
+// look: {mode: "full" | "simplified", store: the full look's AssetStore (world/assets-cache.js) or null,
+//        actors: the actors' AssetStore or null}
+// render: the WebGL context's options, fixed at its making (ui/device.js renderOptions: {pixelRatio, antialias,
+//        preserveDrawingBuffer}); none: a desktop's, as always
+export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {} }) {
+  const renderer = new THREE.WebGLRenderer({ antialias: render.antialias ?? true, preserveDrawingBuffer: render.preserveDrawingBuffer ?? true });
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.setPixelRatio(render.pixelRatio ?? Math.min(2, window.devicePixelRatio || 1));
+  renderer.localClippingEnabled = true;
+  const canvas = renderer.domElement;
+  canvas.className = "world-canvas";
+  host.append(canvas);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#0b0d11");
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 600);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a929c, 0.62 * Math.PI));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.5 * Math.PI);
+  sun.position.set(0.35, 0.9, 0.5);
+  scene.add(sun);
+  const world = new THREE.Group();
+  world.scale.z = -1;   // game axes: x east, y up, z north
+  scene.add(world);
+  const groundG = new THREE.Group(), entG = new THREE.Group(), markG = new THREE.Group();
+  world.add(groundG, entG, markG);
+  const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
+  const clip = [cut];
+  const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, clippingPlanes: clip });
+  const waterMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false, clippingPlanes: clip });
+  const waterC = new THREE.MeshLambertMaterial({ color: "#3d7fd0", flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthWrite: false, clippingPlanes: clip });
+  const modelMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+
+  const S = { x: 0, y: 0, z: 0, yaw: 0, zoom: 1 };
+
+  // ---- ground --------------------------------------------------------------------------------------------------------
+  const meshes = new Map();   // chunk key -> Object3D
+  function buildB(g) {
+    const grp = new THREE.Group();
+    grp.position.set(...g.translation);
+    grp.scale.set(...g.scale);
+    for (const p of g.prims) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(p.position.array, p.position.stride), 3, 0, false));
+      geo.setAttribute("color", new THREE.BufferAttribute(p.color.array, 4, true));
+      geo.setIndex(new THREE.BufferAttribute(p.index.array, 1));
+      geo.computeBoundingSphere();
+      grp.add(new THREE.Mesh(geo, p.material === "water" ? waterMat : groundMat));
+    }
+    return grp;
+  }
+  // the server's grid as blocks: a box per solid cube (faces against another box left out), slopes as wedges, water a sheet
+  function buildC(c) {
+    const P = [], C = [], WP = [], solid = new Map();
+    for (const cell of c.cells.values()) for (const cube of cell.cubes)
+      if (cube.kind !== K.water && cube.kind !== K.hidden) solid.set(`${cell.x},${cube.y},${cell.z}`, KINDS[cube.kind]);
+    const quad = (a, b, cc, d, col) => { P.push(...a, ...b, ...cc, ...a, ...cc, ...d); for (let i = 0; i < 6; i++) C.push(...col); };
+    for (const cell of c.cells.values()) {
+      const { x, z } = cell, x0 = x - 0.5, x1 = x + 0.5, z0 = z - 0.5, z1 = z + 0.5;
+      for (const cube of cell.cubes) {
+        const kind = KINDS[cube.kind], y = cube.y, y0 = y - 1;
+        if (kind === "water") {
+          if (!cell.cubes.some((o) => o.y === y + 1 && o.kind === K.water)) { const w = y - 0.2; WP.push(x0, w, z0, x1, w, z0, x1, w, z1, x0, w, z0, x1, w, z1, x0, w, z1); }
+          continue;
+        }
+        if (kind === "hidden") continue;
+        const top = rgb(KIND_RGB[kind] || KIND_RGB.other), side = top.map((v) => v * 0.8), r = RISE[kind];
+        if (r && !solid.has(`${x},${y + 1},${z}`)) {
+          const hh = (cx, cz) => y0 + Math.min(1, Math.max(0, (cx - x) * r[0] + (cz - z) * r[1] + 0.5));
+          const cs = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], tp = cs.map(([cx, cz]) => [cx, hh(cx, cz), cz]);
+          quad(tp[0], tp[1], tp[2], tp[3], top);
+          for (let i = 0; i < 4; i++) {
+            const [ax, az] = cs[i], [bx, bz] = cs[(i + 1) % 4], ha = hh(ax, az), hb = hh(bx, bz);
+            if (Math.max(ha, hb) - y0 > 0.01) quad([ax, y0, az], [bx, y0, bz], [bx, hb, bz], [ax, ha, az], side);
+          }
+          continue;
+        }
+        if (!solid.has(`${x},${y + 1},${z}`) || RISE[solid.get(`${x},${y + 1},${z}`)]) quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], top);
+        for (const [dx, dz, a, b] of [[0, -1, [x0, z0], [x1, z0]], [1, 0, [x1, z0], [x1, z1]], [0, 1, [x1, z1], [x0, z1]], [-1, 0, [x0, z1], [x0, z0]]]) {
+          const nb = solid.get(`${x + dx},${y},${z + dz}`);
+          if (nb && !RISE[nb]) continue;
+          quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y, b[1]], [a[0], y, a[1]], side);
+        }
+      }
+    }
+    const grp = new THREE.Group();
+    if (P.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+      grp.add(new THREE.Mesh(geo, groundMat));
+    }
+    if (WP.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(WP, 3));
+      geo.computeVertexNormals();
+      grp.add(new THREE.Mesh(geo, waterC));
+    }
+    return grp;
+  }
+  // ---- the looks: "full" (the client's own ground, caves and props with the game's textures: <base>/<a>_<b>.glb.gz,
+  // compressed glTF, decided 2026-11-27) where a chunk has it, else the Simplified ground (b/) or the grid's blocks (c/);
+  // "simplified": the light one (low-end machines), a toggle
+  const lookStats = { loaded: 0, missing: 0, bytes: 0, ms: [] };
+  const fulls = new Map();   // chunk key -> Object3D (loaded), null (loading), false (none)
+  // (look.store: the assets site's full look through the browser's cache, world/assets-cache.js)
+  let gltf = null;
+  async function loader() {
+    if (!gltf) gltf = (async () => {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+        import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
+      const manager = new THREE.LoadingManager();
+      manager.setURLModifier((u) => look.store?.blobFor(u) || u);   // (the full look's textures: from the store's cache)
+      const l = new GLTFLoader(manager);
+      l.setMeshoptDecoder(MeshoptDecoder);
+      return l;
+    })();
+    return gltf;
+  }
+  function fullMaterial(m, hasColor) {
+    if (m.map) {
+      m.map.colorSpace = THREE.NoColorSpace;   // (the texture's bytes as they are, like the ground's colours)
+      m.map.magFilter = m.map.minFilter = THREE.NearestFilter;   // (pixel art: no blur, no mipmaps)
+      m.map.generateMipmaps = false;
+    }
+    const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, vertexColors: hasColor, side: THREE.DoubleSide,
+      alphaTest: m.alphaTest || 0, transparent: m.transparent, opacity: m.opacity, depthWrite: !m.transparent, clippingPlanes: clip });
+    holed(out, m.name === "crown");
+    return out;
+  }
+  // The game's hole through a tree crown in front of its character (MeshHider; ogsdk.render's HOLE_R): a crown's pixels
+  // nearer the camera than the character, within the radius of the character's point on the screen, are not drawn
+  // (the outer 15% dithered). One set of uniforms for every crown, set each frame.
+  // The same, smaller, for every other cover between the camera and the character (a wall, a cabin, a mast): the game
+  // dithers such covers around its character so it is never lost behind them. Its exact rule is not in our notes; here
+  // a part ABOVE the character's feet and nearer the camera than it, within COVER_R of its point on the screen, is not
+  // drawn, its rim dithered (the floor it stands on and anything lower stay).
+  const HOLE_R = 450;   // px at 1080 high
+  const COVER_R = 170;  // px at 1080 high, at the game's zoom
+  const hole = { uHolePx: { value: new THREE.Vector2(-1e4, -1e4) }, uHoleR: { value: 0 }, uHoleDepth: { value: 0 },
+    uEye: { value: new THREE.Vector3() }, uFwd: { value: new THREE.Vector3(0, 0, -1) }, uCoverR: { value: 0 }, uFeetY: { value: -1e4 } };
+  function holed(mat, crown = false) {
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, hole);
+      sh.vertexShader = "varying vec3 vHoleWorld;\n" + sh.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\n  vHoleWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = "varying vec3 vHoleWorld;\nuniform vec2 uHolePx; uniform float uHoleR; uniform float uHoleDepth;\n" +
+        "uniform vec3 uEye; uniform vec3 uFwd; uniform float uCoverR; uniform float uFeetY;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+  if (dot(vHoleWorld - uEye, uFwd) < uHoleDepth${crown ? "" : " && vHoleWorld.y > uFeetY + 0.35"}) {
+    float hr = ${crown ? "uHoleR" : "uCoverR"};
+    float hd = distance(gl_FragCoord.xy, uHolePx);
+    if (hd < hr * 0.85) discard;
+    if (hd < hr && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;
+  }`);
+    };
+    mat.customProgramCacheKey = () => (crown ? "crown-hole" : "cover-hole");
+  }
+  holed(groundMat);
+  const _v = new THREE.Vector3(), _buf = new THREE.Vector2();
+  let cover = true;   // the cover hole on (setCover(false): the before picture)
+  function placeHole() {
+    const feet = new THREE.Vector3(S.x, S.y + 1.0, -S.z);   // (the character's middle, world space: z mirrored)
+    camera.getWorldDirection(hole.uFwd.value);
+    hole.uEye.value.copy(camera.position);
+    hole.uHoleDepth.value = _v.copy(feet).sub(camera.position).dot(hole.uFwd.value);
+    renderer.getDrawingBufferSize(_buf);
+    const p = feet.clone().project(camera);
+    hole.uHolePx.value.set((p.x + 1) / 2 * _buf.x, (p.y + 1) / 2 * _buf.y);
+    hole.uHoleR.value = HOLE_R * _buf.y / 1080;
+    hole.uCoverR.value = (cover ? COVER_R : 0) * _buf.y / 1080 / Math.max(0.6, S.zoom);   // (closer in, the character is bigger)
+    hole.uFeetY.value = S.y;
+  }
+  async function loadFull(key) {
+    const t0 = performance.now();
+    const packed = await look.store.chunk(key);
+    lookStats.bytes += packed.byteLength;
+    const buf = await unpack(packed);
+    await look.store.textures(glbJson(buf));
+    const l = await loader();
+    const url = look.store.chunkUrl(key);
+    const g = await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    const crowns = [];
+    g.scene.traverse((n) => { if (n.isMesh) { const crown = n.material.name === "crown"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color); if (crown) crowns.push(n); } });
+    g.scene.userData.parts = crowns.flatMap(splitHideable);
+    lookStats.loaded++;
+    lookStats.ms.push(Math.round(performance.now() - t0));
+    return g.scene;
+  }
+  // The game's MeshHider (hider.js): a crown mesh (a chunk's trees, awnings, roofs) taken apart into its props, each its own
+  // mesh with its box; hideFrame() hides the ones the camera-to-feet sweep meets, whole.
+  function splitHideable(n) {
+    const geo = n.geometry, pos = geo.attributes.position, idx = geo.index;
+    if (!pos || !idx) return [{ mesh: n, lo: null, hi: null }];
+    const flat = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { flat[3 * i] = pos.getX(i); flat[3 * i + 1] = pos.getY(i); flat[3 * i + 2] = pos.getZ(i); }
+    const parts = splitParts(flat, idx.array);
+    if (!parts || parts.length < 2) { const [p0] = parts || []; return [{ mesh: n, lo: p0 ? p0.lo : null, hi: p0 ? p0.hi : null }]; }
+    const parent = n.parent, out = [];
+    for (const p of parts) {
+      const g2 = new THREE.BufferGeometry();
+      for (const [k, a] of Object.entries(geo.attributes)) g2.setAttribute(k, a);
+      const ix = new Uint32Array(p.tris.length * 3);
+      p.tris.forEach((t, i) => { ix[3 * i] = idx.array[3 * t]; ix[3 * i + 1] = idx.array[3 * t + 1]; ix[3 * i + 2] = idx.array[3 * t + 2]; });
+      g2.setIndex(new THREE.BufferAttribute(ix, 1));
+      const m = new THREE.Mesh(g2, n.material);
+      m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
+      parent.add(m);
+      out.push({ mesh: m, lo: p.lo, hi: p.hi });
+    }
+    parent.remove(n);
+    return out;
+  }
+  let hide = true;   // (setHide(false): the before picture)
+  const _eye = [0, 0, 0], _feet = [0, 0, 0], _c = new THREE.Vector3(), _box = new THREE.Box3();
+  function hideFrame() {
+    _eye[0] = camera.position.x; _eye[1] = camera.position.y; _eye[2] = -camera.position.z;
+    _feet[0] = S.x; _feet[1] = S.y; _feet[2] = S.z;
+    for (const o of fulls.values()) {
+      if (!o || !o.visible || !o.userData.parts) continue;
+      for (const p of o.userData.parts) {
+        if (!p.lo) continue;
+        if (!p.box) {   // (its box in game axes, once its chunk is in the scene: the mesh's own corners through its matrix, z mirrored)
+          p.mesh.updateWorldMatrix(true, false);
+          _box.makeEmpty();
+          for (let i = 0; i < 8; i++) _box.expandByPoint(_c.set(i & 1 ? p.hi[0] : p.lo[0], i & 2 ? p.hi[1] : p.lo[1], i & 4 ? p.hi[2] : p.lo[2]).applyMatrix4(p.mesh.matrixWorld));
+          p.box = { lo: [_box.min.x, _box.min.y, -_box.max.z], hi: [_box.max.x, _box.max.y, -_box.min.z] };
+        }
+        p.mesh.visible = !(hide && crosses(p.box.lo, p.box.hi, _eye, _feet));
+      }
+    }
+  }
+  const hasFull = (key) => !!look.store && look.store.has(key);
+  function addFull(ch) {
+    if (look.mode !== "full" || !hasFull(ch.key) || fulls.has(ch.key)) return;
+    fulls.set(ch.key, null);
+    loadFull(ch.key).then((obj) => {
+      if (!fulls.has(ch.key)) return;
+      if (!obj) { fulls.set(ch.key, false); return; }
+      fulls.set(ch.key, obj);
+      obj.visible = look.mode === "full";
+      groundG.add(obj);
+      const m = meshes.get(ch.key);
+      if (m) m.visible = look.mode !== "full";   // (its ground replaced)
+    }).catch((e) => { lookStats.missing++; fulls.set(ch.key, false); console.warn("full look", ch.key, e); });
+  }
+  // the look shown: "full" or "simplified" (each chunk's full object hidden or shown, its B/C mesh the other way)
+  function setLook(mode) {
+    look.mode = mode;
+    if (mode === "full") for (const key of meshes.keys()) addFull({ key });
+    for (const [key, o] of fulls) if (o) o.visible = mode === "full";
+    for (const [key, m] of meshes) m.visible = !(mode === "full" && fulls.get(key));
+  }
+
+  function addChunk(ch) {
+    addFull(ch);
+    const old = meshes.get(ch.key);
+    if (old) { groundG.remove(old); dispose(old); }
+    let m = null;
+    try { m = ch.glb ? buildB(parseGlb(ch.glb)) : ch.c ? buildC(ch.c) : null; }
+    catch (e) { console.warn("chunk", ch.key, e); m = ch.c ? buildC(ch.c) : null; }
+    if (!m) return;
+    m.userData.key = ch.key;
+    m.visible = !(look.mode === "full" && fulls.get(ch.key));
+    meshes.set(ch.key, m);
+    groundG.add(m);
+  }
+  function dropChunk(ch) {
+    const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
+    const o = fulls.get(ch.key); if (o) { groundG.remove(o); dispose(o); } fulls.delete(ch.key);
+  }
+  function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
+
+  // ---- models ------------------------------------------------------------------------------------------------------
+  let index = null;
+  const models = new Map();   // actor type -> {geo, scale} | null (none) | Promise
+  const byActor = new Map();  // actor type -> objects.json entry
+  const objBase = new URL("objects/", mapBase);
+  const indexReady = fetch(new URL("objects.json", objBase)).then((r) => r.json()).then((j) => {
+    index = j;
+    for (const e of Object.values(j.monsters || {})) { const m = /^a(\d+)\./.exec(e.file); if (m) byActor.set(+m[1], e); }
+  }).catch(() => { index = { monsters: {} }; });
+  function model(actorType) {
+    if (models.has(actorType)) return models.get(actorType);
+    if (!index) return indexReady.then(() => model(actorType));   // (creatures come before the index: wait for it)
+    const e = byActor.get(actorType);
+    if (!e) return null;
+    const p = fetch(new URL(e.file, objBase)).then((r) => r.arrayBuffer()).then(unpack).then((buf) => {
+      const g = parseGlb(buf), pr = g.prims[0], geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(pr.position.array, pr.position.stride), 3, 0, false));
+      geo.setAttribute("color", new THREE.BufferAttribute(pr.color.array, 4, true));
+      geo.setIndex(new THREE.BufferAttribute(pr.index.array, 1));
+      geo.computeBoundingSphere();
+      const m = { geo, scale: g.scale, translation: g.translation };
+      models.set(actorType, m);
+      return m;
+    }).catch(() => { models.set(actorType, null); return null; });
+    models.set(actorType, p);
+    return p;
+  }
+
+  // ---- actors: the client's own models from the assets site (kind "actors": a skinned glTF a key, "walk" and "idle"
+  // clips; a player outfit's colours tinted in by the character's own five), else the map's static model, else a capsule
+  const actorFiles = new Map();   // key -> Promise of {scene, animations} | null
+  let skel = null;
+  const SkeletonUtils = () => (skel ||= import("three/addons/utils/SkeletonUtils.js"));
+  // which file: a player's "<type>[f]_<level>" (the outfit level is the model variant, 0..2), any other actor "<type>"
+  function actorKey(e) {
+    const store = look.actors;
+    if (!store || e.actorType == null) return null;
+    if (e.kind === "player" || e.kind === "me") {
+      const lv = Math.max(0, Math.min(2, e.variant | 0)), f = e.female ? "f" : "";
+      for (const k of [`${e.actorType}${f}_${lv}`, `${e.actorType}${f}_0`, `${e.actorType}_0`]) if (store.has(k)) return k;
+    }
+    return store.has(String(e.actorType)) ? String(e.actorType) : null;
+  }
+  function actorFile(key) {
+    if (!actorFiles.has(key)) {
+      actorFiles.set(key, (async () => {
+        const buf = await unpack(await look.actors.chunk(key));
+        const l = await loader();
+        const url = look.actors.chunkUrl(key);
+        return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+      })().catch((e) => { console.warn("actor", key, e); return null; }));
+    }
+    return actorFiles.get(key);
+  }
+  // a player outfit's material: its grey texture times one of the character's 5 colours, chosen per texel by its tint
+  // mask (the occlusion slot): blue hair, yellow skin, red main, cyan second, green detail (the client's own shader's
+  // codes); the mask's other texels stay grey
+  function tinted(mat, colors) {
+    const tint = { value: colors.map((c) => new THREE.Vector3(c[0], c[1], c[2])) };
+    mat.aoMapIntensity = 0;   // (the slot carries the mask, not an occlusion)
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTint = tint;
+      sh.fragmentShader = "uniform vec3 uTint[5];\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+  #ifdef USE_AOMAP
+  vec4 tm = texture2D(aoMap, vAoMapUv);
+  if (tm.a > 0.0) {
+    vec3 cd = step(vec3(0.5), tm.rgb);
+    if (cd == vec3(0.0, 0.0, 1.0)) diffuseColor.rgb *= uTint[0];
+    else if (cd == vec3(1.0, 1.0, 0.0)) diffuseColor.rgb *= uTint[1];
+    else if (cd == vec3(1.0, 0.0, 0.0)) diffuseColor.rgb *= uTint[2];
+    else if (cd == vec3(0.0, 1.0, 1.0)) diffuseColor.rgb *= uTint[3];
+    else if (cd == vec3(0.0, 1.0, 0.0)) diffuseColor.rgb *= uTint[4];
+  }
+  #endif`);
+    };
+    mat.customProgramCacheKey = () => "actor-tint";
+    return tint;
+  }
+  // a model of the file for one entity: its own skeleton, materials and mixer
+  async function actorInstance(file, e) {
+    const { clone } = await SkeletonUtils();
+    const root = clone(file.scene);
+    const tints = [];
+    root.traverse((n) => {
+      if (!n.isMesh) return;
+      n.frustumCulled = false;   // (a skinned mesh's bind-pose bounds lag its animated pose)
+      const m = n.material;
+      if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; }
+      const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, vertexColors: !!n.geometry.attributes.color,
+        side: THREE.DoubleSide, alphaTest: m.alphaTest || 0, transparent: false });
+      if (m.name === "tint" && m.aoMap) {
+        m.aoMap.magFilter = m.aoMap.minFilter = THREE.NearestFilter;
+        m.aoMap.colorSpace = THREE.NoColorSpace;
+        out.aoMap = m.aoMap;
+        const saved = m.userData?.tint || [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]];
+        tints.push(tinted(out, saved.map((c, i) => (e.colors && e.colors.length === 5 ? e.colors[i] : c))));
+      }
+      n.material = out;
+    });
+    const mixer = new THREE.AnimationMixer(root);
+    const acts = {};
+    for (const a of file.animations || []) acts[a.name] = mixer.clipAction(a);
+    // an NPC's own pose (wounded, sitting) stands in for its idle when the actors manifest has the clip
+    // (the exporter writes "walk" and "idle" only today)
+    if (e.kind === "npc" && (acts.wounded || acts.sit)) acts.idle = acts.wounded || acts.sit;
+    const first = acts.idle || acts.walk;
+    if (first) first.play();
+    const box = new THREE.Box3().setFromObject(root);
+    // the way this model faces at a yaw of 0, from its own bones at rest (models differ: world/facing.js)
+    root.updateMatrixWorld(true);
+    const bones = {}, v = new THREE.Vector3();
+    root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
+    const rest = modelRest(bones, e.kind === "player" || e.kind === "me");
+    // where the feet hang at rest, from the lowest foot, toe or root bone (world/lift.js: the exported creatures hang 0.75 low)
+    let feet = Infinity;
+    root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
+    const hung = Number.isFinite(feet) ? feet : (Number.isFinite(box.min.y) ? box.min.y : 0);
+    const lift = liftFor(hung);
+    root.position.y = lift;
+    const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + lift;
+    return { root, mixer, acts, tints, rest, lift, state: first === acts.walk ? "walk" : "idle", top };
+  }
+
+  // ---- entities ----------------------------------------------------------------------------------------------------
+  const ents = new Map();   // id -> {grp, body, label, target {x,y,z}, shown {x,y,z}, actorType, kind, dir, actor}
+  const capsuleGeo = new THREE.CapsuleGeometry(0.3, 0.9, 4, 10);
+  const ringGeo = new THREE.RingGeometry(0.38, 0.5, 24);
+  let pixelFont = null;   // the game's font (ui/font.js) once the UI files came; until then the system font
+  function label(text, color) {
+    if (pixelFont) {
+      const c = pixelFont.text(text, { font: "ApogeaLong", scale: 2, color: rgb(color).map((v) => Math.round(v * 255)) });
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.LinearSRGBColorSpace;
+      tex.magFilter = tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      const k = 0.4 / 30;   // world units per text pixel (a name 0.4 high, as before)
+      s.scale.set(c.width * k, c.height * k, 1);
+      s.renderOrder = 10;
+      return s;
+    }
+    const c = document.createElement("canvas"), g = c.getContext("2d"), px = 48;
+    const font = `600 ${px * 0.6}px system-ui, sans-serif`;
+    g.font = font;
+    const w = Math.ceil(g.measureText(text).width + px * 0.6);
+    c.width = w; c.height = px;
+    g.font = font; g.textBaseline = "middle"; g.textAlign = "center";
+    g.lineWidth = 6; g.strokeStyle = "#000000cc"; g.strokeText(text, w / 2, px / 2);
+    g.fillStyle = color; g.fillText(text, w / 2, px / 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.LinearSRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    s.scale.set((w / px) * 0.42, 0.42, 1);
+    s.renderOrder = 10;
+    return s;
+  }
+  // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
+  // 25 x 4 interface pixels with a flat fill inset by one pixel (23 x 2) whose width is the shown health over the maximum
+  // (clamped 0..1), its colour by bands at 75/50/35/25/15/10/5 %. It keeps its size on the screen at any zoom (the
+  // interface pixel is BAR_UNIT screen pixels, as the HUD's), centred under the name plate. A creature at 0 health shows none.
+  const BAR_UNIT = 2, BAR_W = 25, BAR_H = 4, BAR_INNER = 23;
+  function setBar(it, e) {
+    const max = e.maxHealth, hp = e.health;
+    const show = e.kind !== "me" && e.kind !== "npc" && max > 0 && hp > 0;
+    if (!show) { if (it.bar) it.bar.visible = false; return; }
+    const frac = Math.min(1, Math.max(0, hp / max)), fill = Math.max(1, Math.round(BAR_INNER * BAR_UNIT * frac)), key = `${fill}`;
+    if (!it.bar) {
+      const c = document.createElement("canvas"); c.width = BAR_W * BAR_UNIT; c.height = BAR_H * BAR_UNIT;
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.LinearSRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
+      sp.renderOrder = 11;
+      it.grp.add(sp); it.bar = sp; it.barKey = null;
+    }
+    it.bar.visible = true;
+    if (it.barKey === key) return;
+    it.barKey = key;
+    const c = it.bar.material.map.image, g = c.getContext("2d"), u = BAR_UNIT;
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = "#000000";
+    g.fillRect(u, 0, c.width - 2 * u, c.height);   // the frame: a black rounded rectangle (its corner pixels left clear)
+    g.fillRect(0, u, c.width, c.height - 2 * u);
+    g.fillStyle = healthBarColor(frac * 100); g.fillRect(u, u, fill, c.height - 2 * u);
+    it.bar.material.map.needsUpdate = true;
+  }
+  function upsert(id, e) {
+    let it = ents.get(id);
+    const kind = e.kind;
+    if (!it) {
+      const grp = new THREE.Group();
+      const col = ENTITY_RGB[kind] || ENTITY_RGB.monster;
+      const body = new THREE.Mesh(capsuleGeo, new THREE.MeshLambertMaterial({ color: col }));
+      body.position.y = 0.75;
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04;
+      const lab = label(e.name || "?", col);
+      lab.position.y = 2.2;
+      grp.add(body, ring, lab);
+      grp.userData.id = id;
+      entG.add(grp);
+      it = { grp, body, ring, lab, actorType: null, look: null, actor: null, shown: { ...e.pos }, target: { ...e.pos }, kind, speed: 0,
+        name: e.name || "?", col };
+      ents.set(id, it);
+    }
+    it.target = { ...e.pos };
+    setBar(it, e);
+    // facing (world/facing.js): ours from the player's input; another's from how it is drawn moving, or, standing, from
+    // the facing the server gave it (its appear, a turn record) when that changes
+    if (e.kind === "me") it.input = e.dir || null;
+    else if (e.dir && (e.dir[0] || e.dir[1])) {
+      const k = `${e.dir[0].toFixed(3)},${e.dir[1].toFixed(3)}`;
+      if (k !== it.dirKey) { it.dirKey = k; it.pending = e.dir; }
+    }
+    const key = actorKey(e);
+    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
+    if (look !== it.look) {
+      it.look = look;
+      it.actorType = e.actorType;
+      const want = look;
+      if (key) {
+        actorFile(key).then((file) => (file ? actorInstance(file, e) : null)).then((inst) => {
+          if (!inst || it.look !== want || !ents.has(id)) return;
+          it.grp.remove(it.body);
+          it.body = inst.root;
+          it.actor = inst;
+          it.grp.add(inst.root);
+          it.lab.position.y = Math.min(6, Math.max(1.6, inst.top + 0.35));
+          if (it.ring) it.ring.visible = false;   // (the model shows who it is; the only ring under a creature is the target's)
+        });
+        return it;
+      }
+      Promise.resolve(model(e.actorType)).then((m) => {
+        if (!m || it.look !== want || !ents.has(id)) return;
+        const mesh = new THREE.Mesh(m.geo, modelMat);
+        mesh.scale.set(...m.scale);
+        mesh.position.set(...(m.translation || [0, 0, 0]));
+        it.grp.remove(it.body);
+        it.body = new THREE.Group();
+        it.body.add(mesh);
+        it.grp.add(it.body);
+        const top = (m.geo.boundingSphere ? m.geo.boundingSphere.center.y + m.geo.boundingSphere.radius : 1) * m.scale[1];
+        it.lab.position.y = Math.min(6, Math.max(1.6, top + 0.3));
+      });
+    }
+    return it;
+  }
+  // the game's font for the names: every name plate redrawn with it
+  function setFont(font) {
+    pixelFont = font;
+    for (const it of ents.values()) {
+      const y = it.lab.position.y, lab = label(it.name, it.col);
+      lab.position.y = y;
+      it.grp.remove(it.lab);
+      it.lab.material.map?.dispose(); it.lab.material.dispose();
+      it.lab = lab;
+      it.grp.add(lab);
+    }
+  }
+  // A speech bubble over a creature's head: `make()` -> a canvas (ui/bubbles.js composeBubble), redrawn only when `key`
+  // changes; null removes it. It rides above the name plate.
+  function setBubble(id, key, make) {
+    const it = ents.get(id);
+    if (!it || it.bubbleKey === key) return;
+    it.bubbleKey = key;
+    if (it.bubble) { it.grp.remove(it.bubble); it.bubble.material.map?.dispose(); it.bubble.material.dispose(); it.bubble = null; }
+    if (!make) return;
+    const c = make();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.LinearSRGBColorSpace;
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    const k = 0.4 / 30;
+    sp.scale.set(c.width * k, c.height * k, 1);
+    sp.renderOrder = 11;
+    sp.userData.h = c.height * k;
+    it.bubble = sp;
+    it.grp.add(sp);
+  }
+  // (tests) the way a drawn model really faces now, read off its posed bones as world/facing.js's restForward reads a
+  // model at load (front thighs, toes, head), in game axes (x east, z north), unit; null for a model without them
+  const _a = new THREE.Vector3();
+  function toesOf(it) {
+    const root = it.actor?.root;
+    if (!root) return null;
+    root.updateMatrixWorld(true);
+    const bones = {};
+    root.traverse((n) => {
+      if (!(n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || ""))) return;
+      n.getWorldPosition(_a);
+      bones[n.name] = [_a.x, _a.y, -_a.z];   // (three's world z is the game's -z: the world group mirrors z)
+    });
+    return forwardRaw(bones);   // (a measurement: not snapped)
+  }
+  function forwardsNow(it) {   // (tests: every reading at once)
+    const root = it.actor?.root;
+    if (!root) return null;
+    root.updateMatrixWorld(true);
+    const bones = {};
+    root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) { n.getWorldPosition(_a); bones[n.name] = [_a.x, _a.y, -_a.z]; } });
+    return forwardsOf(bones);
+  }
+  function remove(id) { const it = ents.get(id); if (it) { entG.remove(it.grp); ents.delete(id); } }
+  function syncEntities(list) {   // list: [{id, name, kind, actorType, pos, dir}]
+    const keep = new Set();
+    for (const e of list) { upsert(e.id, e); keep.add(e.id); }
+    for (const id of [...ents.keys()]) if (!keep.has(id)) remove(id);
+  }
+
+  // ---- camera, cut, frame ------------------------------------------------------------------------------------------
+  function placeCamera() {
+    // the desktop's zoom (view/deskzoom.js): the eye and the pitch move along the desktop's own path, zoom 1 the start
+    const e = eyeAt(tOf(S.zoom)), yaw = (S.yaw * Math.PI) / 180, d = Math.hypot(e.up, e.back), p = (e.pitch * Math.PI) / 180;
+    const feetY = S.y;
+    const eye = [S.x - Math.sin(yaw) * e.back, feetY + e.up, S.z - Math.cos(yaw) * e.back];
+    const f = [Math.sin(yaw) * Math.cos(p), -Math.sin(p), Math.cos(yaw) * Math.cos(p)];
+    camera.position.set(eye[0], eye[1], -eye[2]);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(eye[0] + f[0], eye[1] + f[1], -(eye[2] + f[2]));
+    camera.far = 150 + 200 * S.zoom;
+    camera.fov = wideFov(camera.aspect, d);
+    camera.updateProjectionMatrix();
+  }
+  // A narrow screen (a phone in portrait) with `minCells` set: the vertical angle opened until the ground at the
+  // character's feet spans at least that many cells across (the game's 25 degrees show ~6 on a 390x844 screen); a
+  // screen wide enough keeps the game's own angle. null: always the game's.
+  let minCells = null;
+  function wideFov(aspect, dist) {
+    if (!minCells) return FOV;
+    const half = Math.atan(minCells / 2 / dist);
+    return Math.max(FOV, (2 * Math.atan(Math.tan(half) / aspect) * 180) / Math.PI);
+  }
+  function resize() {
+    const w = host.clientWidth || 800, h = host.clientHeight || 600;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(host);
+  resize();
+
+  // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
+  function frame(dt) {
+    const k = 1 - Math.exp(-dt * 14);
+    const barK = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / (host.clientHeight || 600);   // (a bar's screen pixels -> its sprite scale)
+    for (const it of ents.values()) {
+      const s = it.shown, t = it.target, x0 = s.x, z0 = s.z;
+      if (Math.hypot(t.x - s.x, t.z - s.z) > 3 || Math.abs(t.y - s.y) > 2) Object.assign(s, t);
+      else { s.x += (t.x - s.x) * k; s.y += (t.y - s.y) * k; s.z += (t.z - s.z) * k; }
+      it.grp.position.set(s.x, s.y - STAND, s.z);
+      if (it.bar) { it.bar.position.y = it.lab.position.y - 0.34; it.bar.scale.set(BAR_W * BAR_UNIT * barK, BAR_H * BAR_UNIT * barK, 1); }   // (just under the name plate; the same size on the screen at any zoom)
+      if (it.bubble) it.bubble.position.y = it.lab.position.y + 0.48 + it.bubble.userData.h / 2;   // (clear of the name plate)
+      if (it.heldYaw != null) it.grp.rotation.y = it.heldYaw;
+      else {
+        const snapped = Math.hypot(s.x - x0, s.z - z0) > 2;   // (a teleport's jump is no walk: it turns nobody)
+        const moving = wantedFacing({ own: it.kind === "me", input: it.input, moved: snapped ? null : [s.x - x0, s.z - z0], dt });
+        const face = moving || it.pending;
+        if (moving) it.pending = null;
+        if (face) { it.yaw = yawFor(face[0], face[1], it.actor?.rest || undefined); it.pending = null; }
+        if (it.yaw != null) it.grp.rotation.y = turnToward(it.grp.rotation.y, it.yaw, TURN_RATE * dt);
+      }
+      // the walk clip while it moves (its pace follows the speed), the idle clip while it stands
+      const v = dt > 0 ? Math.hypot(s.x - x0, s.z - z0) / dt : 0;
+      it.speed = smoothSpeed(it.speed, v, dt);
+      const a = it.actor;
+      if (a && a.dead) a.mixer.update(dt);   // (its death clip runs out and holds its last frame)
+      else if (a) {
+        const busy = a.once && performance.now() < a.once.until;   // an attack, damaged or spell clip still playing
+        if (!busy && a.once) { a.state = a.once.name; a.once = null; }
+        const want = it.speed > 0.4 && a.acts.walk ? "walk" : "idle";
+        if (!busy && want !== a.state && a.acts[want]) {
+          const from = a.acts[a.state], to = a.acts[want];
+          to.reset().play();
+          if (from) from.crossFadeTo(to, 0.18, false);
+          a.state = want;
+        }
+        if (a.acts.walk) a.acts.walk.timeScale = Math.min(2.2, Math.max(0.6, it.speed / 2.6));
+        a.mixer.update(dt);
+      }
+    }
+    const tg = targetId != null && ents.get(targetId);
+    targetMesh.visible = !!tg;
+    if (tg) targetMesh.position.set(tg.shown.x, tg.shown.y - STAND + 0.05, tg.shown.z);
+    fxFrame(dt);
+    placeCamera();
+    placeHole();
+    hideFrame();
+    renderer.render(scene, camera);
+  }
+
+  // the click target on the ground: screen point -> {x, y, z} in game cells, or null
+  const ray = new THREE.Raycaster();
+  // accept(point) -> bool: the first hit it takes (a wall top in front of the floor clicked is passed over), else the first
+  // the point under a screen point on the flat level y (game cells; no meshes: a few microseconds, for every frame)
+  const _plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
+  function pickPlane(clientX, clientY, y) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+    _plane.constant = -y;
+    return ray.ray.intersectPlane(_plane, _hit) ? { x: _hit.x, y, z: -_hit.z } : null;
+  }
+  function pick(clientX, clientY, accept = null) {
+    const r = canvas.getBoundingClientRect();
+    const v = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(v, camera);
+    const hits = ray.intersectObjects(groundG.children, true).filter((h) => h.point.y <= cut.constant + 0.01)
+      .map((h) => ({ x: h.point.x, y: h.point.y, z: -h.point.z }));
+    if (!hits.length) return null;
+    return (accept && hits.find(accept)) || hits[0];
+  }
+
+  // the creature under a screen point (its model, its capsule or its name): its id, or null (skip: an id passed over,
+  // our own character in front of the one clicked)
+  // On the screen, not by the meshes: each creature's box from its feet to the top of its model (its name plate's
+  // height), as wide as a third of that, plus a few pixels' slack; the nearest centre wins. (A skinned model's triangles
+  // are where its bones put them: a ray against the bind pose misses; this is also how a click "near" one lands.)
+  // slack: the pixels around a creature's box that still count (a finger is wider than a mouse pointer)
+  function pickEntity(clientX, clientY, skip = null, slack = 6) {
+    const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+    const at = (p, up) => { const v = new THREE.Vector3(p.x, p.y - STAND + up, -p.z).project(camera); return [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height, v.z]; };
+    let best = null, bestD = Infinity;
+    for (const [id, it] of ents) {
+      if (id === skip || !it.grp.visible) continue;
+      const top = Math.max(1.2, it.lab.position.y - 0.3);
+      const [fx, fy, fz] = at(it.shown, 0), [, ty] = at(it.shown, top);
+      if (fz > 1) continue;   // (behind the camera)
+      const half = Math.max(10, (fy - ty) / 3) + slack;
+      if (x < fx - half || x > fx + half || y < ty - slack || y > fy + slack + 2) continue;
+      const d = Math.hypot(x - fx, y - (fy + ty) / 2);
+      if (d < bestD) { bestD = d; best = id; }
+    }
+    return best;
+  }
+  // the target's ring (red, under the creature clicked)
+  // the ring under the creature clicked: white while it is only picked, red once the server made it our attack target
+  let targetId = null;
+  const RING = { select: "#f2f2f2", attack: "#ff3b30" };
+  const targetMesh = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 28), new THREE.MeshBasicMaterial({ color: RING.attack, side: THREE.DoubleSide }));
+  targetMesh.rotation.x = -Math.PI / 2;
+  targetMesh.visible = false;
+
+  // ---- the fight's pictures ----------------------------------------------------------------------------------------
+  // a one-shot clip on a creature (CreatureAnimation: attack 10, spell 12, damaged 13): played once, then back to
+  // walk / idle; a creature whose model has no such clip shows nothing (as a model with no clip at all)
+  function playOnce(id, name) {
+    const a = ents.get(id)?.actor;
+    if (!a || a.dead || !a.acts[name]) return false;
+    const to = a.acts[name], from = a.acts[a.once ? a.once.name : a.state];
+    to.reset();
+    to.setLoop(THREE.LoopOnce, 1);
+    to.clampWhenFinished = false;
+    to.play();
+    if (from && from !== to) from.crossFadeTo(to, 0.08, false);
+    a.once = { name, until: performance.now() + to.getClip().duration * 1000 * 0.95 };
+    return true;
+  }
+  // a death at 0 health: its death clip, held on the last frame until the server removes it; no clip: the model
+  // sinks and tips over (a placeholder)
+  function die(id) {
+    const it = ents.get(id), a = it?.actor;
+    if (!it || it.dying) return;
+    it.dying = true;
+    if (a && a.acts.death) {
+      const to = a.acts.death, from = a.acts[a.once ? a.once.name : a.state];
+      to.reset(); to.setLoop(THREE.LoopOnce, 1); to.clampWhenFinished = true; to.play();
+      if (from && from !== to) from.crossFadeTo(to, 0.1, false);
+      a.dead = true;
+    } else {
+      fx.push({ kind: "tip", obj: it.body, t: 0, life: 0.6 });
+    }
+    it.lab.visible = false;
+  }
+  // a number over a creature's head (the game's damage text: ApogeaThick, a dark outline), rising and fading
+  function floatText(id, canvas, { color = null, rise = 0.9, life = 1.1 } = {}) {
+    const it = ents.get(id);
+    if (!it) return null;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.LinearSRGBColorSpace;
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, color: color || 0xffffff }));
+    const k = 0.4 / 30;
+    s.scale.set(canvas.width * k, canvas.height * k, 1);
+    s.renderOrder = 12;
+    const y0 = it.lab.position.y + 0.15;
+    s.position.set(it.shown.x + (Math.random() - 0.5) * 0.3, it.shown.y - STAND + y0, it.shown.z);
+    entG.add(s);
+    fx.push({ kind: "float", obj: s, t: 0, life, rise, y0: s.position.y });
+    return s;
+  }
+  // PLACEHOLDER pictures for the spell effects and projectiles (the game's own particle effects are not ported): a
+  // flash (a growing, fading sphere) where an Effect lands, a glowing ball flying from a caster to its target
+  const flashGeo = new THREE.SphereGeometry(0.5, 16, 10);
+  function flash(pos, color = "#ffd24a", size = 1) {
+    const m = new THREE.Mesh(flashGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false }));
+    m.position.set(pos.x, pos.y - STAND + 0.6, pos.z);
+    m.scale.setScalar(0.2 * size);
+    markG.add(m);
+    fx.push({ kind: "flash", obj: m, t: 0, life: 0.45, size });
+  }
+  function shot(from, to, color = "#9fd0ff", seconds = 0.35) {
+    const m = new THREE.Mesh(flashGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }));
+    m.scale.setScalar(0.35);
+    markG.add(m);
+    fx.push({ kind: "shot", obj: m, t: 0, life: seconds, from: { ...from }, to: { ...to } });
+  }
+  // ---- items on the ground: each one its icon (the client's item sprite, the assets' ui/items/<type>.png) standing
+  // up on its cell, as a small picture (the game draws the item's own model: no item models yet)
+  const groundItems = new Map();   // id -> {sprite, type, pos}
+  const iconTex = new Map();       // url -> THREE.Texture
+  const texLoader = new THREE.TextureLoader();
+  texLoader.setCrossOrigin("anonymous");
+  function iconTexture(url) {
+    let t = iconTex.get(url);
+    if (!t) {
+      t = texLoader.load(url);
+      t.colorSpace = THREE.LinearSRGBColorSpace;
+      t.magFilter = t.minFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      iconTex.set(url, t);
+    }
+    return t;
+  }
+  // list: [{id, itemType, pos}]; iconUrl(type) -> the icon's URL or null (no icon: a small marker)
+  function syncItems(list, iconUrl) {
+    const keep = new Set();
+    for (const it of list) {
+      keep.add(it.id);
+      let g = groundItems.get(it.id);
+      if (!g || g.type !== it.itemType) {
+        if (g) markG.remove(g.sprite);
+        const url = iconUrl(it.itemType);
+        const mat = url ? new THREE.SpriteMaterial({ map: iconTexture(url), transparent: true, alphaTest: 0.3 })
+          : new THREE.SpriteMaterial({ color: "#c8b27a" });
+        const sp = new THREE.Sprite(mat);
+        sp.scale.set(0.55, 0.55, 1);
+        sp.renderOrder = 3;
+        markG.add(sp);
+        g = { sprite: sp, type: it.itemType, pos: it.pos };
+        groundItems.set(it.id, g);
+      }
+      g.pos = it.pos;
+      g.sprite.position.set(it.pos.x, it.pos.y - STAND + 0.32, it.pos.z);
+    }
+    for (const [id, g] of groundItems) if (!keep.has(id)) { markG.remove(g.sprite); groundItems.delete(id); }
+  }
+  // the ground item under a screen point (within its picture), or null
+  function pickItem(clientX, clientY) {
+    const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+    let best = null, bestD = Infinity;
+    for (const [id, g] of groundItems) {
+      const v = g.sprite.position.clone();
+      v.z = -v.z;   // (the world group mirrors z)
+      const p = v.project(camera);
+      if (p.z > 1) continue;
+      const sx = (p.x + 1) / 2 * r.width, sy = (1 - p.y) / 2 * r.height;
+      const top = new THREE.Vector3(g.sprite.position.x, g.sprite.position.y + 0.3, -g.sprite.position.z).project(camera);
+      const half = Math.max(8, Math.abs((1 - top.y) / 2 * r.height - sy)) + 4;
+      const d = Math.hypot(x - sx, y - sy);
+      if (d < half && d < bestD) { bestD = d; best = id; }
+    }
+    return best;
+  }
+
+  // a corpse: a PLACEHOLDER mound where the server's corpse item lies (no item models yet), gone with the item
+  const corpses = new Map();
+  const corpseGeo = new THREE.CylinderGeometry(0.32, 0.42, 0.12, 14);
+  const corpseMat = new THREE.MeshLambertMaterial({ color: "#5a2b22" });
+  function corpse(itemId, pos) {
+    if (corpses.has(itemId)) return;
+    const m = new THREE.Mesh(corpseGeo, corpseMat);
+    m.position.set(pos.x, pos.y - STAND + 0.06, pos.z);
+    m.scale.set(1, 1, 0.7);
+    markG.add(m);
+    corpses.set(itemId, m);
+  }
+  function dropCorpse(itemId) { const m = corpses.get(itemId); if (m) { markG.remove(m); corpses.delete(itemId); } }
+  const fx = [];
+  function fxFrame(dt) {
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const f = fx[i];
+      f.t += dt;
+      const u = Math.min(1, f.t / f.life);
+      if (f.kind === "float") { f.obj.position.y = f.y0 + f.rise * u; f.obj.material.opacity = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4; }
+      if (f.kind === "flash") { f.obj.scale.setScalar((0.2 + 1.1 * u) * f.size); f.obj.material.opacity = 0.7 * (1 - u); }
+      if (f.kind === "shot") {
+        f.obj.position.set(f.from.x + (f.to.x - f.from.x) * u, f.from.y - STAND + 1 + (f.to.y - f.from.y) * u, f.from.z + (f.to.z - f.from.z) * u);
+      }
+      if (f.kind === "tip" && f.obj) { f.obj.rotation.z = (Math.PI / 2) * u; f.obj.position.y = -0.2 * u; }
+      if (u >= 1) {
+        if (f.kind !== "tip") { f.obj.parent?.remove(f.obj); f.obj.material.map?.dispose(); f.obj.material.dispose(); }
+        fx.splice(i, 1);
+      }
+    }
+  }
+
+  // a marker where a click route goes
+  const markMesh = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.45, 20), new THREE.MeshBasicMaterial({ color: "#ffd24a", side: THREE.DoubleSide }));
+  markMesh.rotation.x = -Math.PI / 2;
+  markMesh.visible = false;
+  markG.add(markMesh, targetMesh);
+  function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
+
+  return {
+    S, canvas, renderer, frame, pick, pickPlane, pickEntity, mark, syncEntities, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
+    setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook,
+    focus(p) { S.x = p.x; S.y = p.y - STAND; S.z = p.z; },
+    // an object of the page's own in the world, in game axes (x east, y up, z north): fishing's rings, line and bobber
+    addWorld(obj) { markG.add(obj); }, removeWorld(obj) { obj.parent?.remove(obj); },
+    meshesAt(x, z) {   // (tests) every mesh whose box holds the column x, z: its names up to the chunk, its box in game axes, its extras
+      const out = [], box = new THREE.Box3(), c = new THREE.Vector3();
+      groundG.updateMatrixWorld(true);
+      groundG.traverse((n) => {
+        if (!n.isMesh) return;
+        box.setFromObject(n);
+        const x0 = box.min.x, x1 = box.max.x, z0 = -box.max.z, z1 = -box.min.z;   // (three z = - game z)
+        if (x < x0 || x > x1 || z < z0 || z > z1) return;
+        const names = []; for (let o = n; o && o !== groundG; o = o.parent) names.push(o.name || o.type);
+        out.push({ names, box: [x0, box.min.y, z0, x1, box.max.y, z1].map((v) => +v.toFixed(2)), extras: n.userData, mat: n.material?.customProgramCacheKey?.() || null });
+      });
+      return out;
+    },
+    cutNow: () => cut.constant,   // (tests) the cut's height now
+    setCut(y) { cut.constant = y; },   // everything above y hidden (a roof over us); 1000: nothing hidden
+    partsNear(x, z, r = 6) {   // (tests) the MeshHider parts whose box is within r cells of x, z: their box (game axes) and whether hidden now
+      const out = [];
+      for (const o of fulls.values()) for (const p of (o && o.userData.parts) || []) {
+        if (!p.box) continue;
+        if (p.box.lo[0] > x + r || p.box.hi[0] < x - r || p.box.lo[2] > z + r || p.box.hi[2] < z - r) continue;
+        out.push({ box: [...p.box.lo, ...p.box.hi].map((v) => +v.toFixed(2)), hidden: !p.mesh.visible });
+      }
+      return out;
+    },
+    setHide(on) { hide = !!on; },       // the MeshHider rule on (the default): the before picture turns it off
+    setCover(on) { cover = !!on; },     // the dithered hole through covers around the character (on by default)
+    setMinCells(n) { minCells = n || null; },   // a portrait screen's camera: at least n cells across (null: the game's angle)
+    cellsAcross() {   // the ground's width at the character's feet, in cells (the tests read it)
+      const e = eyeAt(tOf(S.zoom)), d = Math.hypot(e.up, e.back), h = Math.tan(((camera.fov / 2) * Math.PI) / 180) * camera.aspect;
+      return Math.round(20 * d * h) / 10;
+    },
+    shown(id) { return ents.get(id)?.shown || null; },
+    // (tests) the lowest point of a drawn model, in game y: its lowest foot, toe or root bone, else the bottom of its box; null without a model
+    feetOf(id) {
+      const it = ents.get(id), root = it?.actor?.root || (it?.body !== undefined && it.body.type === "Group" ? it.body : null);
+      if (!root) return null;
+      root.updateMatrixWorld(true);
+      let low = Infinity;
+      root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(_a); low = Math.min(low, _a.y); } });   // (the bones the lift reads)
+      if (!Number.isFinite(low)) { const b = new THREE.Box3().setFromObject(root); low = b.min.y; }
+      return Number.isFinite(low) ? low : null;
+    },
+    // (tests) the five lowest bones of a drawn model: [[name, game y]]
+    lowBones(id) {
+      const root = ents.get(id)?.actor?.root;
+      if (!root) return null;
+      root.updateMatrixWorld(true);
+      const out = [];
+      root.traverse((n) => { if (n.isBone) { n.getWorldPosition(_a); out.push([n.name, +_a.y.toFixed(2)]); } });
+      return out.sort((a, b) => a[1] - b[1]).slice(0, 6);
+    },
+    // (tests) every ground mesh hit going down a column from y0: the y of each, highest first
+    groundColumn(x, z, y0) {
+      ray.set(new THREE.Vector3(x, y0, -z), new THREE.Vector3(0, -1, 0));
+      return ray.intersectObjects(groundG.children, true).map((h) => +h.point.y.toFixed(2)).slice(0, 14);
+    },
+    // (tests) the ground under a game point: the first ground mesh hit going down from y0, else null
+    groundAt(x, z, y0) {
+      ray.set(new THREE.Vector3(x, y0, -z), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObjects(groundG.children, true)[0];
+      return hit ? hit.point.y : null;
+    },
+    // a game point (feet height y) -> where it is on the page, {x, y} in CSS pixels
+    project(x, y, z) {
+      const v = new THREE.Vector3(x, y, -z).project(camera), r = canvas.getBoundingClientRect();
+      return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    },
+    // an entity's model and clip (the tests): {key, state} or null
+    // (tests: an actor held at a model yaw, its own facing rule off until `null`)
+    holdYaw(id, yaw) { const it = ents.get(id); if (it) it.heldYaw = yaw; return !!it; },
+    actorOf(id) {
+      const it = ents.get(id), a = it?.actor;
+      return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: it.speed,
+        clips: a ? Object.keys(a.acts) : [], dying: !!it.dying,
+        rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
+        timeScale: a?.acts?.walk ? a.acts.walk.timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+    },
+    stats() { return { chunks: meshes.size, entities: ents.size, models: [...models.values()].filter((m) => m && !(m instanceof Promise)).length,
+      actors: [...ents.values()].filter((it) => it.actor).length, bubbles: [...ents.values()].filter((it) => it.bubble).length,
+      look: { mode: look.mode, ...lookStats, pending: [...fulls.values()].filter((v) => v === null).length },
+      triangles: renderer.info.render.triangles, calls: renderer.info.render.calls }; },
+  };
+}

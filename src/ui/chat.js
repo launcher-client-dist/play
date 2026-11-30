@@ -1,0 +1,112 @@
+// The chat: the server's speech (CreatureSpeak, 11) and its system lines (Message, 0) as the game's chat lines, and
+// the player's own lines out (SpeakRequest, 11). No DOM here: the page draws the lines (ui/hud.js); the tests read them.
+
+export const SPEAK = { say: 1, whisper: 2, yell: 3, guild: 12, trade: 13, private: 14, global: 15 };
+const SHOWN = new Set(Object.values(SPEAK));
+// who speaks only in a bubble over their head, never in a chat tab (measured on the desktop client 0.2.8: a rat's "Meep" and
+// "Eek", 14 of them, a creature of the world's own kinds, reached its bubble and no tab at all)
+export const BUBBLE_ONLY = new Set(["monster", "boss", "summon", "mount"]);
+export const MSG_SERVER_WRITTEN = 239;   // a GM's line: its text is its first string argument
+
+// the page's own words for the messages whose text the desktop takes from elsewhere: a quest chest's find (70) prints
+// that quest's own line, from a table the page does not hold, so the page says only that the chest gave something
+// (what it gave shows in the bag)
+export const PAGE_TEXT = {
+  70: { pt: "Você encontrou algo no baú.", en: "You found something in the chest.", es: "Encontraste algo en el cofre." },
+};
+
+// the chat's colours (the line's kind)
+export const COLORS = { say: [255, 236, 128], whisper: [200, 200, 215], yell: [255, 150, 90], private: [140, 200, 255],
+  channel: [180, 220, 255], system: [255, 255, 255], refusal: [255, 120, 110] };
+
+// a Message's text in the game's words: messages.json's (id -> {name, en, pt}), its {0}.. filled with the args' values
+export function messageText(rec, table, lang = "pt") {
+  const m = table?.messages?.[String(rec.kind)];
+  const vals = (rec.args || []).map(([, v]) => (typeof v === "bigint" ? v.toString() : v));
+  if (rec.kind === MSG_SERVER_WRITTEN) return vals.find((v) => typeof v === "string") ?? "";
+  const tpl = m && (m[lang] || m.en);
+  if (!tpl) return m ? `${m.name}${vals.length ? " " + vals.join(" ") : ""}` : `Message ${rec.kind}${vals.length ? " " + vals.join(" ") : ""}`;
+  return tpl.replace(/\{(\d+)\}/g, (_, i) => (vals[+i] ?? `{${i}}`));
+}
+
+// the desktop's own words for the Event tab's two prefixes (EnumTranslations EventEvent, EventBattle)
+const PREFIX = { en: { event: "(Event)", battle: "(Battle)" }, pt: { event: "(Evento)", battle: "(Batalha)" }, es: { event: "(Evento)", battle: "(Batalla)" } };
+export const prefix = (lang, k) => (PREFIX[lang] || PREFIX.en)[k];
+
+// a damage record as the desktop's Event tab shows it: "(Battle) Rat dealt 4 physical damage to you." (to us), "(Battle) You
+// dealt 4 physical damage to Rat." (by us), else null. The element byte 0 reads as physical (INFERRED: the one captured
+// kind), anything else magical.
+export function battleLine(rec, { world, lang = "pt" }) {
+  const toMe = rec.targetId === world.meId, byMe = rec.attackerId === world.meId;
+  if (!rec.damage || (!toMe && !byMe)) return null;
+  const name = (id) => world.creatures.get(id)?.name;
+  const kind = rec.element === 0 ? { pt: "físico", es: "físico", en: "physical" }[lang] || "physical" : { pt: "mágico", es: "mágico", en: "magical" }[lang] || "magical";
+  let text;
+  if (toMe) {
+    const who = name(rec.attackerId);
+    text = lang === "pt" ? `${who || "Algo"} causou ${rec.damage} de dano ${kind} em você.`
+      : lang === "es" ? `${who || "Algo"} te causó ${rec.damage} de daño ${kind}.`
+      : who ? `${who} dealt ${rec.damage} ${kind} damage to you.` : `Something dealt ${rec.damage} ${kind} damage to you.`;
+  } else {
+    const who = name(rec.targetId) || "?";
+    text = lang === "pt" ? `Você causou ${rec.damage} de dano ${kind} em ${who}.`
+      : lang === "es" ? `Causaste ${rec.damage} de daño ${kind} a ${who}.` : `You dealt ${rec.damage} ${kind} damage to ${who}.`;
+  }
+  return { kind: "event", from: null, text: `${prefix(lang, "battle")} ${text}`, color: COLORS.system };
+}
+
+// one chat line of a record, or null: {kind, from, text, color}
+export function chatLine(rec, { world, table, lang = "pt" }) {
+  if (rec.type === "CreatureSpeak") {
+    if (!SHOWN.has(rec.speakType)) return null;   // (200 and up: the server's own lines to the client, no chat)
+    const verb = (k) => table?.speech?.[k]?.[lang] || table?.speech?.[k]?.en || "";
+    if (rec.channel) {
+      const kind = rec.speakType === SPEAK.private ? "private" : "channel";
+      return { kind, channel: rec.speakType, from: rec.sender, text: rec.text, color: COLORS[kind] };
+    }
+    const speaker = world.creatures.get(rec.speakerId);
+    if (speaker && BUBBLE_ONLY.has(speaker.kind)) return null;
+    const who = rec.speakerId === world.meId ? world.me.name : speaker?.name || "?";
+    const kind = rec.speakType === SPEAK.yell ? "yell" : rec.speakType === SPEAK.whisper ? "whisper" : "say";
+    const v = verb(kind === "yell" ? "CharYells" : kind === "whisper" ? "CharWhispers" : "CharSays");
+    return { kind, from: who, verb: v, text: rec.text, color: COLORS[kind], speakerId: rec.speakerId, npc: speaker?.kind === "npc" };
+  }
+  if (rec.type === "Message") {
+    // only the messages the client has a text for (or a GM's own line): the others are the client's own business
+    // (a panel, a sound, a refresh), never a chat line of their own
+    const m = table?.messages?.[String(rec.kind)];
+    const own = PAGE_TEXT[rec.kind];
+    if (own && !(m && (m[lang] || m.en))) return { kind: "event", from: null, text: `${prefix(lang, "event")} ${own[lang] || own.en}`, color: COLORS.system };
+    if (rec.kind !== MSG_SERVER_WRITTEN && !(m && (m[lang] || m.en))) return null;
+    const text = messageText(rec, table, lang);
+    if (!text) return null;
+    // the desktop's Event tab: "(Event) You are dead." (its own prefix word: EnumTranslations EventEvent)
+    return { kind: "event", from: null, text: `${prefix(lang, "event")} ${text}`, color: COLORS.system };
+  }
+  return null;
+}
+
+// what the player typed -> a SpeakRequest's (kind, text, to): "#w text" whispers, "#y text" yells,
+// "*name* text" a private line, anything else said aloud
+export function parseInput(s) {
+  const t = s.trim();
+  if (!t) return null;
+  let m = /^#y\s+(.+)$/i.exec(t);
+  if (m) return { kind: SPEAK.yell, text: m[1] };
+  m = /^#w\s+(.+)$/i.exec(t);
+  if (m) return { kind: SPEAK.whisper, text: m[1] };
+  m = /^\*([^*]+)\*\s+(.+)$/.exec(t);
+  if (m) return { kind: SPEAK.private, to: m[1].trim(), text: m[2] };
+  return { kind: SPEAK.say, text: t };
+}
+
+// the server's flood limit, mirrored so a line is never dropped by it: FLOOD_LINES in FLOOD_SECONDS a channel
+export class Flood {
+  constructor(lines = 5, seconds = 3, now = () => Date.now()) { this.lines = lines; this.ms = seconds * 1000; this.now = now; this.sent = {}; }
+  wait(kind) {
+    const q = (this.sent[kind] ||= []), t = this.now();
+    while (q.length && t - q[0] >= this.ms) q.shift();
+    return q.length < this.lines ? 0 : this.ms - (t - q[0]);
+  }
+  note(kind) { (this.sent[kind] ||= []).push(this.now()); }
+}

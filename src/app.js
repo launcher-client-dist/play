@@ -1,0 +1,832 @@
+// The page: the runtime config, the login, the world. Goal 1: show the world, walk and see.
+import { GameSession, gameLang } from "./client.js";
+import { Reconnector } from "./net/reconnect.js";
+import { keyDirection } from "./world/facing.js";
+import { LoginApi } from "./net/login.js";
+import { checkSignup } from "./net/signup.js";
+import { Grid } from "./world/grid.js";
+import { findPath, corners, layerNear, PathFollower } from "./world/path.js";
+import { LiveWalls } from "./world/livewalls.js";
+import { createView, STAND } from "./view/scene.js";
+import { configUrl } from "./config.js";
+import { AssetStore } from "./world/assets-cache.js";
+import { loadUi } from "./ui/font.js";
+import { Hud } from "./ui/hud.js";
+import { ChatBox } from "./ui/chatbox.js";
+import { COLORS } from "./ui/chat.js";
+import { BubbleStack, composeBubble } from "./ui/bubbles.js";
+import { NpcTalk } from "./ui/talk.js";
+import { Fight } from "./ui/fight.js";
+import { Inventory } from "./ui/inventory.js";
+import { Tooltips } from "./ui/tooltip.js";
+import "./net/lookrecs.js";   // (the look answers join the table)
+import { MELEE_REACH, leftClickOnCreature } from "./world/fight.js";
+import { CLIENT_VERSION } from "./version.js";
+import { versionTicket, STATUS_OUTDATED } from "./net/ticket.js";
+import { Screens } from "./ui/login.js";
+import { loadLook } from "./ui/look.js";
+import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES } from "./ui/words.js";
+import { checkName } from "./net/charname.js";
+import { Loading } from "./ui/loading.js";
+import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
+import { fullscreenButton, holdScreen, canFullscreen, goFullscreen } from "./ui/install.js";
+import { TouchWalk } from "./ui/touchwalk.js";
+import { TouchCam } from "./ui/touchcam.js";
+import { DeskCam } from "./ui/deskcam.js";
+import { openPlayerMenu, hasPlayerMenu, onPlayerMenu } from "./ui/playermenu.js";
+import { DepotUse } from "./ui/depotuse.js";
+import { MarketWindow } from "./ui/market.js";
+import { MarketLink } from "./net/marketrecs.js";
+import { dockSideButtons } from "./ui/dock.js";
+import { feedbackLink } from "./ui/feedback.js";
+import { menuIcons, setLabel } from "./ui/menu.js";
+import { CraftUse } from "./ui/craftuse.js";
+import { PropUse } from "./ui/propuse.js";
+import { taggedWellAt, LinksPack } from "./world/links.js";
+import { HouseSign } from "./ui/housesign.js";
+import { HouseWindow } from "./ui/housewin.js";
+import { ShopWindow } from "./ui/shop.js";
+import { StatsSheet } from "./ui/stats.js";
+import { TraitWindow } from "./ui/traits.js";
+import { SpellWindow } from "./ui/spells.js";
+import { Social } from "./world/social.js";
+import { SocialMenu } from "./ui/socialmenu.js";
+import { TradeWindow } from "./ui/tradewin.js";
+import { FriendsPanel } from "./ui/friends.js";
+import { Skills } from "./world/skills.js";
+import { SkillPanel } from "./ui/skillpanel.js";
+import { Fishing } from "./world/fishing.js";
+import { FishUi } from "./ui/fishing.js";
+import { QuestLog } from "./world/questlog.js";
+import { QuestPanel } from "./ui/questpanel.js";
+import { isTrader } from "./world/shop.js";
+import { wheelZoom, clampZoom } from "./view/deskzoom.js";
+
+markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
+
+// the page's language: ?lang=pt-BR|es|en (as the game's below), else the browser's
+const L = pageLang();
+document.documentElement.lang = { pt: "pt-BR", es: "es", en: "en" }[L];
+// the game's language for the NPCs' trees (EnterGame's): ?lang=pt-BR|es|en, else the browser's
+const GAME_LANG = gameLang(new URLSearchParams(location.search).get("lang") || navigator.language || "pt");
+const T = {
+  pt: { title: "Opengea", login: "Conta", password: "Senha", character: "Personagem", charId: "Id do personagem", enter: "Entrar",
+    connecting: "Conectando…", entering: "Entrando no mundo…", noConfig: "Em breve no navegador.",
+    choose: "Escolha o personagem", leave: "Sair",
+    ended: "Desconectado", again: "Entrar de novo", reconnecting: "Conexão perdida. Reconectando…", nextIn: "próxima tentativa em",
+    back: "Reconectado.", gaveUp: "Não foi possível reconectar.", tryAgain: "Tentar de novo", lookLight: "Visual leve", lookFull: "Visual completo", loading: "Carregando o mapa…", noRoute: "Sem caminho até lá",
+    level: "Nv", floor: "Andar", surface: "Superfície", chatHint: "Enter: falar · #y gritar · *nome* privado",
+    noMana: "Mana insuficiente.", notInPz: "Não é possível atacar aqui.",
+    inventory: "Inventário (I)", armor: "Armadura", defense: "Defesa", damage: "Dano", weight: "Peso", close: "Fechar", up: "Voltar", lostExp: "Experiência perdida: {0}", lostLevels: "Níveis perdidos: {0}",
+    toTemple: "Voltando ao templo…", atTemple: "No templo. Voltando à vida…",
+    outdated: "Esta versão do jogo está desatualizada.", outdatedHow: "Atualize a página para jogar com a versão nova.",
+    reload: "Atualizar a página", outdatedHard: "Se continuar aparecendo, aguarde alguns minutos ou use Ctrl+F5.", updated: "O jogo foi atualizado: recarregue a página.",
+    turn: "Gire o celular", turnWhy: "O jogo é feito para a tela deitada.", stayPortrait: "Jogar em pé", fullscreen: "Tela cheia" },
+  en: { title: "Opengea", login: "Account", password: "Password", character: "Character", charId: "Character id", enter: "Enter",
+    connecting: "Connecting…", entering: "Entering the world…", noConfig: "Coming soon to the browser.",
+    choose: "Choose a character", leave: "Leave",
+    ended: "Disconnected", again: "Enter again", reconnecting: "Connection lost. Reconnecting…", nextIn: "next try in",
+    back: "Reconnected.", gaveUp: "Could not reconnect.", tryAgain: "Try again", lookLight: "Light look", lookFull: "Full look", loading: "Loading the map…", noRoute: "No way there",
+    level: "Lv", floor: "Floor", surface: "Surface", chatHint: "Enter: say · #y yell · *name* private",
+    noMana: "Not enough mana.", notInPz: "You cannot attack here.",
+    inventory: "Inventory (I)", armor: "Armor", defense: "Defense", damage: "Damage", weight: "Weight", close: "Close", up: "Up", lostExp: "Experience lost: {0}", lostLevels: "Levels lost: {0}",
+    toTemple: "Going back to the temple…", atTemple: "At the temple. Coming back to life…",
+    outdated: "This version of the game is out of date.", outdatedHow: "Reload the page to play the new version.",
+    reload: "Reload the page", outdatedHard: "If it keeps showing, wait a few minutes or press Ctrl+F5.", updated: "The game was updated: reload the page.",
+    turn: "Turn your phone", turnWhy: "The game is made for a sideways screen.", stayPortrait: "Play upright", fullscreen: "Full screen" },
+  es: { title: "Opengea", login: "Cuenta", password: "Contraseña", character: "Personaje", charId: "Id del personaje", enter: "Entrar",
+    connecting: "Conectando…", entering: "Entrando al mundo…", noConfig: "Pronto en el navegador.",
+    choose: "Elige el personaje", leave: "Salir",
+    ended: "Desconectado", again: "Entrar de nuevo", reconnecting: "Conexión perdida. Reconectando…", nextIn: "próximo intento en",
+    back: "Reconectado.", gaveUp: "No se pudo reconectar.", tryAgain: "Intentar de nuevo", lookLight: "Aspecto ligero", lookFull: "Aspecto completo", loading: "Cargando el mapa…", noRoute: "No hay camino hasta allí",
+    level: "Nv.", floor: "Piso", surface: "Superficie", chatHint: "Enter: hablar · #y gritar · *nombre* privado",
+    noMana: "Maná insuficiente.", notInPz: "No puedes atacar aquí.",
+    inventory: "Inventario (I)", armor: "Armadura", defense: "Defensa", damage: "Daño", weight: "Peso", close: "Cerrar", up: "Volver", lostExp: "Experiencia perdida: {0}", lostLevels: "Niveles perdidos: {0}",
+    toTemple: "Volviendo al templo…", atTemple: "En el templo. Volviendo a la vida…",
+    outdated: "Esta versión del juego está desactualizada.", outdatedHow: "Recarga la página para jugar con la versión nueva.",
+    reload: "Recargar la página", outdatedHard: "Si sigue apareciendo, espera unos minutos o usa Ctrl+F5.", updated: "El juego se actualizó: recarga la página.",
+    turn: "Gira el celular", turnWhy: "El juego está hecho para la pantalla horizontal.", stayPortrait: "Jugar en vertical", fullscreen: "Pantalla completa" },
+}[L];
+
+const $ = (sel) => document.querySelector(sel);
+const h = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "class") n.className = v;
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) n.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return n;
+};
+
+async function loadConfig() {
+  const url = configUrl(location.search, location.href);
+  if (!url) return null;
+  try {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
+}
+
+// the screens before the world (ui/login.js: the real client's title and login look) in the page's language
+const LANG = pageLang();
+const screens = new Screens(document.getElementById("screen"), LANG);
+const W = WORDS[LANG] || WORDS.en;
+let uiPack = null;   // the game's UI pack (ui/look.js), once it came: its messages give the server's refusals their words
+// the world links' pack (world/links.js): asked for at once, so it is in by the time the world shows; none yet: no
+// links, and it tries again
+const linksPack = new LinksPack();
+linksPack.start();
+
+const httpOf = (e) => /^HTTP (\d+)/.exec(e.message)?.[1] | 0 || (e.message === "busy" ? 429 : undefined);
+const charWords = { codes: CHAR_CODES, fallback: "charFail" };
+
+// the account's characters (the login service); one: straight in; several: the client's character list, with the way to
+// a new character while the account has a free slot; none: the new-character form first
+async function pickCharacter(cfg, creds) {
+  if (cfg.mode === "direct") return creds;
+  const api = new LoginApi(cfg.loginUrl);
+  let r;
+  try { r = await api.signin(creds.login, creds.password); }
+  catch (e) { throw Object.assign(e, { http: httpOf(e) }); }
+  if (!r || r.StatusCode !== 0) throw Object.assign(new Error(`Signin: ${r ? r.StatusCode : "?"}`), { code: r ? r.StatusCode : null });
+  const slots = Number.isFinite(r.CharacterSlots) ? r.CharacterSlots : Infinity;
+  let chars = (await api.characters()) || [];
+  if (chars.length === 1) return { ...creds, name: chars[0].Name, id: chars[0].Id };
+  return new Promise((resolve, reject) => {
+    const enter = (c) => resolve({ ...creds, name: c.Name, id: c.Id });
+    const list = (notice = "", chosen = 0) => screens.characters(chars, enter,
+      { notice, chosen, onCreate: chars.length < slots ? () => form() : null });
+    // back from the form: to the list, or (no character yet) to the login
+    const back = () => (chars.length ? list() : reject(Object.assign(new Error("back to the login"), { back: true })));
+    let worlds = null, busy = false;
+    const form = async (error = "", keep = {}) => {
+      if (!worlds) worlds = (await api.worlds().catch(() => null)) || [];
+      screens.newCharacter({ worlds, error, keep, notice: chars.length ? "" : W.firstChar, onBack: back, onSubmit: create });
+    };
+    // one request at a time; the name asked first (as the desktop does), then the character made, then the list read again
+    const create = async (v) => {
+      if (busy) return;
+      const keep = { name: v.name, female: v.female, world: v.world };
+      const { name, code } = checkName(v.name, uiPack?.bannedWords);
+      if (code) { form(loginError({ code }, LANG, null, charWords).text, keep); return; }
+      busy = true;
+      screens.status(W.creatingChar);
+      try {
+        const free = await api.checkName(name);
+        if (free !== 0) { form(loginError({ code: free }, LANG, null, charWords).text, keep); return; }
+        const made = await api.createCharacter({ name, gender: v.female, world: v.world });
+        if (!made || made.StatusCode !== 0) { form(loginError({ code: made ? made.StatusCode : null }, LANG, null, charWords).text, keep); return; }
+        // (the list read again; if that read fails, the character is made all the same: it is listed from the answer)
+        chars = (await api.characters().catch(() => null)) || [...chars, made];
+        const at = chars.findIndex((c) => c.Id === made.Id);
+        list(W.charCreated, at < 0 ? chars.length - 1 : at);
+      } catch (e) {
+        console.warn("create character:", e.message);
+        const http = httpOf(e);
+        if (http === 401) { reject(Object.assign(new Error("the sign-in ended"), { sessionEnded: true })); return; }
+        form(loginError({ http, name: e.name, message: e.message }, LANG, null, charWords).text, keep);
+      } finally { busy = false; }
+    };
+    if (chars.length) list(); else form();
+  });
+}
+
+async function main() {
+  const cfg = await loadConfig();
+  // no server for this page yet (the public site before its config): the placeholder it always showed
+  if (cfg && cfg.gameUrl) uiPack = await loadLook(cfg);   // (the game's look first: the login wears it)
+  if (!cfg || !cfg.gameUrl) { uiPack = await loadLook(cfg || {}); screens.soon(); return; }
+  const q = new URLSearchParams(location.search);
+  if (cfg.viewer === true && q.get("at")) { await viewer(cfg, q); return; }
+  // the start-up gate, as the desktop client passes it before its main screen: our version to the login service
+  const outdatedScreen = () => screens.outdated();
+  if (await outdated(cfg)) { outdatedScreen(); return; }
+  const go = async (creds, err) => {
+    try {
+      screens.status(W.connecting);
+      const ch = await pickCharacter(cfg, creds);
+      screens.status(W.entering);
+      await play(cfg, ch);
+    } catch (e) {
+      if (e.back) { showLogin(); return; }   // (the new-character form's way back, for an account with no character yet)
+      console.warn(e);
+      // the server's refusal notice (noticeSubprotocol on and agreed): an outdated client gets the update screen
+      if (e.notice && e.notice.reason === "client_outdated") { window.__og_refused = e.notice; outdatedScreen(); return; }
+      // the failure in the game's own words (ui/words.js), never a raw code
+      const why = loginError(e, LANG, uiPack?.messages);
+      if (why.key === "outdated") { outdatedScreen(); return; }
+      showLogin({ error: why.text });
+    }
+    void err;
+  };
+  // the login screen, with the way to a new account when the page talks to a login service
+  const showLogin = (extra = {}) => screens.login({ direct: cfg.mode === "direct", onSubmit: (c) => go(c),
+    onCreate: cfg.mode === "direct" ? null : () => showCreate(), ...extra });
+  const showCreate = (error = "", keep = {}) => screens.create({ error, keep, onBack: () => showLogin(), onSubmit: (v) => createAccount(v) });
+  // one request at a time, never retried by the page: a refusal (a busy service included) goes back to the form, the
+  // passwords cleared, and the player decides when to send again
+  let creatingAccount = false;
+  const accountWords = { codes: ACCOUNT_CODES, fallback: "createAccFail" };
+  const createAccount = async (v) => {
+    if (creatingAccount) return;
+    const keep = { login: v.login, email: v.email };
+    const bad = checkSignup(v);
+    if (bad) { showCreate(W[bad.key], keep); return; }
+    creatingAccount = true;
+    screens.status(W.creating);
+    let code;
+    try { code = await new LoginApi(cfg.loginUrl).signup(v.login.trim(), v.password, v.email.trim()); }
+    catch (e) {
+      console.warn("create account:", e.message);   // (the message only: "HTTP 500", "busy", a network failure)
+      const http = /^HTTP (\d+)/.exec(e.message)?.[1] | 0 || (e.message === "busy" ? 429 : undefined);
+      showCreate(loginError({ http, name: e.name, message: e.message }, LANG, null, accountWords).text, keep);
+      return;
+    } finally { creatingAccount = false; }
+    if (code === 0) { showLogin({ account: v.login.trim(), notice: W.created }); return; }
+    showCreate(loginError({ code }, LANG, null, accountWords).text, keep);
+  };
+  showLogin();
+}
+
+// The version ticket (net/ticket.js) to the login service: true when it answers 426 (older than the server's minimum).
+// A service that cannot be reached is not a refusal: the sign-in that follows says what is wrong.
+// The version sent is the code's own constant, never the config's: after a deploy a browser may still run the old code
+// (Pages lets it keep the scripts up to 10 minutes) with the new config. A config naming another version than the code
+// means exactly that: the update screen, without asking the service.
+async function outdated(cfg) {
+  const version = CLIENT_VERSION;
+  if (cfg.clientVersion && cfg.clientVersion !== CLIENT_VERSION) {
+    window.__og_gate = { version, code: null, stale: cfg.clientVersion };
+    return true;
+  }
+  if (!cfg.loginUrl) return false;
+  try {
+    const code = await new LoginApi(new URL(cfg.loginUrl, location.href).href).startGate(versionTicket(version));
+    window.__og_gate = { version, code };
+    return code === STATUS_OUTDATED;
+  } catch (e) {
+    console.warn("version check:", e.message);
+    window.__og_gate = { version, code: null, error: e.message };
+    return false;
+  }
+}
+
+// a record that did not decode: the game was updated under this page; a banner over the world asks for a reload
+function updateBanner(why) {
+  console.warn("the game was updated under this page:", why);
+  const b = $("#banner");
+  b.replaceChildren(h("span", { class: "og-outline" }, T.updated), h("button", { class: "og-btn og-btn-small og-outline", onclick: () => location.reload() }, T.reload));
+  b.dataset.why = why;
+  b.hidden = false;
+}
+
+async function play(cfg, ch) {
+  const log = (t) => console.log(t);
+  const s = new GameSession(cfg, { log, lang: GAME_LANG });
+  const social = new Social(s.world);   // (world/social.js: from the first record: the friends list comes with the login)
+  // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
+  // and the quest rows come right after the login)
+  const skills = new Skills(s.world), questLog = new QuestLog(s.world);
+  // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
+  const fishing = new Fishing(s.world, { lang: L });
+  let fishUi = null, fishItems = null;   // (its window comes with the view; the items' names and pictures with the assets site's ui)
+  // the Market (net/marketrecs.js): its hello comes with the login, so the link listens from the first record
+  const market = new MarketLink({ send: (recs) => s.conn?.send(recs) });
+  s.world.on((rec) => market.onRecord(rec));
+  s.onUpdate = updateBanner;
+  const entered = await s.enter(ch);
+  $("#screen").hidden = true;
+  const root = $("#world");
+  root.hidden = false;
+  const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
+  const { view, grid, stream, cutAt, store, assetsBase } = await worldView(cfg, root);
+  portrait(root, view);
+  // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
+  // gate opened, a wall raised: world/livewalls.js)
+  const liveWalls = new LiveWalls();
+  const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => s.world.items.values(), () => s.walker.predicted() || s.world.pos);
+  const follower = new PathFollower(s.walker);
+  follower.onEnd = () => view.mark(null);
+  follower.cellAt = planCellAt;   // (straight lines where the way is clear; a refused step re-plans)
+  const hud = root.querySelector(".hud"), status = root.querySelector(".status");
+  const leave = root.querySelector(".leave");
+  leave.textContent = T.leave;
+  // the community's feedback link in the toolbar (a phone: moved into the side column by ui/dock.js)
+  root.querySelector(".toolbar").append(feedbackLink(L, "feedback-button og-btn og-btn-small og-outline"));
+  // Leaving: LeaveGame, and the server saves and closes the link; then back to the login form (below, at the close). In
+  // battle the server refuses (its CantLogout line shows in the chat) and the game goes on. A link already cut: just go.
+  leave.onclick = () => {
+    if (!s.conn || s.conn.closed) { location.reload(); return; }
+    s.leave();
+    setTimeout(() => { if (s.leaving && !s.conn.closed) s.close(); }, 3000);   // (no answer at all: close it ourselves)
+  };
+  window.__og = { session: s, view, grid, store, cutAt, liveWalls, me: () => s.walker.predicted() };   // (for the tests' pictures and the console)
+  // a touch device: the fullscreen button in the toolbar, the screen kept on while in the world (ui/install.js)
+  if (TOUCH) {
+    const fsb = fullscreenButton(T.fullscreen);
+    if (fsb) root.querySelector(".toolbar").append(fsb);
+    window.__og.wake = holdScreen();
+  }
+  // the HUD and the chat in the game's pieces (the assets site's ui/); without them the plain line stays
+  let gameHud = null, uiFont = null;
+  // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
+  const dbg = root.querySelector(".dbg");
+  const debug = new URLSearchParams(location.search).has("debug") || cfg.debug === true;
+  dbg.hidden = !debug;
+  const bubbles = new BubbleStack();
+  const bubbleKeys = new Map();
+  // a stock NPC's lines come from its tree on this page (the server sends none): in the chat and over its head
+  const talk = new NpcTalk((recs) => s.conn.send(recs), s.world, {
+    onLine: (id, text) => {
+      const n = s.world.creatures.get(id);
+      chatBox?.add({ kind: "say", from: n?.name || "?", verb: "", text, color: COLORS.say, speakerId: id, npc: true, talk: true });
+      bubbles.add(id, text, "say", performance.now() / 1000);
+    },
+    hurt: () => { const m = s.world.me; return !!m?.maxHealth && m.health < m.maxHealth / 2; },
+    onTrade: (id) => shop?.show(id),   // a trade node (or, with no tree, the trade word): the NPC's shop window (ui/shop.js)
+    trader: isTrader,
+    // the scripts' outputs (ui/npcscript.js): a central message (the toast), the lower one (a system line), a map note
+    // (the minimap draws them), in the trees' language
+    lang: GAME_LANG,
+    onCentral: (text) => fight?.toast(text),
+    onLower: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }),
+    onNote: () => gameHud?.setNotes(talk.notes()),
+  });
+  window.__og.talk = talk;
+  // what is said aloud shows over its speaker's head (say, yell, whisper: not the channels)
+  s.world.on((rec) => {
+    if (rec.type === "NpcDef" && talk.defArrived()) chatBox?.drawWords();   // the tree of the NPC being talked to is here: greet by it
+    if (rec.type === "NpcScript" && talk.stock) chatBox?.drawWords();         // (its scripts: the greeting that waited for them)
+    if (rec.type === "EnterGame") gameHud?.setNotes(talk.notes());           // this character's map notes (the page's storage)
+    if (rec.type === "CreatureSpeak" && !rec.channel && rec.speakType >= 1 && rec.speakType <= 3)
+      bubbles.add(rec.speakerId, rec.text, rec.speakType === 3 ? "yell" : rec.speakType === 2 ? "whisper" : "say", performance.now() / 1000);
+    if (talk.active) chatBox?.drawWords();
+  });
+  let chatBox = null, bannedWords = null;   // (the desktop's family-name word lists, once the ui data came)
+  loadUi(assetsBase).then((ui) => {
+    uiFont = ui.font;
+    view.setFont(ui.font);
+    window.__og.houses?.setBannedWords(ui.bannedWords);   // (the house window may come first: it asks again when it is built)
+    bannedWords = ui.bannedWords;
+    gameHud = new Hud(hud, ui, { T, lang: L, tilesBase: cfg.tilesBase || "https://map.opengea.tech/tiles/" });
+    chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk });
+    window.__og.hud = gameHud;
+    if (s.world.entered) gameHud.setNotes(talk.notes());
+    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH });
+    window.__og.fight = fight;
+    // the spell window (ui/spells.js): the known spells in the game's tabs, the bar's slots filled from it (J, the
+    // menu's button, a click on a slot)
+    window.__og.spells = new SpellWindow(root, s, fight, { ui, lang: L, toolbar: root.querySelector(".toolbar"), touch: TOUCH, skills,
+      say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
+    // the items' names in the page's language (Spanish too: the items' table has it)
+    const itemLang = L;
+    inventory = window.__og.inventory = new Inventory(root, view, s, ui, { lang: itemLang, T, standable, STAND });
+    // the tooltips (ui/tooltip.js): items and creatures under the mouse, Alt for the look; a phone: the sheet and the card
+    tips = window.__og.tips = new Tooltips(root, s, view, { items: ui.items || {}, lang: itemLang, touch: TOUCH, inventory });
+    inventory.tips = tips;
+    shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang });
+    stats = window.__og.stats = new StatsSheet(root, s, { lang: L });
+    // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here)
+    window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
+      say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
+    // another player's menu, the trade window, the friends list (world/social.js's state)
+    trade = window.__og.trade = new TradeWindow(root, s, social, inventory, { lang: itemLang,
+      say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
+    inventory.trade = trade;
+    window.__og.playerMenu = new SocialMenu(root, s, social, { grid, lang: L,
+      attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } } });
+    friends = window.__og.friends = new FriendsPanel(root, root.querySelector(".toolbar"), s, social, { lang: L });
+    window.__og.social = social;
+    fishItems = { items: ui.items || {}, itemIcon: ui.itemIcon };   // (the catch's card: its picture and name)
+    if (fishUi) Object.assign(fishUi, fishItems);
+    skillPanel = window.__og.skills = new SkillPanel(root, root.querySelector(".toolbar"), s, skills, { lang: L, ui, items: ui.items || {},
+      say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
+    quests = window.__og.quests = new QuestPanel(root, root.querySelector(".toolbar"), questLog, { lang: L });
+    window.__og.questLog = questLog;
+    // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
+    marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, s, lang: L,
+      toolbar: root.querySelector(".toolbar"),
+      say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
+    // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
+    window.__og.menuIcons = menuIcons(root, ui, L);
+  }).catch((e) => console.warn("ui:", e.message));
+  // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
+  // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
+  let tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
+  let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
+  window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
+  view.canvas.addEventListener("mousemove", (ev) => { mouse = [ev.clientX, ev.clientY]; });
+  function cursor() {
+    const p = mouse && view.pick(mouse[0], mouse[1], standable);
+    return p ? { x: Math.round(p.x), y: p.y + STAND, z: Math.round(p.z) } : null;
+  }
+
+  // ---- input
+  const held = new Set();
+  // the camera under the mouse and the keys (ui/deskcam.js): right-drag turns it, Q/E turn it by eased 45-degree steps
+  const deskCam = window.__og.deskCam = new DeskCam(view.S).attach(view.canvas);
+  const MOVE = { w: [1, 0], arrowup: [1, 0], s: [-1, 0], arrowdown: [-1, 0], d: [0, 1], arrowright: [0, 1], a: [0, -1], arrowleft: [0, -1] };
+  const keyDir = () => {
+    let f = 0, r = 0;
+    for (const k of held) { const m = MOVE[k]; if (m) { f += m[0]; r += m[1]; } }
+    if (!f && !r) return null;
+    return keyDirection(f, r, view.S.yaw);
+  };
+  addEventListener("keydown", (ev) => {
+    if (ev.target instanceof HTMLInputElement) return;
+    const k = ev.key.toLowerCase();
+    if (MOVE[k]) { held.add(k); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
+    deskCam.keyDown(k);
+  });
+  addEventListener("keyup", (ev) => { held.delete(ev.key.toLowerCase()); deskCam.keyUp(ev.key.toLowerCase()); });
+  // a touch device: a finger held or dragged on the world walks toward it (ui/touchwalk.js); a tap stays a tap
+  // A finger held still on a creature shows its look in a card (the desktop's Alt and the mouse over it); a monster is
+  // attacked too (the desktop's attack click, as before). A tap keeps its meaning (a player's menu, an NPC's talk, an attack).
+  const touchWalk = TOUCH ? new TouchWalk(view.canvas, view, { onStart: () => { follower.stop("finger"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); view.mark(null); },
+    creatureAt: (x, y) => { const id = view.pickEntity(x, y, s.world.meId, 8); return id != null && s.world.creatures.has(id) ? id : null; },
+    onLongPress: (id, x, y) => {   // a long press only looks (players, NPCs and monsters alike); a tap on a monster attacks
+      tips?.lookCard(id, x, y);
+      navigator.vibrate?.(15);
+    } }) : null;
+  // the depot (ui/depotuse.js): a click or a tap on a depot chest walks to its spot and opens it; the Depot button
+  const depotUse = window.__og.depot = new DepotUse({ view, s, routeTo, follower, root,
+    say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); }, lang: L });
+  window.__og.dock = dockSideButtons(root, undefined, { lang: L });   // (a phone: the bag, the menu and the depot in one column, the rest folded in the menu; a desktop: where each was made)
+  // the house signs (ui/housesign.js): a click or a tap on one looks at it; its window (ui/housewin.js) comes with the server's answer
+  const houseSign = window.__og.houseSign = new HouseSign({ view, s, routeTo, follower, lang: L,
+    say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
+  const houseWin = window.__og.houses = new HouseWindow(root, s, { lang: L, words: bannedWords });
+  const craftUse = window.__og.craft = new CraftUse({ view, s, skip: ([x, y, z]) => taggedWellAt(x, y, z) });   // (a right click or a close tap on a fire, a well or a cauldron; a tagged well is a world link: ui/propuse.js)
+  // the map's doors, chests and world links (ui/propuse.js): a right click or a tap on one walks next to it and uses it; a live
+  // creature or an item on the ground under the pointer keeps its own right click (the attack, the item's use)
+  window.__og.links = linksPack;
+  const propUse = window.__og.props = new PropUse({ view, s, routeTo, follower, lang: L, onLink: () => linksPack.refresh(),
+    busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return (id != null && s.world.creatures.get(id)?.health !== 0) || view.pickItem(ev.clientX, ev.clientY) != null; },
+    say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
+  window.__og.touchWalk = touchWalk;
+  // fishing (ui/fishing.js): a right click or a tap on a spot's rings fishes there, walking into reach first; the bite's
+  // bar over our head, the key F (a phone: the Hook button)
+  fishUi = window.__og.fishing = new FishUi(root, view, s, { model: fishing, follower, touch: TOUCH, lang: L, ...(fishItems || {}),
+    approach: (from, t) => { const l = layerNear(planCellAt(t.x, t.z), t.y); if (!l || l.bad) return null; const path = findPath(planCellAt, from, { x: t.x, z: t.z, y: l.stand }); return path ? { path } : null; },
+    busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return id != null && s.world.creatures.get(id)?.health !== 0; },
+    say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
+  // two fingers: pinch zooms, a twist turns the camera (snapped to the keys' 45-degree steps when they lift)
+  window.__og.touchCam = TOUCH ? new TouchCam(view.canvas, view) : null;
+  window.__og.onPlayerMenu = onPlayerMenu; window.__og.hasPlayerMenu = hasPlayerMenu;   // (test hooks: a menu registered from the tests)
+  addEventListener("blur", () => { held.clear(); deskCam.clearKeys(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { held.clear(); follower.stop("hidden"); } });
+  view.canvas.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    view.S.zoom = wheelZoom(view.S.zoom, ev.deltaY);   // (the desktop's wheel: view/deskzoom.js)
+  }, { passive: false });
+  // The desktop attacks on a RIGHT click on a creature; a right click on the current target stops the attack. A right-drag is the camera's (ui/deskcam.js swallows the click that
+  // ends one); an NPC answers as a left click does (talk). A mouse's left click only selects; a finger's tap keeps attacking.
+  view.canvas.addEventListener("contextmenu", (ev) => {
+    const hit = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6);
+    const c = hit != null ? s.world.creatures.get(hit) : null;
+    if (!c || c.health === 0) return;   // (a dying creature: its corpse's right click is the inventory's)
+    ev.preventDefault();
+    if (c.kind === "npc") { talk.start(hit); chatBox?.drawWords(); return; }
+    if (fight) { fight.attack(hit); chase = true; chaseAt = 0; } else { gameHud?.setTarget(hit); view.setTarget(hit); }
+  });
+  view.canvas.addEventListener("click", (ev) => {
+    // a creature clicked: it becomes the target (its name and health in the HUD, a ring under it)
+    const hit = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, TOUCH ? 20 : 6);   // (a finger's tap: a wider box)
+    // a click: an NPC talks (its greeting; the keyword buttons open under the chat), a monster or a player is attacked;
+    // ctrl-click attacks anything the server lets us attack (an NPC included: the server refuses what it must)
+    const kindHit = hit != null ? s.world.creatures.get(hit)?.kind : null;
+    if (hit != null && kindHit === "npc" && !ev.ctrlKey) { talk.start(hit); chatBox?.drawWords(); return; }
+    // a desktop: Ctrl + click on another player opens that player's menu (the desktop client's own gesture)
+    if (hit != null && kindHit === "player" && ev.ctrlKey && hasPlayerMenu()) {
+      openPlayerMenu({ id: hit, name: s.world.creatures.get(hit)?.name || "", x: ev.clientX, y: ev.clientY });
+      return;
+    }
+    // a touch device: a tap on another player opens that player's menu (ui/playermenu.js: the town kit builds it), the
+    // player marked with the white "picked" ring; no attack, no walk (a desktop's click still attacks, as always)
+    if (hit != null && kindHit === "player" && TOUCH && !ev.ctrlKey && hasPlayerMenu()) {
+      const p = s.world.creatures.get(hit);
+      view.setTarget(hit, "select");
+      gameHud?.setTarget(hit);
+      openPlayerMenu({ id: hit, name: p?.name || "", x: ev.clientX, y: ev.clientY });
+      return;
+    }
+    if (hit != null) {
+      // a mouse: a left click only selects the creature (the white ring and its box); the attack is the right click's
+      // (the desktop's left click also walks to the clicked cell, so the creature's: the walk stops on the cell next to it)
+      if (leftClickOnCreature(TOUCH) === "select") {
+        chase = false; follower.stop("select"); view.setTarget(hit, "select"); gameHud?.setTarget(hit);
+        const cp = s.world.creatures.get(hit)?.pos, me0 = s.walker.predicted();
+        if (cp && me0) {
+          const cx = Math.round(cp.x), cz = Math.round(cp.z), r = routeTo(me0, { x: cx, z: cz, y: cp.y + STAND });
+          const path = r && r.path.length && r.x === cx && r.z === cz ? r.path.slice(0, -1) : r?.path;
+          if (path && path.length) follower.go(corners(path));
+        }
+        return;
+      }
+      if (fight) { fight.attack(hit); chase = true; chaseAt = 0; } else { gameHud?.setTarget(hit); view.setTarget(hit); }
+      return;
+    }
+    chase = false;
+    // a tap or a click on the ground lets go of a creature only looked at (the menu's white ring and box); an attack
+    // target stays until the fight ends it (a desktop: as always)
+    if (s.world.target == null && (!fight || fight.picked == null)) { gameHud?.setTarget(null); view.setTarget(null); }
+    // a touch device: a tap on a corpse opens its loot (the desktop's right click on it; a phone has no right click)
+    if (TOUCH && inventory) {
+      const cid = view.pickItem(ev.clientX, ev.clientY), ci = cid != null && view.isCorpse(cid) ? s.world.items.get(cid) : null;
+      if (ci) { inventory.use({ kind: "ground", pos: ci.pos }, { itemId: ci.id, itemType: ci.itemType }); return; }
+    }
+    if (depotUse.click(ev.clientX, ev.clientY)) return;
+    if (houseSign.click(ev.clientX, ev.clientY)) return;
+    if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && craftUse.use(ev.clientX, ev.clientY)) return;   // (not while an item waits for its cell)
+    if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && fishUi?.tap(ev.clientX, ev.clientY)) return;   // (a spot's rings: one tap casts)
+    if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && propUse.tap(ev.clientX, ev.clientY)) return;   // (a door or a chest: the desktop's right click)
+    depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel();
+    const me = s.walker.predicted();
+    const p = view.pick(ev.clientX, ev.clientY, standable);
+    if (!p || !me) return;
+    const route = routeTo(me, { x: Math.round(p.x), z: Math.round(p.z), y: p.y + STAND });
+    if (route && route.path.length) { follower.go(corners(route.path)); view.mark({ x: route.x, y: route.y - STAND, z: route.z }); }
+    else if (!route) { status.textContent = T.noRoute; setTimeout(() => (status.textContent = ""), 1500); }
+  });
+  // a hit on a top one can stand on (its cell has a layer at that height)
+  function standable(h) {
+    const l = layerNear(grid.cellAt(Math.round(h.x), Math.round(h.z)), h.y + STAND);
+    return !!l && !l.bad && Math.abs(l.stand - (h.y + STAND)) < 0.6;
+  }
+  // a route to the clicked cell, or (a wall, a table, a bench clicked) to the nearest cell around it one can stand on
+  function routeTo(from, t) {
+    const cellAt = planCellAt;
+    const tries = [[0, 0]];
+    for (let r = 1; r <= 2; r++) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++)
+      if (Math.max(Math.abs(dx), Math.abs(dz)) === r) tries.push([dx, dz]);
+    tries.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    for (const [dx, dz] of tries) {
+      const x = t.x + dx, z = t.z + dz, l = layerNear(cellAt(x, z), t.y);
+      if (!l || l.bad) continue;
+      const path = findPath(cellAt, from, { x, z, y: l.stand });
+      if (path) return { path, x, z, y: l.stand };
+    }
+    return null;
+  }
+
+  // ---- the map around us
+  let lastStream = 0;
+  stream(entered.pos);
+
+  // ---- the frame
+  let last = performance.now();
+  let ended = null;
+  // A cut link (a dropped Tunnel, a sleeping laptop, a tab the browser froze) is no end: back with a clean re-login of
+  // the same character (net/reconnect.js: 1 s, 2 s, 4 s ... 60 s, then a button). The server's own end (a kick, a
+  // takeover, a refusal) or our leaving is the end.
+  const netBanner = $("#netbanner");
+  const back = new Reconnector({
+    attempt: async () => { await s.reenter(); watchEnd(); return true; },
+    onState: (st) => {
+      window.__og_net = { ...st, downs: back?.downs, backs: back?.backs };
+      if (st.state === "up") {
+        netBanner.replaceChildren(h("span", {}, T.back));
+        setTimeout(() => { if (back.state === "up") netBanner.hidden = true; }, 2500);
+        return;
+      }
+      if (st.state === "gave-up") {
+        netBanner.replaceChildren(h("span", {}, T.gaveUp), h("button", { onclick: () => back.restart() }, T.tryAgain),
+          h("button", { onclick: () => location.reload() }, T.again));
+        netBanner.hidden = false;
+        return;
+      }
+      const left = st.state === "waiting" && st.inMs >= 2000 ? ` ${T.nextIn} ${Math.round(st.inMs / 1000)} s` : "";
+      netBanner.replaceChildren(h("span", {}, `${T.reconnecting} (${Math.min(st.tries + (st.state === "waiting" ? 1 : 0), st.max)}/${st.max})${left}`));
+      netBanner.hidden = false;
+    },
+  });
+  // The end of a link: our own leaving -> the login form, quietly (a fresh page: nothing of the session stays in memory);
+  // a cut -> the way back; anything else (the server's goodbye, a refusal) -> the "disconnected" screen.
+  const watchEnd = () => {
+    s.onEnd = (why) => {
+      if (s.leaving) { back.cancel(); console.log("left the game:", why); location.reload(); return; }
+      if (s.retryable) { console.warn("link cut:", why); back.dropped(why); return; }
+      ended = why;
+    };
+  };
+  watchEnd();
+  // back into view, or online again: check the link at once (a hidden or frozen tab may have lost it silently)
+  const checkLink = (why) => {
+    if (back.state === "waiting") { back.now(); return; }
+    if (back.state === "up" && s.conn && s.conn.stale(4000)) s.conn.drop(`${why}: nothing heard for a while`);
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkLink("back into view"); });
+  addEventListener("online", () => checkLink("online again"));
+  addEventListener("pageshow", () => checkLink("page shown again"));
+  function tick(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (ended) { root.hidden = true; screens.ended(ended); return; }
+    if (!loading.done) loading.update(view.stats(), grid.chunks.size);
+    const d = keyDir() || (touchWalk ? touchWalk.dir(s.walker.predicted()) : null);
+    if (d) s.walker.setDir(d[0], d[1]);
+    else if (!follower.active) s.walker.setDir(0, 0);
+    // chase: the attacked creature out of a swing's reach -> a route to it, again every 0.7 s while it moves
+    // (the creature picked until the server's SetTarget answers; its 0, the creature gone, or our death end the chase)
+    // the page walks only to a target the server confirmed (SetTarget): an attack refused (a protection zone, PvP off)
+    // never moves us; while the answer is pending the chase waits, and its end stops the walk it started
+    const w0 = s.world, pending = fight ? fight.pending() : false;
+    const tgt = chase && !w0.dead && w0.target != null ? w0.creatures.get(w0.target) : null;
+    const meNow = s.walker.predicted();
+    if (chase && !pending && (!tgt || w0.dead || tgt.health === 0)) {
+      chase = false;
+      if (chaseWalk && follower.active) follower.stop("chase over");
+      chaseWalk = false;
+    } else if (tgt && meNow) {
+      const far = Math.hypot(tgt.pos.x - meNow.x, tgt.pos.z - meNow.z);
+      if (far <= MELEE_REACH) { if (follower.active) follower.stop("in reach"); }
+      else if (now - chaseAt > 700) {
+        chaseAt = now;
+        const route = routeTo(meNow, { x: Math.round(tgt.pos.x), z: Math.round(tgt.pos.z), y: tgt.pos.y });
+        if (route && route.path.length) { follower.go(corners(route.path)); chaseWalk = true; }
+        lastChase = { far, route: route ? route.path.length : null, me: meNow, to: tgt.pos };
+      }
+    }
+    follower.tick(s.walker.predicted());
+    depotUse.tick(now);
+    marketWin?.tick(now);
+    houseSign.tick(now);
+    propUse.tick(now);
+    fishUi?.tick(now);
+    houseWin.tick();
+    s.walker.tick(now);
+    const me = s.walker.predicted() || entered.pos;
+    const w = s.world;
+    // the creatures on our floor (one deck down or a cave under us stays out of the picture, as in the game)
+    const list = [...w.creatures.values()].filter((c) => c.pos.y > me.y - 2.5 && c.pos.y < me.y + 3)
+      .map((c) => ({ id: c.id, name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
+        variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth }));
+    list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
+      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null });
+    view.syncEntities(list);
+    // the bubbles over the heads: redrawn only when a speaker's lines change
+    const t = now / 1000;
+    for (const id of new Set([...bubbles.ids(), ...bubbleKeys.keys()])) {
+      const lines = bubbles.active(id, t), key = lines.map((l) => `${l.kind}:${l.text}`).join("|");
+      if (bubbleKeys.get(id) === key) continue;
+      if (key) bubbleKeys.set(id, key); else bubbleKeys.delete(id);
+      view.setBubble(id, key || null, key && uiFont ? () => composeBubble(uiFont, lines, COLORS) : null);
+    }
+    if (talk.active) { talk.tick(me); if (!talk.active) chatBox?.drawWords(); }
+    shop?.tick();
+    stats?.draw();
+    trade?.tick();
+    friends?.tick();
+    skillPanel?.tick();
+    quests?.tick();
+    const shownMe = view.shown(w.meId) || me;
+    view.focus(shownMe);
+    view.setCut(cutAt(me));
+    if (now - lastStream > 500) { lastStream = now; stream(me); }
+    if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
+    view.frame(dt);
+    const where = `${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)}${s.conn.rtt != null ? `  ·  ${Math.round(s.conn.rtt)} ms` : ""}`;
+    if (gameHud) {
+      gameHud.update(w, me, { covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me") });
+      if (gameHud.targetId == null && (!fight || fight.picked == null)) view.setTarget(null);
+      if (debug) dbg.textContent = where;
+    } else {
+      const hp = w.me.maxHealth ? `${w.me.health}/${w.me.maxHealth}` : "";
+      hud.textContent = `${w.me.name || ""}  ♥ ${hp}${debug ? `  ·  ${where}  ·  ${w.creatures.size}` : ""}`;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+// The world's picture, shared by the game and the viewer: the view, the map's grid, the look ("full" by default: the
+// client's own look; "simplified": the light one, a toggle remembered in this browser), both from the assets site
+// (the config's "assetsBase", default assets.opengea.tech: world/assets-cache.js, kept in this browser's cache), the
+// streaming. The grid (the walk, the click routes, the cut) stays the map's (the config's "mapBase").
+async function worldView(cfg, root) {
+  const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
+  const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
+  const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
+  const [store, groundStore, actors] = await Promise.all([open("full"), open("simplified"), open("actors")]);
+  const grid = await new Grid(mapBase.href, { ground: groundStore }).init();
+  // the look: the full one, except on a phone or a slow device (the light one: a third of the draw calls), which gets
+  // the light look by default; the toolbar's button switches, and the player's choice is remembered and wins
+  const slow = typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
+  let mode = cfg.look === "simplified" || (!cfg.look && (PHONE || slow)) ? "simplified" : "full";
+  try { const saved = localStorage.getItem("og.look"); if (saved === "full" || saved === "simplified") mode = saved; } catch { /* no storage */ }
+  const full = store ? store.keys() : new Set();
+  if (!full.size) mode = "simplified";   // (no full look published there yet)
+  const look = { mode, store, actors };
+  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions() });
+  grid.onChunk = (c) => view.addChunk(c);
+  // the Simplified ground is fetched only where it is drawn: everywhere in "simplified", where no full chunk is in "full"
+  const ground = (key) => look.mode === "simplified" || !full.has(key);
+  // the chunks streamed around us: 2 chunks each way (25: 80 cells across). A phone: 1 each way (9: 48 cells; its
+  // landscape view spans ~30 at the character) and one more row ahead, where the camera looks far (12 chunks); the wide
+  // upright camera sees much further ahead, so it keeps 2. Dropped 2 chunks beyond.
+  const stream = (p) => {
+    const r = PHONE && !wideCamera ? 1 : 2;
+    grid.around(p.x, p.z, r, ground).catch((e) => console.warn("map", e));
+    if (r === 1) {
+      const y = (view.S.yaw * Math.PI) / 180;
+      grid.around(p.x + Math.sin(y) * 16, p.z + Math.cos(y) * 16, 1, ground).catch((e) => console.warn("map", e));
+    }
+    for (const c of grid.prune(p.x, p.z, r + 2)) view.dropChunk(c);
+  };
+  const btn = root.querySelector(".look");
+  const label = () => setLabel(btn, look.mode === "full" ? T.lookLight : T.lookFull);
+  if (btn) {
+    btn.hidden = !full.size;
+    label();
+    btn.onclick = () => {
+      view.setLook(look.mode === "full" ? "simplified" : "full");
+      try { localStorage.setItem("og.look", look.mode); } catch { /* no storage */ }
+      label();
+      stream({ x: view.S.x, z: view.S.z });
+    };
+  }
+  // a roof or a cave ceiling over a spot: what is above its head is cut (the game hides it near its character)
+  const cutAt = (me) => {
+    const cell = grid.cellAt(Math.round(me.x), Math.round(me.z));
+    const feet = me.y - STAND;
+    const over = cell && cell.cubes.some((c) => c.y - 1 > feet + 1.6);
+    return over ? feet + 2.4 : 1000;
+  };
+  return { view, grid, look, stream, cutAt, store, assetsBase };
+}
+
+// A phone held upright: the game is made for a sideways screen (its camera shows ~6 cells across on a 390-px-wide one).
+// A touch phone in portrait gets a "turn your phone" card; "play upright" dismisses it (remembered) and the camera opens
+// up to show at least 14 cells across. A narrow window with no touch (a desktop's, a test's) gets that camera at once.
+// ?portrait=card|wide forces one (the pictures of both).
+const PORTRAIT_CELLS = 14;
+let wideCamera = false;   // (the upright camera on: the streaming keeps its 2 chunks each way)
+function portrait(root, view) {
+  const forced = new URLSearchParams(location.search).get("portrait");
+  let upright = forced === "wide";
+  try { if (!forced && localStorage.getItem("og.portrait") === "upright") upright = true; } catch { /* no storage */ }
+  const card = h("div", { class: "turn-card", hidden: true },
+    h("div", { class: "turn-box og-panel" },
+      h("div", { class: "turn-icon", "aria-hidden": "true" }),
+      h("p", { class: "og-thick og-outline" }, T.turn),
+      h("p", { class: "og-outline turn-why" }, T.turnWhy),
+      // (Android: fullscreen, which also allows locking the screen sideways; an iPhone has neither)
+      canFullscreen() ? h("button", { type: "button", class: "og-btn og-btn-gold turn-fs og-outline", onclick: () => goFullscreen().then(fit) }, T.fullscreen) : null,
+      h("button", { type: "button", class: "turn-upright og-btn og-btn-small og-outline", onclick: () => {
+        upright = true;
+        try { localStorage.setItem("og.portrait", "upright"); } catch { /* no storage */ }
+        fit();
+      } }, T.stayPortrait)));
+  root.append(card);
+  const fit = () => {
+    const tall = innerHeight > innerWidth && innerWidth <= 520;
+    const cardOn = tall && (TOUCH || forced === "card") && !upright && forced !== "wide";
+    card.hidden = !cardOn;
+    wideCamera = tall && !cardOn;
+    view.setMinCells(wideCamera ? PORTRAIT_CELLS : null);
+  };
+  addEventListener("resize", fit);
+  fit();
+}
+
+// The viewer (local test configs only: "viewer": true): no login, the world at ?at=x,z or x,y,z (y: the top layer
+// there), ?yaw=, ?zoom=, ?look=full|simplified, ?cut=off, ?assets=<assets site>. For pictures and checks of the looks.
+async function viewer(cfg, q) {
+  $("#screen").hidden = true;
+  const root = $("#world");
+  root.hidden = false;
+  if (q.get("look")) cfg = { ...cfg, look: q.get("look") };
+  if (q.get("assets")) cfg = { ...cfg, assetsBase: q.get("assets") };   // (another assets site: the raw-against-compressed check)
+  try { localStorage.removeItem("og.look"); } catch { /* no storage */ }
+  const { view, grid, stream, cutAt, store } = await worldView(cfg, root);
+  view.setCover(false);   // (no character here: the look pictures show every wall)
+  const at = q.get("at").split(",").map(Number);
+  const p = { x: at[0], z: at[at.length - 1], y: at.length === 3 ? at[1] : null };
+  await grid.around(p.x, p.z, 0);
+  if (p.y == null) {
+    const c = grid.cellAt(Math.round(p.x), Math.round(p.z));
+    p.y = c && c.layers.length ? Math.max(...c.layers.map((l) => l.stand)) : STAND;
+  }
+  if (q.get("yaw")) view.S.yaw = +q.get("yaw");
+  if (q.get("zoom")) view.S.zoom = clampZoom(+q.get("zoom"));
+  root.querySelector(".hud").textContent = `${p.x}, ${p.y.toFixed(1)}, ${p.z}`;
+  root.querySelector(".leave").hidden = true;
+  view.focus(p);
+  stream(p);
+  window.__og = { view, grid, viewer: p, store };
+  let last = performance.now();
+  const tick = (now) => {
+    view.focus(p);
+    view.setCut(q.get("cut") === "off" ? 1000 : cutAt(p));
+    view.frame(Math.min(0.1, (now - last) / 1000));
+    last = now;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+main();

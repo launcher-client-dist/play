@@ -1,0 +1,93 @@
+// The menu's buttons drawn as the desktop client's icon buttons (the assets site's icons atlas, its "menu" group: the
+// framed squares of the desktop's button bar). A desktop browser (and a tablet) shows the icon alone, with the button's
+// name in a tooltip on hover or keyboard focus; a phone folds them behind one menu button (ui/dock.js), where each one
+// shows its icon and its name. Every icon button keeps its name for screen
+// readers (aria-label). Without the atlas's "menu" group (an older assets site) a button keeps its text, as before.
+
+import { FEEDBACK_WORDS } from "./feedback.js";
+
+// each button by its class -> the icon's key
+export const MENU_KEYS = {
+  "menu-button": "menu", look: "look", leave: "leave", "chat-toggle": "chat", "stats-button": "stats", "traits-button": "traits",
+  "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
+  "feedback-button": "feedback", "fs-button": "fullscreen",
+};
+
+// the buttons' names (the look's name is its current label: what a press switches to)
+export const MENU_WORDS = {
+  pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
+    depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", lookLight: "Visual leve", lookFull: "Visual completo" },
+  en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
+    depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", lookLight: "Light look", lookFull: "Full look" },
+  es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
+    depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", lookLight: "Aspecto ligero", lookFull: "Aspecto completo" },
+};
+// the keys that open the same windows (shown in the tooltip after the name)
+export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J" };
+// a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
+export const ICON_ELSEWHERE = { spells: ["spells", 18] };
+
+export const menuWords = (lang) => MENU_WORDS[lang] || MENU_WORDS.en;
+export const menuName = (key, lang) => menuWords(lang)[key] ?? key;
+export const tipFor = (key, name) => (HOTKEYS[key] ? `${name} (${HOTKEYS[key]})` : name);
+export const isIconized = (b) => !!b?.dataset?.menu;
+
+const mk = (cls) => { const e = document.createElement("span"); e.className = cls; return e; };
+
+// the button's name: its label, its tooltip and its screen-reader name; a button without its icon shows it as its text
+export function setLabel(b, name) {
+  if (!b) return;
+  const label = isIconized(b) ? b.querySelector(".menu-label") : null;
+  if (!label) { b.textContent = name; return; }
+  label.textContent = name;
+  b.setAttribute("aria-label", name);
+  b.dataset.tip = tipFor(b.dataset.menu, name);
+}
+
+// a small mark on the button's corner (the points to spend, the lines missed): its text, or "" for none. Kept on the
+// button (data-badge) so a button that gets its icon later shows it too.
+export function setBadge(b, text) {
+  const t = text || "";
+  if (!b?.dataset || b.dataset.badge === t) return;   // (unchanged: nothing written, no mutation for the menu's mark)
+  b.dataset.badge = t;
+  const s = b.querySelector?.(".menu-badge");
+  if (s) { s.textContent = t; s.hidden = !t; }
+}
+
+// one button -> its icon and its name (true when drawn). iconFor(key) -> the atlas's icon element or null; the
+// fullscreen button keeps its own drawn corners. Run again on a drawn button: nothing changes.
+export function iconize(b, key, iconFor, name) {
+  if (!b || isIconized(b)) return false;
+  const own = b.querySelector(".fs-icon");
+  const icon = iconFor(key) || own;
+  if (!icon) return false;
+  icon.classList.add("menu-glyph");
+  icon.setAttribute("aria-hidden", "true");
+  // (the button's other parts stay after the name: the chat's missed-lines count)
+  const keep = [...b.children].filter((c) => c !== icon && !c.classList.contains("menu-label") && !c.classList.contains("menu-badge"));
+  const label = mk("menu-label");
+  label.textContent = name;
+  const badge = mk("menu-badge");
+  badge.textContent = b.dataset.badge || "";
+  badge.hidden = !b.dataset.badge;
+  b.replaceChildren(icon, label, ...keep, badge);
+  b.classList.add("menu-icon");
+  b.dataset.menu = key;
+  b.removeAttribute("title");   // (the page's own tooltip shows the name: no second one from the browser)
+  b.setAttribute("aria-label", name);
+  b.dataset.tip = tipFor(key, name);
+  return true;
+}
+
+// every menu button in the world's element -> its icon (ui: loadUi()'s, with icon(group, key)); -> how many were drawn
+export function menuIcons(root, ui, lang) {
+  if (!ui?.icon || !ui.icon("menu", "menu")) return 0;   // (an assets site without the menu's icons: every button as before)
+  let n = 0;
+  for (const [cls, key] of Object.entries(MENU_KEYS)) {
+    for (const b of root.querySelectorAll(`.${cls}`)) {
+      const name = key === "look" ? b.textContent.trim() || menuName("lookLight", lang) : menuName(key, lang);
+      if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null), name)) n++;
+    }
+  }
+  return n;
+}

@@ -1,0 +1,181 @@
+// What the client knows, fed only by decoded server records: who we are, where the server last put us, the creatures
+// and ground items in view. `apply(rec)` takes a record object from net/records.js; listeners hear each change.
+
+// The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
+// parked mounts at the top.
+export const NPC_ID_BASE = 50000, MONSTER_ID_BASE = 100000, TIMED_ID_BASE = 900000, SUMMON_ID_BASE = 950000, PARKED_ID_BASE = 5000000;
+
+export const MSG_YOU_ARE_DEAD = 255;
+export const PVP_ENFORCED = 0x10;   // EnterGame's flags: the world enforces PvP (the desktop's isPvPEnforced)
+const QUEST_OK = 16;                // an NpcDialog reply's "done"
+
+export function kindOf(id, masterId = 0) {
+  if (id < NPC_ID_BASE) return "player";
+  if (id < MONSTER_ID_BASE) return "npc";
+  if (id >= PARKED_ID_BASE) return "mount";
+  if (masterId) return "summon";
+  if (id >= TIMED_ID_BASE && id < SUMMON_ID_BASE) return "boss";
+  return "monster";
+}
+
+const copy = (p) => ({ x: p.x, y: p.y, z: p.z });
+
+export class World {
+  constructor() {
+    this.meId = null;
+    this.me = {};               // name, skills, health, maxHealth, mana, maxMana, actorType, outfit
+    this.pos = null;            // {x, y, z} where the server last put us
+    this.epoch = 0;             // the movement epoch: bumped by a push on us
+    this.creatures = new Map(); // id -> {id, name, kind, actorType, pos, health, maxHealth, dir, seen}
+    this.items = new Map();     // id -> {id, itemType, pos, count}
+    this.messages = [];         // the last 50 Message records
+    this.listeners = new Set();
+    this.counts = {};           // record type -> how many came
+    this.target = null;         // the creature we attack (the server's SetTarget; null: none)
+    this.spells = new Set();    // the spells we know (EnterGame, KnownSpell)
+    this.dead = null;           // {lostExp, levelsLost, at, moved}: from YouAreDead (255) to alive again at the temple
+    this.battle = 0;            // the battle timer's seconds (UpdateTimers)
+    this.inventory = new Map(); // equipment slot (1..10) -> {itemId, itemType, count, rarity, enchant} (UpdateInventory)
+    this.windows = new Map();   // window index -> {containerId, itemType, flags, items: [entries in the window's order]}
+    this.quests = new Set();    // the quests we hold (EnterGame, then the SetQuest / UnsetQuest replies)
+    this.pvpEnforced = false;   // the world enforces PvP (EnterGame flags)
+  }
+
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  // everything known cleared for a new login (a reconnect), its listeners kept (the page's views stay subscribed)
+  reset() { const keep = this.listeners; Object.assign(this, new World()); this.listeners = keep; }
+  emit(ev) { for (const fn of this.listeners) fn(ev); }
+
+  apply(rec) {
+    this.counts[rec.type] = (this.counts[rec.type] || 0) + 1;
+    const h = this["_" + rec.type];
+    if (h) h.call(this, rec);
+    this.emit(rec);
+  }
+
+  get entered() { return this.meId != null; }
+
+  _EnterGame(r) {
+    this.meId = r.playerId;
+    this.pos = copy(r.pos);
+    this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
+      mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
+      level: r.skills.level, colors: r.outfit.colors, variant: r.outfit.variant, female: r.gender === 1 };
+    this.me.faith = r.faith;
+    this.spells = new Set(r.spells || []);
+    // what the NPC scripts read (ui/npcscript.js): the quests held (the login's list, then each SetQuest / UnsetQuest the
+    // server answered OK), the class, premium (premiumUntil not DateTime.MinValue, which the server writes as 0), the
+    // world's PvP enforced (EnterGame flags 0x10), the conditions (bit c-1 for condition c; ConditionFlags keeps them)
+    this.quests = new Set(r.quests || []);
+    Object.assign(this.me, { classType: r.classType, premium: BigInt(r.premiumUntil ?? 0) !== 0n, conditions: r.conditions ?? 0 });
+    this.pvpEnforced = !!((r.flags ?? 0) & PVP_ENFORCED);
+    // the trait points and the traits held (ui/traits.js, built after the login, reads them here), the account's items
+    this.me.traits = r.traits;
+    this.me.accountItems = r.accountItems || [];
+  }
+  _UpdateAccountItems(r) { this.me.accountItems = r.items; }
+  _ConditionFlags(r) { if (r.entityId === this.meId) this.me.conditions = r.flags; }
+  _NpcDialogReply(r) {
+    if (r.error !== QUEST_OK || r.questId == null) return;
+    // whether it was held before this change (the QuestTrack that follows shows NPCReward only for a quest not held yet,
+    // QuestsRemoved only for one that was)
+    if (r.state === 8 || r.state === 9) (this.heldBefore ||= new Map()).set(r.questId, !!this.quests?.has(r.questId));
+    if (r.state === 8) (this.quests ||= new Set()).add(r.questId);
+    if (r.state === 9) this.quests?.delete(r.questId);
+  }
+  _NpcScript(r) { (this.npcScripts ||= new Map()).set(r.actorType, r.script); }   // an NPC's scripts, by actor type
+  _UpdateStats(r) {
+    this.me.skills = r.skills;
+    this.me.faith = r.faith;
+    this.me.level = r.skills.level;
+    this.me.health = r.skills.health;
+    this.me.maxHealth = r.skills.maxHealth;
+    this.me.mana = r.skills.mana;
+    this.me.maxMana = r.skills.maxMana;
+    // (a traits block with no words keeps the set held: only its header changed)
+    if (r.traits) this.me.traits = { ...r.traits, words: r.traits.words ?? this.me.traits?.words ?? null };
+    // alive again: the respawn's UpdateStats (health and mana full, at the temple)
+    if (this.dead && r.skills.health > 0) this.dead = null;
+  }
+  // ---- the fight
+  _SetTarget(r) { this.target = r.targetId || null; }
+  _CreatureDamage(r) {
+    if (r.targetId === this.meId) { Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth }); return; }
+    const c = this.creatures.get(r.targetId);
+    if (!c) return;
+    Object.assign(c, { health: r.health, maxHealth: r.maxHealth });
+    if (r.health === 0 && !c.dying) c.dying = Date.now();   // (its death clip; the server removes it ~1.5 s later)
+  }
+  _KnownSpell(r) { this.spells.add(r.spellType); }
+  // ---- the items (net/itemrecs.js)
+  _UpdateInventory(r) {
+    if (r.itemId === 0) this.inventory.delete(r.slot);
+    else this.inventory.set(r.slot, { itemId: r.itemId, itemType: r.itemType, count: r.count, rarity: r.rarity, enchant: r.enchant });
+  }
+  _OpenContainer(r) {
+    this.windows.set(r.index, { containerId: r.containerId, itemType: r.itemType, flags: r.flags, items: r.contents.map((e) => ({ ...e })) });
+  }
+  _CloseContainer(r) { this.windows.delete(r.index); }
+  _ContainerAdd(r) { const w = this.windows.get(r.index); if (w) w.items.unshift({ ...r.item }); }   // (the client puts it at slot 0)
+  _ContainerRemove(r) { const w = this.windows.get(r.index); if (w) w.items.splice(r.slot, 1); }
+  _ContainerUpdate(r) { const w = this.windows.get(r.index); if (w && w.items[r.slot]) w.items[r.slot] = { ...r.item }; }
+  // a creature's outfit changed (a new look, a weapon in hand): its model is rebuilt with the new type, variant, colours
+  _CreatureOutfit(r) {
+    const o = r.outfit, c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
+    if (!c) return;
+    Object.assign(c, { actorType: o.actorType, variant: o.variant, leftHand: o.leftHand, rightHand: o.rightHand });
+    if (o.colors && o.colors.length === 5) c.colors = o.colors;
+    if (c === this.me) this.me.outfit = o;
+  }
+  _UpdateTimers(r) { if (r.battle != null) this.battle = r.battle; }
+  _CreatureAppear(r) {
+    if (r.entityId === this.meId) {
+      this.pos = copy(r.pos);
+      Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, actorType: r.actorType, colors: r.colors, variant: r.variant,
+        female: r.female });
+      if (r.conditions != null) this.me.conditions = r.conditions;
+      return;
+    }
+    this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), actorType: r.actorType,
+      pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(),
+      colors: r.colors, variant: r.variant });
+  }
+  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count }); }
+  _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); }
+  _EntityUpdate(r) {
+    if (r.entityId === this.meId) Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, mana: r.mana, maxMana: r.maxMana });
+    else { const c = this.creatures.get(r.entityId); if (c) Object.assign(c, { health: r.health, maxHealth: r.maxHealth }); }
+  }
+  _moved(id, pos) {
+    if (id === this.meId) { this.pos = copy(pos); return; }
+    const c = this.creatures.get(id);
+    if (c) {
+      const dx = pos.x - c.pos.x, dz = pos.z - c.pos.z;
+      if (Math.hypot(dx, dz) > 0.05) c.dir = [dx, dz];   // (a server's correction of a few hundredths turns nobody)
+      c.pos = copy(pos); c.seen = Date.now();
+    }
+  }
+  _EntityMove(r) { if (r.creature) this._moved(r.entityId, r.pos); }
+  _EntityTeleport(r) {
+    if (r.creature && r.pos) this._moved(r.entityId, r.pos);
+    if (r.entityId === this.meId && this.dead) this.dead.moved = true;   // (the respawn's move to the temple, 2 s in)
+  }
+  _CreaturePush(r) {
+    if (r.entityId === this.meId) { this.pos = copy(r.pos); this.epoch = (this.epoch + 1) & 0x7f; }
+    else this._moved(r.entityId, r.pos);
+  }
+  _CreatureTurn(r) {
+    const c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
+    if (c) c.dir = [r.dx, r.dz];
+  }
+  _NpcDef(r) { (this.npcDefs ||= new Map()).set(r.actorType, r); }   // an NPC's suggestions and nodes, by actor type
+  _Message(r) {
+    this.messages = [...this.messages.slice(-49), r];
+    if (r.kind === MSG_YOU_ARE_DEAD) {   // YouAreDead (255): the exp lost, the levels lost, the stats mask, then items
+      const v = (i) => (r.args[i] ? r.args[i][1] : 0);
+      this.dead = { lostExp: Number(v(0)), levelsLost: Number(v(1)), at: Date.now(), moved: false };
+      this.me.health = 0;
+      this.target = null;
+    }
+  }
+}

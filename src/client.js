@@ -1,0 +1,180 @@
+// A game session for the page and the e2e alike: the connection, the world model and the walker, joined. No DOM.
+import { Connection } from "./net/connection.js";
+import { importServerKey } from "./net/crypto.js";
+import { decodeServer, enterGameRequest, leaveGameRequest, recordName, speakRequest } from "./net/records.js";
+import { skillsHello } from "./net/skillrecs.js";
+import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
+import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
+import { World } from "./world/state.js";
+import { Walker } from "./world/walker.js";
+
+// Whether to offer the notice subprotocol: only when the config says the server has it ("noticeSubprotocol": true;
+// "notice_subprotocol" read too). Off by default: a server without it would make the browser fail the connection.
+export const noticeWanted = (config) => (config.noticeSubprotocol ?? config.notice_subprotocol) === true;
+
+// a refusal notice in words for the page's error line (the page shows its update screen itself for client_outdated)
+export function refusalText(n) {
+  if (n.reason === "client_outdated") return `client_outdated: this version is older than the server's minimum ${n.min_client || ""}`.trim();
+  return `refused: ${n.reason || "no reason given"}`;
+}
+
+// The server's Message ids the session reads itself: 246 ServiceDisabled (the goodbye before a kick, a takeover, a
+// refused login, a restart's kick), 11 CantLogout (a LeaveGame refused: in battle, the link stays)
+export const MSG_SERVICE_DISABLED = 246, MSG_CANT_LOGOUT = 11;
+// Our own channel's speak type (the desktop's hello is said there too) and the word that marks a session as the web page: the
+// server then sends stock NPCs' trees (opengea-client docs/NPC-DIALOGS-WEB.md section 4)
+export const OWN_CHANNEL = 202, WEB_WORD = "web";
+// the language code EnterGame tells the server (the NpcDef's language): pt-BR, es, else en
+export const gameLang = (l) => { const x = String(l || "").toLowerCase(); return x.startsWith("pt") ? "pt-BR" : x.startsWith("es") ? "es" : "en"; };
+
+export class GameSession {
+  // web: say `web <lang>` after EnterGame (the page does; a desktop-like test session sets it false); lang: the language code
+  constructor(config, { log = () => {}, WebSocketImpl, web = true, lang = null } = {}) {
+    this.web = web;
+    this.lang = gameLang(lang ?? config.lang);
+    this.config = config;
+    this.log = log;
+    this.WebSocketImpl = WebSocketImpl;
+    this.world = new World();
+    this.walker = null;
+    this.conn = null;
+    this.bad = {};          // record tag -> decode failures
+    this.badWhy = {};       // record tag -> "<Record>: <why>" (its first failure)
+    this.extra = {};        // record type -> how many came with bytes past the fields read
+    this.tags = {};         // record tag -> how many came (read or not)
+    this.onUpdate = null;   // (why) -> the page: a record did not decode (the game was updated under the page)
+    this.unknown = {};      // record tag -> how many came that the page does not read
+    this.ended = null;      // why the session ended
+    this.onEnd = null;
+    this.notices = [];      // the OG notices that came (only with `noticeSubprotocol` on and agreed)
+    this.refused = null;    // a {"og": "refused", ...} notice: why the server refused the login
+    this.onNotice = null;   // (notice) -> the page
+  }
+
+  // the server's address and key from the runtime config; a character {login, password, name, id} (kept in memory
+  // only, for a re-login after a cut link: never stored)
+  async enter(ch, { timeoutMs = 30000 } = {}) {
+    this._ch = ch;
+    this._watchEnds();
+    const key = await importServerKey(this.config.rsaModulus, this.config.rsaExponent || "AQAB");
+    this.conn = await Connection.open({
+      url: this.config.gameUrl, publicKey: key, WebSocketImpl: this.WebSocketImpl, log: this.log,
+      onRecord: (tag, body) => this._record(tag, body),
+      onClose: (why) => { this.ended = why; if (this.onEnd) this.onEnd(why); },
+      notice: noticeWanted(this.config), onNotice: (n) => this._notice(n),
+    });
+    // (one walker for the session's life: the page's path follower holds it; it sends on whatever link is current)
+    if (!this.walker) this.walker = new Walker(this.world, (recs) => this.conn.send(recs));
+    const entered = new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`no EnterGame reply in ${timeoutMs / 1000} s`)), timeoutMs);
+      const off = this.world.on((rec) => {
+        if (rec.type === "EnterGame") { clearTimeout(t); off(); resolve(rec); }
+        if (rec.type === "Message" && !this.world.entered) { this.log(`server message ${rec.kind} before entering`); this.preEnter = rec; }
+      });
+      // (a refusal notice comes right before the bare Message 246 and the close: the ending carries its reason)
+      this.onEnd = (why) => {
+        clearTimeout(t);
+        const e = new Error(this.refused ? refusalText(this.refused) : `the connection ended: ${why}`);
+        e.notice = this.refused;
+        e.serverMessage = this.preEnter || null;   // (the refusal's Message: the page gives it the game's words)
+        reject(e);
+      };
+    });
+    // the language rides EnterGame's tail (after build, checksum and options): the page has no desktop build, so those go empty
+    const tail = this.lang !== "en" ? { build: ch.build ?? "", checksum: ch.checksum ?? "", options: 0, lang: this.lang }
+      : { build: ch.build ?? null, checksum: ch.checksum ?? null };
+    this.conn.send([enterGameRequest({ account: ch.login, password: ch.password, name: ch.name, id: ch.id, ...tail })]);
+    const rec = await entered;
+    this.onEnd = null;
+    // once, right after EnterGame: the web mark, then the professions' hello (net/skillrecs.js: the panel's level, as the
+    // desktop says its own on speak 204; the server answers with the professions' list only while they are on)
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), skillsHello()]);
+    return rec;
+  }
+
+  // A new link's flags, and (once) the watch on the server's goodbye (246) and on a refused LeaveGame (we stay)
+  _watchEnds() {
+    this.goodbye = this.restarting = false;
+    this.leaving = false;
+    if (this._watchingEnds) return;
+    this._watchingEnds = true;
+    this.world.on((r) => {
+      if (r.type !== "Message") return;
+      if (r.kind === MSG_SERVICE_DISABLED) this.goodbye = true;
+      if (r.kind === MSG_CANT_LOGOUT && this.leaving) { this.leaving = false; if (this.onLeaveRefused) this.onLeaveRefused(); }
+    });
+  }
+
+  // Whether the session's end was a cut link worth a reconnect: a network close (1006, 1001, 1011...), a link found dead,
+  // or a 1000 nobody asked for. Not our own leaving (LeaveGame), a refusal, or the server's goodbye (Message 246 before
+  // the close: a kick or a takeover, where a reconnect would fight the other login), unless a restart notice said why.
+  get retryable() {
+    if (!this.conn || this.leaving || this.refused) return false;
+    if (this.conn.retry) return true;
+    return this.conn.closeCode === 1000 && (!this.goodbye || this.restarting);
+  }
+
+  // Back after a cut link: a clean re-login of the same character on a new connection, into this same session (the
+  // page's world model, walker and listeners stay; what the world held is cleared and comes again from the server).
+  // A browser cannot ask the server for its desktop resume (that needs upgrade headers: the report), so this is the
+  // way back: the server takes the character over if it is still in the world. -> the EnterGame record.
+  async reenter(opts) {
+    if (!this._ch) throw new Error("no character to enter again");
+    if (this.conn && !this.conn.closed) this.conn.drop("re-entering");
+    this.world.reset();
+    if (this.walker) this.walker.reset();
+    this.refused = null;
+    this.ended = null;
+    const rec = await this.enter(this._ch, opts);
+    this.reentered = (this.reentered || 0) + 1;
+    return rec;
+  }
+
+  // An OG notice (net/connection.js: only on a link that agreed to them). "refused": why the login is refused, kept for
+  // the ending (`refused`); "restart" and any other: logged and kept (`notices`) for the page.
+  _notice(n) {
+    this.notices.push(n);
+    if (n.og === "refused") this.refused = n;
+    if (n.og === "restart") this.restarting = true;
+    this.log(`notice: ${JSON.stringify(n)}`);
+    if (this.onNotice) this.onNotice(n);
+  }
+
+  // One server record. Tolerant where the protocol allows it, loud where it does not:
+  // - a tag the page does not read: ignored, one console line per tag;
+  // - bytes past the fields the page reads (a newer server's appended field): skipped, one line per record type;
+  // - a record that does not read: not applied, named (`badWhy`), and onUpdate() tells the page (its reload banner).
+  _record(tag, body) {
+    this.tags[tag] = (this.tags[tag] || 0) + 1;
+    let rec;
+    try { rec = decodeServer(tag, body); }
+    catch (e) {
+      const name = recordName(tag);
+      if (!this.bad[tag]) {
+        this.log(`!! record ${name} (tag ${tag}, ${body.length} bytes) did not decode: ${e.message}`);
+        this.badWhy[tag] = `${name}: ${e.message}`;
+        if (this.onUpdate) this.onUpdate(this.badWhy[tag]);
+      }
+      this.bad[tag] = (this.bad[tag] || 0) + 1;
+      return;
+    }
+    if (!rec) {
+      if (!this.unknown[tag]) this.log(`record tag ${tag} (${body.length} bytes): not read by this page, ignored`);
+      this.unknown[tag] = (this.unknown[tag] || 0) + 1;
+      return;
+    }
+    if (rec.extra) {
+      if (!this.extra[rec.type]) this.log(`record ${rec.type}: ${rec.extra} bytes past what this page reads (a newer server?), skipped`);
+      this.extra[rec.type] = (this.extra[rec.type] || 0) + 1;
+    }
+    this.world.apply(rec);
+  }
+
+  // LeaveGame: the server saves the character and closes the link (an end, not a drop: no reconnect). In battle it
+  // answers CantLogout and the link stays (`leaving` false again, onLeaveRefused).
+  leave() {
+    this.leaving = true;
+    if (this.conn && !this.conn.closed) this.conn.send([leaveGameRequest()]);
+  }
+  close() { if (this.conn) this.conn.close(); }
+}

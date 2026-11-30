@@ -1,0 +1,226 @@
+// The spells on the page, no DOM: the spell window's tabs and rows (the desktop's Skills window), each row's numbers as the
+// desktop shows them for this player (the mana cost by Ability, traits and worn runes; the base damage, the multipliers,
+// the area and the cooldown with the runes), and the hotbar's nine slots kept per character in the browser.
+//
+// The window lists the spells the player knows, by cooldown group: the first tab groups 0 (support) and 1 (offensive),
+// the second 2 and 3, the third 4 and 5, each under its group line ("Basic Support (2 seconds shared cooldown)"). A
+// fourth tab, for our own spells (group 8), shows only once the server has named it (its skills text 3); its spells'
+// descriptions are the server's (text 4). The server decides every cast and every cost: these numbers are what the
+// player reads, never a gate.
+import { SPELLS, SPELL_TEXTS, RUNES, MANA_TRAITS } from "./spells.data.js";
+import { heldTraits } from "../net/traitrecs.js";
+
+export { SPELLS, SPELL_TEXTS };
+export const SCHOOLS = ["Physical", "Energy", "Fire", "Poison", "Death", "Earth", "Holy", "Water", "Mystic", "Time", "Light",
+  "Conjure", "Heal", "Hex", "Blade", "Arrow", "Defense"];
+export const EL = Object.fromEntries(SCHOOLS.map((s, i) => [s.toUpperCase(), i]));
+// the window's tabs: their cooldown groups (support first) and their names' keys; the 4th is ours, named by the server
+export const TABS = [[0, 1], [2, 3], [4, 5], [8]];
+export const TAB_KEYS = ["UIBasicSpells", "UIGreatSpells", "UIMajorSpells", null];
+export const GROUP_KEYS = ["SkillBasicSupport", "SkillBasicOffensive", "SkillGreatSupport", "SkillGreatOffensive", "SkillMajorSupport", "SkillMajorOffensive"];
+export const OWN_TAB = 3;
+export const SLOTS = 9;
+// the desktop's colours: the name (gold), the cost and cooldown line, the cost the player can't pay, the formula's parts,
+// the buff line, the needs line, the school
+export const COLOR = { name: "#ffd541", line: "#dae0ea", short: "#fa6a0a", base: "#fff4b6", damage: "#ffb0a8", magic: "#cf80cd",
+  buff: "#a0dfff", needs: "#dae0ea", school: "#f9a31b", text: "#ffffff" };
+
+export const textsFor = (lang) => SPELL_TEXTS[lang] || SPELL_TEXTS.en;
+export const fill = (tpl, ...args) => String(tpl ?? "").replace(/\{(\d+)\}/g, (m, i) => (args[+i] ?? m));
+export const tabOf = (group) => TABS.findIndex((g) => g.includes(group));
+
+// the spells of a tab among the known ones, under their group lines: [{group, spells: [type...]}], each group in type order
+export function tabGroups(tab, known, table = SPELLS) {
+  return (TABS[tab] || []).map((group) => ({ group, spells: [...known].filter((t) => table[t] && table[t].group === group).sort((a, b) => a - b) }));
+}
+
+// ---- the player's numbers (what the server's formulas read): Ability, Magic, mana, the traits held, the runes worn
+const f32 = Math.fround;
+const int = (x) => Math.trunc(x);
+// cost - int(f32(f32(cost) x f32(factor)))
+export const less = (cost, factor) => cost - int(f32(f32(cost) * f32(factor)));
+const lessPct = (cost, v) => cost - int(f32(f32(f32(cost) * f32(v)) * f32(0.01)));
+
+// world: world/state.js's World -> {ability, magic, damage, mana, traits: Set, runes: Map enchant -> count}
+export function casterOf(world) {
+  const sk = world?.me?.skills || {};
+  const words = world?.me?.traits?.words;
+  const runes = new Map();
+  for (const it of world?.inventory?.values?.() || []) if (it && it.enchant) runes.set(it.enchant, (runes.get(it.enchant) || 0) + 1);
+  return { ability: sk.skill ?? 0, magic: sk.magic ?? 0, damage: sk.damage ?? 0, mana: world?.me?.mana ?? sk.mana ?? 0,
+    traits: words ? heldTraits(words) : new Set(), runes };
+}
+// the largest number of a held rank of the trait with that name (0 with none)
+export function rankNumber(c, name) {
+  let n = 0;
+  for (const [k, [nm, num]] of Object.entries(MANA_TRAITS)) if (nm === name && c.traits.has(+k)) n = Math.max(n, num);
+  return n;
+}
+// the worn runes' total of one kind for a spell (by its element, or by its name)
+export function runeBonus(kind, sp, c, runes = RUNES) {
+  let total = 0;
+  for (const [enchant, k, el, name, v] of runes) {
+    if (k !== kind) continue;
+    const hit = el >= 0 ? el === sp.element : name === sp.name;
+    const n = c.runes.get(enchant) || 0;
+    if (hit && n > 0) total += v * n;
+  }
+  return total;
+}
+
+// the mana a cast costs this player (the server's own steps, in order)
+export function manaCost(type, sp, c) {
+  const ab = c.ability, e = sp.element, has = (k) => c.traits.has(k), value = (n) => rankNumber(c, n);
+  let cost = type === 50 ? Math.max(50, Math.min(250, 250 - 5 * ab))
+    : sp.abilityCost ? Math.max(int(sp.mana * 0.2), Math.min(sp.mana, sp.mana - 5 * ab)) : sp.mana;
+  if (sp.teleport && has(235)) cost = less(cost, 0.25);
+  if (e === EL.HEAL || e === EL.LIGHT) { if (has(154)) cost *= 2; cost -= value("RoyalMarks"); }
+  if (has(153)) {
+    if (e === EL.DEATH) cost = int(f32(f32(cost) * f32(0.1)));
+    else if (e === EL.LIGHT || e === EL.HEAL || e === EL.HOLY) cost *= 10;
+  }
+  if (has(141) && e === EL.HEAL) cost = less(cost, 0.25);
+  if (has(190) && (e === EL.EARTH || e === EL.WATER || e === EL.LIGHT)) cost = less(cost, 0.35);
+  if ((e === EL.TIME || e === EL.MYSTIC) && value("Meditation")) cost = lessPct(cost, value("Meditation"));
+  if (value("ElvishPractice")) cost = lessPct(cost, value("ElvishPractice"));
+  if (e === EL.BLADE) { cost -= value("FancingClasses"); if (has(140)) cost = less(cost, 0.5); }
+  if (has(251)) cost = int(cost / 2);
+  const pct = runeBonus("mana", sp, c);
+  if (pct) cost = less(cost, pct / 100);
+  return cost;
+}
+// the base damage (or healing): +10 for Fire with trait 131, Holy with 144, Thrash with 226, then the runes
+export function baseDamage(type, sp, c) {
+  let b = sp.base;
+  if (sp.element === EL.FIRE && c.traits.has(131)) b += 10;
+  if (sp.element === EL.HOLY && c.traits.has(144)) b += 10;
+  if (type === 70 && c.traits.has(226)) b += 10;
+  return b + runeBonus("base", sp, c);
+}
+// the area: +1 for the four trait rules, then the runes
+export function areaOf(type, sp, c) {
+  const t = c.traits;
+  const plus = (sp.element === EL.FIRE && t.has(131)) || (sp.element === EL.HOLY && t.has(144)) || (type === 70 && t.has(226)) || (type === 49 && t.has(225));
+  return sp.area + (plus ? 1 : 0) + runeBonus("area", sp, c);
+}
+// the cooldown the row shows: the group's seconds less the cooldown runes' %, to a tenth (half to even, as the desktop)
+export function cooldownOf(sp, c) {
+  let cd = f32(sp.cd);
+  const pct = runeBonus("cd", sp, c);
+  if (pct) cd = f32(cd - f32(f32(f32(pct) * cd) * f32(0.01)));
+  return roundHalfEven(cd * 10) / 10;
+}
+export function roundHalfEven(x) {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+}
+const num = (x) => (Number.isInteger(x) ? String(x) : String(x));
+
+// one spell's row (the window's and the tooltip's), in the page's language: {name, line (" (25 mana, 2s cooldown):"),
+// short (the player can't pay it now), school, desc, formula {label, base, damage, magic} | null, buff, needs, cost, cd}
+// ownDesc: the server's description of an own spell (its skills text 4), when it came
+export function rowView(type, c, lang = "pt", { table = SPELLS, ownDesc = null } = {}) {
+  const sp = table[type];
+  if (!sp) return null;
+  const T = textsFor(lang);
+  const cost = manaCost(type, sp, c), cd = cooldownOf(sp, c);
+  // the desktop's "{name} ({cost} mana, {cd}s cooldown):" (the cost in orange when the player has less mana)
+  const head = fill(T.SkillCooldownSeconds, "", sp.name, "\u0001", num(cd));
+  const [before, after] = head.split("\u0001");
+  const costText = ` (${cost} ${T.StatsManaTrait},`;
+  const desc = (ownDesc || sp.desc?.[lang] || sp.desc?.en || "").replace(/\s*\n\s*/g, " ").trim();
+  const dm = (sp.dm || 0) + runeBonus("dmg", sp, c);
+  const mm = sp.mm > 0 ? sp.mm + runeBonus("mag", sp, c) : 0;
+  let formula = null;
+  if (dm > 0 || mm > 0) {
+    const [label, base] = splitLabel(fill(sp.heals ? T.SkillSpellFormulaHeal : T.SkillSpellFormula, baseDamage(type, sp, c)));
+    formula = { label, base, damage: dm > 0 ? fill(T.SkillSpellFormulaDamage, dm) : "", magic: mm > 0 ? fill(T.SkillSpellFormulaMagic, mm + 50) : "" };
+  }
+  return { type, name: sp.name, before: before.slice(sp.name.length), costText, after, cost, cd, short: c.mana < cost,
+    school: T[`UI${SCHOOLS[sp.element]}Spell`] || "", desc, formula, buff: buffLine(sp, T), needs: needsLine(sp, T),
+    area: areaOf(type, sp, c) };
+}
+// "\nSpell Formula: 40 Base Damage" -> ["Spell Formula:", "40 Base Damage"]
+function splitLabel(s) {
+  const t = s.replace(/^\s+/, "");
+  const m = t.match(/^(.*?[:：])\s*(.*)$/);
+  return m ? [m[1], m[2]] : ["", t];
+}
+const BUFF_KEYS = { 5: ["SkillAddsMovespeed", "SkillRemovedMovespeed"], 6: ["SkillAddsAttackspeed", "SkillAddsAttackspeed"],
+  7: ["SkillAddsDefense", "SkillAddsDefense"], 8: ["SkillAddsMaxHealth", "SkillAddsMaxHealth"], 12: ["SkillAddsDamage", "SkillAddsDamage"],
+  13: ["SkillAddsArmor", "SkillRemovedArmor"] };
+function buffLine(sp, T) {
+  const k = BUFF_KEYS[sp.buff];
+  if (!k || !sp.value) return "";
+  const [pos, neg] = k, minus = sp.value < 0;
+  return fill(T[minus ? neg : pos], minus && neg !== pos ? Math.abs(sp.value) : sp.value, num(sp.duration || 0)).trim();
+}
+function needsLine(sp, T) {
+  const m = sp.magic || 0, a = sp.skill || 0;
+  if (!m && !a) return "";
+  return (m && a ? fill(T.SkillYouNeedMagicAndSkill, m, a) : m ? fill(T.SkillYouNeedMagic, m) : fill(T.SkillYouNeedSkill, a)).trim();
+}
+// a group's line: "Basic Support (2 seconds shared cooldown)"
+export function groupLine(group, lang, table = SPELLS) {
+  const T = textsFor(lang), key = GROUP_KEYS[group];
+  if (!key) return "";
+  const sp = Object.values(table).find((s) => s.group === group);
+  const cd = sp ? sp.cd : 0;
+  return fill(T.SkillSharedCooldown, T[key], num(cd));
+}
+
+// ---- the hotbar: nine slots, each a spell type or 0, kept per character (the browser's storage); a character with
+// nothing kept gets the page's old bar (its known spells in type order) with the spells the old bar could not hold after
+// them (the ones castable in a protection zone: Heal, Light, Haste...), so no key moves for a current player
+export const BAR_PREFIX = "og.spellbar.";
+export class SpellBar {
+  // storage: localStorage-like (or null); table: the spell table
+  constructor(storage = null, table = SPELLS) { this.storage = storage; this.table = table; this.who = null; this.slots = new Array(SLOTS).fill(0); this.kept = false; }
+  // a character came in: its kept bar, else the known spells in order (not kept until the player changes it)
+  load(who, known) {
+    this.who = who;
+    let saved = null;
+    try { saved = JSON.parse(this.storage?.getItem(BAR_PREFIX + who) || "null"); } catch { saved = null; }
+    if (Array.isArray(saved) && saved.length === SLOTS) {
+      this.slots = saved.map((t) => (Number.isInteger(t) && t > 0 ? t : 0));
+      this.kept = true;
+    } else {
+      this.slots = new Array(SLOTS).fill(0);
+      this.kept = false;
+      const mine = [...known].filter((t) => this.table[t]).sort((a, b) => a - b);
+      const old = mine.filter((t) => !this.table[t].pz && !this.table[t].own), added = mine.filter((t) => !old.includes(t));
+      [...old, ...added].slice(0, SLOTS).forEach((t, i) => { this.slots[i] = t; });
+    }
+    return this.slots;
+  }
+  save() {
+    this.kept = true;
+    try { this.storage?.setItem(BAR_PREFIX + this.who, JSON.stringify(this.slots)); } catch { /* no storage */ }
+  }
+  // a spell put on slot i (0-based): a spell already on another slot moves there (one slot a spell, as the desktop)
+  set(i, type) {
+    if (i < 0 || i >= SLOTS || !this.table[type]) return false;
+    const was = this.slots.indexOf(type);
+    if (was >= 0 && was !== i) this.slots[was] = 0;
+    this.slots[i] = type;
+    this.save();
+    return true;
+  }
+  clear(i) { if (i < 0 || i >= SLOTS || !this.slots[i]) return false; this.slots[i] = 0; this.save(); return true; }
+  // a spell just learned: on the first free slot, unless it is on the bar already (null: no room); the bar is kept from
+  // then on (a reload would otherwise sort it again)
+  learned(type) {
+    if (!this.table[type] || this.slots.includes(type)) return null;
+    const i = this.slots.indexOf(0);
+    if (i < 0) return null;
+    this.slots[i] = type;
+    this.save();
+    return i;
+  }
+  // the bar's entries for the fight: [{key 1..9, type, ...the spell}], only the slots with a spell the player knows
+  entries(known) {
+    const out = [];
+    this.slots.forEach((t, i) => { if (t && known.has(t) && this.table[t]) out.push({ key: i + 1, type: t, ...this.table[t] }); });
+    return out;
+  }
+}

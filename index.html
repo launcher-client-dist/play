@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
+<title>Opengea</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#07080a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{
+  "imports": {"three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.170.0/three.module.min.js",
+              "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"},
+  "integrity": {"https://cdnjs.cloudflare.com/ajax/libs/three.js/0.170.0/three.module.min.js": "sha512-zTnt1Hf43YVf2to5DC6GE6cPRSC/xgPJDf3PLQussTsaDak1uHdbnWtIYnOQiL40AIa2OZfFkayQXVdzL1/DqA=="}
+}</script>
+<script type="module" src="src/app.js"></script>
+</head>
+<body>
+<div id="banner" class="banner" role="alert" hidden></div>
+<div id="netbanner" class="banner net" role="status" hidden></div>
+<div id="screen" class="screen og-title"><div class="og-title-art" aria-hidden="true"></div></div>
+<div id="world" class="world" hidden>
+  <div class="stage"></div>
+  <div class="hud"></div>
+  <div class="chat" hidden></div>
+  <div class="dbg" hidden></div>
+  <div class="status"></div>
+  <div class="toolbar">
+    <button class="look og-btn og-btn-small og-outline" type="button" hidden></button>
+    <button class="leave og-btn og-btn-small og-outline" type="button"></button>
+  </div>
+</div>
+</body>
+</html>

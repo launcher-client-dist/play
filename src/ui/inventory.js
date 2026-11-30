@@ -1,0 +1,450 @@
+// The inventory on the page, in the game's pieces (the assets' ui/: its panel and slot sprites, its pixel font, the
+// items' own icons and names): the equipment (the paper doll's ten slots), the stats line (armor, defense, damage, the
+// weight), the bag windows the server opens, the items on the ground. Items move by dragging (a slot, a window, the
+// ground: the server's nine moves, world/items.js); Ctrl moves one of a stack, Shift half, digits typed while dragging
+// the amount (the desktop's split); a right-click uses an item (eat, drink, open a bag); with the depot open a
+// Shift-click is the quick move (bag <-> depot). The HUD's bag button and the I key open it; opening it opens the
+// backpack too. The depot's two windows (world/depot.js) sit in a panel of their own.
+// On a touch screen (pointerType "touch"): a drag moves; a tap with the depot open is the quick move, otherwise it
+// opens the item's sheet (its name, count, the amount to split, Use, Move); a double tap uses it; a long press opens the
+// sheet anywhere (ui/itemsheet.js). Every tap goes through `tapItem` (one place to change what a tap does).
+import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow } from "../world/items.js";
+import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
+import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
+import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
+import { RARITY_FRAME } from "../world/market.js";
+import { revealScroll } from "./reveal.js";
+
+const PX = 2;          // a sprite pixel on the screen
+const CELL = 40;       // a slot's size in CSS pixels
+const SLOT_LABEL = { necklace: ["Colar", "Necklace", "Collar"], head: ["Cabeça", "Head", "Cabeza"], backpack: ["Mochila", "Backpack", "Mochila"],
+  left: ["Mão esq.", "Left hand", "Mano izq."], body: ["Corpo", "Body", "Cuerpo"], right: ["Mão dir.", "Right hand", "Mano der."], ring: ["Anel", "Ring", "Anillo"],
+  legs: ["Pernas", "Legs", "Piernas"], ammo: ["Munição", "Ammo", "Munición"], feet: ["Pés", "Feet", "Botas"] };
+const LANG_IX = { pt: 0, en: 1, es: 2 };
+
+const ASK_MS = 5000;   // a window opened within this long after a use we sent is the one we asked for
+// The container window's scrollbar (the desktop's): a thumb in the track at the well's right edge, shown only when the
+// cells overflow their five rows. The thumb's height is the visible share of the list (never under 11 interface pixels,
+// the sprite's two edges); it follows the list's scroll and can be dragged, and a press on the track pages toward it.
+// The list itself still scrolls by wheel and by touch.
+function bindScrollbar(grid, rail, memory, key) {
+  const thumb = rail.firstChild;
+  const sync = () => {
+    const ch = grid.clientHeight, sh = grid.scrollHeight, over = ch > 0 && sh > ch + 1;
+    rail.style.display = over ? "block" : "none";
+    if (!over) return;
+    const H = rail.clientHeight, u = rail.clientWidth / 7;
+    const th = Math.min(H, Math.max(11 * u, (H - 4 * u) * (ch / sh) + 4 * u));
+    const p = grid.scrollTop / (sh - ch);
+    thumb.style.height = `${th}px`;
+    thumb.style.transform = `translateY(${Math.max(0, Math.min(1, p)) * (H - th)}px)`;
+  };
+  grid.addEventListener("scroll", () => { memory.set(key, grid.scrollTop); sync(); });
+  grid.addEventListener("og-restore", () => { grid.scrollTop = memory.get(key) || 0; sync(); });
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(sync).observe(grid);
+  let drag = null;
+  thumb.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault(); ev.stopPropagation();
+    thumb.setPointerCapture(ev.pointerId);
+    drag = { y: ev.clientY, top: grid.scrollTop };
+  });
+  thumb.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const room = rail.clientHeight - thumb.offsetHeight, span = grid.scrollHeight - grid.clientHeight;
+    if (room > 0) grid.scrollTop = drag.top + ((ev.clientY - drag.y) / room) * span;
+  });
+  const end = () => { drag = null; };
+  thumb.addEventListener("pointerup", end); thumb.addEventListener("pointercancel", end);
+  rail.addEventListener("pointerdown", (ev) => {
+    if (ev.target !== rail || ev.button !== 0) return;
+    ev.preventDefault();
+    const above = ev.clientY < thumb.getBoundingClientRect().top;
+    grid.scrollTop += (above ? -1 : 1) * grid.clientHeight;
+  });
+}
+
+export class Inventory {
+  // root: the world's element; view: view/scene.js; s: the GameSession; ui: loadUi()'s (sprites, font, items, itemIcon)
+  constructor(root, view, s, ui, { lang = "pt", T = {}, standable = null, STAND = 0.8 } = {}) {
+    Object.assign(this, { root, view, s, ui, lang, T, standable, STAND });
+    this.items = ui.items || {};
+    this.open = false;
+    this.drag = null;      // {from, item, count, ghost, x0, y0, moved}
+    this.sent = [];        // (the tests read the requests sent)
+    // the HUD's button: the equipped backpack's icon (the I key does the same)
+    // (the look: style.css's components by class, as every window of the page: .og-panel, .og-window, .og-well, .og-slot)
+    this.button = document.createElement("button");
+    this.button.className = "inv-button og-slot";
+    this.button.type = "button";
+    this.button.title = T.inventory || "Inventário (I)";
+    this.button.addEventListener("click", () => this.toggle());
+    root.append(this.button);
+    // the panel: the paper doll, the stats line, the windows
+    this.panel = document.createElement("div");
+    this.panel.className = "inv-panel og-panel";
+    this.panel.hidden = true;
+    root.append(this.panel);
+    this.doll = document.createElement("div");
+    this.doll.className = "inv-doll";
+    this.stats = document.createElement("div");
+    this.stats.className = "inv-stats";
+    this.scrolls = new Map();   // each open window's scroll position, kept while the window is drawn again
+    this.wins = document.createElement("div");
+    this.wins.className = "inv-windows";
+    // the title bar, as the desktop's: its icon, "Inventory", the close button
+    this.titlebar = document.createElement("div");
+    this.titlebar.className = "inv-titlebar";
+    const tIcon = document.createElement("span"); tIcon.className = "og-icon";
+    const tTitle = document.createElement("span"); tTitle.className = "inv-title";
+    tTitle.append(ui.font.text(T.inventoryTitle || ({ pt: "Inventário", es: "Inventario", en: "Inventory" }[lang] || "Inventory"), { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
+    const tMin = document.createElement("button"); tMin.className = "og-min"; tMin.type = "button"; tMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[lang] || "Minimize";
+    tMin.onclick = () => this.panel.classList.toggle("inv-min");   // (the doll and its line fold away: the title bar and the bag stay)
+    const tX = document.createElement("button"); tX.className = "og-x"; tX.type = "button"; tX.title = T.close || "Fechar"; tX.onclick = () => this.toggle(false);
+    this.titlebar.append(tIcon, tTitle, tMin, tX);
+    this.panel.append(this.titlebar, this.doll, this.stats, this.wins);
+    // the depot's panel: the depot and the inbox windows (world/depot.js), beside the inventory
+    this.depotPanel = document.createElement("div");
+    this.depotPanel.className = "depot-panel og-panel";
+    this.depotPanel.hidden = true;
+    root.append(this.depotPanel);
+    this.titles = new Map();   // window index -> a title the server named (the inbox's OGINB1 line)
+    this.sheet = new ItemSheet(root, this, { lang, T });
+    this.slotEls = new Map();
+    this.slotKey = new Map(SLOTS.map(([slot, key]) => [slot, key]));
+    for (const [slot, key, row, col] of SLOTS) {
+      const el = document.createElement("div");
+      el.className = "inv-slot og-slot";
+      el.dataset.slot = slot;
+      el.style.gridRow = row + 1;
+      el.style.gridColumn = col + 1;
+      el.title = SLOT_LABEL[key][LANG_IX[lang] ?? 1];
+      this.doll.append(el);
+      this.slotEls.set(slot, el);
+    }
+    addEventListener("keydown", (ev) => {
+      if (ev.target instanceof HTMLInputElement) return;
+      if (ev.key === "i" || ev.key === "I") { this.toggle(); ev.preventDefault(); }
+    });
+    // drags: from a slot or a window (pointerdown on an item), or from the ground (on the canvas over an item)
+    for (const el of [this.panel, this.depotPanel]) {
+      el.addEventListener("pointerdown", (ev) => this.down(ev));
+      el.addEventListener("contextmenu", (ev) => this.rightClick(ev));
+      el.addEventListener("click", (ev) => this.clickItem(ev));
+    }
+    // digits typed while dragging a stack: the amount moved (the desktop's "type the amount on your keyboard")
+    addEventListener("keydown", (ev) => this.typeAmount(ev), true);
+    view.canvas.addEventListener("pointerdown", (ev) => this.downGround(ev), true);
+    view.canvas.addEventListener("contextmenu", (ev) => this.rightClickGround(ev));
+    // a click that ends a drag is no walk or attack
+    view.canvas.addEventListener("click", (ev) => { if (this.justDragged) { ev.stopImmediatePropagation(); this.justDragged = false; } }, true);
+    addEventListener("pointermove", (ev) => this.move(ev));
+    addEventListener("pointerup", (ev) => this.up(ev));
+    addEventListener("pointercancel", (ev) => { if (this.drag && (this.drag.pid == null || ev.pointerId === this.drag.pid)) this.cancelDrag(); });
+    s.world.on((rec) => {
+      if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame"].includes(rec.type)) this.dirty = true;
+      const line = inboxLine(rec);
+      if (line) { if (line.title) this.titles.set(line.index, line.title); else this.titles.delete(line.index); this.dirty = true; }
+      // the depot opened: the inventory with it (its backpack beside the depot, as the desktop shows them)
+      // (later, not now: the inbox's window comes in the same batch, right after the depot's; a backpack asked for now
+      // would take the same free index the server gives the inbox)
+      if (rec.type === "OpenContainer" && isDepot(rec)) { this.depotOpenedAt = Date.now(); if (!this.open) setTimeout(() => { if (!this.open) this.toggle(true); }, 250); }
+      // a container the player asked for (a corpse, a bag on the ground, a chest) opens the inventory with it: its window is
+      // drawn inside that panel (the desktop opens a window of its own); the login's own windows are not asked for
+      if (rec.type === "OpenContainer" && !isDepot(rec) && Date.now() - this.askedAt < ASK_MS && !this.open) this.toggle(true);
+      if (rec.type === "OpenContainer" || rec.type === "CloseContainer") this.sheet.close();
+    });
+    this.dirty = true;
+  }
+
+  askedAt = 0;
+  name(type) { return itemName(this.items, type, this.lang); }
+  icon(type) { return this.items[String(type)]?.icon ? this.ui.itemIcon(type) : null; }
+
+  toggle(on = !this.open) {
+    this.open = on;
+    this.panel.hidden = !on;
+    // opening the inventory opens the backpack (the desktop shows it beside the equipment)
+    const bag = this.s.world.inventory.get(SLOT_BACKPACK);
+    if (on && bag && ![...this.s.world.windows.values()].some((w) => w.containerId === bag.itemId)) this.use({ kind: "slot", slot: SLOT_BACKPACK }, bag);
+    this.dirty = true;
+  }
+
+  // a window the server just opened is brought into the panel's visible part (the panel is short on a phone held sideways:
+  // the bag lies below the doll, past its foot, where a touch hits the world behind it)
+  revealOpened(els) {
+    const now = new Set(els.map((e) => e.dataset.window));
+    const fresh = els.find((e) => !this.seenWins?.has(e.dataset.window));
+    this.seenWins = now;
+    if (!fresh || this.panel.hidden) return;
+    const pr = this.panel.getBoundingClientRect(), br = fresh.getBoundingClientRect();
+    const viewTop = pr.top + this.panel.clientTop;
+    this.panel.scrollTop = revealScroll({ viewTop, viewBottom: viewTop + this.panel.clientHeight, boxTop: br.top, boxBottom: br.bottom,
+      scrollTop: this.panel.scrollTop, scrollMax: this.panel.scrollHeight - this.panel.clientHeight });
+  }
+
+  send(rec) { this.sent.push(rec); this.s.conn.send([rec]); }
+  use(at, item) { this.askedAt = Date.now(); this.send(useRequest(at, item, freeWindow(this.s.world.windows))); }
+
+  // ---- drawing (each frame when something changed)
+  draw() {
+    const w = this.s.world;
+    const bag = w.inventory.get(SLOT_BACKPACK);
+    this.button.replaceChildren(this.iconEl(bag ? bag.itemType : 9, 1, false));
+    const depotOpen = [...w.windows.values()].some(isDepotWindow);
+    if (!depotOpen && !this.depotPanel.hidden) this.depotPanel.hidden = true;
+    this.root.classList.toggle("depot-open", depotOpen);   // (a phone shows the bag alone beside the depot: style.css)
+    if (!this.dirty || (!this.open && !depotOpen)) return;
+    this.dirty = false;
+    for (const [slot, el] of this.slotEls) {
+      const it = w.inventory.get(slot);
+      // an empty slot shows the game's faint silhouette of what goes there (the atlas's; none on an older assets site)
+      const ghost = it ? null : this.ui.icon?.("slots", this.slotKey.get(slot));
+      el.classList.toggle("empty", !it);
+      el.replaceChildren(...(it ? [this.itemEl(it, { kind: "slot", slot })] : ghost ? [ghost] : []));
+    }
+    // the stats line, as the desktop's: "Faith:" and "Cap:" (what the character can still carry), each over its number
+    const sk = w.me.skills, wl = weightLine(sk);
+    const faith = w.me.faith ?? "", cap = wl ? Math.floor(sk.capacity) : "";
+    const line = `${faith}|${cap}`;
+    if (this.stats.dataset.text !== line) {
+      this.stats.dataset.text = line;
+      const col = (label, value, color) => { const d = document.createElement("div");
+        d.append(this.ui.font.text(label, { font: "ApogeaLong", scale: 2, color: [255, 255, 255] }), this.ui.font.text(String(value), { font: "ApogeaLong", scale: 2, color })); return d; };
+      const row = document.createElement("div"); row.className = "inv-faithcap";
+      row.append(col({ pt: "Fé:", es: "Fe:", en: "Faith:" }[this.lang] || "Faith:", faith, [170, 245, 220]), col({ pt: "Cap.:", es: "Cap.:", en: "Cap:" }[this.lang] || "Cap:", cap, [255, 255, 255]));
+      this.stats.replaceChildren(row);
+    }
+    // the windows the server opened (the depot's in their own panel)
+    const els = [], depotEls = [];
+    for (const [index, win] of [...w.windows].sort((a, b) => a[0] - b[0])) {
+      const box = document.createElement("div");
+      box.className = "inv-window og-window";
+      box.dataset.window = index;
+      const head = document.createElement("div");
+      head.className = "inv-head og-window-head";
+      const title = document.createElement("span");
+      title.className = "inv-title";
+      title.append(this.ui.font.text(this.titles.get(index) || this.name(win.itemType), { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
+      head.append(this.iconEl(win.itemType, 1, false), title);
+      if (win.flags & 1) {   // a bag inside another: its parent's button
+        const up = document.createElement("button");
+        up.className = "inv-up og-btn og-btn-small"; up.type = "button"; up.textContent = "↑"; up.title = this.T.up || "Voltar";
+        up.onclick = () => this.send(upClickContainer(index));
+        head.append(up);
+      }
+      const mn = document.createElement("button");
+      mn.className = "inv-minwin og-min"; mn.type = "button"; mn.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[this.lang] || "Minimize";
+      mn.onclick = () => { box.classList.toggle("inv-folded"); };
+      head.append(mn);
+      const x = document.createElement("button");
+      x.className = "inv-close og-x"; x.type = "button"; x.title = this.T.close || "Fechar";
+      x.onclick = () => { this.send(closeContainerRequest(index)); w.windows.delete(index); this.scrolls.delete(index); this.dirty = true; };   // (the server answers nothing)
+      head.append(x);
+      const grid = document.createElement("div");
+      grid.className = `inv-grid og-well${isDepotWindow(win) ? " depot-grid" : ""}`;
+      const size = cellsOf(win, this.items[String(win.itemType)]?.bag || 0);
+      for (let i = 0; i < size; i++) {
+        const cell = document.createElement("div");
+        cell.className = "inv-cell og-slot";
+        cell.dataset.window = index;
+        cell.dataset.wslot = i;
+        const it = win.items[i];
+        if (it) cell.append(this.itemEl(it, { kind: "window", index, slot: i }));
+        grid.append(cell);
+      }
+      // the desktop's scrollbar at the cells' right: a track with its thumb (the window's own list scrolls with the panel)
+      const rail = document.createElement("div");
+      rail.className = "inv-rail";
+      rail.append(document.createElement("div"));
+      bindScrollbar(grid, rail, this.scrolls, index);
+      const body = document.createElement("div");
+      body.className = "inv-body";
+      body.append(grid, rail);
+      box.append(head, body);
+      (isDepotWindow(win) ? depotEls : els).push(box);
+    }
+    this.wins.replaceChildren(...els);
+    this.revealOpened(els);
+    for (const g of this.wins.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));   // (a window drawn again keeps its scroll)
+    // the depot first, then the inbox (the server's order of the two windows varies)
+    const rank = (el) => (isDepot(w.windows.get(+el.dataset.window)) ? 0 : 1);
+    depotEls.sort((a, b) => rank(a) - rank(b));
+    this.depotPanel.replaceChildren(...depotEls);
+    for (const g of this.depotPanel.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
+    this.depotPanel.hidden = !depotEls.length;
+  }
+  // the ground's items for the scene (every frame)
+  groundList(me) {
+    return [...this.s.world.items.values()].filter((i) => Math.abs(i.pos.y - me.y) < 2.5 && Math.hypot(i.pos.x - me.x, i.pos.z - me.z) < 30);
+  }
+
+  iconEl(type, scale = PX, drag = true) {
+    const url = this.icon(type);
+    const img = document.createElement(url ? "img" : "span");
+    if (url) { img.src = url; img.alt = ""; img.draggable = false; }
+    img.className = `inv-icon s${scale}`;
+    if (!drag) img.style.pointerEvents = "none";
+    return img;
+  }
+  itemEl(it, at) {
+    const el = document.createElement("div");
+    el.className = "inv-item";
+    // (its name for the tests and a screen reader; what it is shows in the tooltip, ui/tooltip.js: no native one)
+    el.dataset.name = `${this.name(it.itemType)}${it.count > 1 ? ` (${it.count})` : ""}`;
+    el.setAttribute("aria-label", el.dataset.name);
+    el.dataset.item = it.itemId;
+    el.dataset.type = it.itemType;
+    el._at = at; el._item = it;
+    el.append(this.iconEl(it.itemType));
+    // an item above common (a fish's size, a crafted piece) wears its rarity's frame, as the desktop's slots do
+    if (it.rarity > 0 && RARITY_FRAME[it.rarity]) { el.dataset.rarity = it.rarity; el.style.setProperty("--rarity", RARITY_FRAME[it.rarity]); }
+    if (it.count > 1) {
+      const n = document.createElement("span");
+      n.className = "inv-count";
+      n.append(this.ui.font.text(String(it.count), { font: "ApogeaLong", scale: 1, color: [255, 255, 255] }));
+      el.append(n);
+    }
+    return el;
+  }
+
+  // ---- dragging
+  down(ev) {
+    const el = ev.target.closest(".inv-item");
+    if (!el || ev.button !== 0) return;
+    ev.preventDefault();
+    const touch = ev.pointerType === "touch";
+    this.drag = { from: el._at, item: el._item, x0: ev.clientX, y0: ev.clientY, moved: false, mods: { ctrl: ev.ctrlKey, shift: ev.shiftKey },
+      touch, at: Date.now(), typed: "", pid: ev.pointerId };
+    // a finger held still: the item's sheet (its name, count, the split amount)
+    if (touch) {
+      const d = this.drag;
+      d.hold = setTimeout(() => { if (this.drag === d && !d.moved) { this.drag = null; this.sheet.show(d.item, d.from); } }, TOUCH_HOLD_MS);
+    }
+  }
+  cancelDrag() {
+    const d = this.drag;
+    this.drag = null;
+    if (d) { clearTimeout(d.hold); d.ghost?.remove(); }
+  }
+  // a click on an item (a mouse, or a tap that was no drag): the desktop's Shift-click is the quick move (the depot
+  // open); a tap goes to tapItem
+  clickItem(ev) {
+    const el = ev.target.closest(".inv-item");
+    const up = this.lastUp;
+    this.lastUp = null;
+    if (!el || !up || up.item !== el._item) return;
+    if (up.touch) this.tapItem(el._at, el._item);
+    else if (up.shift && this.trade?.open) this.trade.add(el._at, el._item);   // (a trade open: into the offer)
+    else if (up.shift) this.quickMove(el._at, el._item);
+  }
+  // what a tap does (one function: Client's rule, 2026-11-28): with a trade open, the item into our offer (a trade wins
+  // over the depot: it is the window being used); with the depot open, the quick move; otherwise the item's sheet; two
+  // taps on the same item within DOUBLE_TAP_MS use it
+  tapItem(at, item) {
+    const now = Date.now(), prev = this.lastTap;
+    this.lastTap = { id: item.itemId, at: now };
+    if (this.trade?.open) { this.trade.add(at, item); return; }
+    if (this.depotOpen()) { this.quickMove(at, item); return; }
+    clearTimeout(this.tapTimer);
+    if (prev && prev.id === item.itemId && now - prev.at < DOUBLE_TAP_MS) { this.lastTap = null; this.sheet.close(); this.use(at, item); return; }
+    this.tapTimer = setTimeout(() => { if (this.lastTap && this.lastTap.at === now) this.sheet.show(item, at); }, DOUBLE_TAP_MS);
+  }
+  depotOpen() { return [...this.s.world.windows.values()].some(isDepot); }
+  // the quick move: the whole stack (or `count`) to the other side (bag -> depot; depot or inbox -> the backpack's window)
+  quickMove(at, item, count = item.count ?? 1) {
+    const to = quickTarget(at, this.s.world.windows);
+    return to ? this.moveTo(at, item, to, count, true) : false;
+  }
+  // a move of `count` from `at` to `to` (a drop, the quick move, the sheet's choices)
+  moveTo(at, item, to, count, quick = false) {
+    const rec = moveRequest(at, to, item.itemId, count);
+    if (rec) { this.send(rec); this.lastMove = { from: at, to, count, quick }; }
+    return !!rec;
+  }
+  // the amount typed while dragging a stack (digits; Backspace takes one back; it shows on the dragged icon)
+  typeAmount(ev) {
+    const d = this.drag;
+    if (!d || !d.moved || (d.item.count ?? 1) <= 1) return;
+    if (/^[0-9]$/.test(ev.key)) d.typed = (d.typed + ev.key).replace(/^0+/, "").slice(0, 5);
+    else if (ev.key === "Backspace") d.typed = d.typed.slice(0, -1);
+    else return;
+    ev.preventDefault(); ev.stopPropagation();
+    const n = d.typed ? Math.min(+d.typed, d.item.count) : null;
+    d.ghost.dataset.amount = n == null ? "" : String(n);
+  }
+  downGround(ev) {
+    if (ev.button !== 0) return;
+    const id = this.view.pickItem(ev.clientX, ev.clientY);
+    const it = id != null && this.s.world.items.get(id);
+    if (!it) return;
+    this.drag = { from: { kind: "ground", pos: it.pos }, item: { itemId: it.id, itemType: it.itemType, count: it.count ?? 1 },
+      x0: ev.clientX, y0: ev.clientY, moved: false, mods: { ctrl: ev.ctrlKey, shift: ev.shiftKey }, ground: true, pid: ev.pointerId };
+  }
+  move(ev) {
+    const d = this.drag;
+    if (!d || (d.pid != null && ev.pointerId !== d.pid)) return;   // (only the pointer that started it: a second finger is the camera's)
+    if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return;
+    if (!d.moved) {
+      d.moved = true;
+      clearTimeout(d.hold);
+      d.ghost = document.createElement("div");
+      d.ghost.className = "inv-ghost";
+      d.ghost.append(this.iconEl(d.item.itemType));
+      this.root.append(d.ghost);   // (inside the world's element, placed by its own box: a phone's fixed layer drifts)
+    }
+    const r = this.root.getBoundingClientRect();
+    d.ghost.style.left = `${ev.clientX - r.left - 16}px`;
+    d.ghost.style.top = `${ev.clientY - r.top - 16}px`;
+  }
+  up(ev) {
+    const d = this.drag;
+    if (d && d.pid != null && ev.pointerId !== d.pid) return;
+    this.drag = null;
+    if (!d) return;
+    clearTimeout(d.hold);
+    if (!d.moved) { if (!d.ground) this.lastUp = { item: d.item, touch: d.touch, shift: d.mods.shift }; return; }
+    d.ghost.remove();
+    if (d.ground) this.justDragged = true;
+    const to = this.sheet.target ? null : this.dropTarget(ev.clientX, ev.clientY);
+    if (!to) return;
+    const count = d.typed ? Math.max(1, Math.min(+d.typed, d.item.count ?? 1)) : moveCount(d.item.count ?? 1, d.mods);
+    if (to.kind === "trade") { if (d.from.kind !== "ground") this.trade?.add(d.from, d.item, count); return; }
+    this.moveTo(d.from, d.item, to, count);
+  }
+  // where a drop lands: an equipment slot, a window's cell (or the window: the server's choice of slot), the ground
+  dropTarget(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    if (el.closest('[data-trade="mine"]')) return { kind: "trade" };   // (our side of a trade: ui/tradewin.js)
+    const slot = el.closest("[data-slot]");
+    if (slot) return { kind: "slot", slot: +slot.dataset.slot };
+    // a cell: its index when it holds an item (onto a stack they join; onto a bag, into it), else 255 (the server's
+    // choice): the desktop's bytes (WEB-TOWN-DEPOT's capture)
+    const cell = el.closest("[data-wslot]");
+    if (cell) return { kind: "window", index: +cell.dataset.window, slot: dropSlot(this.s.world.windows.get(+cell.dataset.window), +cell.dataset.wslot) };
+    const win = el.closest("[data-window]");
+    if (win) return { kind: "window", index: +win.dataset.window, slot: 255 };
+    if (el === this.view.canvas) {
+      const p = this.view.pick(x, y, this.standable);
+      if (p) return { kind: "ground", pos: { x: Math.round(p.x), y: p.y + this.STAND, z: Math.round(p.z) } };
+    }
+    return null;
+  }
+  // ---- using: a right-click on an item (eat, drink, open a bag in a free window)
+  rightClick(ev) {
+    const el = ev.target.closest(".inv-item");
+    if (!el) return;
+    ev.preventDefault();
+    this.use(el._at, el._item);
+  }
+  rightClickGround(ev) {
+    // a creature under the pointer (a monster beside its own corpse) takes the click: the attack (app.js's contextmenu)
+    const creature = this.view.pickEntity(ev.clientX, ev.clientY, this.s.world.meId, 6);
+    if (creature != null && this.s.world.creatures.get(creature)?.health !== 0) return;
+    const id = this.view.pickItem(ev.clientX, ev.clientY);
+    const it = id != null && this.s.world.items.get(id);
+    ev.preventDefault();
+    if (it) this.use({ kind: "ground", pos: it.pos }, { itemId: it.id, itemType: it.itemType });
+  }
+}

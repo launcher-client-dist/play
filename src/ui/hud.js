@@ -1,0 +1,222 @@
+// The HUD in the game's own pieces (the assets site's ui/: its sprites, its pixel fonts): health and mana bars with
+// their orbs, the character's name and level, a small minimap from the map site's 2D tiles (map.opengea.tech/tiles:
+// the same pictures as its page), the floor, and the target's name and health (a creature clicked). DOM only, drawn
+// over the 3D view; the page calls update() each frame.
+
+const PX = 2;   // one sprite pixel on screen (the game's UI is drawn at whole multiples)
+
+// a 9-slice box of a sprite (sprites.json's borders: top right bottom left)
+export function nineSlice(el, ui, name, px = PX) {
+  const s = ui.sprites[name];
+  if (!s) return el;
+  const [t, r, b, l] = s.border_trbl;
+  Object.assign(el.style, {
+    borderStyle: "solid", borderWidth: `${t * px}px ${r * px}px ${b * px}px ${l * px}px`,
+    borderImage: `url("${ui.sprite(name)}") ${t} ${r} ${b} ${l} fill / ${t * px}px ${r * px}px ${b * px}px ${l * px}px stretch`,
+    imageRendering: "pixelated",
+  });
+  return el;
+}
+
+const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+const img = (src, cls, w, h) => { const i = new Image(); i.src = src; i.className = cls; i.width = w; i.height = h; i.draggable = false; return i; };
+
+// pixel text, cached by what it says and how
+class Texts {
+  constructor(font) { this.font = font; this.cache = new Map(); }
+  get(s, opt = {}) {
+    const k = `${s}|${opt.font || ""}|${opt.scale || ""}|${(opt.color || []).join(",")}`;
+    let c = this.cache.get(k);
+    if (!c) {
+      c = this.font.text(s, opt);
+      if (this.cache.size > 400) this.cache.clear();
+      this.cache.set(k, c);
+    }
+    return c;
+  }
+  // a host element showing s (redrawn only when it changes)
+  set(host, s, opt) {
+    const k = `${s}|${JSON.stringify(opt || {})}`;
+    if (host._k === k) return;
+    host._k = k;
+    const c = this.get(s, opt), copy = document.createElement("canvas");
+    copy.width = c.width; copy.height = c.height;
+    copy.getContext("2d").drawImage(c, 0, 0);
+    host.replaceChildren(copy);
+  }
+}
+
+// the map site's tile floors and which one a spot shows: "s" (the surface) where nothing is over the character, else
+// the nearest slice at or above its floor (tools' map_tiles.page_floor: floor = round(y - 0.8), y the standing height)
+export function tileFloor(floors, y, covered) {
+  const f = Math.round(y - 0.8);
+  if (!covered) return "s";
+  const up = floors.filter((k) => k !== "s").map(Number).filter((k) => k >= f).sort((a, b) => a - b);
+  return up.length ? String(up[0]) : "s";
+}
+// a cell -> the zoom-0 tile and the pixel in it (1 cell = 1 pixel, x right, z up: the page's pixel (x, -z))
+export function tileOf(x, z) {
+  const px = Math.round(x), py = -Math.round(z);
+  const tx = Math.floor(px / 256), ty = Math.floor(py / 256);
+  return { tx, ty, ix: px - tx * 256, iy: py - ty * 256, px, py };
+}
+
+const NOTE = "#ffd84a";   // a map note (the NPCs' marks)
+const DOT = { me: "#ffffff", player: "#6ab0ff", npc: "#7ee07e", monster: "#ff5a4a", boss: "#ff9a2a", summon: "#c9a0ff", mount: "#bbbbbb" };
+
+export class Hud {
+  // ui: loadUi()'s; T: the page's words; tilesBase: the map site's tiles/ folder
+  constructor(host, ui, { T = {}, tilesBase = "https://map.opengea.tech/tiles/", lang = "pt" } = {}) {
+    this.ui = ui; this.T = T; this.lang = lang;
+    this.tx = new Texts(ui.font);
+    this.tilesBase = tilesBase;
+    this.tiles = new Map();   // url -> Image (null while loading or missing)
+    this.floors = null; this.version = null;
+    this.targetId = null;
+    host.replaceChildren();
+    host.classList.add("hud-on");
+
+    // ---- the character: name and level, health and mana
+    this.name = el("div", "hud-name");
+    this.level = el("div", "hud-level");
+    const bar = (kind) => {
+      const fill = el("div", `hud-fill ${kind}`), num = el("div", "hud-num");
+      const track = nineSlice(el("div", "hud-track", fill, num), ui, "field");
+      const row = el("div", "hud-row", img(ui.sprite(`orb_${kind}`), "hud-orb", 21 * PX, 21 * PX), track);
+      return { row, fill, num };
+    };
+    this.hp = bar("health"); this.mp = bar("mana");
+    // (as the client: the two bars at the bottom centre between its brackets, no panel behind; the name and level over them)
+    this.me = el("div", "hud-me", el("div", "hud-title og-outline", this.name, this.level), this.hp.row, this.mp.row);
+
+    // ---- the minimap, its compass, the floor
+    this.mapCanvas = document.createElement("canvas");
+    this.mapCanvas.width = this.mapCanvas.height = 84;   // cells across (drawn at PX per cell)
+    this.mapCanvas.className = "hud-map-canvas";
+    this.floorEl = el("div", "hud-floor");
+    const compass = (d) => img(ui.sprite(`compass_${d}`), `hud-compass ${d}`, 7 * PX, 7 * PX);
+    this.map = nineSlice(el("div", "hud-map", this.mapCanvas, compass("n"), compass("s"), compass("w"), compass("e")), ui, "frame");
+    // (the client's "Minimapa" window: its icon and title over the frame)
+    const icon = el("span", "og-icon"), title = el("div", "hud-map-title og-outline", icon, lang === "pt" ? "Minimapa" : lang === "es" ? "Minimapa" : "Minimap");
+    this.mapBox = el("div", "hud-mapbox", title, this.map, this.floorEl);
+
+    // ---- the target
+    this.tName = el("div", "hud-tname");
+    this.tFill = el("div", "hud-fill target");
+    this.target = nineSlice(el("div", "hud-target", this.tName, nineSlice(el("div", "hud-track thin", this.tFill), ui, "field")), ui, "panel");
+    this.target.hidden = true;
+
+    host.append(this.me, this.mapBox, this.target);
+    // A small screen (a phone): the minimap is a toggle. A tap on it folds it to a small "Mapa" button (the choice is
+    // remembered in this browser); a desktop's minimap stays as always (no button, not tappable).
+    this.small = typeof matchMedia === "function" ? matchMedia("(max-width: 520px), (max-height: 500px) and (orientation: landscape)") : null;
+    this.mapToggle = el("button", "map-toggle og-btn og-btn-small og-outline", lang === "pt" || lang === "es" ? "Mapa" : "Map");
+    this.mapToggle.type = "button";
+    this.mapToggle.onclick = () => this.showMap(true);
+    this.mapBox.addEventListener("click", () => { if (this.small?.matches) this.showMap(false); });
+    host.append(this.mapToggle);
+    let shown = true;
+    try { shown = localStorage.getItem("og.minimap") !== "off"; } catch { /* no storage */ }
+    this.showMap(shown, false);
+    this.small?.addEventListener?.("change", () => this.showMap(this.mapOpen, false));
+    this._lastMap = null;
+    this._tileMeta();
+  }
+
+  // the minimap open or folded (only a small screen folds it); `keep`: remember the choice
+  showMap(open, keep = true) {
+    this.mapOpen = !!open;
+    const small = !!this.small?.matches;
+    this.mapBox.hidden = small && !open;
+    this.mapBox.classList.toggle("tappable", small);
+    this.mapToggle.hidden = !small || open;
+    if (keep) { try { localStorage.setItem("og.minimap", open ? "on" : "off"); } catch { /* no storage */ } }
+  }
+
+  async _tileMeta() {
+    try {
+      const idx = await (await fetch(new URL("index.json", this.tilesBase))).json();
+      this.version = idx.latest;
+      const meta = await (await fetch(new URL(`${this.version}/meta.json`, this.tilesBase))).json();
+      this.floors = meta.floors;
+    } catch (e) { console.warn("minimap tiles:", e.message); }
+  }
+
+  _tile(floor, tx, ty) {
+    const url = new URL(`${this.version}/${floor}/0/${tx}_${ty}.png`, this.tilesBase).href;
+    if (this.tiles.has(url)) return this.tiles.get(url);
+    this.tiles.set(url, null);
+    const i = new Image();
+    i.crossOrigin = "anonymous";
+    i.onload = () => { this.tiles.set(url, i); this._lastMap = null; };
+    i.onerror = () => this.tiles.set(url, false);
+    i.src = url;
+    return null;
+  }
+
+  setTarget(id) { this.targetId = id; }
+  // the map notes the NPCs gave this character ({id, title, pos: [x, y, z], symbol}: ui/talk.js keeps them): drawn on the
+  // minimap, at the frame's edge when farther than it shows (a pointer to them)
+  setNotes(notes) { this.notes = (notes || []).filter((n) => Array.isArray(n.pos)); this._lastMap = null; }
+
+  // each frame: the world (state.js), where the character is shown, whether something is over its head
+  update(world, me, { covered = false, others = [] } = {}) {
+    const m = world.me, white = [255, 255, 255];
+    this.tx.set(this.name, m.name || "", { font: "ApogeaLong", scale: 2, color: white });
+    this.tx.set(this.level, `${this.T.level || "Lv"} ${m.level ?? "?"}`, { font: "ApogeaLong", scale: 2, color: [255, 210, 74] });
+    const fill = (b, v, max) => {
+      const f = max ? Math.max(0, Math.min(1, v / max)) : 0;
+      b.fill.style.width = `${(f * 100).toFixed(1)}%`;
+      this.tx.set(b.num, max ? `${v}/${max}` : "", { font: "ApogeaLong", scale: 2, color: white });
+    };
+    fill(this.hp, m.health ?? 0, m.maxHealth ?? 0);
+    fill(this.mp, m.mana ?? 0, m.maxMana ?? 0);
+    // the target
+    const t = this.targetId != null ? world.creatures.get(this.targetId) : null;
+    if (this.targetId != null && !t) this.targetId = null;
+    this.target.hidden = !t;
+    if (t) {
+      const col = t.kind === "player" ? [140, 200, 255] : t.kind === "npc" ? [126, 224, 126] : [255, 120, 110];
+      this.tx.set(this.tName, t.name || "?", { font: "ApogeaLong", scale: 2, color: col });
+      this.tFill.style.width = `${t.maxHealth ? Math.max(0, Math.min(100, (100 * t.health) / t.maxHealth)).toFixed(1) : 0}%`;
+    }
+    // the minimap (redrawn when the character moved a little, or a tile came in)
+    if (!this.floors || !me) return;
+    const floor = tileFloor(this.floors, me.y, covered);
+    const sig = `${floor}|${me.x.toFixed(1)}|${me.z.toFixed(1)}|${others.length}|${this.notes?.length || 0}`;
+    this.tx.set(this.floorEl, floor === "s" ? (this.T.surface || "Superfície") : `${this.T.floor || "Andar"} ${floor}`,
+      { font: "ApogeaLong", scale: 2, color: white });
+    if (sig === this._lastMap) return;
+    this._lastMap = sig;
+    const c = this.mapCanvas, g = c.getContext("2d"), N = c.width, half = N / 2;
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = "#0b0d11"; g.fillRect(0, 0, N, N);
+    const o = tileOf(me.x, me.z), x0 = o.px - half, y0 = o.py - half;
+    for (let ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + N) / 256); ty++)
+      for (let tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + N) / 256); tx++) {
+        // a building's upper floor: the surface under it, faded, for the way around (not under ground: a cave's
+        // surface would mislead)
+        const under = floor !== "s" && +floor >= 1 ? this._tile("s", tx, ty) : null;
+        if (under) { g.globalAlpha = 0.35; g.drawImage(under, tx * 256 - x0, ty * 256 - y0); g.globalAlpha = 1; }
+        const im = this._tile(floor, tx, ty);
+        if (im) g.drawImage(im, tx * 256 - x0, ty * 256 - y0);
+      }
+    for (const e of others) {
+      const p = tileOf(e.pos.x, e.pos.z);
+      g.fillStyle = DOT[e.kind] || DOT.monster;
+      g.fillRect(p.px - x0 - 1, p.py - y0 - 1, 2, 2);
+    }
+    for (const n of this.notes || []) {
+      const p = tileOf(n.pos[0], n.pos[2]);
+      let x = p.px - x0, y = p.py - y0;
+      const inside = x >= 2 && y >= 2 && x <= N - 3 && y <= N - 3;
+      x = Math.max(2, Math.min(N - 3, x)); y = Math.max(2, Math.min(N - 3, y));
+      g.globalAlpha = inside ? 1 : 0.6;
+      g.fillStyle = "#000"; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 5, 5);
+      g.fillStyle = NOTE; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = "#000"; g.fillRect(half - 2, half - 2, 4, 4);
+    g.fillStyle = DOT.me; g.fillRect(half - 1, half - 1, 2, 2);
+  }
+}
