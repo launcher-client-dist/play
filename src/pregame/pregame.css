@@ -50,19 +50,19 @@
 .og-l1 .l1-h { margin: 0 0 4px; font: 400 34px/1.1 "Pixelify Sans", "Courier New", monospace; letter-spacing: 0.01em; color: var(--l1-heading); }
 .og-l1 .l1-sub { margin: 0 0 22px; color: var(--l1-muted); font-size: 15.5px; }
 .og-l1 .l1-form { display: grid; gap: 14px; }
-.og-l1 .l1-field { display: grid; gap: 7px; }
+.og-l1 .l1-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
 .og-l1 .l1-label { font-size: 14px; font-weight: 500; color: var(--l1-muted); }
 .og-l1 .l1-input { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 12px; background: var(--l1-bg-deep);
   border: 1px solid var(--l1-border-strong); transition: border-color 0.12s, box-shadow 0.12s; }
 .og-l1 .l1-input:focus-within { border-color: var(--l1-accent); box-shadow: 0 0 0 4px rgba(134, 217, 87, 0.16); }
 .og-l1 .l1-input .l1-ico { width: 18px; height: 18px; color: var(--l1-faint); flex: none; }
-.og-l1 .l1-in { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--l1-heading);
+.og-l1 .l1-in { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--l1-heading);
   font: 500 16px/1 Rubik, "Segoe UI", system-ui, sans-serif; }
 .og-l1 .l1-in::placeholder { color: var(--l1-place); font-weight: 400; }
 .og-l1 .l1-in::-webkit-outer-spin-button, .og-l1 .l1-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .og-l1 .l1-in[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .og-l1 .l1-in:-webkit-autofill { -webkit-text-fill-color: var(--l1-heading); box-shadow: 0 0 0 40px var(--l1-bg-deep) inset; caret-color: var(--l1-heading); }
-.og-l1 .l1-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.og-l1 .l1-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 
 /* remember my account: the real checkbox hidden, a green box drawn */
 .og-l1 .l1-check { position: relative; display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--l1-muted); cursor: pointer; width: max-content; max-width: 100%; }
@@ -173,7 +173,7 @@
   .og-l1 .l1-dl-btn { grid-column: 1 / -1; width: 100%; padding: 8px 14px; font-size: 14.5px; }
   .og-l1 .l1-h { font-size: 22px; margin-bottom: 8px; }
   .og-l1 .l1-sub { display: none; }
-  .og-l1 .l1-form { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .og-l1 .l1-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
   .og-l1 .l1-two { display: contents; }
   .og-l1 .l1-form > :not(.l1-field):not(.l1-two):not(.l1-btn) { grid-column: 1 / -1; }
   .og-l1 .l1-field { gap: 3px; }
@@ -182,7 +182,7 @@
   .og-l1 .l1-in { font-size: 15px; }
   .og-l1 .l1-check { font-size: 13.5px; }
   .og-l1 .l1-or { display: none; }
-  .og-l1 .l1-btn { padding: 8px 14px; font-size: 15px; }
+  .og-l1 .l1-btn { min-width: 0; padding: 8px 12px; font-size: 15px; }
   .og-l1 .l1-btn.l1-big { height: 42px; font-size: 15.5px; }
   .og-l1 .l1-form > .l1-btn:only-of-type { grid-column: 1 / -1; }
   .og-l1 .l1-hint, .og-l1 .og-error.l1-msg, .og-l1 .og-notice.l1-msg { font-size: 12.5px; line-height: 1.35; }
