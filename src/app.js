@@ -150,6 +150,10 @@ linksPack.start();
 const httpOf = (e) => /^HTTP (\d+)/.exec(e.message)?.[1] | 0 || (e.message === "busy" ? 429 : undefined);
 const charWords = { codes: CHAR_CODES, fallback: "charFail" };
 const deleteWords = { codes: DELETE_CODES, fallback: "deleteFail" };
+// Deleting a character from the list: OFF until the login service also takes the password in the request's body (today
+// its route reads it only from the address, which a proxy's or the edge's logs may keep). Off: the list has no delete
+// button and no other way to it. On later: this constant, and net/login.js sending the password in the body.
+const CHARACTER_DELETE = false;
 
 // the account's characters (the login service); one: straight in; several: the client's character list, with the way to
 // a new character while the account has a free slot; none: the new-character form first
@@ -166,7 +170,7 @@ async function pickCharacter(cfg, creds) {
   return new Promise((resolve, reject) => {
     const enter = (c) => resolve({ ...creds, name: c.Name, id: c.Id });
     const list = (notice = "", chosen = 0) => screens.characters(chars, enter,
-      { notice, chosen, onCreate: chars.length < slots ? () => form() : null, slots, onDelete: remove,
+      { notice, chosen, onCreate: chars.length < slots ? () => form() : null, slots, onDelete: CHARACTER_DELETE ? remove : null,
         onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })) });
     // a character deleted (the desktop's route, once per confirm): the list read again, or the first-character form when
     // none is left; a refusal -> {error} for the dialog (a refused sign-in token ends the session, as creating does)
