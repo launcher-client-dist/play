@@ -58,6 +58,11 @@ export const WORDS = {
     passRule: "A senha precisa de 8 caracteres ou mais, com uma maiúscula, uma minúscula, um número e um símbolo.",
     playingAt: "Jogando no navegador em", langLabel: "Idioma",
     dlTitle: "Baixe o jogo", dlBest: "Melhor experiência", dlLine: "O jogo inteiro, sempre atualizado.", dlButton: "Baixar",
+    // the new character as a stage (C3): the badge, the panels, "Seu caminho" (the class trainer's price is the desktop's
+    // "Aceitar (100g)"; a class is for good: decided 2026-10-29), the sex cards' short words
+    stageBadge: "{0} · Nível {1}", whoAreYou: "Quem é você", yourPath: "Seu caminho", startAs: "Você começa como {0}",
+    trainerTeaches: "Depois, um treinador de classe te ensina a ser:", classCost: "Custa 100 de ouro e a escolha é para sempre.",
+    sexMaleShort: "Masculino", sexFemaleShort: "Feminino",
     // the character list (S2), deleting a character (the desktop's own words: Deletar Personagem, Deletar, Cancelar, Sair,
     // Senha incorreta, Tem certeza? ..., Personagem deletado.; the rest is the page's) and logging out
     slotsUsed: "{0} de {1} espaços usados. Escolha com quem jogar.", chooseWho: "Escolha com quem jogar.", selected: "Selecionado",
@@ -103,6 +108,9 @@ export const WORDS = {
     passRule: "The password needs 8 characters or more, with an uppercase, a lowercase, a digit and a symbol.",
     playingAt: "Playing in the browser at", langLabel: "Language",
     dlTitle: "Get the game", dlBest: "Best experience", dlLine: "The full game, always up to date.", dlButton: "Download",
+    stageBadge: "{0} · Level {1}", whoAreYou: "Who you are", yourPath: "Your path", startAs: "You start as a {0}",
+    trainerTeaches: "Later, a class trainer teaches you to be a:", classCost: "It costs 100 gold and the choice is for good.",
+    sexMaleShort: "Male", sexFemaleShort: "Female",
     slotsUsed: "{0} of {1} slots used. Choose who to play.", chooseWho: "Choose who to play.", selected: "Selected",
     playWith: "Play as {0}", emptySlot: "Empty slot", lineLevel: "Level {0}", lineWorld: "World {0}",
     deleteChar: "Delete Character", logout: "Logout", stepOf: "Step {0} of {1}", cantUndo: "This cannot be undone.",
@@ -146,6 +154,9 @@ export const WORDS = {
     passRule: "La contraseña necesita 8 caracteres o más, con una mayúscula, una minúscula, un número y un símbolo.",
     playingAt: "Jugando en el navegador en", langLabel: "Idioma",
     dlTitle: "Descarga el juego", dlBest: "Mejor experiencia", dlLine: "El juego completo, siempre actualizado.", dlButton: "Descargar",
+    stageBadge: "{0} · Nivel {1}", whoAreYou: "Quién eres", yourPath: "Tu camino", startAs: "Empiezas como {0}",
+    trainerTeaches: "Después, un entrenador de clase te enseña a ser:", classCost: "Cuesta 100 de oro y la elección es para siempre.",
+    sexMaleShort: "Masculino", sexFemaleShort: "Femenino",
     slotsUsed: "{0} de {1} espacios usados. Elige con quién jugar.", chooseWho: "Elige con quién jugar.", selected: "Seleccionado",
     playWith: "Jugar con {0}", emptySlot: "Espacio vacío", lineLevel: "Nivel {0}", lineWorld: "Mundo {0}",
     deleteChar: "Borrar Personaje", logout: "Salir", stepOf: "Paso {0} de {1}", cantUndo: "Esto no se puede deshacer.",

@@ -7,7 +7,7 @@ import { WORDS } from "./words.js";
 import { logoUrl } from "./look.js";
 import { CLIENT_VERSION } from "../version.js";
 import { feedbackLink } from "./feedback.js";
-import { topBar, downloadCard, field as l1Field, icon, bare, fill, classArt } from "./pregame.js";
+import { topBar, downloadCard, field as l1Field, icon, bare, fill, classArt, RULES_UI, squireFigure } from "./pregame.js";
 
 const REMEMBER = "og.account";   // (this browser keeps the account NAME only, never the password)
 
@@ -48,7 +48,9 @@ export class Screens {
   // the modern scene (login, create account, the waiting line, the character list): the top bar, the logo, `kids`, the
   // invitation (`invite`), the version line at the bottom. `top: "small"`: the logo small in the top bar's left (the list),
   // no language switch there (it reloads the page: the signed-in list would be lost); `cls`: the scene's own class
-  _showL1(kids, { invite = true, top = "big", cls = "" } = {}) {
+  // `langs`: the language switch (the login and the rules: nothing signed in yet; the list and the new character: none,
+  // a switch reloads the page and the sign-in would be lost)
+  _showL1(kids, { invite = true, top = "big", cls = "", langs = top !== "small" } = {}) {
     const W = this.W, url = logoUrl();
     const logo = (c) => (url ? h("img", { class: `og-logo ${c}`, src: url, alt: "Opengea" }) : h("h1", { class: `og-logo-text ${c}-text` }, "Opengea"));
     const small = top === "small";
@@ -56,7 +58,7 @@ export class Screens {
     this.box.className = `screen og-title og-l1 ${cls}`.trim();
     this.box.replaceChildren(h("div", { class: "og-title-art", "aria-hidden": "true" }),
       h("div", { class: "l1-page" },
-        topBar(h, W, this.lang, small ? { left: logo("l1-toplogo"), langs: false } : {}),
+        topBar(h, W, this.lang, { left: small ? logo("l1-toplogo") : null, langs }),
         h("main", { class: "og-title-center l1-mid" }, small ? null : logo("l1-logo"), ...kids, invite ? downloadCard(h, W) : null),
         h("footer", { class: "l1-foot" },
           h("p", { class: "l1-ver" }, `${W.version}: ${CLIENT_VERSION} · ${W.web} · `, feedbackLink(this.lang, "og-feedback")))));
@@ -248,38 +250,125 @@ export class Screens {
     if (refocus) this.box.querySelector(".l1-del")?.focus({ preventScroll: true });
   }
 
-  // a new character (the client's "Criar Personagem"): its name, its sex (male first), the world (one: shown; several: a
-  // choice); `keep` refills what was chosen after a refusal; `onBack`: back to the list, or to the login for an account
-  // with no character yet
+  // The server rules before the sign-in (net/rules.js holds the flow, the desktop's): the server's title, its line ("read
+  // to the end", or "the rules changed" when this browser had accepted an older version), its rules in a box, the
+  // punishments line, the version line; "accept" only once the box was scrolled to its end (at once when it all fits);
+  // `onAccept(readMs)` resolves false when it failed (the server's "could not save" line, the button again); `onQuit`:
+  // the desktop quits the game, the page leaves to the site. Every word is the server's (its `ui` block), drawn as text.
+  rules(r, { changed = false, onAccept, onQuit }) {
+    const ui = { ...(RULES_UI[r.lang] || RULES_UI.en), ...Object.fromEntries(Object.entries(r.ui || {}).filter(([, v]) => typeof v === "string" && v)) };
+    const box = h("div", { class: "l1-rules-box", tabindex: "0", role: "region", "aria-label": r.title },
+      h("ol", { class: "l1-rules-list" }, r.items.map((it, i) => h("li", { class: "l1-rule" },
+        h("span", { class: "l1-rule-n", "aria-hidden": "true" }, String(i + 1)),
+        h("p", {}, it.title ? h("b", {}, it.title) : null, it.title && it.body ? " " : null, it.body || null)))),
+      r.footer ? h("p", { class: "l1-rules-foot" }, r.footer) : null);
+    const fillBar = h("i", {});
+    const bar = h("span", { class: "l1-rules-bar", "aria-hidden": "true" }, fillBar);
+    const line = h("p", { class: "og-error l1-msg l1-rules-failed", role: "alert", hidden: true });
+    const label = h("span", {}, ui.scroll);
+    const accept = h("button", { class: "l1-btn l1-big l1-rules-accept", type: "button", disabled: true }, icon("down"), label);
+    const quit = h("button", { class: "l1-minor l1-rules-quit", type: "button", onclick: onQuit }, ui.quit);
+    const t0 = performance.now();
+    let reached = false, busy = false;
+    const check = () => {
+      if (!box.isConnected) { removeEventListener("resize", check); return; }
+      const max = box.scrollHeight - box.clientHeight;
+      fillBar.style.width = `${Math.round((max <= 2 ? 1 : Math.min(1, box.scrollTop / max)) * 100)}%`;
+      if (!reached && (max <= 2 || box.scrollTop >= max - 2)) {   // (the end, a pixel or two short of it: zoom rounding)
+        reached = true;
+        accept.disabled = false;
+        accept.classList.add("l1-go");
+        accept.replaceChildren(icon("check"), label);
+        label.textContent = ui.accept;
+      }
+    };
+    box.addEventListener("scroll", check, { passive: true });
+    addEventListener("resize", check);
+    accept.addEventListener("click", async () => {
+      if (!reached || busy) return;
+      busy = true;
+      accept.disabled = true;
+      label.textContent = ui.sending;
+      line.hidden = true;
+      let ok;
+      try { ok = await onAccept(performance.now() - t0); } catch { ok = false; }
+      if (ok === false && accept.isConnected) {
+        busy = false;
+        accept.disabled = false;
+        label.textContent = ui.accept;
+        line.textContent = ui.failed;
+        line.hidden = false;
+      }
+    });
+    this._showL1([this.card(r.title, changed ? ui.updated : ui.intro,
+      [box, bar, line, h("div", { class: "l1-rules-btns" }, accept, quit), h("p", { class: "l1-rules-ver" }, ui.version || "")], "l1-rules")],
+    { invite: false, top: "small", langs: true, cls: "l1-rules-screen" });
+    requestAnimationFrame(check);
+    document.fonts?.ready?.then(check);
+    return box;
+  }
+
+  // A new character (the desktop's "Criar Personagem": its name, its sex, male first, and the world: one shown, several a
+  // choice), as a stage: the Squire every new character is, in the chosen sex's look (the game's own model, its default
+  // colours: the server picks the real ones); "Quem é você" (the sex cards and the world); "Seu caminho" (what comes
+  // after: information, never a choice); the name, "Voltar" and "Criar Personagem". The same request and checks as
+  // before (app.js). `keep` refills what was chosen after a refusal; `onBack`: back to the list, or to the login for an
+  // account with no character yet.
   newCharacter({ worlds = [], error = "", notice = "", keep = {}, onSubmit, onBack }) {
     const W = this.W;
     let female = !!keep.female;
-    const sex = (isFemale, label) => h("button", { class: `og-btn og-btn-small og-outline og-sex${female === isFemale ? " on" : ""}`, type: "button",
-      "aria-pressed": String(female === isFemale), "data-female": String(isFemale),
-      onclick: (ev) => { female = isFemale; for (const b of ev.currentTarget.parentNode.children) { const on = b === ev.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); } } }, label);
+    const fig = h("img", { class: "l1-c3-fig", src: squireFigure(female), alt: "" });
+    const sexes = [];
+    const sex = (isFemale, label) => {
+      const b = h("button", { class: `og-sex l1-sexcard${female === isFemale ? " on" : ""}`, type: "button",
+        "aria-pressed": String(female === isFemale), "data-female": String(isFemale),
+        onclick: () => {
+          female = isFemale;
+          for (const x of sexes) { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }
+          fig.src = squireFigure(female);
+        } },
+      // (one layer filling the card: a button lays its content out at the content's height)
+      h("span", { class: "l1-sexcard-in" }, h("span", { class: "l1-sexcard-pic" }, h("img", { src: squireFigure(isFemale), alt: "" })), h("span", { class: "l1-sexcard-label" }, label)));
+      sexes.push(b);
+      return b;
+    };
     const names = worlds.map((w) => w.Name).filter(Boolean);
     const world = names.length > 1
-      ? h("select", { class: "og-input", name: "world" }, names.map((n) => h("option", { value: n, selected: n === keep.world }, n)))
-      : h("span", { class: "og-input og-fixed", "data-world": names[0] || "" }, names[0] || "—");
-    const line = error ? h("p", { class: "og-error og-outline", role: "alert" }, error)
-      : notice ? h("p", { class: "og-notice og-outline", role: "status" }, notice) : h("p", { class: "og-hint og-outline" }, W.charRule);
-    const f = h("form", { class: "login newchar", autocomplete: "off", novalidate: true },
-      h("div", { class: "og-well" },
-        h("label", { class: "og-row og-wide" }, h("span", { class: "og-label og-thick og-outline" }, W.charName),
-          h("span", { class: "og-field" }, h("input", { class: "og-input", name: "name", placeholder: W.typeHere, autocomplete: "off",
-            autocapitalize: "words", spellcheck: "false", maxlength: 40, value: keep.name || null }))),
-        h("div", { class: "og-row og-sexes", role: "group" }, sex(false, W.sexMale), sex(true, W.sexFemale)),
-        h("label", { class: "og-row" }, h("span", { class: "og-label og-thick og-outline" }, W.worldLabel), h("span", { class: "og-field" }, world))),
-      line,
-      h("button", { class: "og-btn og-btn-wide og-thick og-outline", type: "submit" }, W.newChar),
-      onBack ? h("button", { class: "og-textbtn og-outline", type: "button", onclick: onBack }, W.back) : null);
+      ? h("select", { class: "l1-in l1-select", name: "world" }, names.map((n) => h("option", { value: n, selected: n === keep.world }, n)))
+      : h("span", { class: "og-fixed l1-fixed", "data-world": names[0] || "" }, names[0] || "—");
+    const line = error ? h("p", { class: "og-error l1-msg", role: "alert" }, error)
+      : notice ? h("p", { class: "og-notice l1-msg", role: "status" }, notice) : null;
+    const squire = classArt("Squire");
+    const later = ["Knight", "Mage", "Rogue"].map((c) => classArt(c));
+    const f = h("form", { class: "login newchar l1-c3", autocomplete: "off", novalidate: true },
+      h("div", { class: "l1-c3-stage", "aria-hidden": "true" },
+        h("span", { class: "l1-c3-badge" }, fill(W.stageBadge, squire.name, 1)),
+        h("span", { class: "l1-c3-light" }), fig, h("span", { class: "l1-c3-disc" })),
+      h("section", { class: "l1-panel l1-c3-who" },
+        h("h2", { class: "l1-h l1-panel-h" }, W.whoAreYou),
+        h("div", { class: "og-sexes l1-sexes", role: "group", "aria-label": W.whoAreYou }, sex(false, W.sexMaleShort), sex(true, W.sexFemaleShort)),
+        h("div", { class: "l1-field" }, h("span", { class: "l1-label" }, bare(W.worldLabel)), h("span", { class: "l1-input l1-world" }, icon("globe"), world))),
+      h("section", { class: "l1-panel l1-c3-path" },
+        h("h2", { class: "l1-h l1-panel-h" }, W.yourPath),
+        h("div", { class: "l1-path-now" }, h("img", { class: "l1-path-icon", src: squire.icon, alt: "" }),
+          h("span", {}, h("b", {}, fill(W.startAs, squire.name)), h("span", {}, W.trainerTeaches))),
+        h("div", { class: "l1-path-later" }, later.map((c) => h("span", { class: "l1-cls" }, h("img", { src: c.icon, alt: "" }), c.name))),
+        h("p", { class: "l1-path-cost" }, W.classCost)),
+      h("section", { class: "l1-panel l1-c3-name" },
+        line,
+        l1Field(h, bare(W.charName), "user", { class: "l1-in", name: "name", placeholder: W.typeHere, autocomplete: "off",
+          autocapitalize: "words", spellcheck: "false", maxlength: 40, value: keep.name || null }),
+        h("p", { class: "og-hint l1-hint" }, W.charRule),
+        h("div", { class: "l1-c3-btns" },
+          onBack ? h("button", { class: "l1-btn og-textbtn l1-back", type: "button", onclick: onBack }, icon("back"), h("span", {}, W.back)) : null,
+          h("button", { class: "l1-btn l1-go l1-big l1-c3-create", type: "submit" }, icon("plus"), h("span", {}, W.newChar)))));
     f.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const d = Object.fromEntries(new FormData(f));
       onSubmit({ name: d.name ?? "", female, world: d.world ?? (names[0] || "") });
     });
-    this._show([this.dialog(W.newChar, f, { onClose: onBack, cls: "og-create" })]);
-    f.querySelector("input")?.focus();
+    this._showL1([f], { invite: false, top: "small", cls: "l1-create-char" });
+    f.querySelector("input[name=name]")?.focus({ preventScroll: true });
     return f;
   }
 

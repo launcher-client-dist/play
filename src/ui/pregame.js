@@ -39,6 +39,8 @@ export const ICONS = {
   trash: { stroke: 2, d: ["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12", "M9 7V4h6v3"] },
   warn: { stroke: 2, d: ["M12 3l10 18H2z", "M12 10v4", "M12 17.5v.5"] },
   logout: { stroke: 2, d: ["M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4", "M14 12H21", "M17 8l4 4-4 4"] },
+  down: { stroke: 2.4, d: ["M6 9l6 6 6-6"] },
+  globe: { stroke: 2, d: ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18", "M3 12h18", "M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9s1.3-6.3 3.8-9z"] },
 };
 
 // "{0} de {1}" -> the values in their places
@@ -49,6 +51,23 @@ export const fill = (s, ...v) => String(s).replace(/\{(\d)\}/g, (m, i) => (v[i] 
 // female render yet, never the male one in her place)
 export const CLASSES = ["Squire", "Knight", "Mage", "Rogue"];
 const pic = (f) => new URL(`../pregame/${f}`, import.meta.url).href;
+
+// The Squire a new character is, in each sex's look: the game's own player models (squire_M_1 / squire_f_1 in their
+// actor prefabs), rendered the same way (the wiki's render tool, idle pose, three-quarter view)
+export const squireFigure = (female) => pic(female ? "outfit-squire-female.webp" : "outfit-squire.webp");
+
+// The rules card's words when the server's answer lacks one (the service always sends its `ui` block; these are the same
+// words, the server's data/server_rules/ui.json, in its two languages)
+export const RULES_UI = {
+  "pt-BR": { intro: "Leia as regras até o fim para continuar.", updated: "As regras mudaram. Leia e aceite a nova versão para continuar.",
+    scroll: "Role até o fim para aceitar", accept: "Li e aceito", quit: "Sair do jogo", sending: "Registrando...",
+    failed: "Não foi possível registrar. Tente de novo.", version: "" },
+  en: { intro: "Read the rules to the end to continue.", updated: "The rules have changed. Read and accept the new version to continue.",
+    scroll: "Scroll to the end to accept", accept: "I have read and accept", quit: "Quit the game", sending: "Saving...",
+    failed: "Could not save it. Try again.", version: "" },
+};
+// "Sair do jogo": the desktop quits the game; a page cannot close its tab, so it leaves to the site
+export const QUIT_TO = "https://opengea.tech/";
 export function classArt(cls, gender = 0) {
   const k = CLASSES.find((c) => c.toLowerCase() === String(cls ?? "").toLowerCase());
   if (!k) return { name: cls ? String(cls) : "", figure: null, icon: null };

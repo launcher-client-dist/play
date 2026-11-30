@@ -25,6 +25,8 @@ import { MELEE_REACH, leftClickOnCreature } from "./world/fight.js";
 import { CLIENT_VERSION } from "./version.js";
 import { versionTicket, STATUS_OUTDATED } from "./net/ticket.js";
 import { Screens } from "./ui/login.js";
+import { rulesGate } from "./ui/rulesgate.js";
+import { receipt as rulesReceipt } from "./net/rules.js";
 import { loadLook } from "./ui/look.js";
 import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES } from "./ui/words.js";
 import { checkName } from "./net/charname.js";
@@ -238,7 +240,7 @@ async function main() {
       screens.status(W.connecting);
       const ch = await pickCharacter(cfg, creds);
       screens.status(W.entering);
-      await play(cfg, ch);
+      await play(cfg, cfg.mode === "direct" ? ch : { ...ch, rules: rulesReceipt() });   // (the accepted rules' receipt rides EnterGame)
     } catch (e) {
       if (e.back) { showLogin(); return; }   // (the new-character form's way back, for an account with no character yet)
       console.warn(e);
@@ -252,7 +254,9 @@ async function main() {
     void err;
   };
   // the login screen, with the way to a new account when the page talks to a login service
-  const showLogin = (extra = {}) => screens.login({ direct: cfg.mode === "direct", onSubmit: (c) => go(c),
+  // the server rules first, as the desktop shows them on its login scene (ui/rulesgate.js; only with the login service)
+  const showLogin = (extra = {}) => rulesGate(cfg, screens, LANG).then(() => loginScreen(extra));
+  const loginScreen = (extra = {}) => screens.login({ direct: cfg.mode === "direct", onSubmit: (c) => go(c),
     onCreate: cfg.mode === "direct" ? null : () => showCreate(), ...extra });
   const showCreate = (error = "", keep = {}) => screens.create({ error, keep, onBack: () => showLogin(), onSubmit: (v) => createAccount(v) });
   // one request at a time, never retried by the page: a refusal (a busy service included) goes back to the form, the

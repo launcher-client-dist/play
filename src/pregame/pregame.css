@@ -354,3 +354,133 @@
   .og-l1 .l1-dlg.l1-del1 .l1-who { display: none; }
   .og-l1 .l1-dlg .l1-btn.l1-big { height: 40px; }
 }
+
+/* ---- the server rules (before the login): the card the size of most of the window, the rules in a scrolling box ----- */
+.og-l1.l1-rules-screen .og-title-center.l1-mid { padding: 8px 16px; }
+.og-l1 .l1-card.l1-rules { width: 640px; max-width: 100%; display: flex; flex-direction: column; max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px);
+  min-height: 0; padding: 26px 28px 20px; }
+.og-l1 .l1-rules .l1-sub { margin-bottom: 16px; }
+.og-l1 .l1-rules-box { flex: 1 1 auto; min-height: 140px; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; outline: none;
+  scrollbar-width: thin; scrollbar-color: var(--l1-border-strong) transparent; }
+.og-l1 .l1-rules-box:focus-visible { box-shadow: 0 0 0 2px var(--l1-accent); border-radius: 12px; }
+.og-l1 .l1-rules-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.og-l1 .l1-rule { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 12px 14px; border-radius: 12px;
+  background: var(--l1-bg-deep); border: 1px solid var(--l1-border); }
+.og-l1 .l1-rule-n { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; border: 1px solid rgba(134, 217, 87, 0.5);
+  background: rgba(134, 217, 87, 0.08); color: var(--l1-accent); font: 400 17px/1 "Pixelify Sans", monospace; }
+.og-l1 .l1-rule p { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--l1-muted); }
+.og-l1 .l1-rule b { color: var(--l1-heading); }
+.og-l1 .l1-rules-foot { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 211, 78, 0.4); background: rgba(255, 211, 78, 0.08);
+  color: #f2e7c2; font-size: 14.5px; line-height: 1.55; font-style: italic; }
+.og-l1 .l1-rules-bar { display: block; height: 4px; margin: 12px 0 14px; border-radius: 4px; background: var(--l1-surface-3); overflow: hidden; flex: none; }
+.og-l1 .l1-rules-bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--l1-accent); transition: width 0.12s; }
+.og-l1 .l1-rules-failed { flex: none; margin: 0 0 10px; }
+.og-l1 .l1-rules-btns { display: flex; align-items: center; gap: 16px; flex: none; }
+.og-l1 .l1-rules-btns .l1-rules-accept { flex: 1 1 auto; width: auto; }
+.og-l1 .l1-rules-accept:disabled { opacity: 1; color: var(--l1-muted); cursor: default; }
+.og-l1 .l1-rules-accept.l1-go:disabled { opacity: 0.75; }
+.og-l1 .l1-rules-quit { flex: none; color: var(--l1-muted); }
+.og-l1 .l1-rules-ver { margin: 12px 0 0; font-size: 12.5px; color: var(--l1-faint); flex: none; }
+
+/* ---- the new character as a stage (C3): "Quem é você" | the Squire on its disc | "Seu caminho", the name under ------- */
+.og-l1 .l1-c3 { width: 1100px; max-width: 100%; display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px;
+  grid-template-areas: "who stage path" "name name name"; column-gap: 24px; row-gap: 18px; align-items: center; }
+.og-l1.l1-create-char .og-title-center.l1-mid { padding: 8px 16px; }
+.og-l1 .l1-panel { min-width: 0; padding: 18px; border-radius: 18px; background: rgba(16, 18, 22, 0.86); border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px); box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.9); display: grid; gap: 12px; }
+.og-l1 .l1-panel-h { margin: 0; font-size: 20px; }
+.og-l1 .l1-c3-who { grid-area: who; }
+.og-l1 .l1-c3-path { grid-area: path; }
+.og-l1 .l1-c3-stage { grid-area: stage; position: relative; display: grid; justify-items: center; align-content: end; height: 540px; min-width: 0; }
+.og-l1 .l1-c3-badge { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 3; padding: 5px 12px; border-radius: 999px;
+  border: 1px solid rgba(134, 217, 87, 0.5); background: rgba(10, 11, 13, 0.8); color: var(--l1-accent); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+.og-l1 .l1-c3-light { position: absolute; top: 24px; bottom: 40px; left: 50%; width: 320px; transform: translateX(-50%); z-index: 0;
+  background: linear-gradient(180deg, rgba(134, 217, 87, 0.13), rgba(134, 217, 87, 0.02)); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); }
+.og-l1 .l1-c3-fig { position: relative; z-index: 2; height: 410px; max-height: calc(100% - 70px); width: auto; margin-bottom: 30px;
+  filter: drop-shadow(0 14px 14px rgba(0, 0, 0, 0.6)); }
+.og-l1 .l1-c3-disc { position: absolute; z-index: 1; bottom: 0; left: 50%; transform: translateX(-50%); width: 330px; height: 78px; border-radius: 50%;
+  border: 2px solid rgba(134, 217, 87, 0.55); background: radial-gradient(closest-side, rgba(10, 11, 13, 0.95), rgba(16, 18, 22, 0.85));
+  box-shadow: 0 0 30px rgba(134, 217, 87, 0.2), inset 0 0 0 18px rgba(10, 11, 13, 0.4); }
+/* the sex cards: the look's picture and its word; one layer fills the button (a button lays its content out at its height) */
+.og-l1 .l1-sexes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.og-l1 .og-sex.l1-sexcard { position: relative; height: 158px; margin: 0; padding: 0; border-radius: 14px; overflow: hidden; cursor: pointer; flex: none;
+  border: 1px solid var(--l1-border-strong); background: var(--l1-bg-deep); color: var(--l1-text); font: inherit; min-width: 0; white-space: normal;
+  filter: none; text-shadow: none; }
+.og-l1 .og-sex.l1-sexcard:hover { border-color: #4a525e; }
+.og-l1 .og-sex.l1-sexcard.on { border: 2px solid var(--l1-accent); box-shadow: 0 0 0 4px rgba(134, 217, 87, 0.14); color: var(--l1-heading); }
+.og-l1 .og-sex.l1-sexcard:focus-visible { outline: 2px solid var(--l1-accent); outline-offset: 2px; }
+.og-l1 .l1-sexcard-in { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.og-l1 .l1-sexcard-pic { position: relative; overflow: hidden; background: radial-gradient(closest-side at 50% 70%, rgba(134, 217, 87, 0.1), transparent); }
+.og-l1 .l1-sexcard-pic img { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); height: calc(100% - 8px); width: auto; }
+.og-l1 .l1-sexcard-label { padding: 7px 4px 9px; border-top: 1px solid var(--l1-border); background: rgba(10, 11, 13, 0.6); font-size: 14px; font-weight: 600; text-align: center; }
+.og-l1 .l1-world { border-style: dashed; }
+.og-l1 .l1-world .og-fixed.l1-fixed { flex: 1; color: var(--l1-heading); font-weight: 600; font-size: 16px; text-align: left; text-shadow: none; }
+.og-l1 .l1-select { appearance: none; cursor: pointer; }
+/* what comes after the creation: information, never a choice */
+.og-l1 .l1-path-now { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start; }
+.og-l1 .l1-path-icon { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--l1-border-strong); background: var(--l1-bg-deep);
+  padding: 4px; image-rendering: pixelated; }
+.og-l1 .l1-path-now b { display: block; color: var(--l1-heading); font-size: 15.5px; }
+.og-l1 .l1-path-now span span { display: block; font-size: 13.5px; color: var(--l1-muted); line-height: 1.45; }
+.og-l1 .l1-path-later { display: flex; flex-wrap: wrap; gap: 8px; }
+.og-l1 .l1-path-cost { margin: 0; font-size: 13px; color: var(--l1-faint); line-height: 1.5; }
+/* the name, the way back and the creation */
+.og-l1 .l1-c3-name { grid-area: name; justify-self: center; width: 760px; max-width: 100%; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "line line" "field btns" "hint ."; align-items: end; column-gap: 16px; row-gap: 8px; }
+.og-l1 .l1-c3-name > .l1-msg { grid-area: line; margin: 0; }
+.og-l1 .l1-c3-name > .l1-field { grid-area: field; }
+.og-l1 .l1-c3-name > .l1-hint { grid-area: hint; }
+.og-l1 .l1-c3-btns { grid-area: btns; display: flex; gap: 12px; }
+.og-l1 .l1-c3-btns .l1-btn { width: auto; }
+.og-l1 .l1-c3-btns .l1-btn.l1-big { height: 48px; }
+.og-l1 .l1-c3-btns .l1-back { height: 48px; }
+
+/* a narrow window: the stage on top, then the panels and the name, one column (the page scrolls) */
+@media (max-width: 860px) {
+  .og-l1 .l1-c3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "who" "path" "name"; row-gap: 14px; }
+  .og-l1 .l1-c3-stage { height: 320px; }
+  .og-l1 .l1-c3-fig { height: 250px; margin-bottom: 22px; }
+  .og-l1 .l1-c3-disc { width: 230px; height: 54px; }
+  .og-l1 .l1-c3-light { width: 240px; }
+  .og-l1 .l1-c3-name { width: 100%; grid-template-columns: minmax(0, 1fr); grid-template-areas: "line" "field" "hint" "btns"; }
+  .og-l1 .l1-c3-btns { flex-direction: column-reverse; }
+  .og-l1 .l1-c3-btns .l1-btn { width: 100%; }
+  .og-l1 .l1-card.l1-rules { max-height: none; padding: 20px 16px 16px; }
+  .og-l1 .l1-rules-box { max-height: 60vh; max-height: 60dvh; }
+  .og-l1 .l1-rules-btns { flex-direction: column; align-items: stretch; gap: 8px; }
+  .og-l1 .l1-rules-quit { justify-content: center; }
+}
+
+/* a phone on its side: the sex cards and the world left, the name and "Seu caminho" right, no stage (the look shows on
+   the cards), so every field and both buttons show without scrolling; the rules card fills the height */
+@media (max-height: 500px) and (orientation: landscape) {
+  .og-l1.l1-create-char .l1-top, .og-l1.l1-rules-screen .l1-top { position: static; padding: 6px 16px 0; }
+  .og-l1.l1-create-char .l1-page, .og-l1.l1-rules-screen .l1-page { grid-template-rows: auto 1fr auto; }
+  .og-l1.l1-create-char .og-title-center.l1-mid, .og-l1.l1-rules-screen .og-title-center.l1-mid {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; align-content: start; padding: 4px 16px 0; }
+  .og-l1 .l1-c3 { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); grid-template-areas: "who name" "who path"; column-gap: 12px; row-gap: 8px;
+    align-items: start; width: 820px; }
+  .og-l1 .l1-c3-stage { display: none; }
+  .og-l1 .l1-panel { padding: 10px 12px; gap: 6px; border-radius: 14px; }
+  .og-l1 .l1-panel-h { font-size: 15px; }
+  .og-l1 .og-sex.l1-sexcard { height: 132px; }
+  .og-l1 .l1-sexcard-label { padding: 4px 4px 5px; font-size: 13px; }
+  .og-l1 .l1-c3-name { width: auto; justify-self: stretch; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "line line" "field btns" "hint hint"; row-gap: 4px; }
+  .og-l1 .l1-c3-btns { flex-direction: row; gap: 8px; }
+  .og-l1 .l1-c3-btns .l1-btn, .og-l1 .l1-c3-btns .l1-btn.l1-big, .og-l1 .l1-c3-btns .l1-back { width: auto; height: 38px; padding: 6px 12px; font-size: 14.5px; }
+  .og-l1 .l1-path-now { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .og-l1 .l1-path-icon { width: 30px; height: 30px; padding: 2px; }
+  .og-l1 .l1-path-now span span, .og-l1 .l1-path-cost { display: none; }
+  .og-l1 .l1-path-later .l1-cls { font-size: 12px; }
+  .og-l1 .l1-card.l1-rules { max-height: none; height: calc(100vh - 66px); height: calc(100dvh - 66px); width: 760px; padding: 10px 16px 8px; }
+  .og-l1 .l1-rules .l1-h { font-size: 20px; margin-bottom: 0; }
+  .og-l1 .l1-rules .l1-sub { margin: 0 0 6px; font-size: 13px; display: block; }
+  .og-l1 .l1-rules-box { min-height: 60px; }
+  .og-l1 .l1-rule { padding: 6px 10px; gap: 8px; grid-template-columns: 26px minmax(0, 1fr); }
+  .og-l1 .l1-rule-n { width: 26px; height: 26px; font-size: 14px; }
+  .og-l1 .l1-rule p, .og-l1 .l1-rules-foot { font-size: 13px; line-height: 1.45; }
+  .og-l1 .l1-rules-bar { margin: 6px 0; }
+  .og-l1 .l1-rules-btns .l1-btn.l1-big { height: 38px; }
+  .og-l1 .l1-rules-ver { margin-top: 4px; font-size: 11.5px; }
+}

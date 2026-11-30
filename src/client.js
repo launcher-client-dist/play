@@ -81,7 +81,8 @@ export class GameSession {
       };
     });
     // the language rides EnterGame's tail (after build, checksum and options): the page has no desktop build, so those go empty
-    const tail = this.lang !== "en" ? { build: ch.build ?? "", checksum: ch.checksum ?? "", options: 0, lang: this.lang }
+    // (the accepted server rules' receipt, when there is one, goes after the language: then the language goes for English too)
+    const tail = this.lang !== "en" || ch.rules ? { build: ch.build ?? "", checksum: ch.checksum ?? "", options: 0, lang: this.lang, rules: ch.rules || null }
       : { build: ch.build ?? null, checksum: ch.checksum ?? null };
     this.conn.send([enterGameRequest({ account: ch.login, password: ch.password, name: ch.name, id: ch.id, ...tail })]);
     const rec = await entered;
