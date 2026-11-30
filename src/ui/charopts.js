@@ -2,15 +2,45 @@
 // and the buttons under the stats: swap the PvP mode (a confirm with the rules and the PvP Swaps left; PvPToggle, 53, no
 // body). With no charge left the desktop sends nothing and says so ("You don't have any PvP Swap charges"). The server
 // answers with its own messages (the swap done, the wait before turning it off, the level needed) and the conditions.
+// "Open Deathlist": the "Deaths" window, filled by the server's DeathList (75; the page asks with an empty 75 when it opens,
+// as the desktop does): per death "You died by <monster>" or "Died to: <player> (PVP)", then "Killed at level N | date";
+// none: "Zero Deaths!".
 // Words: the desktop's own tables (pt, en, es), its colour marks <#RRGGBB>...</color> kept.
 import { Writer } from "../net/bytes.js";
 import { pvpOn } from "../world/houses.js";
+import { registerServer } from "../net/records.js";
+import { MONSTER_NAMES } from "../world/actors.data.js";
 
 export const TAG_PVP_TOGGLE = 53;
 export const pvpToggle = () => [TAG_PVP_TOGGLE, new Writer().done()];
 // the account items a button spends (the account's charges: EnterGame's and UpdateAccountItems' list)
 export const PVP_SWAP_ITEM = 1;
 export const chargesOf = (items, type) => (items || []).find(([t]) => t === type)?.[1] || 0;
+
+// ---- the death list: DeathList (75): u8 n, n x (string killer, i64 when (.NET ticks of the server's clock), u16 level),
+// newest first; the page's request is the same tag with no body
+export const TAG_DEATH_LIST = 75;
+export const deathListRequest = () => [TAG_DEATH_LIST, new Writer().done()];
+registerServer(TAG_DEATH_LIST, (r) => {
+  const deaths = [];
+  for (let n = r.u8(); n > 0; n--) deaths.push({ killer: r.pstr(), ticks: r.i64(), level: r.u16() });
+  return { type: "DeathList", deaths };
+});
+const TICKS_AT_1970 = 621355968000000000n;
+// the ticks as the server's wall clock (its date and time as written, no zone moved), in the page language's order
+export function deathDate(ticks, lang = "en") {
+  const t = BigInt.asUintN(62, BigInt(ticks));   // (the top two bits: the kind of date, not the time)
+  const d = new Date(Number((t - TICKS_AT_1970) / 10000n));
+  const p2 = (n) => String(n).padStart(2, "0");
+  const [Y, M, D, h, m, s] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()];
+  if (lang === "en") return `${M}/${D}/${Y} ${h % 12 || 12}:${p2(m)}:${p2(s)} ${h < 12 ? "AM" : "PM"}`;
+  return `${p2(D)}/${p2(M)}/${Y} ${p2(h)}:${p2(m)}:${p2(s)}`;
+}
+// a death's two lines, as the desktop writes them
+export function deathLines(W, death, lang = "en") {
+  const first = MONSTER_NAMES.has(death.killer) ? fill(W.diedBy, death.killer) : fill(W.diedTo, death.killer);
+  return [first, fill(W.killedAt, death.level, deathDate(death.ticks, lang))];
+}
 
 export const CHAR_WORDS = {
   pt: { pvpOn: "Status PVP: LIGADO", pvpOff: "Status PVP: DESL.", pvpOnDesc: "<#F5A097>Você tem PVP ativado.</color>\nVocê pode atacar e ser atacado por outros jogadores marcados.\nVocê ganha 5% mais Experiência.\nVocê perde 5% de sua Experiência total ao morrer.\nVocê perde todos os seus contêineres ao morrer.\nVocê pode perder um item aleatório com 15% de chance cada.\n<#F5A097>Você não perderá nada se estiver usando um Amuleto Abençoado.", pvpOffDesc: "<#9CDB43>Você tem PVP desativado.</color>\nVocê não pode atacar ou ser atacado por outros jogadores.\nVocê ganha Experiência normal.\nVocê perde 10% de sua Experiência total ao morrer.\nVocê não perde contêineres ao morrer.\nVocê não pode perder um item aleatório ao morrer.\n<#F5A097>Você não perderá nada se estiver usando um Amuleto Abençoado.", askPvp: "Tem certeza de que deseja mudar seu modo PvP?", onTitle: "<#F5A097>Seu Modo PVP está atualmente ATIVADO</color>", offTitle: "<#9CDB43>Seu Modo PVP está atualmente DESATIVADO.</color>", toOffDesc: "Não atacará nem será atacado por outros jogadores.\nGanhará Experiência normal.\nPerderá 10% de sua Experiência total ao morrer.\nNão perderá nenhum recipiente ao morrer.\nNão perderá nenhum item aleatório ao morrer.", toOnDesc: "Poderá atacar e ser atacado por outros jogadores marcados.\nGanhará 5% mais Experiência.\nPerderá 5% de sua Experiência total ao morrer.\nPerderá todos os seus recipientes ao morrer.\nPoderá perder um item aleatório com 15% de chance cada.\nVocê só poderá desligar depois de 1 dia.", bySwapping: "\n{0}\nAo trocar, você:\n{1}", willSpend: "{0}\n\nIsso gastará <#FFD541>1 {1}.</color>\n-\n<#F5A097>{2}s Restantes: {3}</color>", noCharges: "Você não tem nenhuma carga de <#FFD541>{0}</color>", pvpSwap: "Troca de PvP", statReset: "Reiniciar Atributos", askReset: "Tem certeza de que deseja resetar seus atributos?", resetStats: "Redefinir Seus Atributos.", swapPvp: "Trocar seu Modo PvP.", openDeaths: "Abrir Lista de Mortes", deaths: "Mortes", zeroDeaths: "Zero Mortes!", diedBy: "Você morreu por {0}", diedTo: "Morreu para: {0} (PVP)", killedAt: "Morto no nível {0} | {1}", noDeathsLine: "Você não tem mortes neste personagem.", yes: "Sim", no: "Não" },
@@ -54,11 +84,13 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 export class CharOptions {
   // root: the world's element; s: the GameSession; say(text): the page's short notice
   constructor(root, s, { lang = "pt", say = () => {}, send = (recs) => s.conn.send(recs) } = {}) {
-    Object.assign(this, { root, s, say, send });
+    Object.assign(this, { root, s, say, send, lang });
     this.W = charWords(lang);
     this.sent = [];
     this.dialog = null;
     this.tipOpen = false;   // the PvP line's description shown (kept while the window redraws)
+    this.deathsEl = null;   // the "Deaths" window, while open
+    s.world.on?.((rec) => { if (rec.type === "DeathList" && this.deathsEl) this.drawDeaths(rec.deaths); });
   }
   items() { return this.s.world.me?.accountItems || []; }
   pvp() { return pvpOn(this.s.world.me?.conditions); }
@@ -81,6 +113,10 @@ export class CharOptions {
   // the buttons under the stats (the desktop's icons, here with their names)
   foot() {
     const bar = el("div", "stats-foot");
+    const d = el("button", "og-btn og-btn-small stats-deaths", plain(this.W.openDeaths));
+    d.type = "button";
+    d.onclick = () => this.openDeaths();
+    bar.append(d);
     const b = el("button", "og-btn og-btn-small stats-swap", plain(this.W.swapPvp));
     b.type = "button";
     b.onclick = () => this.askSwap();
@@ -94,6 +130,35 @@ export class CharOptions {
     if (left <= 0) { this.say(plain(fill(W.noCharges, W.pvpSwap))); return null; }
     this.confirm(spendText(W, swapText(W, this.pvp()), W.pvpSwap, left), () => { const r = pvpToggle(); this.sent.push(r); this.send([r]); });
     return true;
+  }
+
+  // ---- the death list
+  openDeaths() {
+    this.closeDeaths();
+    const win = el("div", "deaths-panel og-panel");
+    win.setAttribute("role", "dialog");
+    const head = el("div", "deaths-head");
+    const x = el("button", "og-btn og-btn-small", "×"); x.type = "button"; x.title = this.W.no; x.onclick = () => this.closeDeaths();
+    head.append(el("span", "deaths-title og-outline", plain(this.W.deaths)), x);
+    this.deathsList = el("div", "deaths-list og-well");
+    win.append(head, this.deathsList);
+    this.root.append(win);
+    this.deathsEl = win;
+    const r = deathListRequest();
+    this.sent.push(r);
+    this.send([r]);
+  }
+  closeDeaths() { this.deathsEl?.remove(); this.deathsEl = null; }
+  drawDeaths(deaths) {
+    const rows = deaths.length
+      ? deaths.map((d) => deathLines(this.W, d, this.lang))
+      : [[this.W.zeroDeaths, this.W.noDeathsLine]];
+    this.deathsList.replaceChildren(...rows.map(([a, b], i) => {
+      const row = el("div", `deaths-row${deaths.length ? "" : " none"}`);
+      row.dataset.index = String(i);
+      row.append(el("div", "deaths-first", a), el("div", "deaths-second", b));
+      return row;
+    }));
   }
 
   // the desktop's confirm: the text (its colours), Yes / No
