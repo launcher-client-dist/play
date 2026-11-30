@@ -11,16 +11,17 @@ export const MENU_KEYS = {
   "menu-button": "menu", look: "look", leave: "leave", "chat-toggle": "chat", "stats-button": "stats", "traits-button": "traits",
   "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
   "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target",
+  "loot-button": "loot",
 };
 
 // the buttons' names (the look's name is its current label: what a press switches to)
 export const MENU_WORDS = {
   pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
-    depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", lookLight: "Visual leve", lookFull: "Visual completo" },
+    depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", loot: "Lista de Saque", lookLight: "Visual leve", lookFull: "Visual completo" },
   en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
-    depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", lookLight: "Light look", lookFull: "Full look" },
+    depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", loot: "Loot List", lookLight: "Light look", lookFull: "Full look" },
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
-    depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", lookLight: "Aspecto ligero", lookFull: "Aspecto completo" },
+    depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", loot: "Lista de Botín", lookLight: "Aspecto ligero", lookFull: "Aspecto completo" },
 };
 // the keys that open the same windows (shown in the tooltip after the name)
 export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space" };
@@ -29,6 +30,16 @@ export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Int
 // a button whose icon is one of the interface's own sprites (sprites.json): the Battle List's is its window's title icon
 // (the atlas has not the desktop's own Battle List button yet)
 export const ICON_SPRITE = { battle: "win_icon" };
+// a button whose icon is an item's own picture: the Loot List's is the Loot Bag (the desktop opens that list from its
+// options menu, whose own icon the atlas has not)
+export const ICON_ITEM = { loot: 36 };
+export function itemIcon(ui, type) {
+  if (!ui?.itemIcon || !ui.items?.[String(type)]?.icon) return null;
+  const el = document.createElement("img");
+  el.src = ui.itemIcon(type); el.alt = ""; el.draggable = false;
+  el.className = "og-icon og-icon-item";
+  return el;
+}
 export function spriteIcon(ui, name) {
   const s = ui?.sprites?.[name];
   if (!s || !ui.sprite || !Array.isArray(s.size)) return null;
@@ -99,7 +110,7 @@ export function menuIcons(root, ui, lang) {
   for (const [cls, key] of Object.entries(MENU_KEYS)) {
     for (const b of root.querySelectorAll(`.${cls}`)) {
       const name = key === "look" ? b.textContent.trim() || menuName("lookLight", lang) : menuName(key, lang);
-      if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null), name)) n++;
+      if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null) || (ICON_ITEM[k] ? itemIcon(ui, ICON_ITEM[k]) : null), name)) n++;
     }
   }
   return n;

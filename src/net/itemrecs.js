@@ -84,5 +84,12 @@ export const moveContainerToInventory = ps(TAG.MOVE_CONTAINER_TO_INVENTORY);
 export const moveContainerToContainer = pp(TAG.MOVE_CONTAINER_TO_CONTAINER);
 export const closeContainerRequest = (index) => [TAG.CLOSE_CONTAINER, new Writer().u8(index).done()];
 export const upClickContainer = (index) => [TAG.UP_CLICK_CONTAINER, new Writer().u8(index).done()];
+// LootContainer (38, Loot All): u8 windowIndex, u8 blackCount, u8 whiteCount, then the black entries and the white
+// entries, each u16 itemType, u8 rarityFlags (a set bit: a rarity the entry leaves out)
+export function lootContainerRequest(index, black = [], white = []) {
+  const w = new Writer().u8(index).u8(black.length).u8(white.length);
+  for (const [type, flags] of [...black, ...white]) w.u16(type).u8(flags & 31);
+  return [TAG.LOOT_CONTAINER, w.done()];
+}
 
 export { Reader };

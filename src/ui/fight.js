@@ -227,8 +227,11 @@ export class Fight {
     el.replaceChildren(t, ...[lost, levels].filter(Boolean).map((s) => line(s, "death-line")), line(where, "death-where"));
     el.hidden = false;
   }
+  // text, or parts [{text, color?}] (a line with coloured words: "You looted a Rare Knife.")
   toast(text) {
-    this.toastEl.textContent = text;
+    if (Array.isArray(text)) {
+      this.toastEl.replaceChildren(...text.map((p) => { const s = document.createElement("span"); s.textContent = p.text; if (p.color) s.style.color = p.color; return s; }));
+    } else this.toastEl.textContent = text;
     this.toastEl.classList.add("on");
     clearTimeout(this._toastT);
     this._toastT = setTimeout(() => this.toastEl.classList.remove("on"), 2000);

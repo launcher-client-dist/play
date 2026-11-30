@@ -1599,3 +1599,40 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .stats-iconbtn:hover { filter: brightness(1.15); } .stats-iconbtn:active { filter: brightness(0.8); }
 .stats-foot:has(.stats-iconbtn) { align-items: center; }
 .stats-pvp-symbol { --icon-k: 2; display: inline-block; vertical-align: middle; margin-right: 6px; }
+
+/* ---- Loot All and the loot lists (ui/loot.js): a loot window's button, an item's options (Ctrl + click), the Loot List */
+.inv-lootall { justify-self: center; min-width: calc(50 * var(--px)); }
+.loot-opts { position: absolute; z-index: 12; width: min(300px, calc(100% - 8px)); display: grid; gap: 4px; padding: 8px; color: var(--ink);
+  font: var(--fs)/1.2 var(--font-long); }
+.loot-opts-head { display: flex; align-items: center; gap: 6px; } .loot-opts-title { flex: 1; color: #fff; text-align: center; }
+.loot-opts-btn { width: 100%; }
+.loot-opts-tip { color: var(--ink-dim); text-align: center; }
+.menu-icon .og-icon-item { width: 32px; height: 32px; image-rendering: pixelated; }
+.lootlist-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; width: min(680px, calc(100% - 16px));
+  display: grid; gap: 8px; padding: 10px; color: var(--ink); font: var(--fs)/1.2 var(--font-long); max-height: calc(100% - 190px); overflow-y: auto; }
+.lootlist-head { display: flex; align-items: center; } .lootlist-title { flex: 1; text-align: center; color: #fff; }
+.lootlist-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lootlist-col { display: grid; gap: 4px; min-width: 0; } .lootlist-coltitle { text-align: center; color: #fff; }
+.lootlist-well { display: grid; align-content: start; gap: 2px; min-height: 140px; max-height: 240px; overflow-y: auto; padding: 4px; }
+.lootlist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 2px 4px;
+  background: rgba(255, 255, 255, 0.05); }
+.lootlist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lootlist-rars { display: inline-flex; gap: 2px; }
+.lootlist-rar { width: 10px; height: 18px; padding: 0; cursor: pointer; border: 2px solid #2b2b2b; background: var(--rar); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4); }
+.lootlist-rar.off { background: #1a1a1a; }
+.lootlist-rar:hover { filter: brightness(1.3); }
+.lootlist-row .inv-icon { width: 24px; height: 24px; }
+.lootlist-tip { text-align: center; color: #ffd541; }
+.lootlist-infos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; color: var(--ink); }
+.item-sheet-loot .og-btn { flex: 1; }
+@media (max-width: 520px) {
+  .lootlist-panel { top: auto; bottom: 8px; max-height: 60%; }
+  .lootlist-cols, .lootlist-infos { grid-template-columns: 1fr; }
+  .lootlist-well { min-height: 60px; max-height: 140px; }
+  .lootlist-rar { width: 16px; height: 26px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .lootlist-panel { top: 8px; max-height: calc(100% - 16px); }
+  .lootlist-well { min-height: 50px; max-height: 110px; }
+  .lootlist-rar { width: 16px; height: 26px; }
+}

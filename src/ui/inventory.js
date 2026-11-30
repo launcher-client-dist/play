@@ -14,6 +14,7 @@ import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } fro
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
 import { revealScroll } from "./reveal.js";
+import { hasLootAll } from "../world/loot.js";
 
 const PX = 2;          // a sprite pixel on the screen
 const CELL = 40;       // a slot's size in CSS pixels
@@ -262,6 +263,15 @@ export class Inventory {
       body.className = "inv-body";
       body.append(grid, rail);
       box.append(head, body);
+      // a loot bag or a chest lying on the map: the desktop's Loot All button under its cells (ui/loot.js)
+      if (this.loot && hasLootAll(win)) {
+        const la = document.createElement("button");
+        la.type = "button";
+        la.className = "inv-lootall og-btn og-btn-small";
+        la.textContent = this.loot.W.LootAll;
+        la.onclick = () => this.loot.lootAll(index);
+        box.append(la);
+      }
       (isDepotWindow(win) ? depotEls : els).push(box);
     }
     this.wins.replaceChildren(...els);
@@ -335,6 +345,7 @@ export class Inventory {
     this.lastUp = null;
     if (!el || !up || up.item !== el._item) return;
     if (up.touch) this.tapItem(el._at, el._item);
+    else if (up.ctrl && this.loot) this.loot.showOpts(el._item, el._at, el);   // (the desktop's Ctrl + click: the item's options)
     else if (up.shift && this.trade?.open) this.trade.add(el._at, el._item);   // (a trade open: into the offer)
     else if (up.shift) this.quickMove(el._at, el._item);
   }
@@ -403,7 +414,7 @@ export class Inventory {
     this.drag = null;
     if (!d) return;
     clearTimeout(d.hold);
-    if (!d.moved) { if (!d.ground) this.lastUp = { item: d.item, touch: d.touch, shift: d.mods.shift }; return; }
+    if (!d.moved) { if (!d.ground) this.lastUp = { item: d.item, touch: d.touch, shift: d.mods.shift, ctrl: d.mods.ctrl }; return; }
     d.ghost.remove();
     if (d.ground) this.justDragged = true;
     const to = this.sheet.target ? null : this.dropTarget(ev.clientX, ev.clientY);

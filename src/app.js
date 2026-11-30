@@ -63,6 +63,7 @@ import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { BossBar } from "./ui/bossbar.js";
+import { LootUi } from "./ui/loot.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 
@@ -424,6 +425,10 @@ async function play(cfg, ch) {
     marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, s, lang: L,
       toolbar: root.querySelector(".toolbar"),
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
+    // Loot All and the loot lists (ui/loot.js): a loot window's button, the keypad's +, Ctrl + click on an item, the
+    // Loot List window; their lines as the central message
+    window.__og.loot = new LootUi(root, s, inventory, { ui, lang: itemLang, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
+      toast: (t) => fight?.toast(t) });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
     window.__og.menuIcons = menuIcons(root, ui, L);
   }).catch((e) => console.warn("ui:", e.message));

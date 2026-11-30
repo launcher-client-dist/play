@@ -75,6 +75,13 @@ export class ItemSheet {
     }
     acts.append(b(W.where, () => this.choose()), b(W.close, () => this.close()));
     rows.push(acts);
+    // the loot lists (a touch screen's way to the desktop's Ctrl + click and Alt: ui/loot.js)
+    if (inv.loot) {
+      const lists = document.createElement("div");
+      lists.className = "item-sheet-acts item-sheet-loot";
+      lists.append(...inv.loot.sheetButtons(item, () => this.close()));
+      rows.push(lists);
+    }
     this.el.replaceChildren(...rows);
     this.el.hidden = false;
   }

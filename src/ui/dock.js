@@ -12,7 +12,7 @@ export const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orienta
 // the column's order, top to bottom (the classes the windows give their buttons)
 export const SIDE = ["inv-button", "near-button", "battle-button", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only)
 // the menu's list, top to bottom
-export const MENU_ITEMS = ["friends-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "market-button", "chat-toggle", "look", "fs-button", "feedback-button", "leave"];
+export const MENU_ITEMS = ["friends-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "market-button", "loot-button", "chat-toggle", "look", "fs-button", "feedback-button", "leave"];
 
 export function dockSideButtons(root, small = typeof matchMedia === "function" ? matchMedia(PHONE_QUERY) : null, { lang = "pt" } = {}) {
   const dock = document.createElement("div");
