@@ -164,10 +164,9 @@ linksPack.start();
 const httpOf = (e) => /^HTTP (\d+)/.exec(e.message)?.[1] | 0 || (e.message === "busy" ? 429 : undefined);
 const charWords = { codes: CHAR_CODES, fallback: "charFail" };
 const deleteWords = { codes: DELETE_CODES, fallback: "deleteFail" };
-// Deleting a character from the list: OFF until the login service also takes the password in the request's body (today
-// its route reads it only from the address, which a proxy's or the edge's logs may keep). Off: the list has no delete
-// button and no other way to it. On later: this constant, and net/login.js sending the password in the body.
-const CHARACTER_DELETE = false;
+// Deleting a character from the list: on since the login service takes the password in the request's body (net/login.js
+// sends it there, never in the address). Off: the list has no delete button and no other way to it.
+const CHARACTER_DELETE = true;
 
 // the account's characters (the login service); one: straight in; several: the client's character list, with the way to
 // a new character while the account has a free slot; none: the new-character form first

@@ -8,9 +8,8 @@
 // real gate).
 
 // The kept receipt rides a request header on the GET (`X-OG-Rules-Receipt`) so the service can say it no longer
-// verifies (`receipt_ok: false`, its key replaced). The service's CORS lets only Content-Type and Authorization through,
-// so a browser on another origin cannot send it: OFF until the service allows the header.
-export const RULES_RECEIPT_HEADER = false;
+// verifies (`receipt_ok: false`, its key replaced). The service's CORS lets this header through for the page's origin.
+export const RULES_RECEIPT_HEADER = true;
 
 export const KEEP = "og.rules";        // {version, sha256, receipt}: the last version this browser accepted
 export const INSTALL = "og.install";   // 32 random hex: this browser's install id (no account, no hardware)

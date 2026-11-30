@@ -42,12 +42,12 @@ export class LoginApi {
     const r = await this.call("POST", "api/Steam/AuthenticateUserTicket", { Ticket: ticketHex }, { timeoutMs });
     return r ? r.StatusCode : null;
   }
-  // a character of the signed-in account deleted, as the desktop asks it: the account's password and the character's
-  // name in the address (the service reads them there and keeps the password out of its logs): the answer's StatusCode
-  // (0: deleted; 299: wrong password; 401: no such character on this account; 1: too many tries or not deleted)
+  // a character of the signed-in account deleted: the account's password and the character's name in the request's
+  // body, never in the address (the service reads the body first; the desktop's address form stays its fallback): the
+  // answer's StatusCode (0: deleted; 299: wrong password; 401: no such character on this account; 1: too many tries or
+  // not deleted)
   async deleteCharacter(name, password) {
-    const q = new URLSearchParams({ password, name });
-    const r = await this.call("POST", `api/Character/Delete?${q}`);
+    const r = await this.call("POST", "api/Character/Delete", { name, password });
     return r ? r.StatusCode : null;
   }
   characters() { return this.call("GET", "api/Character/GetAll"); }
