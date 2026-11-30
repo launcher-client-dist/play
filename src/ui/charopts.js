@@ -1,9 +1,10 @@
 // The stats window's character options, as the desktop's: the PvP status line (its description on hover, a tap on a phone),
 // and the buttons under the stats: swap the PvP mode (a confirm with the rules and the PvP Swaps left; PvPToggle, 53, no
-// body). With no charge left the desktop sends nothing and says so ("You don't have any PvP Swap charges"). The server
+// body). With no charge left the confirm still opens ("PvP Swaps Left: 0"); its Yes then sends nothing and says so ("You
+// don't have any PvP Swap charges"), as the desktop does. The server
 // answers with its own messages (the swap done, the wait before turning it off, the level needed) and the conditions.
 // "Reset Your Stats.": the same confirm with the Stat Resets left, then the reset (UpdateStats' tag 43 from the page, u8 1:
-// the stats; the server answers "You have reset your stat points." or why not, and new stats); no charge: the line.
+// the stats; the server answers "You have reset your stat points." or why not, and new stats); no charge: Yes says so.
 // "Open Deathlist": the "Deaths" window, filled by the server's DeathList (75; the page asks with an empty 75 when it opens,
 // as the desktop does): per death "You died by a Rat." (the monster's description in the page's language) or "Died to:
 // <player> (PVP)", then "Killed at level N | date";
@@ -137,16 +138,14 @@ export class CharOptions {
   // ---- the PvP swap
   askSwap() {
     const W = this.W, left = chargesOf(this.items(), PVP_SWAP_ITEM);
-    if (left <= 0) { this.say(plain(fill(W.noCharges, W.pvpSwap))); return null; }
-    this.confirm(spendText(W, swapText(W, this.pvp()), W.pvpSwap, left), () => { const r = pvpToggle(); this.sent.push(r); this.send([r]); });
+    this.confirm(spendText(W, swapText(W, this.pvp()), W.pvpSwap, left), () => this.spend(PVP_SWAP_ITEM, W.pvpSwap, pvpToggle()));
     return true;
   }
 
   // ---- the stats reset
   askReset() {
     const W = this.W, left = chargesOf(this.items(), STAT_RESET_ITEM);
-    if (left <= 0) { this.say(plain(fill(W.noCharges, W.statReset))); return null; }
-    this.confirm(spendText(W, W.askReset, W.statReset, left), () => { const r = resetStats(); this.sent.push(r); this.send([r]); });
+    this.confirm(spendText(W, W.askReset, W.statReset, left), () => this.spend(STAT_RESET_ITEM, W.statReset, resetStats()));
     return true;
   }
 
@@ -177,6 +176,14 @@ export class CharOptions {
       row.append(el("div", "deaths-first", a), el("div", "deaths-second", b));
       return row;
     }));
+  }
+
+  // a confirm's Yes: the request when the account holds a charge, else the desktop's line and nothing sent
+  spend(item, what, rec) {
+    if (chargesOf(this.items(), item) <= 0) { this.say(plain(fill(this.W.noCharges, what))); return null; }
+    this.sent.push(rec);
+    this.send([rec]);
+    return rec;
   }
 
   // the desktop's confirm: the text (its colours), Yes / No
