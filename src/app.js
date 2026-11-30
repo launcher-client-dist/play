@@ -484,6 +484,10 @@ async function play(cfg, ch) {
     if (!f && !r) return null;
     return keyDirection(f, r, view.S.yaw);
   };
+  // Shift held: the desktop's walk (world/walker.js: past a second held, the steps walk), wherever the focus is
+  const setSlow = (on) => { s.walker.shiftSince = on ? (s.walker.shiftSince ?? performance.now()) : null; };
+  addEventListener("keydown", (ev) => { if (ev.key === "Shift") setSlow(true); }, true);
+  addEventListener("keyup", (ev) => { if (ev.key === "Shift") setSlow(false); }, true);
   addEventListener("keydown", (ev) => {
     if (ev.target instanceof HTMLInputElement) return;
     const k = ev.key.toLowerCase();
@@ -525,7 +529,7 @@ async function play(cfg, ch) {
   // two fingers: pinch zooms, a twist turns the camera (snapped to the keys' 45-degree steps when they lift)
   window.__og.touchCam = TOUCH ? new TouchCam(view.canvas, view, { onTwoTap: (x, y) => point(x, y) }) : null;
   window.__og.onPlayerMenu = onPlayerMenu; window.__og.hasPlayerMenu = hasPlayerMenu;   // (test hooks: a menu registered from the tests)
-  addEventListener("blur", () => { held.clear(); deskCam.clearKeys(); });
+  addEventListener("blur", () => { held.clear(); deskCam.clearKeys(); setSlow(false); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) { held.clear(); follower.stop("hidden"); } });
   view.canvas.addEventListener("wheel", (ev) => {
     ev.preventDefault();
@@ -725,7 +729,7 @@ async function play(cfg, ch) {
       .map((c) => ({ id: c.id, name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
-      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null });
+      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint });
     view.syncEntities(list);
     // the bubbles over the heads: redrawn only when a speaker's lines change
     const t = now / 1000;

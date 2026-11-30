@@ -19,6 +19,10 @@ export const CLIENT_QUEUE = 30;       // the most steps unanswered
 export const STEP_PER_SPEED = 0.002;  // a step is Movespeed x this, in cells
 export const SPRINT_SPEED = 10;       // a sprinting step's Movespeed
 export const SPRINT_BIT = 0x80;
+// Shift held: the desktop walks. Its movement tick counts how long Shift (left or right) has been held, and once that is
+// over WALK_AFTER_MS every step it sends carries SPRINT_BIT, which the server walks at SPRINT_SPEED (0.02 cell a step,
+// about 1 cell a second) instead of the Movespeed; the direction is sent as it is. Released, the next step runs again.
+export const WALK_AFTER_MS = 1000;
 export const STALL_MS = 5000;         // no answer this long: the steps in flight are given up (a lost answer, not a slow one)
 // (The desktop sends each step as its 20 ms physics tick moves it, never ahead of the clock. The page did the same in
 // bursts of 5 (0.35 cell at once), which overshot a click's target and turned back on it: WEB-MOVEMENT, 2026-11-28.)
@@ -31,6 +35,7 @@ export class Walker {
     this.dir = [0, 0];        // the held input direction (unit), [0, 0] standing
     this.maxSteps = Infinity; // the most steps still wanted that way (setDir)
     this.sprint = false;
+    this.shiftSince = null;   // when Shift was pressed (held: null when up); held past WALK_AFTER_MS, the steps walk (sprint)
     this.inFlight = [];       // [{dx, dz, len}] steps sent, not answered yet (oldest first)
     this.mid = 0;             // the epoch the steps in flight carry
     this.budget = 0;          // steps owed to the clock
@@ -70,6 +75,7 @@ export class Walker {
     const dt = Math.min(0.25, (now - this.lastTick) / 1000);
     this.lastTick = now;
     if (this.inFlight.length && now - this.lastAnswer > STALL_MS) this._giveUp(now);
+    this.sprint = this.shiftSince != null && now - this.shiftSince > WALK_AFTER_MS;   // (the desktop's walk: Shift held past 1 s)
     const [dx, dz] = this.dir;
     if (!dx && !dz) { this.budget = 0; this.stopped = null; return; }
     if (!this.world.entered || !this.stepLength()) return;
@@ -80,7 +86,9 @@ export class Walker {
     let n = Math.min(Math.floor(this.budget), room, this.maxSteps ?? Infinity);
     if (n <= 0) { if (this.maxSteps === 0) this.budget = 0; return; }
     const mid = ((this.world.epoch + this.shift) & 0x7f) | (this.sprint ? SPRINT_BIT : 0);
-    if (mid !== this.mid) { this.inFlight = []; this.mid = mid; }
+    // (a new epoch drops the steps in flight; the walk bit alone does not: their answers echo the id they were sent with)
+    if ((mid & 0x7f) !== (this.mid & 0x7f)) this.inFlight = [];
+    this.mid = mid;
     // each step moved on the map from where the ones before it leave us; the first the map stops dead ends the batch
     const len = this.stepLength(), steps = [];
     let at = this.predicted();
@@ -114,7 +122,7 @@ export class Walker {
     // (the server walks the steps still on their way from the new place: their answers are not the next steps')
     if (rec.type === "EntityTeleport" && rec.entityId === w.meId) { if (this.inFlight.length) this._giveUp(this.lastAnswer); return; }
     if (rec.type !== "EntityMove" || !rec.creature || rec.entityId !== w.meId) return;
-    if (rec.movementId !== this.mid || !this.inFlight.length) { this._prev = rec.pos; return; }
+    if ((rec.movementId & 0x7f) !== (this.mid & 0x7f) || !this.inFlight.length) { this._prev = rec.pos; return; }
     const step = this.inFlight.shift();
     this.answered++;
     this.lastAnswer = typeof performance !== "undefined" ? performance.now() : Date.now();

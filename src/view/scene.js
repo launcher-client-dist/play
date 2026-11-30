@@ -549,6 +549,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       ents.set(id, it);
     }
     it.target = { ...e.pos };
+    it.slow = !!e.slow;
     setBar(it, e);
     // facing (world/facing.js): ours from the player's input; another's from how it is drawn moving, or, standing, from
     // the facing the server gave it (its appear, a turn record) when that changes
@@ -690,6 +691,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the server's y -4.2 on both). The page has no tile ids, so it reads that offset off the client's own ground mesh at
   // the cell's centre: the top found from 0.25 over the floor's height down to it (the tiles' offsets are 0 .. 0.2).
   const FLOOR_BAND = 0.25;
+  // the clips' paces (cells a second at timeScale 1): a running body (the desktop's 3.5 at Movespeed 35) and a walking
+  // one (its Shift walk: 0.02 a step, 1.0); a body slower than WALK_PACE is drawn walking
+  const RUN_PACE = 3.5, WALK_CLIP_PACE = 1.0, WALK_PACE = 1.8;
   // The heights of the ground at each cell's centre, per chunk object (its full look, or its light look's mesh): every
   // triangle's height at the cell centres it covers, filled a slice at a time (FLOOR_SLICE_MS a frame) after the chunk
   // comes in; a lookup is then a read. (A ray against a chunk's mesh tested its every triangle: ~2 ms a lookup.)
@@ -804,14 +808,19 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       else if (a) {
         const busy = a.once && performance.now() < a.once.until;   // an attack, damaged or spell clip still playing
         if (!busy && a.once) { a.state = a.once.name; a.once = null; }
-        const want = it.speed > 0.4 && a.acts.walk ? "walk" : "idle";
+        // moving: the run clip (the desktop's body plays Run while it moves), the walk clip while walking (our steps
+        // walking: Shift held past a second; another body slower than WALK_PACE); a model without a run clip walks
+        const moving = it.speed > 0.4;
+        const walking = it.kind === "me" ? it.slow : it.speed < WALK_PACE;
+        const want = !moving ? "idle" : a.acts.run && !walking ? "run" : a.acts.walk ? "walk" : "idle";
         if (!busy && want !== a.state && a.acts[want]) {
           const from = a.acts[a.state], to = a.acts[want];
           to.reset().play();
           if (from) from.crossFadeTo(to, 0.18, false);
           a.state = want;
         }
-        if (a.acts.walk) a.acts.walk.timeScale = Math.min(2.2, Math.max(0.6, it.speed / 2.6));
+        if (a.acts.run) a.acts.run.timeScale = Math.min(2.2, Math.max(0.6, it.speed / RUN_PACE));
+        if (a.acts.walk) a.acts.walk.timeScale = Math.min(2.2, Math.max(0.6, it.speed / (a.acts.run ? WALK_CLIP_PACE : 2.6)));
         a.mixer.update(dt);
       }
     }
