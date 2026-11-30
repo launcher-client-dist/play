@@ -62,8 +62,9 @@ export const confirmRecords = (pending) =>
 
 export class StatsSheet {
   // root: the world's element; s: the GameSession
-  constructor(root, s, { lang = "pt", send = (recs) => s.conn.send(recs) } = {}) {
-    Object.assign(this, { root, s, send });
+  // options: ui/charopts.js's (the PvP line and the buttons under the stats), or null
+  constructor(root, s, { lang = "pt", send = (recs) => s.conn.send(recs), options = null } = {}) {
+    Object.assign(this, { root, s, send, options });
     this.W = wordsFor(WORDS, lang);
     this.sent = [];
     this.button = document.createElement("button");
@@ -84,6 +85,8 @@ export class StatsSheet {
     this.pending = new Map();   // a finger's points not yet confirmed: index -> n
     this.spent = null;          // the stats' spent points, last seen
     s.world.on((rec) => {
+      // (the PvP line follows the conditions; the buttons' charges the account's items)
+      if ((rec.type === "ConditionFlags" && rec.entityId === s.world.meId) || rec.type === "UpdateAccountItems") { this.dirty = true; this.draw(); return; }
       if (rec.type !== "UpdateStats" && rec.type !== "EnterGame") return;
       this.dirty = true;
       if (rec.type === "EnterGame") this.spent = null;
@@ -161,8 +164,10 @@ export class StatsSheet {
       } else row.append(el("span", ""));
       list.append(row);
     }
+    if (this.options) list.append(this.options.pvpRow());
     const waiting = [...this.pending.values()].reduce((a, b) => a + b, 0);
     const parts = [head, pts, list];
+    if (this.options) parts.push(this.options.foot());
     if (waiting) {
       const bar = el("div", "stats-confirm");
       const ok = el("button", "og-btn og-btn-small og-btn-gold stats-ok", `${W.confirm} (${waiting})`); ok.type = "button"; ok.onclick = () => this.confirm();

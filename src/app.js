@@ -60,6 +60,7 @@ import { FishUi } from "./ui/fishing.js";
 import { QuestLog } from "./world/questlog.js";
 import { QuestPanel } from "./ui/questpanel.js";
 import { BattleList } from "./ui/battle.js";
+import { CharOptions } from "./ui/charopts.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 
@@ -395,7 +396,10 @@ async function play(cfg, ch) {
     tips = window.__og.tips = new Tooltips(root, s, view, { items: ui.items || {}, lang: itemLang, touch: TOUCH, inventory });
     inventory.tips = tips;
     shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang });
-    stats = window.__og.stats = new StatsSheet(root, s, { lang: L });
+    // the stats window's PvP line and its buttons (ui/charopts.js: the PvP swap)
+    const charOpts = window.__og.charOpts = new CharOptions(root, s, { lang: L,
+      say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
+    stats = window.__og.stats = new StatsSheet(root, s, { lang: L, options: charOpts });
     // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here)
     window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
