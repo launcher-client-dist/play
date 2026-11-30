@@ -151,8 +151,11 @@ export class Screens {
     const cards = chars.map((c, i) => h("button", { class: `og-char l1-char${i === chosen ? " on" : ""}`, type: "button", "data-i": i,
       "aria-pressed": String(i === chosen), onclick: () => pick(i), ondblclick: () => onPick(chars[i]) },
     h("span", { class: "l1-sel" }, W.selected),
-    h("span", { class: "l1-fig" }, figure(c, "l1-fig-img")),
-    h("span", { class: "l1-info" }, h("b", { class: "og-char-name l1-name" }, c.Name), h("span", { class: "l1-line" }, line(c)), pill(c))));
+    // (one layer filling the button: a button lays its content out at the content's height, so the figure's row needs a box
+    // of the card's own height)
+    h("span", { class: "l1-char-in" },
+      h("span", { class: "l1-fig" }, figure(c, "l1-fig-img")),
+      h("span", { class: "l1-info" }, h("b", { class: "og-char-name l1-name" }, c.Name), h("span", { class: "l1-line" }, line(c)), pill(c)))));
     // the empty slot: its text is only "Criar Personagem" (the "Espaço vazio" under it is drawn from data-sub)
     const empty = onCreate ? h("button", { class: "og-textbtn l1-char l1-empty", type: "button", onclick: onCreate, "data-sub": W.emptySlot },
       h("span", { class: "l1-plus", "aria-hidden": "true" }, icon("plus")), W.newChar) : null;
@@ -174,7 +177,6 @@ export class Screens {
       h("div", { class: `l1-cards n${cards.length + (empty ? 1 : 0)}` }, cards, empty),
       h("div", { class: "l1-go-row" }, play, del || out ? h("div", { class: "l1-minors" }, del, out) : null))],
     { invite: false, top: "small", cls: "l1-list" });
-    play.focus({ preventScroll: true });
   }
 
   // deleting, step 1 (the desktop's order): who, the warning in plain words, the account's password; nothing is sent yet
