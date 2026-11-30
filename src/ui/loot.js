@@ -33,18 +33,22 @@ export class LootUi {
     this.opts.className = "loot-opts og-panel";
     this.opts.hidden = true;
     root.append(this.opts);
-    // the Loot List window and its menu button
+    // the Loot List window, and its button in the inventory's title bar (the Loot Bag's own picture; the page has no
+    // options menu, where the desktop keeps it): one place at every screen size
     this.panel = document.createElement("div");
     this.panel.className = "lootlist-panel og-panel";
     this.panel.hidden = true;
     root.append(this.panel);
     this.button = document.createElement("button");
     this.button.type = "button";
-    this.button.className = "loot-button og-btn og-btn-small og-outline";
-    this.button.textContent = this.W.UILootList;
+    this.button.className = "loot-button";
     this.button.title = this.W.UILootList;
+    this.button.setAttribute("aria-label", this.W.UILootList);
+    const pic = inv.icon?.(36) ? inv.iconEl(36, 1, false) : null;
+    if (pic) this.button.append(pic); else this.button.textContent = this.W.UILootList;
     this.button.onclick = () => this.toggleList();
-    (toolbar || root).append(this.button);
+    const bar = inv.titlebar;
+    if (bar) bar.insertBefore(this.button, bar.querySelector(".og-min")); else (toolbar || root).append(this.button);
     this.lists.on(() => { if (!this.panel.hidden) this.drawList(); });
     s.world.on((rec) => this.onRecord(rec));
     if (s.world.entered && s.world.me?.name) this.lists.use(LootLists.keyFor(s.world.me.name));
