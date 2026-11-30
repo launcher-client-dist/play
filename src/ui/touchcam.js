@@ -17,7 +17,7 @@ export function gesture(start, now, from) {
   const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, from.zoom * (d0 / d1)));
   return { zoom, yaw: (((from.yaw - turn) % 360) + 360) % 360 };
 }
-export const TWO_TAP_MS = 300, TWO_TAP_MOVE = 12;   // a two-finger tap: both down and up within this, moved under this
+export const TWO_TAP_MS = 250, TWO_TAP_MOVE = 12;   // a two-finger tap: both down and up within this, moved under this
 export const snapYaw = (yaw) => ((Math.round(yaw / 45) * 45) % 360 + 360) % 360;
 
 export class TouchCam {
