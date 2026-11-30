@@ -62,6 +62,7 @@ import { QuestPanel } from "./ui/questpanel.js";
 import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
+import { BossBar } from "./ui/bossbar.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 
@@ -381,6 +382,7 @@ async function play(cfg, ch) {
     if (s.world.entered) gameHud.setNotes(talk.notes());
     fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH });
     window.__og.fight = fight;
+    bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L });   // (ui/bossbar.js: the nearest boss's bar)
     // the Battle List (ui/battle.js): the creatures in reach, a click attacks; B opens it, Space attacks the next one
     battle = window.__og.battle = new BattleList(root, s, fight, { ui, lang: L, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } },
@@ -427,7 +429,7 @@ async function play(cfg, ch) {
   }).catch((e) => console.warn("ui:", e.message));
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
-  let battle = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
+  let battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
   view.canvas.addEventListener("mousemove", (ev) => { mouse = [ev.clientX, ev.clientY]; });
@@ -705,6 +707,7 @@ async function play(cfg, ch) {
     skillPanel?.tick();
     quests?.tick();
     battle?.tick(now);
+    bossBar?.tick();
     const shownMe = view.shown(w.meId) || me;
     view.focus(shownMe);
     view.setCut(cutAt(me));

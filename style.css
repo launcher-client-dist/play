@@ -1555,3 +1555,23 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 @media (max-width: 1000px) { .deaths-panel { left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 16px)); } }
 @media (max-width: 520px) { .deaths-panel { top: auto; bottom: 8px; max-height: 60%; } }
 @media (max-height: 500px) and (orientation: landscape) { .deaths-panel { top: 8px; max-height: calc(100% - 16px); } }
+
+/* ---- the boss bar (ui/bossbar.js): the desktop's, at the top centre between the brackets, the name over the health */
+.boss-bar { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: min(400px, calc(100% - 420px)); z-index: 5;
+  display: grid; gap: 4px; padding: 0 calc(7 * var(--px)); pointer-events: none; }
+.boss-bar::before, .boss-bar::after { content: ""; position: absolute; top: calc(var(--fs-thick) + 4px); bottom: 0; width: calc(5 * var(--px));
+  background: var(--sp-bracket, none) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.boss-bar::before { left: 0; } .boss-bar::after { right: 0; transform: scaleX(-1); }
+.boss-name { text-align: center; font: var(--fs-thick)/1.1 var(--font-thick); color: #fff; }
+.boss-track { position: relative; height: calc(9 * var(--px)); background: rgba(10, 10, 12, 0.85); box-shadow: inset 0 0 0 2px rgba(80, 80, 80, 0.9); }
+.boss-fill { position: absolute; left: 2px; top: 2px; bottom: 2px; max-width: calc(100% - 4px); width: 0; transition: width 0.15s linear; }
+.boss-on .hud-target { top: calc(8px + var(--fs-thick) + 9 * var(--px) + 16px); }
+/* a phone: the bar takes the target box's own place, and the box waits while it shows (the desktop has no such box) */
+@media (max-width: 520px) {
+  .boss-bar { top: 94px; left: 10px; transform: none; width: min(200px, calc(100vw - 150px)); padding: 0 calc(5 * var(--px)); }
+  .boss-on .hud-target { display: none; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .boss-bar { top: 8px; width: 200px; padding: 0 calc(5 * var(--px)); }
+  .boss-on .hud-target { display: none; }
+}

@@ -102,3 +102,26 @@ export const MONSTER_DESC = new Map([
   ["Wolf", ["a Wolf.", "um Lobo.", "un Lobo."]],
   ["Young Amphitere", ["an Young Amphitere.", "um Amphitere Jovem.", "un Amphitere Joven."]],
 ]);
+
+// The bosses of the game's actor table (the ones the public client names), by actor type, with their names in en, pt, es:
+// the boss bar shows the nearest one within reach.
+export const BOSSES = new Map([
+  [8, ["Minerva", "Minerva", "Minerva"]],
+  [47, ["Pestilence Knight", "Cavaleiro de Pestilence", "Caballero de Pestilence"]],
+  [146, ["The Blackhat", "O Chapéu Negro", "El Sombrero Negro"]],
+  [147, ["The Gardener", "O Jardineiro", "El Jardinero"]],
+  [155, ["Mateo The Bandit", "Mateo, o Bandido", "Mateo el Bandido"]],
+  [156, ["Capozzi The Bandit", "Capozzi, o Bandido", "Capozzi el Bandido"]],
+  [157, ["Gaglio The Bandit", "Gaglio, o Bandido", "Gaglio el Bandido"]],
+  [202, ["Tock", "Tock", "Tock"]],
+  [224, ["Alpha Wolf", "Lobo Alfa", "Lobo Alfa"]],
+  [226, ["Great Lintwurm", "Grande Lintwurm", "Gran Lintwurm"]],
+  [231, ["The Augur", "O Augúrio", "El Augur"]],
+  [235, ["Great Lintwurm", "Grande Lintwurm", "Gran Lintwurm"]],
+  [255, ["The Broodmother", "A Mãe da Ninhada", "La Madre de la Cría"]],
+  [262, ["Conquest Champion", "Campeão de Conquest", "Campeón de Conquest"]],
+  [284, ["Bridge Troll", "Troll da Ponte", "Trol del Puente"]],
+  [309, ["The Black Knight", "O Cavaleiro Negro", "El Caballero Negro"]],
+  [315, ["Skal Brawler", "Brigão Skal", "Bravucón Skal"]],
+  [321, ["Brother Rossi", "Irmão Rossi", "Hermano Rossi"]],
+]);
