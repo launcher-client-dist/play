@@ -7,7 +7,7 @@ import { WORDS } from "./words.js";
 import { logoUrl } from "./look.js";
 import { CLIENT_VERSION } from "../version.js";
 import { feedbackLink } from "./feedback.js";
-import { topBar, downloadCard, field as l1Field, icon, bare } from "./pregame.js";
+import { topBar, downloadCard, field as l1Field, icon, bare, fill, classArt } from "./pregame.js";
 
 const REMEMBER = "og.account";   // (this browser keeps the account NAME only, never the password)
 
@@ -45,16 +45,19 @@ export class Screens {
     this.box.hidden = false;
   }
 
-  // the modern scene (login, create account, the waiting line): the top bar, the logo, `kids`, the invitation (`invite`),
-  // the version line at the bottom
-  _showL1(kids, { invite = true } = {}) {
+  // the modern scene (login, create account, the waiting line, the character list): the top bar, the logo, `kids`, the
+  // invitation (`invite`), the version line at the bottom. `top: "small"`: the logo small in the top bar's left (the list),
+  // no language switch there (it reloads the page: the signed-in list would be lost); `cls`: the scene's own class
+  _showL1(kids, { invite = true, top = "big", cls = "" } = {}) {
     const W = this.W, url = logoUrl();
-    const top = url ? h("img", { class: "og-logo l1-logo", src: url, alt: "Opengea" }) : h("h1", { class: "og-logo-text l1-logo-text" }, "Opengea");
-    this.box.className = "screen og-title og-l1";
+    const logo = (c) => (url ? h("img", { class: `og-logo ${c}`, src: url, alt: "Opengea" }) : h("h1", { class: `og-logo-text ${c}-text` }, "Opengea"));
+    const small = top === "small";
+    this._modalEl = null;
+    this.box.className = `screen og-title og-l1 ${cls}`.trim();
     this.box.replaceChildren(h("div", { class: "og-title-art", "aria-hidden": "true" }),
       h("div", { class: "l1-page" },
-        topBar(h, W, this.lang),
-        h("main", { class: "og-title-center l1-mid" }, top, ...kids, invite ? downloadCard(h, W) : null),
+        topBar(h, W, this.lang, small ? { left: logo("l1-toplogo"), langs: false } : {}),
+        h("main", { class: "og-title-center l1-mid" }, small ? null : logo("l1-logo"), ...kids, invite ? downloadCard(h, W) : null),
         h("footer", { class: "l1-foot" },
           h("p", { class: "l1-ver" }, `${W.version}: ${CLIENT_VERSION} · ${W.web} · `, feedbackLink(this.lang, "og-feedback")))));
     this.box.hidden = false;
@@ -125,21 +128,122 @@ export class Screens {
   // a message in the dialog (connecting, entering...), with a pulse while it waits
   status(text) { this._showL1([this.card(this.W.login, null, h("div", { class: "og-status l1-status", role: "status" }, h("span", { class: "og-spin l1-spin" }), h("span", {}, text)), "l1-wait")]); }
 
-  // the character list (the client's "Seus Personagens"): pick one, "Jogar"; `onCreate`: the way to a new character (when
-  // the account has a free slot); `notice`: a line above the list; `chosen`: the one picked at first
-  characters(chars, onPick, { onCreate = null, notice = "", chosen: first = 0 } = {}) {
+  // the character list (the client's "Seus Personagens"), as cards: each one's figure (its class's outfit), name, level,
+  // world and class; one picked (bigger, "Selecionado"), "Jogar com <name>"; a card picks, a double click plays.
+  // `onCreate`: the empty slot's card (a free slot); `slots`: the account's slots (the line "3 de 4 espaços usados");
+  // `notice`: a line above the cards; `chosen`: the one picked at first; `onDelete(c, password)`: called after the
+  // desktop's two steps (the account's password, then "Tem certeza?"), resolving {error} on a refusal; `onLogout`: back to
+  // the login
+  characters(chars, onPick, { onCreate = null, notice = "", chosen: first = 0, slots = null, onDelete = null, onLogout = null } = {}) {
     const W = this.W;
     let chosen = Math.min(Math.max(first, 0), chars.length - 1);
-    const rows = chars.map((c, i) => h("button", { class: `og-char${i === chosen ? " on" : ""}`, type: "button", "data-i": i,
-      onclick: (ev) => { chosen = i; for (const b of list.children) b.classList.toggle("on", b === ev.currentTarget); },
-      ondblclick: () => onPick(chars[i]) },
-    h("span", { class: "og-char-n og-outline" }, `${i + 1}.`),
-    h("span", { class: "og-char-name og-outline" }, c.Name, h("small", {}, `${W.level}: ${c.Level ?? "?"}${c.World ? ` | ${W.world}: ${c.World}` : ""}`))));
-    const list = h("div", { class: "og-chars og-well" }, rows);
-    this._show([h("section", { class: "og-charsel" }, h("h2", { class: "og-thick og-outline" }, W.chars),
-      notice ? h("p", { class: "og-notice og-outline", role: "status" }, notice) : null, list,
-      h("button", { class: "og-btn og-btn-gold og-thick og-outline", type: "button", onclick: () => onPick(chars[chosen]) }, W.play),
-      onCreate ? h("button", { class: "og-textbtn og-outline", type: "button", onclick: onCreate }, W.newChar) : null)]);
+    const line = (c, withClass = false) => [fill(W.lineLevel, c.Level ?? "?"), withClass && c.Class ? classArt(c.Class).name : null,
+      c.World ? fill(W.lineWorld, c.World) : null].filter(Boolean).join(" · ");
+    const figure = (c, cls) => {
+      const a = classArt(c.Class, c.Gender);
+      return a.figure ? h("img", { class: cls, src: a.figure, alt: "" })
+        : a.icon ? h("img", { class: `${cls} l1-fig-icon`, src: a.icon, alt: "" }) : h("span", { class: `${cls} l1-fig-none` }, (c.Name || "?").slice(0, 1));
+    };
+    const pill = (c) => {
+      const a = classArt(c.Class);
+      return a.name ? h("span", { class: "l1-cls" }, a.icon ? h("img", { src: a.icon, alt: "" }) : null, a.name) : null;
+    };
+    const cards = chars.map((c, i) => h("button", { class: `og-char l1-char${i === chosen ? " on" : ""}`, type: "button", "data-i": i,
+      "aria-pressed": String(i === chosen), onclick: () => pick(i), ondblclick: () => onPick(chars[i]) },
+    h("span", { class: "l1-sel" }, W.selected),
+    h("span", { class: "l1-fig" }, figure(c, "l1-fig-img")),
+    h("span", { class: "l1-info" }, h("b", { class: "og-char-name l1-name" }, c.Name), h("span", { class: "l1-line" }, line(c)), pill(c))));
+    // the empty slot: its text is only "Criar Personagem" (the "Espaço vazio" under it is drawn from data-sub)
+    const empty = onCreate ? h("button", { class: "og-textbtn l1-char l1-empty", type: "button", onclick: onCreate, "data-sub": W.emptySlot },
+      h("span", { class: "l1-plus", "aria-hidden": "true" }, icon("plus")), W.newChar) : null;
+    const playLabel = h("span", {}, fill(W.playWith, chars[chosen]?.Name ?? ""));
+    const play = h("button", { class: "og-btn-gold l1-btn l1-go l1-big l1-play", type: "button", onclick: () => onPick(chars[chosen]) }, icon("play"), playLabel);
+    const del = onDelete ? h("button", { class: "l1-minor l1-del", type: "button", onclick: () => this._deleteStep1(chars[chosen], onDelete) }, icon("trash"), h("span", {}, W.deleteChar)) : null;
+    const out = onLogout ? h("button", { class: "l1-minor l1-out", type: "button", onclick: onLogout }, icon("logout"), h("span", {}, W.logout)) : null;
+    const pick = (i) => {
+      chosen = i;
+      cards.forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-pressed", String(j === i)); });
+      playLabel.textContent = fill(W.playWith, chars[i].Name);
+    };
+    const used = Number.isFinite(slots) ? fill(W.slotsUsed, chars.length, slots) : W.chooseWho;
+    this._line = line;
+    this._figure = figure;
+    this._showL1([h("section", { class: "og-charsel l1-s2", "aria-label": W.chars },
+      h("h1", { class: "l1-h l1-s2-h" }, W.chars), h("p", { class: "l1-sub l1-s2-sub" }, used),
+      notice ? h("p", { class: "og-notice l1-msg", role: "status" }, notice) : null,
+      h("div", { class: `l1-cards n${cards.length + (empty ? 1 : 0)}` }, cards, empty),
+      h("div", { class: "l1-go-row" }, play, del || out ? h("div", { class: "l1-minors" }, del, out) : null))],
+    { invite: false, top: "small", cls: "l1-list" });
+    play.focus({ preventScroll: true });
+  }
+
+  // deleting, step 1 (the desktop's order): who, the warning in plain words, the account's password; nothing is sent yet
+  _deleteStep1(c, onDelete, { error = "" } = {}) {
+    if (!c) return;
+    const W = this.W;
+    const f = h("form", { class: "l1-delform", autocomplete: "off", novalidate: true },
+      l1Field(h, W.accountPassword, "lock", { class: "l1-in", name: "password", type: "password", autocomplete: "current-password", required: true }),
+      error ? h("p", { class: "og-error l1-msg", role: "alert" }, error) : null,
+      h("div", { class: "l1-dlg-btns" },
+        h("button", { class: "l1-btn l1-cancel", type: "button", onclick: () => this._closeModal() }, W.cancel),
+        h("button", { class: "l1-btn l1-red l1-big", type: "submit" }, icon("trash"), h("span", {}, W.deleteBtn))));
+    f.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const input = f.querySelector("[name=password]");
+      if (!input.value) { input.focus(); return; }
+      this._deleteStep2(c, input.value, onDelete);
+    });
+    this._modal(h("section", { class: "l1-dlg l1-del1" },
+      h("span", { class: "l1-step" }, fill(W.stepOf, 1, 2)),
+      h("div", { class: "l1-dlg-hd" }, h("i", {}, icon("trash")), h("h2", { class: "l1-h" }, W.deleteChar)),
+      h("div", { class: "l1-who" }, h("span", { class: "l1-who-pic" }, this._figure(c, "l1-who-img")),
+        h("span", {}, h("b", {}, c.Name), h("span", {}, this._line(c, true)))),
+      h("div", { class: "l1-danger" }, icon("warn"), h("span", {}, h("b", {}, W.cantUndo), fill(W.cantUndoWhy, c.Name))),
+      f), W.deleteChar);
+    f.querySelector("[name=password]").focus();
+  }
+
+  // deleting, step 2: "Tem certeza?" (the desktop's words); only here the request goes, once; a refusal goes back to step 1
+  // with its line (the password field empty)
+  _deleteStep2(c, password, onDelete) {
+    const W = this.W;
+    let busy = false;
+    const yes = h("button", { class: "l1-btn l1-red l1-big l1-yes", type: "button" }, icon("trash"), h("span", {}, W.yesDelete));
+    const no = h("button", { class: "l1-btn l1-cancel", type: "button", onclick: () => { if (!busy) this._closeModal(); } }, W.cancel);
+    yes.addEventListener("click", async () => {
+      if (busy) return;
+      busy = true;
+      yes.disabled = no.disabled = true;
+      yes.lastChild.textContent = W.deleting;
+      let r;
+      try { r = await onDelete(c, password); } finally { password = ""; busy = false; }
+      if (r && r.error) this._deleteStep1(c, onDelete, { error: r.error });
+    });
+    const parts = fill(W.sureWhy, "\u0000").split("\u0000");
+    const p = h("p", {}, parts[0], h("b", {}, c.Name), parts[1] ?? "");
+    this._modal(h("section", { class: "l1-dlg l1-sm l1-del2" },
+      h("span", { class: "l1-step" }, fill(W.stepOf, 2, 2)),
+      h("div", { class: "l1-dlg-hd" }, h("i", {}, icon("warn")), h("h2", { class: "l1-h" }, W.sure)),
+      p, h("div", { class: "l1-dlg-btns" }, no, yes)), W.deleteChar);
+    yes.focus();
+  }
+
+  // one modal over the current screen (Escape or a click outside it closes it, not while the request is out)
+  _modal(body, label) {
+    this._closeModal(false);
+    const m = h("div", { class: "l1-modal", role: "dialog", "aria-modal": "true", "aria-label": label }, body);
+    const free = () => !m.querySelector("button:disabled");
+    m.addEventListener("mousedown", (ev) => { if (ev.target === m && free()) this._closeModal(); });
+    m.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && free()) this._closeModal(); });
+    this.box.append(m);
+    this._modalEl = m;
+  }
+
+  _closeModal(refocus = true) {
+    if (!this._modalEl) return;
+    this._modalEl.remove();
+    this._modalEl = null;
+    if (refocus) this.box.querySelector(".l1-del")?.focus({ preventScroll: true });
   }
 
   // a new character (the client's "Criar Personagem"): its name, its sex (male first), the world (one: shown; several: a

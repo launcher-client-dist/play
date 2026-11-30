@@ -58,6 +58,16 @@ export const WORDS = {
     passRule: "A senha precisa de 8 caracteres ou mais, com uma maiúscula, uma minúscula, um número e um símbolo.",
     playingAt: "Jogando no navegador em", langLabel: "Idioma",
     dlTitle: "Baixe o jogo", dlBest: "Melhor experiência", dlLine: "O jogo inteiro, sempre atualizado.", dlButton: "Baixar",
+    // the character list (S2), deleting a character (the desktop's own words: Deletar Personagem, Deletar, Cancelar, Sair,
+    // Senha incorreta, Tem certeza? ..., Personagem deletado.; the rest is the page's) and logging out
+    slotsUsed: "{0} de {1} espaços usados. Escolha com quem jogar.", chooseWho: "Escolha com quem jogar.", selected: "Selecionado",
+    playWith: "Jogar com {0}", emptySlot: "Espaço vazio", lineLevel: "Nível {0}", lineWorld: "Mundo {0}",
+    deleteChar: "Deletar Personagem", logout: "Sair", stepOf: "Passo {0} de {1}", cantUndo: "Isto não pode ser desfeito.",
+    cantUndoWhy: "{0} sai da sua conta para sempre, com tudo o que tem. Não dá para recuperar depois.",
+    accountPassword: "Senha da conta", deleteBtn: "Deletar", cancel: "Cancelar", sure: "Tem certeza?",
+    sureWhy: "Esteja ciente de que esta decisão não é reversível. {0} será deletado agora.", yesDelete: "Sim, deletar",
+    deleting: "Deletando o personagem...", charDeleted: "Personagem deletado.",
+    deleteFail: "Não foi possível deletar o personagem. Tente de novo em instantes.", charGone: "Este personagem não está mais na sua conta.",
   },
   en: {
     login: "Login", account: "Account:", password: "Password:", character: "Character:", charId: "Id:", remember: "Remember my account",
@@ -93,6 +103,14 @@ export const WORDS = {
     passRule: "The password needs 8 characters or more, with an uppercase, a lowercase, a digit and a symbol.",
     playingAt: "Playing in the browser at", langLabel: "Language",
     dlTitle: "Get the game", dlBest: "Best experience", dlLine: "The full game, always up to date.", dlButton: "Download",
+    slotsUsed: "{0} of {1} slots used. Choose who to play.", chooseWho: "Choose who to play.", selected: "Selected",
+    playWith: "Play as {0}", emptySlot: "Empty slot", lineLevel: "Level {0}", lineWorld: "World {0}",
+    deleteChar: "Delete Character", logout: "Logout", stepOf: "Step {0} of {1}", cantUndo: "This cannot be undone.",
+    cantUndoWhy: "{0} leaves your account for good, with everything they carry. There is no way to get them back.",
+    accountPassword: "Account password", deleteBtn: "Delete", cancel: "Cancel", sure: "Are you sure?",
+    sureWhy: "Please be aware that this decision is not reversible. {0} will be deleted now.", yesDelete: "Yes, delete",
+    deleting: "Deleting the character...", charDeleted: "Character deleted.",
+    deleteFail: "The character could not be deleted. Try again in a moment.", charGone: "This character is no longer on your account.",
   },
   es: {
     login: "Entrar", account: "Cuenta:", password: "Contraseña:", character: "Personaje:", charId: "Id:", remember: "Recordar mi cuenta",
@@ -128,6 +146,14 @@ export const WORDS = {
     passRule: "La contraseña necesita 8 caracteres o más, con una mayúscula, una minúscula, un número y un símbolo.",
     playingAt: "Jugando en el navegador en", langLabel: "Idioma",
     dlTitle: "Descarga el juego", dlBest: "Mejor experiencia", dlLine: "El juego completo, siempre actualizado.", dlButton: "Descargar",
+    slotsUsed: "{0} de {1} espacios usados. Elige con quién jugar.", chooseWho: "Elige con quién jugar.", selected: "Seleccionado",
+    playWith: "Jugar con {0}", emptySlot: "Espacio vacío", lineLevel: "Nivel {0}", lineWorld: "Mundo {0}",
+    deleteChar: "Borrar Personaje", logout: "Salir", stepOf: "Paso {0} de {1}", cantUndo: "Esto no se puede deshacer.",
+    cantUndoWhy: "{0} sale de tu cuenta para siempre, con todo lo que lleva. No hay forma de recuperarlo después.",
+    accountPassword: "Contraseña de la cuenta", deleteBtn: "Borrar", cancel: "Cancelar", sure: "¿Estás seguro?",
+    sureWhy: "Ten en cuenta que esta decisión no es reversible. {0} será borrado ahora.", yesDelete: "Sí, borrar",
+    deleting: "Borrando el personaje...", charDeleted: "Personaje borrado.",
+    deleteFail: "No se pudo borrar el personaje. Inténtalo de nuevo en un momento.", charGone: "Este personaje ya no está en tu cuenta.",
   },
 };
 
@@ -143,6 +169,9 @@ export const ACCOUNT_CODES = { ...CODES, 1: "tooManyTries" };
 // "creation failed")
 export const CHAR_CODES = { 1: "tooManyTries", 300: "charInvalid", 301: "charShort", 302: "charLong", 350: "charTooMany",
   400: "accNotFound", 402: "worldNotFound", 500: "charUsed" };
+// deleting a character (the service's route): a wrong password, no such character on the account, anything else (too many
+// tries, the save not moved aside) "could not delete"
+export const DELETE_CODES = { 1: "deleteFail", 299: "wrongPass", 401: "charGone" };
 // the game server's refusal Messages before entering (message_names.json) -> the word for it
 const REFUSALS = { AccountNotFound: "accNotFound", AccountBanned: "banned", AccountBannedUntil: "banned", PlayerBanned: "banned",
   PlayerBannedUntil: "banned", AccountOnline: "accOnline", ServerFull: "serverFull", CompleteFull: "serverFull" };

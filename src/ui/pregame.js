@@ -36,7 +36,25 @@ export const ICONS = {
   plus: { stroke: 2.2, d: ["M12 5v14", "M5 12h14"] },
   back: { stroke: 2.2, d: ["M19 12H5", "M11 6l-6 6 6 6"] },
   download: { stroke: 2.2, d: ["M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2", "M7 10l5 5 5-5", "M12 15V4"] },
+  trash: { stroke: 2, d: ["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12", "M9 7V4h6v3"] },
+  warn: { stroke: 2, d: ["M12 3l10 18H2z", "M12 10v4", "M12 17.5v.5"] },
+  logout: { stroke: 2, d: ["M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4", "M14 12H21", "M17 8l4 4-4 4"] },
 };
+
+// "{0} de {1}" -> the values in their places
+export const fill = (s, ...v) => String(s).replace(/\{(\d)\}/g, (m, i) => (v[i] ?? m));
+
+// the classes' pictures, next to this file's folder: a figure in the class's own outfit (a render of the game's male
+// model) and the game's class icon. A class the page does not know: none; a female character: the icon only (no
+// female render yet, never the male one in her place)
+export const CLASSES = ["Squire", "Knight", "Mage", "Rogue"];
+const pic = (f) => new URL(`../pregame/${f}`, import.meta.url).href;
+export function classArt(cls, gender = 0) {
+  const k = CLASSES.find((c) => c.toLowerCase() === String(cls ?? "").toLowerCase());
+  if (!k) return { name: cls ? String(cls) : "", figure: null, icon: null };
+  const low = k.toLowerCase();
+  return { name: k, figure: Number(gender) === 1 ? null : pic(`outfit-${low}.webp`), icon: pic(`class-${low}.png`) };
+}
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -69,12 +87,14 @@ export const ART = {
 };
 
 // the top bar: where the page runs (the host), the language switch
-export function topBar(h, W, lang) {
+// `left`: what stands in the host line's place (the character list: the small logo); `langs: false`: no switch (a
+// switch reloads the page, and the signed-in list would be lost)
+export function topBar(h, W, lang, { left = null, langs = true } = {}) {
   const links = langLinks(lang, globalThis.location?.search || "", globalThis.location?.pathname || "");
   return h("header", { class: "l1-top" },
-    h("span", { class: "l1-site" }, `${W.playingAt} `, h("b", {}, globalThis.location?.host || "")),
-    h("nav", { class: "l1-lang", "aria-label": W.langLabel },
-      links.map((l) => h("a", { href: l.href, hreflang: l.lang, class: l.on ? "on" : null, "aria-current": l.on ? "true" : null }, l.label))));
+    left || h("span", { class: "l1-site" }, `${W.playingAt} `, h("b", {}, globalThis.location?.host || "")),
+    langs ? h("nav", { class: "l1-lang", "aria-label": W.langLabel },
+      links.map((l) => h("a", { href: l.href, hreflang: l.lang, class: l.on ? "on" : null, "aria-current": l.on ? "true" : null }, l.label))) : null);
 }
 
 // the desktop game's invitation (a link to the site's download, in a new tab: the page stays)

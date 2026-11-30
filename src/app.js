@@ -26,7 +26,7 @@ import { CLIENT_VERSION } from "./version.js";
 import { versionTicket, STATUS_OUTDATED } from "./net/ticket.js";
 import { Screens } from "./ui/login.js";
 import { loadLook } from "./ui/look.js";
-import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES } from "./ui/words.js";
+import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES } from "./ui/words.js";
 import { checkName } from "./net/charname.js";
 import { Loading } from "./ui/loading.js";
 import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
@@ -149,6 +149,7 @@ linksPack.start();
 
 const httpOf = (e) => /^HTTP (\d+)/.exec(e.message)?.[1] | 0 || (e.message === "busy" ? 429 : undefined);
 const charWords = { codes: CHAR_CODES, fallback: "charFail" };
+const deleteWords = { codes: DELETE_CODES, fallback: "deleteFail" };
 
 // the account's characters (the login service); one: straight in; several: the client's character list, with the way to
 // a new character while the account has a free slot; none: the new-character form first
@@ -165,7 +166,24 @@ async function pickCharacter(cfg, creds) {
   return new Promise((resolve, reject) => {
     const enter = (c) => resolve({ ...creds, name: c.Name, id: c.Id });
     const list = (notice = "", chosen = 0) => screens.characters(chars, enter,
-      { notice, chosen, onCreate: chars.length < slots ? () => form() : null });
+      { notice, chosen, onCreate: chars.length < slots ? () => form() : null, slots, onDelete: remove,
+        onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })) });
+    // a character deleted (the desktop's route, once per confirm): the list read again, or the first-character form when
+    // none is left; a refusal -> {error} for the dialog (a refused sign-in token ends the session, as creating does)
+    const remove = async (c, password) => {
+      let code;
+      try { code = await api.deleteCharacter(c.Name, password); }
+      catch (e) {
+        console.warn("delete character:", e.message);
+        const http = httpOf(e);
+        if (http === 401) { reject(Object.assign(new Error("the sign-in ended"), { sessionEnded: true })); return {}; }
+        return { error: loginError({ http, name: e.name, message: e.message }, LANG, null, deleteWords).text };
+      }
+      if (code !== 0) return { error: loginError({ code }, LANG, null, deleteWords).text };
+      chars = (await api.characters().catch(() => null)) || chars.filter((x) => x.Id !== c.Id);
+      if (chars.length) list(W.charDeleted); else form();
+      return {};
+    };
     // back from the form: to the list, or (no character yet) to the login
     const back = () => (chars.length ? list() : reject(Object.assign(new Error("back to the login"), { back: true })));
     let worlds = null, busy = false;
