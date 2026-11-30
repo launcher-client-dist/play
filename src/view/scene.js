@@ -156,6 +156,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // "simplified": the light one (low-end machines), a toggle
   const lookStats = { loaded: 0, missing: 0, bytes: 0, ms: [] };
   const fulls = new Map();   // chunk key -> Object3D (loaded), null (loading), false (none)
+  // (bumped whenever a chunk's drawn ground changes: its full look come in, the look switched, a chunk added or dropped;
+  // a body's lift is looked up again then)
+  let groundVer = 0;
   // (look.store: the assets site's full look through the browser's cache, world/assets-cache.js)
   let gltf = null;
   async function loader() {
@@ -307,6 +310,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       fulls.set(ch.key, obj);
       obj.visible = look.mode === "full";
       groundG.add(obj);
+      groundVer++;
       const m = meshes.get(ch.key);
       if (m) m.visible = look.mode !== "full";   // (its ground replaced)
     }).catch((e) => { lookStats.missing++; fulls.set(ch.key, false); console.warn("full look", ch.key, e); });
@@ -314,6 +318,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the look shown: "full" or "simplified" (each chunk's full object hidden or shown, its B/C mesh the other way)
   function setLook(mode) {
     look.mode = mode;
+    groundVer++;
     if (mode === "full") for (const key of meshes.keys()) addFull({ key });
     for (const [key, o] of fulls) if (o) o.visible = mode === "full";
     for (const [key, m] of meshes) m.visible = !(mode === "full" && fulls.get(key));
@@ -331,6 +336,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     m.visible = !(look.mode === "full" && fulls.get(ch.key));
     meshes.set(ch.key, m);
     groundG.add(m);
+    groundVer++;
   }
   function dropChunk(ch) {
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
@@ -679,15 +685,106 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   new ResizeObserver(resize).observe(host);
   resize();
 
+  // The desktop draws a body on its cell's tile: the server's height less STAND, plus the tile's own height offset (a
+  // road tile 0.15 over the street beside it; measured on the desktop: its pivot -5.0 on the street, -4.85 on the road,
+  // the server's y -4.2 on both). The page has no tile ids, so it reads that offset off the client's own ground mesh at
+  // the cell's centre: the top found from 0.25 over the floor's height down to it (the tiles' offsets are 0 .. 0.2).
+  const FLOOR_BAND = 0.25;
+  // The heights of the ground at each cell's centre, per chunk object (its full look, or its light look's mesh): every
+  // triangle's height at the cell centres it covers, filled a slice at a time (FLOOR_SLICE_MS a frame) after the chunk
+  // comes in; a lookup is then a read. (A ray against a chunk's mesh tested its every triangle: ~2 ms a lookup.)
+  const FLOOR_SLICE_MS = 0.4;
+  const floorJobs = [];   // [{obj, gen}] indexes still being filled
+  const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _r = new THREE.Vector3();
+  function* floorIndexer(obj, index) {
+    obj.updateMatrixWorld(true);
+    const meshesIn = [];
+    obj.traverse((n) => { if (n.isMesh && n.geometry?.attributes?.position) meshesIn.push(n); });
+    for (const m of meshesIn) {
+      const pos = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : pos.count, M = m.matrixWorld;
+      for (let t = 0; t + 2 < n; t += 3) {
+        const i0 = ix ? ix.getX(t) : t, i1 = ix ? ix.getX(t + 1) : t + 1, i2 = ix ? ix.getX(t + 2) : t + 2;
+        _p.fromBufferAttribute(pos, i0).applyMatrix4(M); _q.fromBufferAttribute(pos, i1).applyMatrix4(M); _r.fromBufferAttribute(pos, i2).applyMatrix4(M);
+        // (three's world: x east, y up, z = - the game's z)
+        const x0 = Math.ceil(Math.min(_p.x, _q.x, _r.x) - 1e-6), x1 = Math.floor(Math.max(_p.x, _q.x, _r.x) + 1e-6);
+        const z0 = Math.ceil(Math.min(_p.z, _q.z, _r.z) - 1e-6), z1 = Math.floor(Math.max(_p.z, _q.z, _r.z) + 1e-6);
+        if (x0 <= x1 && z0 <= z1) {
+          const d = (_q.z - _r.z) * (_p.x - _r.x) + (_r.x - _q.x) * (_p.z - _r.z);
+          if (Math.abs(d) > 1e-9) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+            const a = ((_q.z - _r.z) * (x - _r.x) + (_r.x - _q.x) * (z - _r.z)) / d;
+            const b = ((_r.z - _p.z) * (x - _r.x) + (_p.x - _r.x) * (z - _r.z)) / d, c = 1 - a - b;
+            if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
+            const key = `${x},${-z}`, y = a * _p.y + b * _q.y + c * _r.y;
+            const list = index.get(key);
+            if (list) list.push(y); else index.set(key, [y]);
+          }
+        }
+        if ((t & 127) === 0) yield;
+      }
+    }
+    index.ready = true;
+  }
+  function floorIndexOf(obj) {
+    if (!obj) return null;
+    if (!obj.userData.floorIndex) {
+      const index = new Map();
+      obj.userData.floorIndex = index;
+      floorJobs.push({ gen: floorIndexer(obj, index) });
+    }
+    return obj.userData.floorIndex;
+  }
+  const floorBuild = { ms: 0, max: 0, frames: 0 };   // (tests: the index's own time a frame)
+  function floorSlices() {
+    if (!floorJobs.length) return;
+    const t0 = performance.now();
+    while (floorJobs.length && performance.now() - t0 < FLOOR_SLICE_MS) {
+      const job = floorJobs[0];
+      if (job.gen.next().done) floorJobs.shift();
+    }
+    const ms = performance.now() - t0;
+    floorBuild.ms += ms; floorBuild.frames++; floorBuild.max = Math.max(floorBuild.max, ms);
+  }
+  // -> the lift, or null while that chunk's index is still being filled
+  function floorUp(x, y, z) {
+    const fy = y - STAND, cx = Math.round(x), cz = Math.round(z);
+    const key = `${Math.floor((cx + 8) / 16)}_${Math.floor((cz + 8) / 16)}`;
+    const full = fulls.get(key), obj = full && full.visible ? full : meshes.get(key);
+    const index = floorIndexOf(obj);
+    if (!index || !index.ready) return null;
+    // (the lowest top in the band, the floor's own height included: a decal or leaves over the tile do not lift the body;
+    // measured at the fence spot -227.8 197.3: the desktop's pivot -4.85, the road tile, under leaves at -4.75)
+    let low = Infinity;
+    for (const h of index.get(`${cx},${cz}`) || []) {
+      const d = h - fy;
+      if (d >= -0.004 && d <= FLOOR_BAND && d < low) low = d;
+    }
+    return Number.isFinite(low) && low > 0.004 ? low : 0;
+  }
+  let floorBudget = 0;   // (lookups left this frame)
+  const floorStat = { n: 0, ms: 0, max: 0 };   // (tests: the lookups' cost)
+  function liftOf(it, s) {
+    const key = `${Math.round(s.x)},${Math.round(s.z)},${Math.round(s.y * 10)},${groundVer}`;
+    if (it.floorKey !== key && (floorBudget > 0 || it.kind === "me")) {
+      floorBudget--; it.floorKey = key;
+      const t0 = performance.now();
+      const up = floorUp(s.x, s.y, s.z);
+      if (up == null) it.floorKey = null; else it.floorUp = up;   // (its chunk's index not ready: asked again later)
+      const ms = performance.now() - t0;
+      floorStat.n++; floorStat.ms += ms; floorStat.max = Math.max(floorStat.max, ms);
+    }
+    return it.floorUp || 0;
+  }
   // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
   function frame(dt) {
     const k = 1 - Math.exp(-dt * 14);
     const barK = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / (host.clientHeight || 600);   // (a bar's screen pixels -> its sprite scale)
+    floorBudget = 2;
+    floorSlices();
     for (const it of ents.values()) {
       const s = it.shown, t = it.target, x0 = s.x, z0 = s.z;
       if (Math.hypot(t.x - s.x, t.z - s.z) > 3 || Math.abs(t.y - s.y) > 2) Object.assign(s, t);
       else { s.x += (t.x - s.x) * k; s.y += (t.y - s.y) * k; s.z += (t.z - s.z) * k; }
-      it.grp.position.set(s.x, s.y - STAND, s.z);
+      it.grp.position.set(s.x, s.y - STAND + liftOf(it, s), s.z);
       if (it.bar) { it.bar.position.y = it.lab.position.y - 0.34; it.bar.scale.set(BAR_W * BAR_UNIT * barK, BAR_H * BAR_UNIT * barK, 1); }   // (just under the name plate; the same size on the screen at any zoom)
       if (it.bubble) it.bubble.position.y = it.lab.position.y + 0.48 + it.bubble.userData.h / 2;   // (clear of the name plate)
       if (it.heldYaw != null) it.grp.rotation.y = it.heldYaw;
@@ -974,6 +1071,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); },
     levels: () => ({ on: !!shading, hidden: lvU.uLvHidden.value, block: lvU.uLvBlock.value, target: { ...lvTarget } }),
     shadingOfMesh(n) { return n?.material?.userData?.shading || null; },
+    floorCost() { const r = { ...floorStat, build: { ...floorBuild }, pending: floorJobs.length }; floorStat.n = 0; floorStat.ms = 0; floorStat.max = 0; floorBuild.ms = 0; floorBuild.max = 0; floorBuild.frames = 0; return r; },   // (tests) the floor lookups since the last call
     partsNear(x, z, r = 6) {   // (tests) the MeshHider parts whose box is within r cells of x, z: their box (game axes) and whether hidden now
       const out = [];
       for (const o of fulls.values()) for (const p of (o && o.userData.parts) || []) {
