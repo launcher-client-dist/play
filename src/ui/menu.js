@@ -25,9 +25,20 @@ export const MENU_WORDS = {
 // the keys that open the same windows (shown in the tooltip after the name)
 export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space" };
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
-export const ICON_ELSEWHERE = { spells: ["spells", 18] };
-// buttons the atlas has no icon for yet: they keep their words (the Battle List's and its target key's)
-export const WORD_ONLY = new Set(["battle", "target"]);
+export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Interface_8"] };   // (the auto-target key: the game's reticle)
+// a button whose icon is one of the interface's own sprites (sprites.json): the Battle List's is its window's title icon
+// (the atlas has not the desktop's own Battle List button yet)
+export const ICON_SPRITE = { battle: "win_icon" };
+export function spriteIcon(ui, name) {
+  const s = ui?.sprites?.[name];
+  if (!s || !ui.sprite || !Array.isArray(s.size)) return null;
+  const el = document.createElement("span");
+  el.className = "og-icon og-icon-sprite";
+  const [w, h] = s.size;
+  for (const [k, v] of [["--iw", w], ["--ih", h], ["--ix", 0], ["--iy", 0], ["--aw", w], ["--ah", h]]) el.style.setProperty(k, v);
+  el.style.backgroundImage = `url("${ui.sprite(name)}")`;
+  return el;
+}
 
 export const menuWords = (lang) => MENU_WORDS[lang] || MENU_WORDS.en;
 export const menuName = (key, lang) => menuWords(lang)[key] ?? key;
@@ -88,7 +99,7 @@ export function menuIcons(root, ui, lang) {
   for (const [cls, key] of Object.entries(MENU_KEYS)) {
     for (const b of root.querySelectorAll(`.${cls}`)) {
       const name = key === "look" ? b.textContent.trim() || menuName("lookLight", lang) : menuName(key, lang);
-      if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null), name)) n++;
+      if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null), name)) n++;
     }
   }
   return n;
