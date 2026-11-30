@@ -1474,3 +1474,48 @@ html.touch .fish-track { width: 180px; height: 18px; }
   .sp-compact .sp-tab { min-height: 36px; font-size: 14px; }
   .sp-compact .sp-line { min-height: 18px; font-size: 15px; }
 }
+
+/* ---- the Battle List (ui/battle.js): a side panel as the desktop's, under the minimap's column (the inventory below it);
+   rows of a name in the health band's colour over its bar, the attacked one framed red; its options to the left of it.
+   A phone: a sheet above the spell bar, the target button in the side column. */
+.battle-panel { position: absolute; right: 10px; top: 334px; width: 268px; max-height: min(40%, 320px); z-index: 6; display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto; gap: 4px; padding: 6px; box-sizing: border-box; }
+.battle-panel.og-panel { border: 0; border-image: none; background: rgba(12, 12, 14, 0.5); }
+.battle-titlebar { display: flex; align-items: center; gap: 6px; }
+.battle-titlebar .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.battle-title { flex: 1; font: var(--fs)/1 var(--font-long); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.battle-panel .og-x, .battle-panel .og-min, .battle-options .og-x { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
+.battle-panel .og-min::before { content: "–"; }
+.battle-panel .og-x::before, .battle-options .og-x::before { content: "×"; }
+.battle-rows { overflow-y: auto; overflow-x: hidden; min-height: 30px; display: flex; flex-direction: column; gap: 2px; padding: 3px; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }
+.battle-row { display: grid; gap: 3px; padding: 3px 5px 4px 8px; border: 2px solid transparent; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.battle-row:hover { background: rgba(255, 255, 255, 0.06); }
+.battle-row.on { border-color: #e2696d; }
+.battle-name { font: var(--fs)/1.1 var(--font-long); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.battle-bar { display: block; height: 4px; background: rgba(0, 0, 0, 0.55); }
+.battle-fill { display: block; height: 100%; }
+.battle-foot { display: flex; }
+.battle-opt { min-width: 28px; }
+.battle-opt.on { filter: brightness(1.3); }
+.battle-min .battle-rows, .battle-min .battle-foot { display: none; }
+.battle-min { max-height: none; }
+/* with the Battle List open, the inventory's panel goes below it (the desktop's column: the minimap, the list, the bag) */
+.battle-open .inv-panel { top: calc(334px + var(--battle-h, 0px) + 8px); max-height: calc(100% - 400px - var(--battle-h, 0px) - 8px); }
+.battle-options { position: absolute; right: 288px; top: 334px; width: 290px; z-index: 8; display: grid; gap: 4px; padding: 8px; box-sizing: border-box; color: var(--ink); font: var(--fs)/1.2 var(--font-long); }
+.battle-options-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.battle-option { justify-content: space-between; color: var(--ink); }
+.near-button { position: absolute; right: 16px; bottom: 96px; z-index: 5; width: 48px; height: 48px; min-width: 44px; min-height: 44px; padding: 0;
+  border: 0; color: var(--ink); font: 13px/1 var(--font-long); background: transparent; cursor: pointer; }
+.near-button:active { filter: brightness(1.3); }
+.dock > .near-button { position: static; }   /* (a phone: in the side column, under the bag) */
+html.touch .battle-row { min-height: 40px; align-content: center; }
+@media (max-width: 520px) {
+  .battle-panel { left: 6px; right: var(--side-r, 94px); top: auto; bottom: 140px; width: auto; max-height: 30%; }   /* (above the touch spell bar: 64 px up, 48 px buttons in a framed bar) */
+  .battle-open .inv-panel { top: 234px; max-height: calc(100% - 520px); }
+  .battle-options { left: 6px; right: 6px; top: auto; bottom: 8px; width: auto; max-height: 60%; overflow-y: auto; z-index: 26; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .battle-panel { left: 10px; right: auto; top: auto; bottom: 110px; width: min(300px, 36vw); max-height: calc(100% - 262px); }
+  .battle-open .inv-panel { top: 8px; max-height: calc(100% - 16px); }
+  .battle-options { left: auto; right: var(--side-r, 92px); top: 8px; bottom: 8px; width: 300px; overflow-y: auto; z-index: 26; }
+}

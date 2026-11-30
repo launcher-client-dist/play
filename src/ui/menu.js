@@ -10,22 +10,24 @@ import { FEEDBACK_WORDS } from "./feedback.js";
 export const MENU_KEYS = {
   "menu-button": "menu", look: "look", leave: "leave", "chat-toggle": "chat", "stats-button": "stats", "traits-button": "traits",
   "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
-  "feedback-button": "feedback", "fs-button": "fullscreen",
+  "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target",
 };
 
 // the buttons' names (the look's name is its current label: what a press switches to)
 export const MENU_WORDS = {
   pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
-    depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", lookLight: "Visual leve", lookFull: "Visual completo" },
+    depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", lookLight: "Visual leve", lookFull: "Visual completo" },
   en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
-    depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", lookLight: "Light look", lookFull: "Full look" },
+    depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", lookLight: "Light look", lookFull: "Full look" },
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
-    depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", lookLight: "Aspecto ligero", lookFull: "Aspecto completo" },
+    depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", lookLight: "Aspecto ligero", lookFull: "Aspecto completo" },
 };
 // the keys that open the same windows (shown in the tooltip after the name)
-export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J" };
+export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space" };
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
 export const ICON_ELSEWHERE = { spells: ["spells", 18] };
+// buttons the atlas has no icon for yet: they keep their words (the Battle List's and its target key's)
+export const WORD_ONLY = new Set(["battle", "target"]);
 
 export const menuWords = (lang) => MENU_WORDS[lang] || MENU_WORDS.en;
 export const menuName = (key, lang) => menuWords(lang)[key] ?? key;

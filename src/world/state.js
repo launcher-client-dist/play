@@ -74,7 +74,11 @@ export class World {
     this.me.accountItems = r.accountItems || [];
   }
   _UpdateAccountItems(r) { this.me.accountItems = r.items; }
-  _ConditionFlags(r) { if (r.entityId === this.meId) this.me.conditions = r.flags; }
+  _ConditionFlags(r) {
+    if (r.entityId === this.meId) { this.me.conditions = r.flags; return; }
+    const c = this.creatures.get(r.entityId);   // (another creature's: the Battle List's PvP and party filters read them)
+    if (c) c.conditions = r.flags;
+  }
   _NpcDialogReply(r) {
     if (r.error !== QUEST_OK || r.questId == null) return;
     // whether it was held before this change (the QuestTrack that follows shows NPCReward only for a quest not held yet,
@@ -138,7 +142,7 @@ export class World {
     }
     this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), actorType: r.actorType,
       pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(),
-      colors: r.colors, variant: r.variant });
+      colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0 });
   }
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count }); }
   _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); }
