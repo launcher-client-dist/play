@@ -515,7 +515,8 @@ async function play(cfg, ch) {
     return to;
   };
   // (in the capture phase: before the world's other clicks, the walk, a prop's or a fishing spot's use)
-  view.canvas.addEventListener("click", (ev) => { if (!TOUCH && isPointClick(ev)) { point(ev.clientX, ev.clientY); ev.stopImmediatePropagation(); } }, true);
+  // (a click that ends an item's drag, a Shift-drag of half a stack included, is the drag's: no pointing)
+  view.canvas.addEventListener("click", (ev) => { if (!TOUCH && isPointClick(ev) && !inventory?.justDragged && !inventory?.drag) { point(ev.clientX, ev.clientY); ev.stopImmediatePropagation(); } }, true);
   view.canvas.addEventListener("click", (ev) => {
     // a creature clicked: it becomes the target (its name and health in the HUD, a ring under it)
     const hit = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, TOUCH ? 20 : 6);   // (a finger's tap: a wider box)
