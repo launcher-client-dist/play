@@ -2,6 +2,8 @@
 // and the buttons under the stats: swap the PvP mode (a confirm with the rules and the PvP Swaps left; PvPToggle, 53, no
 // body). With no charge left the desktop sends nothing and says so ("You don't have any PvP Swap charges"). The server
 // answers with its own messages (the swap done, the wait before turning it off, the level needed) and the conditions.
+// "Reset Your Stats.": the same confirm with the Stat Resets left, then the reset (UpdateStats' tag 43 from the page, u8 1:
+// the stats; the server answers "You have reset your stat points." or why not, and new stats); no charge: the line.
 // "Open Deathlist": the "Deaths" window, filled by the server's DeathList (75; the page asks with an empty 75 when it opens,
 // as the desktop does): per death "You died by a Rat." (the monster's description in the page's language) or "Died to:
 // <player> (PVP)", then "Killed at level N | date";
@@ -15,7 +17,9 @@ import { MONSTER_DESC } from "../world/actors.data.js";
 export const TAG_PVP_TOGGLE = 53;
 export const pvpToggle = () => [TAG_PVP_TOGGLE, new Writer().done()];
 // the account items a button spends (the account's charges: EnterGame's and UpdateAccountItems' list)
-export const PVP_SWAP_ITEM = 1;
+export const PVP_SWAP_ITEM = 1, STAT_RESET_ITEM = 4;
+export const TAG_RESET = 43, RESET_STATS = 1;
+export const resetStats = () => [TAG_RESET, new Writer().u8(RESET_STATS).done()];
 export const chargesOf = (items, type) => (items || []).find(([t]) => t === type)?.[1] || 0;
 
 // ---- the death list: DeathList (75): u8 n, n x (string killer, i64 when (.NET ticks of the server's clock), u16 level),
@@ -119,6 +123,10 @@ export class CharOptions {
     d.type = "button";
     d.onclick = () => this.openDeaths();
     bar.append(d);
+    const r = el("button", "og-btn og-btn-small stats-reset", plain(this.W.resetStats));
+    r.type = "button";
+    r.onclick = () => this.askReset();
+    bar.append(r);
     const b = el("button", "og-btn og-btn-small stats-swap", plain(this.W.swapPvp));
     b.type = "button";
     b.onclick = () => this.askSwap();
@@ -131,6 +139,14 @@ export class CharOptions {
     const W = this.W, left = chargesOf(this.items(), PVP_SWAP_ITEM);
     if (left <= 0) { this.say(plain(fill(W.noCharges, W.pvpSwap))); return null; }
     this.confirm(spendText(W, swapText(W, this.pvp()), W.pvpSwap, left), () => { const r = pvpToggle(); this.sent.push(r); this.send([r]); });
+    return true;
+  }
+
+  // ---- the stats reset
+  askReset() {
+    const W = this.W, left = chargesOf(this.items(), STAT_RESET_ITEM);
+    if (left <= 0) { this.say(plain(fill(W.noCharges, W.statReset))); return null; }
+    this.confirm(spendText(W, W.askReset, W.statReset, left), () => { const r = resetStats(); this.sent.push(r); this.send([r]); });
     return true;
   }
 
