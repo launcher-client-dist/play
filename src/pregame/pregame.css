@@ -1,0 +1,192 @@
+/* The pre-game screens' modern look (ui/login.js's login, create account and waiting line; the pieces in ui/pregame.js).
+   Every rule sits under .og-l1, the screen's class while one of those shows, so nothing in the world or in the other
+   title screens changes. The game's title art (--art-title) and logo come from the assets site (ui/look.js); without
+   them the scene is a plain dark gradient and the logo the word. */
+@font-face { font-family: "Pixelify Sans"; src: url(pixelify-sans-latin.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Rubik"; src: url(rubik-latin.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+
+.og-l1 {
+  --l1-bg-deep: #0a0b0d; --l1-surface-2: #1b1f24; --l1-surface-3: #252a31;
+  --l1-border: #2a2f37; --l1-border-strong: #3b424d;
+  --l1-text: #e9eaee; --l1-muted: #b2b7c2; --l1-faint: #8d929e; --l1-heading: #fff; --l1-place: #6f7480;
+  --l1-accent: #86d957; --l1-accent-hover: #9be86d; --l1-on-accent: #0e1a06;
+  --l1-sun: #ffd34e; --l1-on-sun: #2a1f00;
+  --l1-danger-bg: rgba(150, 36, 28, 0.28); --l1-danger: #ff8a78; --l1-ok-bg: rgba(134, 217, 87, 0.14);
+  position: relative; overflow-x: hidden; overflow-y: auto; height: 100vh; height: 100dvh; background: var(--l1-bg-deep);
+  color: var(--l1-text); font: 16px/1.55 Rubik, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: auto;
+}
+.og-l1 img { image-rendering: auto; display: block; }
+.og-l1 a { color: inherit; text-decoration: none; }
+
+/* the scene: the title art blurred and darkened */
+.og-l1 .og-title-art { position: fixed; inset: -30px; animation: none; background: #0b0f16 var(--art-title, none) center 58% / cover no-repeat;
+  image-rendering: pixelated; filter: blur(5px) saturate(1.1); transform: scale(1.04); }
+.og-l1 .og-title-art::after { inset: 0; background:
+  radial-gradient(60% 55% at 50% 52%, rgba(10, 11, 13, 0.4) 0%, rgba(10, 11, 13, 0.7) 70%, rgba(10, 11, 13, 0.9) 100%),
+  linear-gradient(180deg, rgba(10, 11, 13, 0.15), rgba(10, 11, 13, 0.7)); }
+
+.og-l1 .l1-page { position: relative; z-index: 1; min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+.og-l1 .l1-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 32px 0; }
+.og-l1 .l1-site { font-size: 14px; color: var(--l1-muted); }
+.og-l1 .l1-site b { color: var(--l1-heading); font-weight: 600; }
+.og-l1 .l1-lang { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--l1-border); border-radius: 999px;
+  background: rgba(10, 11, 13, 0.75); backdrop-filter: blur(8px); }
+.og-l1 .l1-lang a { padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--l1-faint); }
+.og-l1 .l1-lang a:hover { color: var(--l1-heading); }
+.og-l1 .l1-lang a.on { background: var(--l1-surface-3); color: var(--l1-heading); }
+.og-l1 .l1-lang a:focus-visible { outline: 2px solid var(--l1-accent); outline-offset: 1px; }
+
+.og-l1 .og-title-center.l1-mid { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center;
+  align-content: center; gap: 16px; padding: 0 16px 8px; animation: og-rise 0.35s ease-out both; }
+.og-l1 .l1-mid > * { min-width: 0; }
+.og-l1 .og-logo.l1-logo { width: 250px; max-width: 70vw; height: auto; filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.8)); margin-bottom: -6px; }
+.og-l1 .l1-logo-text { margin: 0; font: 400 52px/1.1 "Pixelify Sans", monospace; color: var(--l1-sun); }
+
+/* the card */
+.og-l1 .l1-card { width: 440px; max-width: 100%; padding: 26px 32px; border-radius: 22px; background: rgba(16, 18, 22, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(14px); }
+.og-l1 .l1-h { margin: 0 0 4px; font: 400 34px/1.1 "Pixelify Sans", "Courier New", monospace; letter-spacing: 0.01em; color: var(--l1-heading); }
+.og-l1 .l1-sub { margin: 0 0 22px; color: var(--l1-muted); font-size: 15.5px; }
+.og-l1 .l1-form { display: grid; gap: 14px; }
+.og-l1 .l1-field { display: grid; gap: 7px; }
+.og-l1 .l1-label { font-size: 14px; font-weight: 500; color: var(--l1-muted); }
+.og-l1 .l1-input { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 12px; background: var(--l1-bg-deep);
+  border: 1px solid var(--l1-border-strong); transition: border-color 0.12s, box-shadow 0.12s; }
+.og-l1 .l1-input:focus-within { border-color: var(--l1-accent); box-shadow: 0 0 0 4px rgba(134, 217, 87, 0.16); }
+.og-l1 .l1-input .l1-ico { width: 18px; height: 18px; color: var(--l1-faint); flex: none; }
+.og-l1 .l1-in { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--l1-heading);
+  font: 500 16px/1 Rubik, "Segoe UI", system-ui, sans-serif; }
+.og-l1 .l1-in::placeholder { color: var(--l1-place); font-weight: 400; }
+.og-l1 .l1-in::-webkit-outer-spin-button, .og-l1 .l1-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.og-l1 .l1-in[type=number] { -moz-appearance: textfield; appearance: textfield; }
+.og-l1 .l1-in:-webkit-autofill { -webkit-text-fill-color: var(--l1-heading); box-shadow: 0 0 0 40px var(--l1-bg-deep) inset; caret-color: var(--l1-heading); }
+.og-l1 .l1-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* remember my account: the real checkbox hidden, a green box drawn */
+.og-l1 .l1-check { position: relative; display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--l1-muted); cursor: pointer; width: max-content; max-width: 100%; }
+.og-l1 .l1-box { width: 20px; height: 20px; flex: none; border-radius: 6px; display: grid; place-items: center; color: transparent;
+  border: 1px solid var(--l1-border-strong); background: var(--l1-bg-deep); }
+.og-l1 .l1-box .l1-ico { width: 14px; height: 14px; }
+.og-l1 .og-check-input:checked + .l1-box { background: var(--l1-accent); border-color: var(--l1-accent); color: var(--l1-on-accent); }
+.og-l1 .og-check-input:focus-visible + .l1-box { box-shadow: 0 0 0 3px rgba(134, 217, 87, 0.35); }
+
+/* buttons */
+.og-l1 .l1-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; margin: 0; padding: 13px 20px; width: 100%;
+  border-radius: 12px; border: 1px solid var(--l1-border-strong); background: var(--l1-surface-2); color: var(--l1-text); cursor: pointer;
+  font: 600 16px/1.2 Rubik, "Segoe UI", system-ui, sans-serif; text-decoration: none; white-space: nowrap; text-shadow: none;
+  transition: background-color 0.12s, border-color 0.12s, transform 0.06s; }
+.og-l1 .l1-btn .l1-ico { width: 18px; height: 18px; flex: none; }
+.og-l1 .l1-btn:hover { background: var(--l1-surface-3); border-color: #4a525e; }
+.og-l1 .l1-btn:active { transform: translateY(1px); }
+.og-l1 .l1-btn:focus-visible { outline: 2px solid var(--l1-accent); outline-offset: 2px; }
+.og-l1 .l1-btn.l1-go { background: var(--l1-accent); border-color: var(--l1-accent); color: var(--l1-on-accent); box-shadow: 0 10px 28px -10px rgba(134, 217, 87, 0.75); }
+.og-l1 .l1-btn.l1-go:hover { background: var(--l1-accent-hover); border-color: var(--l1-accent-hover); }
+.og-l1 .l1-btn.l1-big { height: 52px; font-size: 17px; }
+.og-l1 .l1-or { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--l1-faint); }
+.og-l1 .l1-or::before, .og-l1 .l1-or::after { content: ""; flex: 1; height: 1px; background: var(--l1-border); }
+
+/* the lines: the password rule, a refusal, a notice */
+.og-l1 .l1-hint { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--l1-faint); }
+.og-l1 .og-error.l1-msg, .og-l1 .og-notice.l1-msg { margin: 0; padding: 10px 14px; border-radius: 10px; border: 0; text-align: left; text-shadow: none;
+  font-size: 14.5px; line-height: 1.45; white-space: pre-line; }
+.og-l1 .og-error.l1-msg { background: var(--l1-danger-bg); color: #ffd9d2; box-shadow: inset 3px 0 0 var(--l1-danger); }
+.og-l1 .og-notice.l1-msg { background: var(--l1-ok-bg); color: #dff3d0; box-shadow: inset 3px 0 0 var(--l1-accent); }
+
+/* the waiting line */
+.og-l1 .l1-wait .l1-h { margin-bottom: 14px; }
+.og-l1 .og-status.l1-status { justify-content: flex-start; gap: 12px; min-height: 0; padding: 4px 0; color: var(--l1-muted); text-shadow: none; }
+.og-l1 .og-spin.l1-spin { width: 18px; height: 18px; flex: none; border-radius: 50%; background: none; border: 2px solid var(--l1-border-strong);
+  border-top-color: var(--l1-accent); animation: l1-spin 0.8s linear infinite; }
+@keyframes l1-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .og-l1 .og-spin.l1-spin { animation-duration: 2.4s; } .og-l1 .og-title-center.l1-mid { animation: none; } }
+
+/* the desktop game's invitation */
+.og-l1 .l1-dl { width: 440px; max-width: 100%; display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 16px; align-items: center;
+  padding: 12px 16px 12px 12px; border-radius: 16px; background: rgba(16, 18, 22, 0.86); border: 1px solid rgba(255, 211, 78, 0.35);
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.9); backdrop-filter: blur(14px); }
+.og-l1 .l1-dl:hover { border-color: rgba(255, 211, 78, 0.6); }
+.og-l1 .l1-dl:focus-visible { outline: 2px solid var(--l1-sun); outline-offset: 2px; }
+.og-l1 .l1-dl-art { position: relative; height: 76px; border-radius: 10px; overflow: hidden; background: #1b2a14 center / cover no-repeat; }
+.og-l1 .l1-dl-art img { position: absolute; right: 2px; bottom: -4px; height: 74px; width: auto; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.7)); }
+.og-l1 .l1-dl-mid { min-width: 0; }
+.og-l1 .l1-dl b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 16.5px; color: var(--l1-heading); }
+.og-l1 .l1-dl-t { white-space: nowrap; }
+.og-l1 .l1-pill { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 7px;
+  border-radius: 5px; background: var(--l1-sun); color: var(--l1-on-sun); white-space: nowrap; }
+.og-l1 .l1-dl-line { display: block; font-size: 13.5px; color: var(--l1-muted); line-height: 1.4; margin-top: 2px; }
+.og-l1 .l1-dl small { display: block; font-size: 12px; color: var(--l1-faint); margin-top: 3px; }
+.og-l1 .l1-dl-btn { width: auto; }
+
+/* the version line */
+.og-l1 .l1-foot { display: flex; justify-content: center; padding: 10px 16px 14px; }
+.og-l1 .l1-ver { margin: 0; font-size: 12.5px; color: var(--l1-faint); }
+.og-l1 .l1-ver .og-feedback { white-space: nowrap; color: var(--l1-sun); text-decoration: underline; text-underline-offset: 3px; }
+.og-l1 .l1-ver .og-feedback:hover { filter: brightness(1.15); }
+
+/* a desktop window that is not tall (860 px and less): the card a little tighter, so the invitation shows too */
+@media (min-width: 641px) and (max-height: 860px) and (min-height: 501px) {
+  .og-l1 .l1-top { padding-top: 14px; }
+  .og-l1 .og-title-center.l1-mid { gap: 12px; }
+  .og-l1 .og-logo.l1-logo { width: 220px; }
+  .og-l1 .l1-card { padding: 22px 30px; }
+  .og-l1 .l1-sub { margin-bottom: 16px; }
+  .og-l1 .l1-form { gap: 12px; }
+}
+
+/* a phone held upright and other narrow windows */
+@media (max-width: 640px) {
+  .og-l1 .og-title-art { filter: blur(4px); background-position: 46% 60%; }
+  .og-l1 .l1-top { justify-content: flex-end; padding: 16px; }
+  .og-l1 .l1-site { display: none; }
+  .og-l1 .og-title-center.l1-mid { align-content: start; gap: 14px; padding-top: 0; }
+  .og-l1 .og-logo.l1-logo { width: 220px; }
+  .og-l1 .l1-card { padding: 22px 18px 20px; border-radius: 18px; }
+  .og-l1 .l1-h { font-size: 28px; }
+  .og-l1 .l1-sub { margin-bottom: 16px; font-size: 14.5px; }
+  .og-l1 .l1-two { grid-template-columns: 1fr; gap: 14px; }
+  .og-l1 .l1-dl { grid-template-columns: 76px minmax(0, 1fr); padding: 10px; gap: 12px; }
+  .og-l1 .l1-dl-art { height: 64px; }
+  .og-l1 .l1-dl-art img { height: 62px; }
+  .og-l1 .l1-dl-btn { grid-column: 1 / -1; width: 100%; }
+  .og-l1 .l1-ver { text-align: center; }
+}
+
+/* a phone on its side (a short window): the logo and the invitation on the left, the card on the right, the fields two by
+   two, the buttons side by side, so the whole form shows without scrolling */
+@media (max-height: 500px) and (orientation: landscape) {
+  .og-l1 .og-title-art { filter: blur(4px); }
+  .og-l1 .l1-top { position: absolute; top: 8px; right: 12px; padding: 0; z-index: 2; }
+  .og-l1 .l1-site { display: none; }
+  .og-l1 .l1-lang a { padding: 3px 9px; font-size: 12px; }
+  .og-l1 .l1-page { grid-template-rows: 1fr auto; }
+  .og-l1 .og-title-center.l1-mid { grid-template-columns: minmax(0, 290px) minmax(0, 440px); grid-auto-flow: column;
+    grid-template-rows: auto auto; justify-content: center; align-items: center; align-content: center; column-gap: 22px; row-gap: 12px; padding: 8px 16px 0; }
+  .og-l1 .og-logo.l1-logo, .og-l1 .l1-logo-text { grid-column: 1; grid-row: 1; justify-self: center; align-self: end; width: 210px; margin: 0; }
+  .og-l1 .l1-card { grid-column: 2; grid-row: 1 / 3; padding: 14px 18px; border-radius: 16px; }
+  .og-l1 .l1-dl { grid-column: 1; grid-row: 2; align-self: start; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 8px; border-radius: 14px; }
+  .og-l1 .l1-dl-art { height: 52px; border-radius: 8px; }
+  .og-l1 .l1-dl-art img { height: 50px; }
+  .og-l1 .l1-dl b { font-size: 14.5px; }
+  .og-l1 .l1-dl-line { display: none; }
+  .og-l1 .l1-dl-btn { grid-column: 1 / -1; width: 100%; padding: 8px 14px; font-size: 14.5px; }
+  .og-l1 .l1-h { font-size: 22px; margin-bottom: 8px; }
+  .og-l1 .l1-sub { display: none; }
+  .og-l1 .l1-form { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .og-l1 .l1-two { display: contents; }
+  .og-l1 .l1-form > :not(.l1-field):not(.l1-two):not(.l1-btn) { grid-column: 1 / -1; }
+  .og-l1 .l1-field { gap: 3px; }
+  .og-l1 .l1-label { font-size: 12.5px; }
+  .og-l1 .l1-input { height: 38px; padding: 0 12px; border-radius: 10px; }
+  .og-l1 .l1-in { font-size: 15px; }
+  .og-l1 .l1-check { font-size: 13.5px; }
+  .og-l1 .l1-or { display: none; }
+  .og-l1 .l1-btn { padding: 8px 14px; font-size: 15px; }
+  .og-l1 .l1-btn.l1-big { height: 42px; font-size: 15.5px; }
+  .og-l1 .l1-form > .l1-btn:only-of-type { grid-column: 1 / -1; }
+  .og-l1 .l1-hint, .og-l1 .og-error.l1-msg, .og-l1 .og-notice.l1-msg { font-size: 12.5px; line-height: 1.35; }
+  .og-l1 .og-error.l1-msg, .og-l1 .og-notice.l1-msg { padding: 6px 10px; }
+  .og-l1 .l1-foot { padding: 6px 16px 8px; }
+  .og-l1 .l1-ver { font-size: 11.5px; }
+}

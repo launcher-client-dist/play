@@ -51,6 +51,13 @@ export const WORDS = {
     charTooMany: "Muitos personagens criados", charFail: "Criação de personagem falhou.", worldNotFound: "Servidor não encontrado.",
     firstChar: "Sua conta ainda não tem personagens: crie o primeiro.", charRule: "Só letras e espaços, de 3 a 20.",
     sessionEnded: "Sua sessão expirou. Entre de novo.",
+    // the login and create-account cards (the page's own lines)
+    loginSub: "Jogue no navegador, sem baixar nada.", createSub: "Uma conta nova em poucos campos.", noAccount: "Ainda não tem conta?",
+    phAccount: "Digite a sua conta", phPassword: "Digite a sua senha", phNewAccount: "Escolha o nome da conta",
+    phEmail: "voce@exemplo.com", phNewPass: "Senha", phAgain: "De novo",
+    passRule: "A senha precisa de 8 caracteres ou mais, com uma maiúscula, uma minúscula, um número e um símbolo.",
+    playingAt: "Jogando no navegador em", langLabel: "Idioma",
+    dlTitle: "Baixe o jogo", dlBest: "Melhor experiência", dlLine: "O jogo inteiro, sempre atualizado.", dlButton: "Baixar",
   },
   en: {
     login: "Login", account: "Account:", password: "Password:", character: "Character:", charId: "Id:", remember: "Remember my account",
@@ -80,6 +87,12 @@ export const WORDS = {
     charTooMany: "Too many characters created", charFail: "Character creation failed.", worldNotFound: "Server not found.",
     firstChar: "Your account has no characters yet: create the first one.", charRule: "Letters and spaces only, 3 to 20.",
     sessionEnded: "Your session ended. Log in again.",
+    loginSub: "Play in your browser, nothing to download.", createSub: "A new account in a few fields.", noAccount: "No account yet?",
+    phAccount: "Enter your account", phPassword: "Enter your password", phNewAccount: "Choose an account name",
+    phEmail: "you@example.com", phNewPass: "Password", phAgain: "Again",
+    passRule: "The password needs 8 characters or more, with an uppercase, a lowercase, a digit and a symbol.",
+    playingAt: "Playing in the browser at", langLabel: "Language",
+    dlTitle: "Get the game", dlBest: "Best experience", dlLine: "The full game, always up to date.", dlButton: "Download",
   },
   es: {
     login: "Entrar", account: "Cuenta:", password: "Contraseña:", character: "Personaje:", charId: "Id:", remember: "Recordar mi cuenta",
@@ -109,6 +122,12 @@ export const WORDS = {
     charTooMany: "Demasiados personajes creados", charFail: "No se pudo crear el personaje.", worldNotFound: "Servidor no encontrado.",
     firstChar: "Tu cuenta aún no tiene personajes: crea el primero.", charRule: "Solo letras y espacios, de 3 a 20.",
     sessionEnded: "Tu sesión terminó. Entra de nuevo.",
+    loginSub: "Juega en el navegador, sin descargar nada.", createSub: "Una cuenta nueva en pocos campos.", noAccount: "¿Aún no tienes cuenta?",
+    phAccount: "Escribe tu cuenta", phPassword: "Escribe tu contraseña", phNewAccount: "Elige el nombre de la cuenta",
+    phEmail: "tu@ejemplo.com", phNewPass: "Contraseña", phAgain: "Otra vez",
+    passRule: "La contraseña necesita 8 caracteres o más, con una mayúscula, una minúscula, un número y un símbolo.",
+    playingAt: "Jugando en el navegador en", langLabel: "Idioma",
+    dlTitle: "Descarga el juego", dlBest: "Mejor experiencia", dlLine: "El juego completo, siempre actualizado.", dlButton: "Descargar",
   },
 };
 

@@ -1,11 +1,13 @@
-// The screens before the world, in the real client's look (its title screen and login dialog): the town at dusk behind,
-// the gold logo, the "Entrar" dialog (its well with the account and the password, the grey buttons), the version line at
-// the bottom left; the character list as the client's "Seus Personagens" with its gold "Jogar"; the messages (status,
-// outdated, disconnected) in the same dialog. Only the look: what a button does is the page's (app.js passes it).
+// The screens before the world. The login, the create-account form and the waiting line wear the modern card (ui/pregame.js,
+// src/pregame/pregame.css): the town blurred behind, the gold logo, a dark card, the desktop game's invitation, the language
+// switch, the version line. The character list ("Seus Personagens" with its gold "Jogar"), the new character and the
+// messages (outdated, disconnected) keep the real client's dialog look for now. Only the look: what a button does is the
+// page's (app.js passes it).
 import { WORDS } from "./words.js";
 import { logoUrl } from "./look.js";
 import { CLIENT_VERSION } from "../version.js";
 import { feedbackLink } from "./feedback.js";
+import { topBar, downloadCard, field as l1Field, icon, bare } from "./pregame.js";
 
 const REMEMBER = "og.account";   // (this browser keeps the account NAME only, never the password)
 
@@ -43,6 +45,27 @@ export class Screens {
     this.box.hidden = false;
   }
 
+  // the modern scene (login, create account, the waiting line): the top bar, the logo, `kids`, the invitation (`invite`),
+  // the version line at the bottom
+  _showL1(kids, { invite = true } = {}) {
+    const W = this.W, url = logoUrl();
+    const top = url ? h("img", { class: "og-logo l1-logo", src: url, alt: "Opengea" }) : h("h1", { class: "og-logo-text l1-logo-text" }, "Opengea");
+    this.box.className = "screen og-title og-l1";
+    this.box.replaceChildren(h("div", { class: "og-title-art", "aria-hidden": "true" }),
+      h("div", { class: "l1-page" },
+        topBar(h, W, this.lang),
+        h("main", { class: "og-title-center l1-mid" }, top, ...kids, invite ? downloadCard(h, W) : null),
+        h("footer", { class: "l1-foot" },
+          h("p", { class: "l1-ver" }, `${W.version}: ${CLIENT_VERSION} · ${W.web} · `, feedbackLink(this.lang, "og-feedback")))));
+    this.box.hidden = false;
+  }
+
+  // the card: a pixel title, a line under it, the body
+  card(title, sub, body, cls = "") {
+    return h("section", { class: `l1-card ${cls}`.trim(), "aria-label": title },
+      h("h1", { class: "l1-h" }, title), sub ? h("p", { class: "l1-sub" }, sub) : null, ...[body].flat());
+  }
+
   // a dialog with the game's title bar (and a close X when onClose)
   dialog(title, body, { onClose = null, cls = "" } = {}) {
     return h("section", { class: `og-dialog ${cls}`, role: "dialog", "aria-label": title },
@@ -54,27 +77,26 @@ export class Screens {
   // the login form: account, password (direct mode: the character and its id too), remember-account, an error line
   login({ direct = false, error = "", notice = "", account = "", onSubmit, onCreate = null }) {
     const W = this.W, saved = remembered();
-    const field = (label, attrs) => h("label", { class: "og-row" }, h("span", { class: "og-label og-thick og-outline" }, label),
-      h("span", { class: "og-field" }, h("input", { class: "og-input", placeholder: W.typeHere, ...attrs })));
-    const err = error ? h("p", { class: "og-error og-outline", role: "alert" }, error) : notice ? h("p", { class: "og-notice og-outline", role: "status" }, notice) : null;
+    const field = (label, ico, attrs) => l1Field(h, bare(label), ico, { class: "l1-in", placeholder: W.typeHere, ...attrs });
+    const err = error ? h("p", { class: "og-error l1-msg", role: "alert" }, error) : notice ? h("p", { class: "og-notice l1-msg", role: "status" }, notice) : null;
     const box = h("input", { type: "checkbox", name: "remember", class: "og-check-input", checked: !!saved });
-    const f = h("form", { class: "login", autocomplete: "on" },
-      h("div", { class: "og-well" },
-        field(W.account, { name: "login", required: true, autocomplete: "username", value: account || saved || null }),
-        field(W.password, { name: "password", type: "password", required: true, autocomplete: "current-password" }),
-        direct ? field(W.character, { name: "name", required: true }) : null,
-        direct ? field(W.charId, { name: "id", type: "number", required: true, min: 1 }) : null,
-        h("label", { class: "og-check og-outline" }, box, h("span", { class: "og-check-box" }), W.remember)),
+    const f = h("form", { class: `login l1-form${direct ? " l1-direct" : ""}`, autocomplete: "on" },
+      field(W.account, "user", { name: "login", required: true, autocomplete: "username", placeholder: W.phAccount, value: account || saved || null }),
+      field(W.password, "lock", { name: "password", type: "password", required: true, autocomplete: "current-password", placeholder: W.phPassword }),
+      direct ? field(W.character, "user", { name: "name", required: true }) : null,
+      direct ? field(W.charId, "hash", { name: "id", type: "number", required: true, min: 1 }) : null,
+      h("label", { class: "l1-check" }, box, h("i", { class: "l1-box" }, icon("check")), h("span", {}, W.remember)),
       err,
-      h("button", { class: "og-btn og-btn-wide og-thick og-outline", type: "submit" }, W.enter),
-      onCreate ? h("button", { class: "og-textbtn og-outline", type: "button", onclick: onCreate }, W.create) : null);
+      h("button", { class: "l1-btn l1-go l1-big l1-enter", type: "submit" }, icon("play"), h("span", {}, W.enter)),
+      onCreate ? h("div", { class: "l1-or" }, W.noAccount) : null,
+      onCreate ? h("button", { class: "l1-btn og-textbtn l1-create", type: "button", onclick: onCreate }, icon("plus"), h("span", {}, W.create)) : null);
     f.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const d = Object.fromEntries(new FormData(f));
       remember(box.checked ? d.login : "");
       onSubmit({ login: d.login, password: d.password, name: d.name, id: d.id ? +d.id : null });
     });
-    this._show([this.dialog(W.login, f)]);
+    this._showL1([this.card(W.login, W.loginSub, f, "l1-log")]);
     const first = f.querySelector(saved || account ? "[name=password]" : "input");
     first?.focus();
     return f;
@@ -83,26 +105,25 @@ export class Screens {
   // the create-account form: account, e-mail, password, the password again; `keep` refills what was typed (never the passwords)
   create({ error = "", keep = {}, onSubmit, onBack }) {
     const W = this.W;
-    const field = (label, attrs) => h("label", { class: "og-row" }, h("span", { class: "og-label og-thick og-outline" }, label),
-      h("span", { class: "og-field" }, h("input", { class: "og-input", placeholder: W.typeHere, required: true, ...attrs })));
-    const err = error ? h("p", { class: "og-error og-outline", role: "alert" }, error) : h("p", { class: "og-hint og-outline" }, W.infoCreate);
-    const f = h("form", { class: "login create", autocomplete: "on", novalidate: true },
-      h("div", { class: "og-well" },
-        field(W.account, { name: "login", autocomplete: "username", value: keep.login || null }),
-        field(W.email, { name: "email", type: "email", autocomplete: "email", value: keep.email || null }),
-        field(W.password, { name: "password", type: "password", autocomplete: "new-password" }),
-        field(W.repeat, { name: "again", type: "password", autocomplete: "new-password" })),
+    const field = (label, ico, attrs) => l1Field(h, bare(label), ico, { class: "l1-in", required: true, ...attrs });
+    const err = error ? h("p", { class: "og-error l1-msg", role: "alert" }, error) : h("p", { class: "og-hint l1-hint" }, W.passRule);
+    const f = h("form", { class: "login create l1-form", autocomplete: "on", novalidate: true },
+      field(W.account, "user", { name: "login", autocomplete: "username", placeholder: W.phNewAccount, value: keep.login || null }),
+      field(W.email, "mail", { name: "email", type: "email", autocomplete: "email", placeholder: W.phEmail, value: keep.email || null }),
+      h("div", { class: "l1-two" },
+        field(W.password, "lock", { name: "password", type: "password", autocomplete: "new-password", placeholder: W.phNewPass }),
+        field(W.repeat, "lock", { name: "again", type: "password", autocomplete: "new-password", placeholder: W.phAgain })),
       err,
-      h("button", { class: "og-btn og-btn-wide og-thick og-outline", type: "submit" }, W.create),
-      h("button", { class: "og-textbtn og-outline", type: "button", onclick: onBack }, W.back));
+      h("button", { class: "l1-btn l1-go l1-big", type: "submit" }, icon("plus"), h("span", {}, W.create)),
+      h("button", { class: "l1-btn og-textbtn l1-back", type: "button", onclick: onBack }, icon("back"), h("span", {}, W.back)));
     f.addEventListener("submit", (ev) => { ev.preventDefault(); onSubmit(Object.fromEntries(new FormData(f))); });
-    this._show([this.dialog(W.create, f, { onClose: onBack, cls: "og-create" })]);
+    this._showL1([this.card(W.create, W.createSub, f, "l1-reg")]);
     f.querySelector(error && keep.login ? "[name=password]" : "input")?.focus();
     return f;
   }
 
   // a message in the dialog (connecting, entering...), with a pulse while it waits
-  status(text) { this._show([this.dialog(this.W.login, h("div", { class: "og-well og-status og-outline" }, h("span", { class: "og-spin" }), text))]); }
+  status(text) { this._showL1([this.card(this.W.login, null, h("div", { class: "og-status l1-status", role: "status" }, h("span", { class: "og-spin l1-spin" }), h("span", {}, text)), "l1-wait")]); }
 
   // the character list (the client's "Seus Personagens"): pick one, "Jogar"; `onCreate`: the way to a new character (when
   // the account has a free slot); `notice`: a line above the list; `chosen`: the one picked at first
