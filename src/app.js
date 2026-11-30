@@ -10,7 +10,8 @@ import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
 import { createView, STAND } from "./view/scene.js";
 import { configUrl } from "./config.js";
-import { AssetStore } from "./world/assets-cache.js";
+import { AssetStore, loadShading } from "./world/assets-cache.js";
+import { coveredAt } from "./view/levels.js";
 import { loadUi } from "./ui/font.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
@@ -746,6 +747,7 @@ async function play(cfg, ch) {
     const shownMe = view.shown(w.meId) || me;
     view.focus(shownMe);
     view.setCut(cutAt(me));
+    view.setLevels(me.y, coveredAt(grid.cellAt(Math.round(me.x), Math.round(me.z))?.cubes, me.y));   // (the desktop's levels: view/levels.js, when the assets site has its table)
     if (now - lastStream > 500) { lastStream = now; stream(me); }
     if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
     view.frame(dt);
@@ -771,7 +773,8 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, groundStore, actors] = await Promise.all([open("full"), open("simplified"), open("actors")]);
+  const [store, groundStore, actors, shading] = await Promise.all([open("full"), open("simplified"), open("actors"),
+    loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; })]);
   const grid = await new Grid(mapBase.href, { ground: groundStore }).init();
   // the look: the full one, except on a phone or a slow device (the light one: a third of the draw calls), which gets
   // the light look by default; the toolbar's button switches, and the player's choice is remembered and wins
@@ -780,7 +783,7 @@ async function worldView(cfg, root) {
   try { const saved = localStorage.getItem("og.look"); if (saved === "full" || saved === "simplified") mode = saved; } catch { /* no storage */ }
   const full = store ? store.keys() : new Set();
   if (!full.size) mode = "simplified";   // (no full look published there yet)
-  const look = { mode, store, actors };
+  const look = { mode, store, actors, shading };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions() });
   grid.onChunk = (c) => view.addChunk(c);
   // the Simplified ground is fetched only where it is drawn: everywhere in "simplified", where no full chunk is in "full"
@@ -882,6 +885,7 @@ async function viewer(cfg, q) {
   const tick = (now) => {
     view.focus(p);
     view.setCut(q.get("cut") === "off" ? 1000 : cutAt(p));
+    view.setLevels(p.y, q.get("cut") !== "off" && coveredAt(grid.cellAt(Math.round(p.x), Math.round(p.z))?.cubes, p.y));
     view.frame(Math.min(0.1, (now - last) / 1000));
     last = now;
     requestAnimationFrame(tick);

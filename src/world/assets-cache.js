@@ -125,3 +125,18 @@ export function glbJson(buf) {
   const n = d.getUint32(12, true);
   return JSON.parse(new TextDecoder().decode(new Uint8Array(d.buffer, d.byteOffset + 20, n)));
 }
+
+// The shading table (the desktop's level cut and see-through per texture of the full look: view/levels.js), when the
+// site's latest.json names one ("shading": "<V>/shading.json", a versioned file): its JSON, or null when the site has
+// none (an older site: the page keeps its earlier look).
+export async function loadShading(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).shading;
+  if (!path) return null;
+  const r = await fetchImpl(new URL(path, root).href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  return doc && doc.format === 1 && doc.textures ? doc : null;
+}

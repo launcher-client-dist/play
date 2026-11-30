@@ -9,6 +9,7 @@ import { glbJson } from "../world/assets-cache.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
 import { splitParts, crosses } from "./hider.js";
+import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } from "./levels.js";
 import { yawFor, turnToward, wantedFacing, smoothSpeed, TURN_RATE, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
@@ -50,11 +51,37 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   scene.add(world);
   const groundG = new THREE.Group(), entG = new THREE.Group(), markG = new THREE.Group();
   world.add(groundG, entG, markG);
+  // the desktop's level cut and see-through per material (view/levels.js), when the assets site has the shading table;
+  // without it (an older assets site) the page's earlier look: a flat cut plane and the cover hole
+  const shading = look.shading || null;
   const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
-  const clip = [cut];
+  const clip = shading ? [] : [cut];
+  const lvU = { uLvHidden: { value: OPEN }, uLvBlock: { value: OPEN }, uLvRes: { value: new THREE.Vector2(1, 1) }, uLvOn: { value: 1 } };
+  const lvTarget = { hidden: OPEN, block: OPEN };
+  // a material drawn with the desktop's level test: sh (levels.js shadingOf), the texture's coordinate when it has one
+  function leveled(mat, sh, withMap) {
+    const own = { uLvA: { value: new THREE.Vector4(...sh.a) }, uLvB: { value: new THREE.Vector4(...sh.b) }, uLvClip: { value: sh.clip },
+      uLvTex: { value: new THREE.Vector2(1, 1) } };
+    mat.onBeforeCompile = (s) => {
+      if (withMap && mat.map?.image) own.uLvTex.value.set(mat.map.image.width || 1, mat.map.image.height || 1);
+      Object.assign(s.uniforms, lvU, own);
+      s.vertexShader = "varying vec3 vLvWorld;\n" + s.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\n  vLvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      s.fragmentShader = GLSL_HEAD + "\n" + s.fragmentShader.replace("#include <map_fragment>",
+        "#include <map_fragment>" + glslTest(withMap ? "vMapUv" : null));
+    };
+    mat.customProgramCacheKey = () => (withMap ? "lv-tex" : "lv-px");
+    mat.userData.shading = sh;
+    return mat;
+  }
   const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, clippingPlanes: clip });
   const waterMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false, clippingPlanes: clip });
   const waterC = new THREE.MeshLambertMaterial({ color: "#3d7fd0", flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthWrite: false, clippingPlanes: clip });
+  if (shading) {   // (the light look's ground and water: the desktop's default numbers, the water's cut only)
+    const water = shadingOf({ textures: { w: ["water", 0, 0, 0, 0] } }, "w");
+    leveled(waterMat, water, false);
+    leveled(waterC, water, false);
+  }
   const modelMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 
   const S = { x: 0, y: 0, z: 0, yaw: 0, zoom: 1 };
@@ -143,7 +170,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     })();
     return gltf;
   }
-  function fullMaterial(m, hasColor) {
+  // tex: the texture's name in the chunk (the shading table's key)
+  function fullMaterial(m, hasColor, tex = null) {
     if (m.map) {
       m.map.colorSpace = THREE.NoColorSpace;   // (the texture's bytes as they are, like the ground's colours)
       m.map.magFilter = m.map.minFilter = THREE.NearestFilter;   // (pixel art: no blur, no mipmaps)
@@ -151,8 +179,18 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, vertexColors: hasColor, side: THREE.DoubleSide,
       alphaTest: m.alphaTest || 0, transparent: m.transparent, opacity: m.opacity, depthWrite: !m.transparent, clippingPlanes: clip });
-    holed(out, m.name === "crown");
+    if (shading) leveled(out, shadingOf(shading, tex), !!out.map);
+    else holed(out, m.name === "crown");
     return out;
+  }
+  // a chunk's material -> its texture's name (the glTF's own image URI: "tex/<sha16>.<ext>")
+  function texOf(g, material) {
+    const a = g.parser?.associations?.get(material), j = g.parser?.json;
+    const i = a?.materials;
+    if (i == null || !j) return null;
+    const ti = j.materials?.[i]?.pbrMetallicRoughness?.baseColorTexture?.index;
+    const src = ti != null ? j.textures?.[ti]?.source : null;
+    return src != null ? texName(j.images?.[src]?.uri) : null;
   }
   // The game's hole through a tree crown in front of its character (MeshHider; ogsdk.render's HOLE_R): a crown's pixels
   // nearer the camera than the character, within the radius of the character's point on the screen, are not drawn
@@ -182,7 +220,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     };
     mat.customProgramCacheKey = () => (crown ? "crown-hole" : "cover-hole");
   }
-  holed(groundMat);
+  // (the light look's ground has no texture to look up: the cut, and block offset 1 as most of the client's materials,
+  // which never see through: it shows no more than the desktop)
+  if (shading) leveled(groundMat, shadingOf({ textures: { g: ["std", 0, 1, 1, 0.001] } }, "g"), false);
+  else holed(groundMat);
   const _v = new THREE.Vector3(), _buf = new THREE.Vector2();
   let cover = true;   // the cover hole on (setCover(false): the before picture)
   function placeHole() {
@@ -207,7 +248,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const url = look.store.chunkUrl(key);
     const g = await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
     const crowns = [];
-    g.scene.traverse((n) => { if (n.isMesh) { const crown = n.material.name === "crown"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color); if (crown) crowns.push(n); } });
+    g.scene.traverse((n) => { if (n.isMesh) { const crown = n.material.name === "crown"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, texOf(g, n.material)); if (crown) crowns.push(n); } });
     g.scene.userData.parts = crowns.flatMap(splitHideable);
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
@@ -684,6 +725,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     placeCamera();
     placeHole();
     hideFrame();
+    if (shading) {   // the desktop's hidden level eases toward its target; the block level is set at once
+      lvU.uLvHidden.value = easeHidden(lvU.uLvHidden.value, lvTarget.hidden, dt);
+      lvU.uLvBlock.value = lvTarget.block;
+      lvU.uLvOn.value = cover ? 1 : 0;
+      renderer.getDrawingBufferSize(_buf);
+      lvU.uLvRes.value.copy(_buf);
+    }
     renderer.render(scene, camera);
   }
 
@@ -920,8 +968,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       });
       return out;
     },
-    cutNow: () => cut.constant,   // (tests) the cut's height now
-    setCut(y) { cut.constant = y; },   // everything above y hidden (a roof over us); 1000: nothing hidden
+    cutNow: () => (shading ? lvU.uLvHidden.value : cut.constant),   // (tests) the cut now: the desktop's hidden level, or the plane's height
+    setCut(y) { cut.constant = y; },   // (no shading table) everything above y hidden (a roof over us); 1000: nothing hidden
+    // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
+    setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); },
+    levels: () => ({ on: !!shading, hidden: lvU.uLvHidden.value, block: lvU.uLvBlock.value, target: { ...lvTarget } }),
+    shadingOfMesh(n) { return n?.material?.userData?.shading || null; },
     partsNear(x, z, r = 6) {   // (tests) the MeshHider parts whose box is within r cells of x, z: their box (game axes) and whether hidden now
       const out = [];
       for (const o of fulls.values()) for (const p of (o && o.userData.parts) || []) {

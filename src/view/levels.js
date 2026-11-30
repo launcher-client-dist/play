@@ -1,0 +1,119 @@
+// The desktop's level cut and see-through, as its own shaders draw them, for the full look's materials. Pure: the numbers
+// and the GLSL text (scene.js puts them into each material); no three.js here (the tests).
+//
+// The desktop keeps two numbers for the world: the hidden level H (eased toward its target every frame) and the block
+// level B. With a map cube over the character (a roof, an upper floor, a cave ceiling) H's target is
+// the standing y + 17 rounded (halves to even) and B is H + 1; under the open sky both are 32 (nothing hidden, nothing seen through).
+// Each material carries its own numbers (the assets site's shading table, generated from the client's materials):
+// - drawn while round(y + C + hiddenOffset) < H; on the last level the drawing fades with H (min(H - level, 1));
+// - where round(y + Bk - blockOffset) >= B (the materials that have it), drawn only outside an ellipse round the
+//   screen's centre: a * d + b against a 4x4 threshold taken at the texture's own texel (d: the distance from the
+//   centre in screen heights, x scaled by the screen's aspect x 0.75);
+// so the level just under the hidden ones shows a checkerboard hole around the character, and only on the objects whose
+// material asks for it.
+
+export const OPEN = 32;   // H and B under the open sky
+export const EASE = 10;   // H moves toward its target by min(1, dt x EASE) a frame
+
+// the desktop's rounding: halves to even
+export function roundToInt(v) {
+  const f = Math.floor(v), d = v - f;
+  if (d > 0.5) return f + 1;
+  if (d < 0.5) return f;
+  return f % 2 === 0 ? f : f + 1;
+}
+
+// the targets for a character standing at y (the server's height: the floor + 0.8), a cube over it or not
+export function levelsFor(standY, covered) {
+  if (!covered || !Number.isFinite(standY)) return { hidden: OPEN, block: OPEN };
+  const hidden = roundToInt(standY + 17);
+  return { hidden, block: hidden + 1 };
+}
+
+export function easeHidden(cur, target, dt) {
+  if (!Number.isFinite(cur)) return target;
+  const k = Math.min(1, Math.max(0, dt * EASE));
+  const v = cur + (target - cur) * k;
+  return Math.abs(v - target) < 1e-3 ? target : v;
+}
+
+// each kind's constants: [cut add, block add, ellipse a, ellipse b, threshold also outside the block 1/0]
+export const KINDS = {
+  std: [14.49, 16.49, 4.0, -0.6, 1], fade: [14.49, 16.49, 4.0, -0.6, 1],
+  grass: [14.599, 16.499, 5.0, -0.5, 0], veg: [14.499, 0, 0, 0, 0],
+};
+const PLAIN = [14.49, 0, 0, 0, 0];   // a kind with no see-through (water, terrain, others): the cut only
+
+// one texture's numbers from the table ([kind, hiddenOffset, blockOffset, dither, alphaClip]); a texture the table does
+// not name gets the desktop's default material (offsets 0, the see-through on)
+// -> {a: [cut add, block add, ea, eb], b: [hiddenOffset, blockOffset, dither, threshold outside], clip}
+export function shadingOf(doc, tex) {
+  const row = (doc && tex && doc.textures && doc.textures[tex]) || ["std", 0, 0, 1, 0.001];
+  const kinds = (doc && doc.rule && doc.rule.kinds) || KINDS;
+  const k = kinds[row[0]] || KINDS[row[0]] || PLAIN;
+  const dither = row[3] ? 1 : 0;
+  return { a: [k[0], k[1], k[2], k[3]], b: [row[1] || 0, row[2] || 0, dither && k[2] ? 1 : 0, k[4] ? 1 : 0], clip: row[4] || 0 };
+}
+
+// the texture's name as the full look's chunks give it ("tex/<sha16>.<ext>" -> "<sha16>")
+export function texName(uri) {
+  if (!uri) return null;
+  const base = String(uri).split("/").pop();
+  return base.split(".")[0] || null;
+}
+
+// the same tests in JS (the tests check the GLSL's rule through these): is a pixel at world height y drawn?
+// sh: shadingOf's; H, B: the globals; d: its distance from the screen's centre (screen heights, x already scaled);
+// th: its threshold (0..1)
+export function drawn(sh, y, H, B, d, th) {
+  const lvl = roundToInt(y + sh.a[0] + sh.b[0]);
+  const t = H >= lvl ? Math.min(Math.abs(lvl - H), 1) : 0;
+  let a = 1, blk = false;
+  if (sh.b[2]) { blk = roundToInt(y + sh.a[1] - sh.b[1]) >= B; if (blk) a = sh.a[2] * d + sh.a[3]; }
+  const cut = sh.b[3] || blk ? th : 0;
+  return a * t - cut >= sh.clip;
+}
+
+export const BAYER = [[1, 13, 4, 16], [9, 5, 12, 8], [3, 15, 2, 14], [11, 7, 10, 6]];
+
+// the GLSL: the declarations (before main) and the test (after the texture is read)
+export const GLSL_HEAD = `
+uniform float uLvHidden; uniform float uLvBlock; uniform vec2 uLvRes; uniform float uLvOn;
+uniform vec4 uLvA; uniform vec4 uLvB; uniform float uLvClip; uniform vec2 uLvTex;
+varying vec3 vLvWorld;
+float lvRound(float v) { float f = floor(v); float d = v - f; return d > 0.5 ? f + 1.0 : (d < 0.5 ? f : (mod(f, 2.0) == 0.0 ? f : f + 1.0)); }
+float lvBayer(vec2 p) {
+  int x = int(mod(p.x, 4.0)), y = int(mod(p.y, 4.0));
+  vec4 r = y == 0 ? vec4(1.0, 13.0, 4.0, 16.0) : y == 1 ? vec4(9.0, 5.0, 12.0, 8.0) : y == 2 ? vec4(3.0, 15.0, 2.0, 14.0) : vec4(11.0, 7.0, 10.0, 6.0);
+  return (x == 0 ? r.x : x == 1 ? r.y : x == 2 ? r.z : r.w) / 17.0;
+}`;
+// uv: the GLSL expression of the texture coordinate (null: none, the threshold by the screen's pixel)
+export function glslTest(uv) {
+  const texel = uv ? `floor(vec2(${uv}.x, 1.0 - ${uv}.y) * uLvTex)` : "floor(gl_FragCoord.xy)";
+  return `
+  {
+    float lvY = vLvWorld.y;
+    float lvl = lvRound(lvY + uLvA.x + uLvB.x);
+    float lvT = uLvHidden >= lvl ? min(abs(lvl - uLvHidden), 1.0) : 0.0;
+    float lvA = 1.0; float lvBlk = 0.0;
+    if (uLvB.z > 0.5 && uLvOn > 0.5 && lvRound(lvY + uLvA.y - uLvB.y) >= uLvBlock) {
+      lvBlk = 1.0;
+      vec2 s = gl_FragCoord.xy / uLvRes - 0.5;
+      s.x *= uLvRes.x / uLvRes.y * 0.75;
+      lvA = uLvA.z * length(s) + uLvA.w;
+    }
+    float lvTh = (uLvB.w > 0.5 || lvBlk > 0.5) ? lvBayer(${texel}) : 0.0;
+    if (lvA * lvT - lvTh < uLvClip) discard;
+  }`;
+}
+
+// Is a map cube over a character standing at y in this column (the desktop's test: a cube over the one it stands on)?
+// cubes: the column's [{y}] (a cube at y fills y - 1 .. y; a body standing on it is at y + 0.8). The cube stood on is the
+// highest one starting at most half a level over the body's height (a body inside a stair cube stands on that cube).
+export function coveredAt(cubes, standY) {
+  if (!cubes || !cubes.length || !Number.isFinite(standY)) return false;
+  let feet = -Infinity;
+  for (const c of cubes) if (c.y <= standY + 0.5 && c.y > feet) feet = c.y;
+  if (feet === -Infinity) feet = Math.round(standY - 0.8);
+  return cubes.some((c) => c.y > feet);
+}
