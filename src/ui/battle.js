@@ -86,7 +86,7 @@ export class BattleList {
     foot.append(this.optButton);
     this.panel.append(bar, this.list, foot);
     root.append(this.panel);
-    // (its height: the inventory's panel goes below it, style.css)
+    // (its height: on a phone upright the bag's panel leaves it room, style.css)
     if (typeof ResizeObserver === "function") {
       new ResizeObserver(() => root.style?.setProperty?.("--battle-h", `${Math.ceil(this.panel.getBoundingClientRect().height)}px`)).observe(this.panel);
     }
@@ -213,6 +213,9 @@ export class BattleList {
       if (!was || was.dying || !(was.health > 0)) this.keyMemory.forget();
     }
     this.lastTarget = t;
+    // (the bag's panel open: the list goes beside it, style.css)
+    this.invPanel ||= this.root.querySelector?.(".inv-panel") || null;
+    this.root.classList.toggle("inv-open", !!this.invPanel && !this.invPanel.hidden);
     if (this.nearButton) this.nearButton.hidden = !this.s.world.entered;
     if (!this.open || this.minimized) return;
     if (now - this.lastDraw < REFRESH_MS) return;
