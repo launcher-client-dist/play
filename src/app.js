@@ -61,6 +61,7 @@ import { QuestLog } from "./world/questlog.js";
 import { QuestPanel } from "./ui/questpanel.js";
 import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
+import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 
@@ -485,7 +486,7 @@ async function play(cfg, ch) {
     busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return id != null && s.world.creatures.get(id)?.health !== 0; },
     say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
   // two fingers: pinch zooms, a twist turns the camera (snapped to the keys' 45-degree steps when they lift)
-  window.__og.touchCam = TOUCH ? new TouchCam(view.canvas, view) : null;
+  window.__og.touchCam = TOUCH ? new TouchCam(view.canvas, view, { onTwoTap: (x, y) => point(x, y) }) : null;
   window.__og.onPlayerMenu = onPlayerMenu; window.__og.hasPlayerMenu = hasPlayerMenu;   // (test hooks: a menu registered from the tests)
   addEventListener("blur", () => { held.clear(); deskCam.clearKeys(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) { held.clear(); follower.stop("hidden"); } });
@@ -503,6 +504,16 @@ async function play(cfg, ch) {
     if (c.kind === "npc") { talk.start(hit); chatBox?.drawWords(); return; }
     if (fight) { fight.attack(hit); chase = true; chaseAt = 0; } else { gameHud?.setTarget(hit); view.setTarget(hit); }
   });
+  // pointing (ui/point.js): Shift + a left click (a touch screen: a two-finger tap) turns the character there and points
+  const point = window.__og.point = (x, y) => {
+    const at = view.pick(x, y, standable), to = pointAt(s.walker.predicted(), at);
+    if (!to) return null;
+    const rec = pointRequest(to.dx, to.dz);
+    s.conn.send([rec]);
+    return to;
+  };
+  // (in the capture phase: before the world's other clicks, the walk, a prop's or a fishing spot's use)
+  view.canvas.addEventListener("click", (ev) => { if (!TOUCH && isPointClick(ev)) { point(ev.clientX, ev.clientY); ev.stopImmediatePropagation(); } }, true);
   view.canvas.addEventListener("click", (ev) => {
     // a creature clicked: it becomes the target (its name and health in the HUD, a ring under it)
     const hit = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, TOUCH ? 20 : 6);   // (a finger's tap: a wider box)
