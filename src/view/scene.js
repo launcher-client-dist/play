@@ -11,6 +11,7 @@ import { healthBarColor } from "../world/fight.js";
 import { splitParts, crosses } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } from "./levels.js";
 import { lightTarget, sunTravel, easeColors, pageScale } from "./light.js";
+import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
 import { yawFor, turnToward, wantedFacing, smoothSpeed, TURN_RATE, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
@@ -32,6 +33,9 @@ const SHADOW_PAGE = 1.0;
 // (view/light.js pageScale).
 const PAGE_SKY = [0.63, 0.70, 0.74], PAGE_LIT = [1.08, 1.10, 0.99], PAGE_GROUND_K = [0.541, 0.573, 0.612], NOON_UP = 0.766;
 const PAGE_SUN = PAGE_SKY.map((v, i) => (PAGE_LIT[i] - v) / NOON_UP);
+// the water's share of its texture under that light (the desktop's water at noon against its texture: its own
+// specular split and colour grading, measured, not rebuilt)
+const WATER_PAGE = [0.89, 0.86, 0.81];
 const KIND_RGB = {
   grass: "#6aa84f", dirt: "#8c6a43", sand: "#dccb86", rock: "#8a8378", paved: "#b9b4a2", wood: "#9a6b3c", snow: "#eef2f6",
   lava: "#f07020", other: "#a49c88", slopeN: "#a58a62", slopeE: "#a58a62", slopeS: "#a58a62", slopeW: "#a58a62",
@@ -118,6 +122,47 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     leveled(waterC, water, false);
   }
   const modelMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  // ---- the desktop's water (view/water.js), with the render file: each water texture's material, a second material's
+  // cells by name; the map's solid cubes round the character for the foam
+  const wU = waterUniforms();
+  wU.uLvHidden = lvU.uLvHidden;
+  const waterCells = new Map();   // "x,z" -> that cell's material numbers (a second material on the same texture)
+  for (const m of Object.values((rdoc && rdoc.water && rdoc.water.cellMaterials) || {})) for (const [x, , z] of m.cells) waterCells.set(`${x},${z}`, m);
+  const solid = { cellAt: null, at: null, ver: -1, t: 0, tex: null };
+  function waterOf(n, tex) {
+    if (!rdoc || !rdoc.water) return null;
+    let p = rdoc.water.textures[tex] || null;
+    const pos = n.geometry.attributes.position;
+    if (pos && pos.count >= 3 && waterCells.size) {   // (its first triangle's middle, inside one cell: the sheet is one material's)
+      n.updateWorldMatrix(true, false);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < 3; i++) v.add(new THREE.Vector3().fromBufferAttribute(pos, n.geometry.index ? n.geometry.index.getX(i) : i));
+      v.multiplyScalar(1 / 3).applyMatrix4(n.matrixWorld);
+      const c = waterCells.get(`${Math.round(v.x)},${Math.round(v.z)}`);   // (the chunk not in the world yet: game axes)
+      if (c && c.tex === tex) p = c;
+    }
+    return p;
+  }
+  // the solid cubes' texture round the character, built again when it moved 16 cells or the ground changed (at most
+  // twice a second)
+  function solidFrame() {
+    if (!solid.cellAt || !rdoc || !rdoc.water || look.mode !== "full") return;   // (the light look's water is the still sheet)
+    const now = performance.now();
+    const far = !solid.at || Math.abs(S.x - solid.at[0]) > 16 || Math.abs(S.z - solid.at[2]) > 16 || Math.abs(S.y - solid.at[1]) > 4;
+    if (!(far || solid.ver !== groundVer) || now - solid.t < 500) return;
+    solid.t = now; solid.ver = groundVer; solid.at = [S.x, S.y, S.z];
+    const b = solidBlock(solid.cellAt, (k) => k !== K.water && k !== K.hidden, S.x, S.y + STAND, S.z);
+    if (!solid.tex) {
+      solid.tex = new THREE.Data3DTexture(b.data, SOLID_W, SOLID_W, SOLID_H);
+      solid.tex.format = THREE.RedFormat; solid.tex.type = THREE.UnsignedByteType;
+      solid.tex.magFilter = solid.tex.minFilter = THREE.NearestFilter; solid.tex.unpackAlignment = 1;
+      wU.uWSolid.value = solid.tex;
+    } else solid.tex.image.data.set(b.data);
+    solid.tex.needsUpdate = true;
+    wU.uWOrigin.value.set(...b.origin);
+    wU.uWOn.value = solid.off ? 0 : 1;
+    solid.ms = performance.now() - now;
+  }
 
   const S = { x: 0, y: 0, z: 0, yaw: 0, zoom: 1 };
   // a mesh of the light look: it takes the sun's shadow and, unless water, casts one (with the render file only)
@@ -291,7 +336,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     g.scene.traverse((n) => {
       if (!n.isMesh) return;
       const crown = n.material.name === "crown", tex = texOf(g, n.material), water = n.material.name === "water";
-      n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex);
+      const wp = water ? waterOf(n, tex) : null;
+      if (wp) {   // (the earlier still sheet kept beside it: setWaterLook(false), the tests' before and cost)
+        const plain = fullMaterial(n.material, !!n.geometry.attributes.color, tex);
+        n.material = waterMaterial(wp, plain.map, rdoc.base, wU);
+        n.userData.water = { look: n.material, plain };
+        if (!waterLook) n.material = plain;
+      } else n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex);
       if (crown) crowns.push(n);
       // (the desktop's casters: every texture whose shader has a caster pass and whose renderers cast; the water never;
       // the grass cards are the page's stand-ins for the desktop's grass, which it grows itself: they cast none)
@@ -882,6 +933,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     fxFrame(dt);
     placeCamera();
     placeSun();
+    waterFrame();
     placeHole();
     hideFrame();
     if (shading) {   // the desktop's hidden level eases toward its target; the block level is set at once
@@ -925,6 +977,25 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (!sunState.shadows && sunState.cave) sun.color.setRGB(0, 0, 0);
   }
   const lightNow = { colors: null, dt: 0 };
+  let waterLook = true;
+  const _wf = new THREE.Vector3();
+  function waterFrame() {
+    if (!rdoc || !rdoc.water) return;
+    solidFrame();
+    wU.uWTime.value = performance.now() / 1000;
+    camera.getWorldDirection(_wf);
+    wU.uWEye.value.copy(camera.position);
+    wU.uWFwd.value.copy(_wf);
+    wU.uWRight.value.setFromMatrixColumn(camera.matrixWorld, 0);
+    wU.uWUp.value.setFromMatrixColumn(camera.matrixWorld, 1);
+    const tv = Math.tan(((camera.fov / 2) * Math.PI) / 180);
+    wU.uWTan.value.set(tv * camera.aspect, tv);
+    const d = sunState.travel, w = lightNow.colors ? lightNow.colors[5] : [1, 1, 1, 1];
+    wU.uWSunDir.value.set(-d[0], -d[1], -d[2]);
+    wU.uWSunCol.value.copy(sun.color);
+    wU.uWSky.value.copy(hemi.color);
+    wU.uWTint.value.set(w[0] * WATER_PAGE[0], w[1] * WATER_PAGE[1], w[2] * WATER_PAGE[2], w[3] ?? 1);
+  }
   if (rdoc) { hemi.intensity = Math.PI; sun.intensity = Math.PI; }
 
   // the click target on the ground: screen point -> {x, y, z} in game cells, or null
@@ -1164,6 +1235,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setCut(y) { cut.constant = y; },   // (no shading table) everything above y hidden (a roof over us); 1000: nothing hidden
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
     setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); sunState.cave = covered ? 1 : 0; },
+    setSolid(cellAt) { solid.cellAt = cellAt; },   // the map's cells (x, z) -> {cubes}: the water's foam reads its solid cubes
+    setWaterLook(on) {   // (tests: the desktop's water on, or the earlier still sheet: its cost and the before picture)
+      waterLook = !!on;
+      for (const o of fulls.values()) if (o) o.traverse((n) => { if (n.userData?.water) n.material = waterLook ? n.userData.water.look : n.userData.water.plain; });
+    },
+    setFoamDebug(n) { wU.uWDebug.value = n | 0; },   // (tests: 1 the foam before its threshold in red, the ray's hit in green)
+    setFoam(on) { solid.off = !on; if (solid.tex) wU.uWOn.value = on ? 1 : 0; },   // (tests: the foam's ray walk off, its cost)
+    waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
     setHour(h) { sunState.hour = h == null || !Number.isFinite(h) ? null : h; },
     // the sun's shadows on or off (a phone's default: off); only with the render file

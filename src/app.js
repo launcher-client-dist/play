@@ -816,6 +816,7 @@ async function worldView(cfg, root) {
   const look = { mode, store, actors, shading, render: renderDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !TOUCH });   // (the sun's shadows: on a desktop; off on any touch screen, a phone's or a tablet's GPU: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
+  view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
   // the Simplified ground is fetched only where it is drawn: everywhere in "simplified", where no full chunk is in "full"
   const ground = (key) => look.mode === "simplified" || !full.has(key);
   // the chunks streamed around us: 2 chunks each way (25: 80 cells across). A phone: 1 each way (9: 48 cells; its
