@@ -447,7 +447,7 @@ async function play(cfg, ch) {
     window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     // another player's menu, the trade window, the friends list (world/social.js's state)
-    trade = window.__og.trade = new TradeWindow(root, s, social, inventory, { lang: itemLang,
+    trade = window.__og.trade = new TradeWindow(root, s, social, inventory, { lang: itemLang, touch: TOUCH,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
     inventory.trade = trade;
     window.__og.playerMenu = new SocialMenu(root, s, social, { grid, lang: L, follow, ui, toast: (t) => fight?.toast(t),

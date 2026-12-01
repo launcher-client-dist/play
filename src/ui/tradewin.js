@@ -1,5 +1,6 @@
 // The trade between two players (world/social.js keeps it): the window the desktop shows, "You" and the partner, eight
-// cells each, Offer Trade and Cancel, its X. An item goes in from the bag by a drag onto "You", Shift + click, or a tap
+// cells each, Offer Trade and Cancel, its X, and the desktop's line about Shift + click under them (a touch screen: the
+// page's own line about dragging). An item goes in from the bag by a drag onto "You", Shift + click, or a tap
 // on a touch screen (ui/inventory.js asks `add`); a right click (a tap) on one of ours in "You" takes it out. Offer Trade
 // accepts the offers as they are (any change clears both acceptances, the server's rule); Cancel takes our acceptance
 // back (the window stays: the desktop's); the X ends the trade. The bytes are the desktop's (WEB-TOWN-MENU's logs).
@@ -7,6 +8,7 @@ import { tradeAddItem, tradeRemoveItem, tradeAccept, closeTrade, MSG } from "../
 import { slotPos, windowPos } from "../net/itemrecs.js";
 
 import { wordsFor } from "./words.js";
+import { itemOptWords } from "../world/itemopts.js";
 export const TRADE_CELLS = 8;
 export const WORDS = {
   pt: { you: "Você", offer: "Oferecer", cancel: "Cancelar", close: "Fechar", accepted: "aceitou", hint: "Arraste itens da mochila para cá",
@@ -21,9 +23,10 @@ export const posOf = (at) => (at.kind === "slot" ? slotPos(at.slot) : windowPos(
 
 export class TradeWindow {
   // root: the world's element; s: the GameSession; social: world/social.js's; inv: the Inventory (icons, names)
-  constructor(root, s, social, inv, { lang = "pt", send = (recs) => s.conn.send(recs), say = () => {} } = {}) {
-    Object.assign(this, { root, s, social, inv, send, say });
+  constructor(root, s, social, inv, { lang = "pt", touch = false, send = (recs) => s.conn.send(recs), say = () => {} } = {}) {
+    Object.assign(this, { root, s, social, inv, send, say, touch });
     this.W = wordsFor(WORDS, lang);
+    this.shiftLine = itemOptWords(lang).UIShiftLeftClick;   // (the desktop's line under the buttons: a mouse's Shift + click)
     this.sent = [];
     this.el = document.createElement("div");
     this.el.className = "trade-panel og-panel";
@@ -92,7 +95,7 @@ export class TradeWindow {
     sides.append(side(W.you, t.mine, true, t.accepted), side(name, t.theirs, false, t.partnerAccepted));
     const acts = el("div", "trade-acts");
     acts.append(t.accepted ? btn(W.cancel, () => this.accept(false), "trade-cancel") : btn(W.offer, () => this.accept(true), "og-btn-gold trade-offer"));
-    const hint = el("div", "trade-hint", W.hint);
+    const hint = el("div", "trade-hint", this.touch ? W.hint : this.shiftLine);
     this.el.replaceChildren(head, sides, acts, hint);
     this.el.hidden = false;
   }

@@ -413,8 +413,8 @@ export class Inventory {
     if (!el || !up || up.item !== el._item) return;
     const at = el._at, inWin = at.kind === "window";
     if (up.shift) {
-      if (this.trade?.open) this.trade.add(at, el._item);   // (a trade open: into the offer)
-      else this.quickMove(at, el._item);
+      if (inWin && this.trade?.open) this.trade.add(at, el._item);   // (a trade open: into the offer)
+      else if (inWin) this.quickMove(at, el._item);
     } else if (up.alt) this.menu?.moveUp(at, el._item);
     else if (up.ctrl && this.loot) this.loot.showOpts(el._item, at, el);   // (the desktop's Ctrl + click: the item's options)
     else if (!up.ctrl) this.menu?.plainClick();
