@@ -117,6 +117,12 @@ export class Inventory {
     this.titlebar.append(tIcon, tTitle, tMin, tX);
     this.equip.append(this.titlebar, this.doll, this.stats);
     this.panel.append(this.equip, this.wins);
+    // a desktop: the containers that no longer fit the side column, in a second column at the screen's left edge under the
+    // top bar, as the desktop's (its right column full, the next windows open on the left)
+    this.leftWins = document.createElement("div");
+    this.leftWins.className = "inv-windows-left";
+    this.leftWins.hidden = true;
+    root.append(this.leftWins);
     // the depot's panel: the depot and the inbox windows (world/depot.js), beside the inventory
     this.depotPanel = document.createElement("div");
     this.depotPanel.className = "depot-panel og-panel";
@@ -141,7 +147,7 @@ export class Inventory {
       if (ev.key === "i" || ev.key === "I") { this.toggle(); ev.preventDefault(); }
     });
     // drags: from a slot or a window (pointerdown on an item), or from the ground (on the canvas over an item)
-    for (const el of [this.panel, this.depotPanel]) {
+    for (const el of [this.panel, this.leftWins, this.depotPanel]) {
       el.addEventListener("pointerdown", (ev) => this.down(ev));
       el.addEventListener("contextmenu", (ev) => this.rightClick(ev));
       el.addEventListener("click", (ev) => this.clickItem(ev));
@@ -201,7 +207,8 @@ export class Inventory {
     this.seenWins = now;
     if (!fresh || this.panel.hidden) return;
     // (what scrolls: a phone's panel; a desktop's side column, the panel being no box there)
-    const box = typeof getComputedStyle === "function" && getComputedStyle(this.panel).display === "contents" ? (this.panel.parentElement || this.wins) : this.panel;
+    const box = fresh.parentElement === this.leftWins ? this.leftWins
+      : typeof getComputedStyle === "function" && getComputedStyle(this.panel).display === "contents" ? (this.panel.parentElement || this.wins) : this.panel;
     const pr = box.getBoundingClientRect(), br = fresh.getBoundingClientRect();
     const viewTop = pr.top + box.clientTop;
     box.scrollTop = revealScroll({ viewTop, viewBottom: viewTop + box.clientHeight, boxTop: br.top, boxBottom: br.bottom,
@@ -223,6 +230,13 @@ export class Inventory {
     const depotOpen = [...w.windows.values()].some(isDepotWindow);
     if (!depotOpen && !this.depotPanel.hidden) this.depotPanel.hidden = true;
     this.root.classList.toggle("depot-open", depotOpen);   // (a phone shows the bag alone beside the depot: style.css)
+    // (a desktop: the room in the side column changed, the minimap or the Battle List opened or folded, the window resized:
+    // the containers placed again between the two columns)
+    if (!this.dirty && this.leftWins && !this.panel.hidden && this.wins.childElementCount + this.leftWins.childElementCount) {
+      const col = this.panel.parentElement;
+      const sig = `${innerHeight}|${[...(col?.children || [])].filter((c) => c !== this.panel).map((c) => (c.hidden ? 0 : c.offsetHeight)).join(",")}|${this.equip.hidden ? 0 : this.equip.offsetHeight}`;
+      if (sig !== this.roomSig) { this.roomSig = sig; this.dirty = true; }
+    }
     if (!this.dirty) return;
     this.dirty = false;
     this.showPanel();
@@ -305,6 +319,7 @@ export class Inventory {
       (isDepotWindow(win) ? depotEls : els).push(box);
     }
     this.wins.replaceChildren(...els);
+    this.placeColumns(els);
     this.revealOpened(els);
     for (const g of this.wins.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));   // (a window drawn again keeps its scroll)
     // the depot first, then the inbox (the server's order of the two windows varies)
@@ -313,6 +328,24 @@ export class Inventory {
     this.depotPanel.replaceChildren(...depotEls);
     for (const g of this.depotPanel.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
     this.depotPanel.hidden = !depotEls.length;
+  }
+  // a desktop: the containers in the side column while each fits whole above its end; the first that does not, and every
+  // one after it, in the left column (the desktop's second column); a phone keeps them all in its panel
+  placeColumns(els) {
+    const left = this.leftWins;
+    if (!left || typeof getComputedStyle !== "function") return;
+    const col = this.panel.parentElement;
+    const desk = !this.panel.hidden && getComputedStyle(this.panel).display === "contents" && col;
+    const over = [];
+    if (desk && els.length) {
+      col.scrollTop = 0;
+      const cr = col.getBoundingClientRect(), max = parseFloat(getComputedStyle(col).maxHeight);
+      const end = cr.top + (Number.isFinite(max) ? max : innerHeight - cr.top);
+      for (const e of els) if (over.length || e.getBoundingClientRect().bottom > end + 0.5) over.push(e);
+    }
+    left.replaceChildren(...over);
+    left.hidden = !over.length;
+    for (const g of left.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
   }
   // the ground's items for the scene (every frame)
   groundList(me) {

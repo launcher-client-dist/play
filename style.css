@@ -818,6 +818,20 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   .depot-panel { right: calc(101 * var(--px) + 22px); }
   .battle-options, .inv-open .battle-options, .inv-open.depot-open .battle-options { right: calc(101 * var(--px) + 22px); top: 8px; }
 }
+/* the left column (a desktop): the containers the side column has no room for, as the desktop's second column at the
+   screen's left edge under the top bar, above the chat */
+.inv-windows-left { display: none; }
+@media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
+  .inv-windows-left:not([hidden]) { position: absolute; left: 10px; top: 52px; z-index: 6; display: grid; gap: 2px; align-content: start;
+    width: calc(101 * var(--px)); max-height: calc(100% - 52px - 260px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }
+  .inv-windows-left .inv-window { width: 100%; box-sizing: border-box; padding: 2px 0 2px; background: rgba(12, 12, 14, 0.5); }
+  .inv-windows-left .inv-cell { background: rgba(10, 10, 12, 0.75); }
+  .inv-windows-left .inv-head { padding-right: 4px; box-sizing: border-box; }
+  .inv-windows-left .og-x, .inv-windows-left .og-min { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
+  .inv-windows-left .og-min::before { content: "–"; }
+  .inv-windows-left .og-x::before { content: "×"; }
+  .inv-windows-left .inv-folded .inv-minwin::before { content: "+"; }
+}
 /* a narrower desktop or a tablet: the centred health and mana bars reach under the column, which then ends above them */
 @media (min-width: 521px) and (max-width: 1399px) and (min-height: 501px), (min-width: 521px) and (max-width: 1399px) and (orientation: portrait) {
   .side-col { max-height: calc(100% - 8px - 100px); }
