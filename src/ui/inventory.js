@@ -385,8 +385,10 @@ export class Inventory {
   tapItem(at, item) {
     const now = Date.now(), prev = this.lastTap;
     this.lastTap = { id: item.itemId, at: now };
-    if (this.trade?.open) { this.trade.add(at, item); return; }
-    if (this.depotOpen()) { this.quickMove(at, item); return; }
+    // (only a container's item: a tap on the equipment, which shows beside the depot or a trade until a bag is open,
+    // never offers or stores what is worn; it is the sheet or the double tap's use, as anywhere, the backpack's opening)
+    if (at.kind === "window" && this.trade?.open) { this.trade.add(at, item); return; }
+    if (at.kind === "window" && this.depotOpen()) { this.quickMove(at, item); return; }
     clearTimeout(this.tapTimer);
     if (prev && prev.id === item.itemId && now - prev.at < DOUBLE_TAP_MS) { this.lastTap = null; this.sheet.close(); this.use(at, item); return; }
     this.tapTimer = setTimeout(() => { if (this.lastTap && this.lastTap.at === now) this.sheet.show(item, at); }, DOUBLE_TAP_MS);

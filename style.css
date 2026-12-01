@@ -818,6 +818,10 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   .depot-panel { right: calc(101 * var(--px) + 22px); }
   .battle-options, .inv-open .battle-options, .inv-open.depot-open .battle-options { right: calc(101 * var(--px) + 22px); top: 8px; }
 }
+/* a narrower desktop or a tablet: the centred health and mana bars reach under the column, which then ends above them */
+@media (min-width: 521px) and (max-width: 1399px) and (min-height: 501px), (min-width: 521px) and (max-width: 1399px) and (orientation: portrait) {
+  .side-col { max-height: calc(100% - 8px - 100px); }
+}
 @media (max-width: 520px) {
   .inv-panel { width: calc(101 * var(--px) + 4px); max-height: calc(100% - 180px - 64px - 72px - 6px); }   /* (above the spell bar: 64 px up, 68 px tall) */
   .chat { z-index: 7; }   /* (the open chat over the bag's windows, never under them) */
