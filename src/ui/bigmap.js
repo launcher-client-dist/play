@@ -365,7 +365,8 @@ export class BigMap {
       return;
     }
     if (k === "escape") { if (!this.notePanel.hidden) this._closeNote(false); else this.show(false); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
-    if (typing) return;
+    // typing in the note's fields: the letters are the field's (the page's walk keys and hotkeys do not see them)
+    if (typing) { if (this.sheetEl.contains(t)) ev.stopImmediatePropagation(); return; }
     const PAN = { w: 1, arrowup: 1, s: 1, arrowdown: 1, a: 1, arrowleft: 1, d: 1, arrowright: 1 };
     if (PAN[k] && !ev.ctrlKey) return;   // (the walk keys alone walk, as on the desktop)
     if (PAN[k] && ev.ctrlKey) { this.keys.add(k); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
