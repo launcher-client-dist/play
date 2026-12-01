@@ -143,7 +143,7 @@ export function putNote(mem, { pos, title = "", text = "", symbol = 0, tracked =
 // each stretch is the page's own route to the destination when its cell is loaded, else to the cell nearest it that
 // can be reached around the player (the map loads as the player walks). A stretch that gets nearer is taken at once;
 // else a way round: every direction is routed and the end with the fewest steps plus the straight line left wins (the
-// desktop's own way round), away from where the walk already went. It ends on arrival, when six stretches in a row get
+// desktop's own way round), away from where the walk already went and never more than 4 cells farther than now. It ends on arrival, when six stretches in a row get
 // no nearer, or when the player's own move takes the walk over (a key, a click, a finger: another route on the follower).
 export const ARRIVE_CELLS = 0.6;
 export const NEXT_TO_CELLS = 3.5;
@@ -192,7 +192,7 @@ export class MapWalk {
       const r = this.routeTo(me, t);
       if (!r || !r.path.length) continue;
       if (left(r) < d - 2 && left(r) < this.best - 0.25) { best = r; break; }   // (nearer than ever: taken at once)
-      if (near(r.x, r.z)) continue;
+      if (near(r.x, r.z) || left(r) > d + 4) continue;   // (a way round goes sideways, never back)
       const score = r.path.length + left(r);
       if (!best || score < best.score) best = { ...r, score };
     }
