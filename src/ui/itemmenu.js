@@ -13,6 +13,7 @@
 // The book window (ItemText) is ui/book.js's.
 import { itemOptWords, hintLines, canRotate, OPEN_REACH, MENU_REACH } from "../world/itemopts.js";
 import { rotateItemRequest } from "../net/itemrecs.js";
+import { BookWindow } from "./book.js";
 import { settings } from "../world/options.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -28,6 +29,7 @@ export class ItemMenu {
     this.pending = null;   // {item, at, since}: walking to a ground item to open its menu
     inv.menu = this;
     if (loot) loot.menu = this;
+    this.book = new BookWindow(root, s, { lang, name: (t) => inv.name(t), view, words, toast });
     this.timer = setInterval(() => this.tick(), 100);
   }
   send(rec) { this.sent.push(rec); this.s.conn.send([rec]); }

@@ -93,8 +93,17 @@ export function lootContainerRequest(index, black = [], white = []) {
 }
 
 // ---- the item options, books and move up (as the desktop sends them)
-export const TAG_ROTATE_ITEM = 74;
+export const TAG_ITEM_TEXT = 33, TAG_ROTATE_ITEM = 74;
 const BIT31 = 0x80000000;
+// ItemText (33, server -> client: a book or a sign opened): P position, S text, u16 itemType, u32 id (bit 31: the use came
+// from a hotkey, not part of the id)
+function itemText(r) {
+  const pos = r.pos(), text = r.pstr(), itemType = r.u16(), raw = r.u32();
+  return { type: "ItemText", itemId: raw & 0x7fffffff, itemType, text, pos, fromHotkey: (raw & BIT31) !== 0 };
+}
+registerServer(TAG_ITEM_TEXT, itemText);
+// ItemTextRequest (33): u32 id, u16 itemType, S text (a book's Done)
+export const itemTextRequest = (id, itemType, text) => [TAG_ITEM_TEXT, new Writer().u32(id).u16(itemType).pstr(text).done()];
 // RotateItem (74): u32 id with bit 31 set for a turn to the right, P the item's place on the map
 export const rotateItemRequest = (id, right, pos) =>
   [TAG_ROTATE_ITEM, new Writer().u32(right ? (id | BIT31) >>> 0 : id & 0x7fffffff).pos(pos).done()];
