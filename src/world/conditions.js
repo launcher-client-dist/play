@@ -8,9 +8,20 @@
 //   - the buffs record (UpdateBuffs, 44): each buff -> its icon, the desktop's rule (a stat buff, or its debuff when
 //     the value is 0 or less; a resistance; the regeneration buffs have no icon: their line joins the regeneration's
 //     tooltip; with Gourmand the food's regeneration buffs show nothing).
-// The desktop's other icons (protection zone, water, potions' cooldowns, light and darkness, the trait charges and
-// stances) need state the page does not have: not drawn.
+//   - the place under the character (the map the page already loads): a protection zone, standing in water (a water
+//     cube right above the floor, the desktop's own test);
+//   - the trait charges in the traits block's header (fire, sacred, stab, throw);
+//   - the Effect records on our own character: a potion drunk (its exhaustion, 7.5 s, as the server's) and the Light or
+//     Starlight spell (its light, 10 minutes);
+//   - the trait stances the desktop works out itself from what the page knows too: Good Technique at range 4.5 or more
+//     from the target, Sweet Spot at 1.5 or less, Berserker under 90% health, two shields held.
+// The desktop's other icons are not drawn: darkness (its renderer's cave light level), the arms and wreck charges (the
+// desktop keeps the first from its own casts; nothing ever shows the second), blessed and runic (they count heavy armour
+// pieces worn, a flag the page's item table does not have), the red and green skulls and the NPC talk (the desktop never
+// lights them in this row).
 import { heldTraits } from "../net/traitrecs.js";
+import { layerNear } from "./path.js";
+import { CUBE, K } from "../vendor/cdata.js";
 
 export const GOURMAND = 195;
 const RESIST = { 2: 27, 3: 24, 4: 25, 6: 26, 7: 28 };                 // a resistance's element -> its condition
@@ -31,6 +42,38 @@ export function buffConditions(buffs, traits = new Set()) {
     out.push({ cond: m[1] != null && b.value < 1 ? m[1] : m[0], value: b.value });
   }
   return out;
+}
+
+// the traits header's charge bits -> their icons
+export const CHARGES = { throw: 0x0800, sacred: 0x1000, stab: 0x2000, fire: 0x4000 };
+// the Effect types that start a clock on our own character: a potion drunk (small, big) and the light spells
+export const POTION_FX = { 77: "healthPot", 79: "healthPot", 78: "manaPot", 80: "manaPot" };
+export const LIGHT_FX = new Set([7, 132]);
+export const EXHAUST_S = 7.5, LIGHT_S = 600;
+// the traits whose stance the row shows (any rank: each rank is its own key)
+export const TECHNIQUE = [149, 150, 151], SWEET_SPOT = [63, 64, 65], BERSERKER = 246;
+const SHIELD = 28;                                                    // a hand's animation type for a shield
+// the mana potion's icon keeps the scene's own line (the desktop never writes its seconds there; the same in every
+// language)
+export const MANA_EXHAUSTED = "You are mana potion exhausted.";
+
+// an Effect record on our own character -> the clocks it starts ({healthPot, manaPot, light}: when each ends, in ms)
+export function effectClocks(clocks, rec, meId, now) {
+  if (rec.actorId !== meId || rec.effectType == null) return clocks;
+  const k = POTION_FX[rec.effectType];
+  if (k) return { ...clocks, [k]: now + EXHAUST_S * 1000 };
+  if (LIGHT_FX.has(rec.effectType)) return { ...clocks, light: now + LIGHT_S * 1000 };
+  return clocks;
+}
+
+// the place under a position, as the desktop tests it: the cell's protection zone, a water cube right above the floor
+// cellAt(x, z) -> the map's cell (vendor/cdata.js) or undefined
+export function placeAt(cellAt, p) {
+  const cell = cellAt && p ? cellAt(Math.round(p.x), Math.round(p.z)) : null;
+  const l = layerNear(cell, p?.y);
+  if (!l) return { pz: false, water: false };
+  const floor = cell.cubes.find((c) => c.y === l.f);
+  return { pz: !!floor && !!(floor.flags & CUBE.pz), water: cell.cubes.some((c) => c.kind === K.water && c.y === l.f + 1) };
 }
 
 // the timers record merged into what was known: a field it leaves out keeps its value
@@ -72,6 +115,24 @@ export function conditionRow(state, index, lang = "en") {
   const flags = state.flags ?? 0;
   if (flags & (1 << 3)) on.set("4", T("PartyInfo"));
   if (flags & (1 << 4)) on.set("5", T("PartyLeaderInfo"));
+  const tips = index.conditionTips || {};
+  if (state.place?.pz) on.set("pz", T(tips.pz));
+  if (state.place?.water) on.set("water", T(tips.water));
+  for (const [k, bit] of Object.entries(CHARGES)) if ((state.charges ?? 0) & bit) on.set(k, T(tips[k]));
+  // the potions' exhaustion: the seconds left to a tenth on the health potion's icon. (The desktop writes the mana
+  // potion's line there too when both run, after the health one's, and leaves the mana icon's own line as it is.)
+  const left = state.clocks || {}, tenth = (s) => roundEven(s * 10) / 10;
+  if (left.healthPot > 0) on.set("healthPot", fill(T("HealthPotionExhaust"), tenth(left.healthPot)));
+  if (left.manaPot > 0) {
+    on.set("manaPot", MANA_EXHAUSTED);
+    if (on.has("healthPot")) on.set("healthPot", fill(T("ManaPotionExhaust"), tenth(left.manaPot)));
+  }
+  // the light spell: its minutes left past a minute, else its seconds
+  if (left.light > 0) {
+    const n = left.light > 60 ? roundEven(left.light / 60) : roundEven(left.light);
+    on.set("light", fill(T("UILightInfo"), n, left.light > 60 ? unit(W, n, "Minute", "Minutes") : unit(W, n, "Second", "Seconds")));
+  }
+  for (const k of ["technique", "sweetspot", "doubleShield", "berserker"]) if (state[k]) on.set(k, T(tips[k]));
   for (const b of buffs) {
     if (b.cond === 22 || b.cond === 23) continue;
     const k = String(b.cond), v = NEGATIVE.has(b.cond) ? -b.value : b.value;
@@ -81,8 +142,18 @@ export function conditionRow(state, index, lang = "en") {
   return order.filter((k) => on.has(k) && index.conditions[k]).map((k) => ({ key: k, tip: on.get(k) }));
 }
 
-// the page's world -> conditionRow's state
-export function conditionState(world) {
-  const words = world?.me?.traits?.words;
-  return { timers: world?.timers, flags: world?.me?.conditions ?? 0, buffs: world?.buffs, traits: words ? heldTraits(words) : new Set() };
+// the page's world -> conditionRow's state. pos: where the character is shown (the walker's); cellAt: the map's cells;
+// now: ms, the clocks' time (world.clocks: effectClocks')
+export function conditionState(world, { pos = null, cellAt = null, now = Date.now() } = {}) {
+  const me = world?.me || {}, words = me.traits?.words, traits = words ? heldTraits(words) : new Set();
+  const clocks = {};
+  for (const [k, end] of Object.entries(world?.clocks || {})) clocks[k] = (end - now) / 1000;
+  const t = world?.target != null ? world.creatures?.get(world.target) : null;
+  const dist = t?.pos && pos ? Math.hypot(t.pos.x - pos.x, t.pos.y - pos.y, t.pos.z - pos.z) : null;
+  const has = (keys) => keys.some((k) => traits.has(k));
+  return { timers: world?.timers, flags: me.conditions ?? 0, buffs: world?.buffs, traits,
+    charges: me.traits?.charges ?? 0, clocks, place: placeAt(cellAt, pos),
+    technique: dist != null && dist >= 4.5 && has(TECHNIQUE), sweetspot: dist != null && dist <= 1.5 && has(SWEET_SPOT),
+    berserker: traits.has(BERSERKER) && me.maxHealth > 0 && me.health < me.maxHealth * 0.9,
+    doubleShield: me.outfit?.leftHand === SHIELD && me.outfit?.rightHand === SHIELD };
 }

@@ -1,6 +1,6 @@
 // What the client knows, fed only by decoded server records: who we are, where the server last put us, the creatures
 // and ground items in view. `apply(rec)` takes a record object from net/records.js; listeners hear each change.
-import { mergeTimers } from "./conditions.js";
+import { mergeTimers, effectClocks } from "./conditions.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -38,6 +38,8 @@ export class World {
     this.battle = 0;            // the battle timer's seconds (UpdateTimers)
     this.timers = null;         // every timer the server sent (UpdateTimers, a field kept until sent again)
     this.buffs = [];            // the active buffs (UpdateBuffs)
+    this.clocks = {};           // the condition row's clocks an Effect on us starts: {healthPot, manaPot, light} -> end (ms)
+    this.now = () => Date.now();
     this.inventory = new Map(); // equipment slot (1..10) -> {itemId, itemType, count, rarity, enchant} (UpdateInventory)
     this.windows = new Map();   // window index -> {containerId, itemType, flags, items: [entries in the window's order]}
     this.quests = new Set();    // the quests we hold (EnterGame, then the SetQuest / UnsetQuest replies)
@@ -60,6 +62,7 @@ export class World {
 
   _EnterGame(r) {
     this.meId = r.playerId;
+    this.clocks = {};
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
@@ -136,6 +139,8 @@ export class World {
   }
   _UpdateTimers(r) { if (r.battle != null) this.battle = r.battle; this.timers = mergeTimers(this.timers, r); }
   _UpdateBuffs(r) { this.buffs = r.buffs; }
+  // a potion drunk, a light spell: the row's clocks (world/conditions.js)
+  _Effect(r) { this.clocks = effectClocks(this.clocks, r, this.meId, this.now()); }
   _CreatureAppear(r) {
     if (r.entityId === this.meId) {
       this.pos = copy(r.pos);

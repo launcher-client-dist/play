@@ -407,7 +407,7 @@ async function play(cfg, ch) {
     view.setFont(ui.font);
     window.__og.houses?.setBannedWords(ui.bannedWords);   // (the house window may come first: it asks again when it is built)
     bannedWords = ui.bannedWords;
-    gameHud = new Hud(hud, ui, { T, lang: L, tilesBase: cfg.tilesBase || "https://map.opengea.tech/tiles/" });
+    gameHud = new Hud(hud, ui, { T, lang: L, tilesBase: cfg.tilesBase || "https://map.opengea.tech/tiles/", cellAt: (x, z) => grid.cellAt(x, z) });
     chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk });
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());

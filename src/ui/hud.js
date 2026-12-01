@@ -68,9 +68,10 @@ const NOTE = "#ffd84a";   // a map note (the NPCs' marks)
 const DOT = { me: "#ffffff", player: "#6ab0ff", npc: "#7ee07e", monster: "#ff5a4a", boss: "#ff9a2a", summon: "#c9a0ff", mount: "#bbbbbb" };
 
 export class Hud {
-  // ui: loadUi()'s; T: the page's words; tilesBase: the map site's tiles/ folder
-  constructor(host, ui, { T = {}, tilesBase = "https://map.opengea.tech/tiles/", lang = "pt" } = {}) {
-    this.ui = ui; this.T = T; this.lang = lang;
+  // ui: loadUi()'s; T: the page's words; tilesBase: the map site's tiles/ folder; cellAt(x, z): the map's cells (the
+  // condition row's protection zone and water)
+  constructor(host, ui, { T = {}, tilesBase = "https://map.opengea.tech/tiles/", lang = "pt", cellAt = null } = {}) {
+    this.ui = ui; this.T = T; this.lang = lang; this.cellAt = cellAt;
     this.tx = new Texts(ui.font);
     this.tilesBase = tilesBase;
     this.tiles = new Map();   // url -> Image (null while loading or missing)
@@ -220,7 +221,7 @@ export class Hud {
     };
     fill(this.hp, m.health ?? 0, m.maxHealth ?? 0);
     fill(this.mp, m.mana ?? 0, m.maxMana ?? 0);
-    this.drawConditions(conditionRow(conditionState(world), this.ui.icons, this.lang));
+    this.drawConditions(conditionRow(conditionState(world, { pos: me, cellAt: this.cellAt, now: world.now?.() }), this.ui.icons, this.lang));
     // the target
     const t = this.targetId != null ? world.creatures.get(this.targetId) : null;
     if (this.targetId != null && !t) this.targetId = null;
