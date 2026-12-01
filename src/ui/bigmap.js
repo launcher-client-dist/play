@@ -3,7 +3,7 @@
 // discovered, black elsewhere; the region's name over it, the compass, the level ("Level:" and its bar; Ctrl or Shift and
 // the wheel step it), the cell under the pointer ("World Position:"), the player's arrow turned to where they face, the
 // creatures around as the minimap shows them, and the character's map notes (each symbol with its title). The wheel
-// zooms, a drag pans (Ctrl and the walk keys too; Space centres it again), a click walks there (world/bigmap.js's long
+// zooms, a drag pans (Ctrl and the arrows too; Space centres it again), a click walks there (world/bigmap.js's long
 // walk), a right click on a discovered chunk adds a note (a click on one of the player's own edits it). The "Tracked
 // Notations" side lists the tracked notes and the quests' tracks; a row pans the map to it. A finger: a drag pans, two
 // pinch, a tap walks, a long press adds a note. Rules: world/bigmap.js.
@@ -13,6 +13,7 @@ import { BIGMAP } from "../world/bigmap.data.js";
 import { tileOf } from "./hud.js";
 import { layerNear } from "../world/path.js";
 import { chunkOf, chunkKey } from "../vendor/cdata.js";
+import { Grid } from "../world/grid.js";
 
 const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 const DOT = { player: "#6ab0ff", npc: "#7ee07e", monster: "#ff5a4a", boss: "#ff9a2a", summon: "#c9a0ff", mount: "#bbbbbb" };
@@ -40,7 +41,8 @@ export class BigMap {
     this.tracker = new B.DiscoveryTracker(this.disc);
     this.walk = walk ? new B.MapWalk({ routeTo: walk.routeTo, follower: walk.follower, corners: walk.corners, me: () => this.me,
       loaded: (x, z) => { const [a, b] = chunkOf(Math.round(x), Math.round(z)); return !!walk.grid.chunks.get(chunkKey(a, b))?.c; },
-      standY: (x, z, y) => { const l = layerNear(walk.cellAt(Math.round(x), Math.round(z)), y); return l && !l.bad ? l.stand : null; } }) : null;
+      standY: (x, z, y) => { const l = layerNear(walk.cellAt(Math.round(x), Math.round(z)), y); return l && !l.bad ? l.stand : null; },
+      plan: (from, to) => this._plan(walk.grid, from, to) }) : null;
     this.symbols = sheet(BIGMAP.symbols.atlas);
     this.arrow = sheet(BIGMAP.me.atlas);
     this.open = false;
@@ -102,7 +104,7 @@ export class BigMap {
     (root.querySelector?.(".toolbar") || root).append(this.button);
     this.hud?.setNotesShown?.(this.opts.tracks);
 
-    // ---- the keys: M and Escape; while open the window hotkeys wait (the desktop skips them), Ctrl and the walk keys pan,
+    // ---- the keys: M and Escape; while open the window hotkeys wait (the desktop skips them), Ctrl and the arrows pan,
     // Space centres the map; the walk keys alone still walk
     this.keys = new Set();
     addEventListener("keydown", (ev) => this._key(ev), true);
@@ -110,6 +112,19 @@ export class BigMap {
     addEventListener("blur", () => this.keys.clear());
     this._pointer();
     addEventListener("resize", () => { this.dirty = true; });
+  }
+
+  // the whole route of a click, planned on a grid of its own (the chunks from the player to the click and two more round
+  // them; the view's grid and its streaming are left alone): world/bigmap.js planRoute
+  async _plan(grid, from, to) {
+    if (!this.planGrid) this.planGrid = new Grid(grid.base).init();
+    const g = await this.planGrid, [a0, b0] = chunkOf(Math.round(Math.min(from.x, to.x)), Math.round(Math.min(from.z, to.z)));
+    const [a1, b1] = chunkOf(Math.round(Math.max(from.x, to.x)), Math.round(Math.max(from.z, to.z)));
+    const loads = [];
+    for (let a = a0 - 2; a <= a1 + 2; a++) for (let b = b0 - 2; b <= b1 + 2; b++) if (g.cSet.has(chunkKey(a, b))) loads.push(g.load(a, b));
+    await Promise.all(loads);
+    g.prune((from.x + to.x) / 2, (from.z + to.z) / 2, Math.max(a1 - a0, b1 - b0) / 2 + 4);   // (what an older plan loaded farther off)
+    return B.planRoute((x, z) => g.cellAt(x, z), from, to);
   }
 
   _saveOpts() { try { globalThis.localStorage?.setItem(OPTS_KEY, JSON.stringify(this.opts)); } catch { /* no storage */ } }
@@ -367,9 +382,12 @@ export class BigMap {
     if (k === "escape") { if (!this.notePanel.hidden) this._closeNote(false); else this.show(false); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
     // typing in the note's fields: the letters are the field's (the page's walk keys and hotkeys do not see them)
     if (typing) { if (this.sheetEl.contains(t)) ev.stopImmediatePropagation(); return; }
-    const PAN = { w: 1, arrowup: 1, s: 1, arrowdown: 1, a: 1, arrowleft: 1, d: 1, arrowright: 1 };
-    if (PAN[k] && !ev.ctrlKey) return;   // (the walk keys alone walk, as on the desktop)
-    if (PAN[k] && ev.ctrlKey) { this.keys.add(k); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+    const WALK = { w: 1, arrowup: 1, s: 1, arrowdown: 1, a: 1, arrowleft: 1, d: 1, arrowright: 1 };
+    if (WALK[k] && !ev.ctrlKey) return;   // (the walk keys alone walk, as on the desktop)
+    // (the desktop pans on Ctrl and its move keys; a browser keeps Ctrl+W (the tab's close) and Ctrl+S, Ctrl+A, Ctrl+D
+    // for itself: the page pans on Ctrl and the arrows)
+    if (k.startsWith("arrow") && ev.ctrlKey) { this.keys.add(k); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+    if (WALK[k] && ev.ctrlKey) return;
     if (k === "m" && !ev.ctrlKey && !ev.altKey) { this.show(false); ev.preventDefault(); }
     else if (k === " ") { this.pan = null; this.dirty = true; ev.preventDefault(); }
     if (k === "shift" || k === "control") return;
@@ -463,8 +481,10 @@ export class BigMap {
   _acceptNote() {
     const mem = this.talk?.mem?.();
     if (!mem || !this.notePos) { this._closeNote(false); return; }
-    if (this.editing) mem.removeNote(this.editing.id);
-    B.putNote(mem, { pos: this.notePos, title: this.titleIn.value.trim(), text: this.textIn.value.trim(), symbol: this.symbol ?? 0, tracked: this.trackIn.checked });
+    const fields = { title: this.titleIn.value.trim(), text: this.textIn.value.trim(), symbol: this.symbol ?? 0, tracked: this.trackIn.checked };
+    // (an edited note keeps its id: an NPC's note stays the one its NPC knows it gave)
+    if (this.editing) mem.addNote(this.editing.id, { ...this.editing.n, ...fields });
+    else B.putNote(mem, { pos: this.notePos, ...fields });
     this.editing = null;
     this.notePanel.hidden = true;
     this._notesChanged();
