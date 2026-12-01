@@ -367,15 +367,14 @@ export class Inventory {
     this.drag = null;
     if (d) { clearTimeout(d.hold); d.ghost?.remove(); }
   }
-  // a click on an item (a mouse, or a tap that was no drag): the desktop's Shift-click is the quick move (the depot
-  // open); a tap goes to tapItem
+  // a mouse's click on an item (no drag): the desktop's Shift-click is the quick move (the depot open), Ctrl + click
+  // the item's options (a finger's tap is handled at its lift, `up`: the browser may send no click after it)
   clickItem(ev) {
     const el = ev.target.closest(".inv-item");
     const up = this.lastUp;
     this.lastUp = null;
     if (!el || !up || up.item !== el._item) return;
-    if (up.touch) this.tapItem(el._at, el._item);
-    else if (up.ctrl && this.loot) this.loot.showOpts(el._item, el._at, el);   // (the desktop's Ctrl + click: the item's options)
+    if (up.ctrl && this.loot) this.loot.showOpts(el._item, el._at, el);   // (the desktop's Ctrl + click: the item's options)
     else if (up.shift && this.trade?.open) this.trade.add(el._at, el._item);   // (a trade open: into the offer)
     else if (up.shift) this.quickMove(el._at, el._item);
   }
@@ -446,7 +445,13 @@ export class Inventory {
     this.drag = null;
     if (!d) return;
     clearTimeout(d.hold);
-    if (!d.moved) { if (!d.ground) this.lastUp = { item: d.item, touch: d.touch, shift: d.mods.shift, ctrl: d.mods.ctrl }; return; }
+    if (!d.moved) {
+      if (d.ground) return;
+      // a finger's tap: here, at the lift (after a swipe on a list the browser can drop the click that would follow it)
+      if (d.touch) { this.tapItem(d.from, d.item); return; }
+      this.lastUp = { item: d.item, touch: false, shift: d.mods.shift, ctrl: d.mods.ctrl };
+      return;
+    }
     d.ghost.remove();
     if (d.ground) this.justDragged = true;
     const to = this.sheet.target ? null : this.dropTarget(ev.clientX, ev.clientY);
