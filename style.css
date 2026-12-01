@@ -570,6 +570,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .report-reason::placeholder, .report-text::placeholder { color: #57554f; }
 .report-buttons { display: flex; gap: 20px; }
 .report-buttons .og-btn { min-width: 138px; }
+.report-buttons .og-btn, .report-discord { min-height: 28px; font: var(--fs)/1 var(--font-thick); }   /* (the desktop's: about 28 px tall, its bold letters at the line's size) */
 .report-cancel { color: #ff8a80; }
 .report-support { font: var(--fs)/1.1 var(--font-long); color: var(--ink); margin-top: 4px; }
 .report-discord { min-width: 196px; color: var(--link); text-decoration: none; }

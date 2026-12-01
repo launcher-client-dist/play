@@ -196,8 +196,12 @@ export class Hud {
 
   // the condition row: [{key, tip}] in the row's order (each icon's tooltip: the game's line, the mouse over it)
   drawConditions(list) {
-    const key = list.map((c) => `${c.key}=${c.tip}`).join("|");
-    if (key === this.condKey) return;
+    const key = list.map((c) => c.key).join("|");
+    // the same icons: only their lines change (a clock's seconds), kept on the same elements so a hover stays on them
+    if (key === this.condKey) {
+      list.forEach((c, i) => { const e = this.conds.children[i]; if (e && e.title !== (c.tip || "")) e.title = c.tip || ""; });
+      return;
+    }
     this.condKey = key;
     this.conds.replaceChildren(...list.map((c) => {
       const i = this.ui.icon("conditions", c.key);

@@ -3,10 +3,12 @@
 // player's spoken lines (say, whisper, yell) show nowhere: no chat line, no bubble over the head. The channels and the
 // private lines are not touched.
 const KEY = "og-muted";
+// the browser's storage, or null (reading it throws where the site's data is blocked)
+function pageStorage() { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch { return null; } }
 
 export class Mutes {
   // storage: localStorage or anything with getItem / setItem (none: kept for the page's life only)
-  constructor(storage = typeof localStorage !== "undefined" ? localStorage : null) {
+  constructor(storage = pageStorage()) {
     this.storage = storage;
     this.names = new Set();
     try { const v = JSON.parse(storage?.getItem(KEY) || "[]"); if (Array.isArray(v)) for (const n of v) if (typeof n === "string") this.names.add(n); }
