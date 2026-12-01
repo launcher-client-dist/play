@@ -1584,12 +1584,15 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .battle-panel .og-x, .battle-panel .og-min, .battle-options .og-x { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
 .battle-panel .og-min::before { content: "–"; }
 .battle-panel .og-x::before, .battle-options .og-x::before { content: "×"; }
-.battle-rows { overflow-y: auto; overflow-x: hidden; min-height: 30px; display: flex; flex-direction: column; gap: 2px; padding: 3px; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }
-.battle-row { display: grid; gap: 3px; padding: 3px 5px 4px 8px; border: 2px solid transparent; cursor: pointer; user-select: none; -webkit-user-select: none; }
+/* a row as the desktop's at 1600x900: 30 px apart, the name's letters 6 px under the well's top and its picture 6 px in
+   from its left, the name 20 px after the picture's left, the health bar 2 px tall right under the name, from 2 px into
+   the name to 8 px short of the well's right */
+.battle-rows { overflow-y: auto; overflow-x: hidden; min-height: 30px; display: flex; flex-direction: column; gap: 0; padding: 0 0 3px; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }
+.battle-row { display: grid; gap: 1px; padding: 0 6px 1px 4px; border: 2px solid transparent; cursor: pointer; user-select: none; -webkit-user-select: none; }
 .battle-row:hover { background: rgba(255, 255, 255, 0.06); }
 .battle-row.on { border-color: #e2696d; }
-.battle-name { font: var(--fs)/1.1 var(--font-long); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.battle-bar { display: block; height: 4px; background: rgba(0, 0, 0, 0.55); }
+.battle-name { font: var(--fs)/22px var(--font-long); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.battle-bar { display: block; height: 2px; margin-left: 2px; background: rgba(0, 0, 0, 0.55); }
 .battle-fill { display: block; height: 100%; }
 .battle-foot { display: flex; }
 .battle-opt { min-width: 28px; }
@@ -1683,9 +1686,10 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 @media (max-height: 500px) and (orientation: landscape) { .hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(24px + 4px + 2px); } }
 /* the creatures' small pictures: a Battle List row's (left of the name), a death row's (left of its lines), the boss bar's
    (right of the name); the stats window's icon buttons and the PvP line's symbol */
-.battle-row.has-face { grid-template-columns: auto 1fr; align-items: center; column-gap: 6px; }
-.battle-text { display: grid; gap: 3px; min-width: 0; }
-.battle-row .og-icon-portraits { --icon-k: 2; }
+/* the picture: the desktop's 2x sprite, left in an 18 x 16 box whose top is the name's letters' top, centred in its height */
+.battle-row.has-face { grid-template-columns: 18px 1fr; align-items: start; column-gap: 2px; }
+.battle-text { display: grid; gap: 1px; min-width: 0; }
+.battle-row .og-icon-portraits { --icon-k: 2; margin-top: calc((4 + 8 - var(--ih)) * 1px); }
 .boss-name { display: flex; justify-content: center; align-items: center; gap: 6px; }
 .boss-name .og-icon-portraits { --icon-k: 2; }
 .deaths-row.has-face { grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
