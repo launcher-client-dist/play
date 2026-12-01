@@ -13,6 +13,17 @@ import { lineLinks, linksOnRows } from "./links.js";
 import { confirmLink, openTab } from "./linkconfirm.js";
 import { mutes } from "../world/mutes.js";
 
+// a finger held this long on a chat line brings Copiar
+export const LONG_PRESS_MS = 550, AFTER_LONG_PRESS_MS = 1500;
+// a touch from its down to its up (the events' own times, ms) -> "long" | "tap"
+export const pressKind = (downAt, upAt) => (upAt - downAt >= LONG_PRESS_MS ? "long" : "tap");
+// a click on a link's letters -> "ask" (the link's window), "stop" (the end of a long press: the chat's own, it goes no
+// further), "pass" (a drag or a selection: the copy text's)
+export function linkClick({ moved = false, selected = false, sinceLongPress = Infinity } = {}) {
+  if (moved || selected) return "pass";
+  return sinceLongPress < AFTER_LONG_PRESS_MS ? "stop" : "ask";
+}
+
 const LINK = [110, 190, 255];   // a link's letters (underlined; a private line's blue is lighter)
 
 // The chat takes a bare Enter (to open its input) only when focus is in no other field: the friends list's "Add" field, a
@@ -182,9 +193,10 @@ export class ChatBox {
       if (!a) return;
       const moved = down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4;
       const selected = typeof getSelection === "function" && String(getSelection() || "") !== "";
-      if (moved || selected || Date.now() - (row._pressed || 0) < 1500) return;
-      ev.preventDefault(); ev.stopPropagation();
-      this.askLink(a.dataset.url);
+      const what = linkClick({ moved, selected, sinceLongPress: Date.now() - (row._pressed || 0) });
+      if (what === "pass") return;
+      ev.preventDefault(); ev.stopPropagation();   // (the end of a long press too: it is the chat's, never a tap on the world)
+      if (what === "ask") this.askLink(a.dataset.url);
     });
     const hover = (a) => { for (const s of spots()) s.classList.toggle("hover", s === a); if (copy) copy.style.cursor = a ? "pointer" : ""; };
     row.addEventListener("mousemove", (ev) => hover(at(ev)));
@@ -196,10 +208,25 @@ export class ChatBox {
   copyable(row, text) {
     const t = el("span", "chat-copy", text);
     row.append(t);
-    let timer = 0;
+    // A long press is the finger held LONG_PRESS_MS, measured by the touch events' own times: a page that stalls between the
+    // finger's down and up can run the timer late, but then the up says it was a tap, and the Copiar it brought goes again
+    let timer = 0, startAt = null;
     const cancel = () => { clearTimeout(timer); timer = 0; };
-    row.addEventListener("touchstart", () => { cancel(); timer = setTimeout(() => { row._pressed = Date.now(); this.copyButton(row, text); }, 550); }, { passive: true });
-    for (const ev of ["touchend", "touchmove", "touchcancel"]) row.addEventListener(ev, cancel, { passive: true });
+    row.addEventListener("touchstart", (ev) => {
+      cancel(); startAt = ev.timeStamp;
+      timer = setTimeout(() => { row._pressed = Date.now(); this.copyButton(row, text); }, LONG_PRESS_MS);
+    }, { passive: true });
+    row.addEventListener("touchend", (ev) => {
+      cancel();
+      if (startAt != null && pressKind(startAt, ev.timeStamp) === "tap" && row._pressed) {
+        row._pressed = 0;
+        row.querySelector(".chat-copy-btn")?.remove();
+      }
+      startAt = null;
+    }, { passive: true });
+    for (const ev of ["touchmove", "touchcancel"]) row.addEventListener(ev, () => { cancel(); startAt = null; }, { passive: true });
+    // the click that ends a long press (any line, a link or not) stays in the chat
+    row.addEventListener("click", (ev) => { if (linkClick({ sinceLongPress: Date.now() - (row._pressed || 0) }) === "stop") { ev.preventDefault(); ev.stopPropagation(); } });
   }
   copyButton(row, text) {
     this.log.querySelector(".chat-copy-btn")?.remove();
