@@ -10,6 +10,7 @@ import { portraitEl } from "./portrait.js";
 import { AutoTarget, battleRows, nearbyOrder, readOptions, toggleOption, DEFAULT_OPTIONS, OPTION_ROWS, SORT_UP } from "../world/battle.js";
 import { healthBarColor } from "../world/fight.js";
 import { wordsFor } from "./words.js";
+import { toSide } from "./sidecol.js";
 import { nineSlice } from "./hud.js";
 
 // the desktop's own words (pt, en); es the page's
@@ -86,7 +87,7 @@ export class BattleList {
     this.optButton.onclick = () => this.showOptions(this.optsEl.hidden);
     foot.append(this.optButton);
     this.panel.append(bar, this.list, foot);
-    root.append(this.panel);
+    toSide(root, this.panel, "battle");   // (the side column, under the Minimap and the Inventory, above the containers: ui/sidecol.js)
     // (its height: on a phone upright the bag's panel leaves it room, style.css)
     if (typeof ResizeObserver === "function") {
       new ResizeObserver(() => root.style?.setProperty?.("--battle-h", `${Math.ceil(this.panel.getBoundingClientRect().height)}px`)).observe(this.panel);

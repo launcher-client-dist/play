@@ -55,6 +55,7 @@ export class ShopWindow {
     this.status = "";
     this.amounts.clear();
     if (!this.inv.open) this.inv.toggle(true);   // (the bag: what we sell, and our gold)
+    this.inv.openBackpack?.();
     this.dirty = true;
     this.draw();
     return true;

@@ -4,6 +4,7 @@
 // over the 3D view; the page calls update() each frame.
 
 import { conditionRow, conditionState } from "../world/conditions.js";
+import { toSide } from "./sidecol.js";
 
 const PX = 2;   // one sprite pixel on screen (the game's UI is drawn at whole multiples)
 
@@ -112,7 +113,9 @@ export class Hud {
     this.target = nineSlice(el("div", "hud-target", this.tName, nineSlice(el("div", "hud-track thin", this.tFill), ui, "field")), ui, "panel");
     this.target.hidden = true;
 
-    host.append(this.me, this.mapBox, this.target);
+    host.append(this.me, this.target);
+    // the minimap is the first window of the side column (ui/sidecol.js; a phone: its own place, top right)
+    toSide(host.parentElement || host, this.mapBox, "minimap");
     // A small screen (a phone): the minimap is a toggle. A tap on it folds it to a small "Mapa" button (the choice is
     // remembered in this browser); a desktop's minimap stays as always (no button, not tappable).
     this.small = typeof matchMedia === "function" ? matchMedia("(max-width: 520px), (max-height: 500px) and (orientation: landscape)") : null;

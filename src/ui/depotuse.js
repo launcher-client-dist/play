@@ -34,7 +34,7 @@ export class DepotUse {
       this.button.title = this.W.title;
       this.button.hidden = true;
       this.button.onclick = () => this.goNearest();
-      root.append(this.button);
+      (root.querySelector?.(".toolbar") || root).append(this.button);   // (the top bar; a phone: the side column, ui/dock.js)
     }
   }
 

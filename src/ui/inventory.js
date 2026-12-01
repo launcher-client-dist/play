@@ -1,10 +1,13 @@
 // The inventory on the page, in the game's pieces (the assets' ui/: its panel and slot sprites, its pixel font, the
-// items' own icons and names): the equipment (the paper doll's ten slots), the stats line (armor, defense, damage, the
-// weight), the bag windows the server opens, the items on the ground. Items move by dragging (a slot, a window, the
-// ground: the server's nine moves, world/items.js); Ctrl moves one of a stack, Shift half, digits typed while dragging
-// the amount (the desktop's split); a right-click uses an item (eat, drink, open a bag); with the depot open a
-// Shift-click is the quick move (bag <-> depot). The HUD's bag button and the I key open it; opening it opens the
-// backpack too. The depot's two windows (world/depot.js) sit in a panel of their own.
+// items' own icons and names), as the desktop's separate windows in the side column (ui/sidecol.js): the Inventory
+// window (the paper doll's ten slots, Faith and Cap), and each container the server opens (the backpack, a bag in it, a
+// corpse, a chest) in a window of its own under it, each with its own minimize and close. The top bar's Inventory button
+// and the I key open and close the equipment alone, as the desktop's: the backpack opens by using its slot (a right
+// click, a phone's double tap or its sheet's Use), and the bags stay open when the equipment closes. Items move by
+// dragging (a slot, a window, the ground: the server's nine moves, world/items.js); Ctrl moves one of a stack, Shift
+// half, digits typed while dragging the amount (the desktop's split); a right-click uses an item (eat, drink, open a
+// bag); with the depot open a Shift-click is the quick move (bag <-> depot). The depot's two windows (world/depot.js) sit
+// in a panel of their own.
 // On a touch screen (pointerType "touch"): a drag moves; a tap with the depot open is the quick move, otherwise it
 // opens the item's sheet (its name, count, the amount to split, Use, Move); a double tap uses it; a long press opens the
 // sheet anywhere (ui/itemsheet.js). Every tap goes through `tapItem` (one place to change what a tap does).
@@ -15,6 +18,8 @@ import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
 import { revealScroll } from "./reveal.js";
 import { hasLootAll } from "../world/loot.js";
+import { toSide } from "./sidecol.js";
+import { isIconized } from "./menu.js";
 
 const PX = 2;          // a sprite pixel on the screen
 const CELL = 40;       // a slot's size in CSS pixels
@@ -23,7 +28,6 @@ const SLOT_LABEL = { necklace: ["Colar", "Necklace", "Collar"], head: ["Cabeça"
   legs: ["Pernas", "Legs", "Piernas"], ammo: ["Munição", "Ammo", "Munición"], feet: ["Pés", "Feet", "Botas"] };
 const LANG_IX = { pt: 0, en: 1, es: 2 };
 
-const ASK_MS = 5000;   // a window opened within this long after a use we sent is the one we asked for
 // The container window's scrollbar (the desktop's): a thumb in the track at the well's right edge, shown only when the
 // cells overflow their five rows. The thumb's height is the visible share of the list (never under 11 interface pixels,
 // the sprite's two edges); it follows the list's scroll and can be dragged, and a press on the track pages toward it.
@@ -73,26 +77,34 @@ export class Inventory {
     this.open = false;
     this.drag = null;      // {from, item, count, ghost, x0, y0, moved}
     this.sent = [];        // (the tests read the requests sent)
-    // the HUD's button: the equipped backpack's icon (the I key does the same)
+    // the top bar's Inventory button (the desktop's helmet, ui/menu.js; until the icons come, or on an atlas without it, the
+    // equipped backpack's icon; a phone: the side column's square, ui/dock.js); the I key does the same
     // (the look: style.css's components by class, as every window of the page: .og-panel, .og-window, .og-well, .og-slot)
     this.button = document.createElement("button");
     this.button.className = "inv-button og-slot";
     this.button.type = "button";
     this.button.title = T.inventory || "Inventário (I)";
     this.button.addEventListener("click", () => this.toggle());
-    root.append(this.button);
-    // the panel: the paper doll, the stats line, the windows
+    (root.querySelector?.(".toolbar") || root).append(this.button);
+    // the panel: the Inventory window (the doll, Faith and Cap) and the container windows under it, in the side column
+    // (a desktop: no box of its own, its two parts take their places among the column's windows; a phone: one box)
     this.panel = document.createElement("div");
     this.panel.className = "inv-panel og-panel";
     this.panel.hidden = true;
-    root.append(this.panel);
+    toSide(root, this.panel);
+    this.equip = document.createElement("div");
+    this.equip.className = "equip-win";
+    this.equip.hidden = true;
+    this.equip.dataset.side = "equipment";
     this.doll = document.createElement("div");
     this.doll.className = "inv-doll";
     this.stats = document.createElement("div");
     this.stats.className = "inv-stats";
     this.scrolls = new Map();   // each open window's scroll position, kept while the window is drawn again
+    this.folded = new Set();    // the windows minimized (their index), kept while they are drawn again
     this.wins = document.createElement("div");
     this.wins.className = "inv-windows";
+    this.wins.dataset.side = "containers";
     // the title bar, as the desktop's: its icon, "Inventory", the close button
     this.titlebar = document.createElement("div");
     this.titlebar.className = "inv-titlebar";
@@ -100,10 +112,11 @@ export class Inventory {
     const tTitle = document.createElement("span"); tTitle.className = "inv-title";
     tTitle.append(ui.font.text(T.inventoryTitle || ({ pt: "Inventário", es: "Inventario", en: "Inventory" }[lang] || "Inventory"), { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
     const tMin = document.createElement("button"); tMin.className = "og-min"; tMin.type = "button"; tMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[lang] || "Minimize";
-    tMin.onclick = () => this.panel.classList.toggle("inv-min");   // (the doll and its line fold away: the title bar and the bag stay)
+    tMin.onclick = () => this.equip.classList.toggle("inv-min");   // (the doll and its line fold away: the title bar stays, the windows under it move up)
     const tX = document.createElement("button"); tX.className = "og-x"; tX.type = "button"; tX.title = T.close || "Fechar"; tX.onclick = () => this.toggle(false);
     this.titlebar.append(tIcon, tTitle, tMin, tX);
-    this.panel.append(this.titlebar, this.doll, this.stats, this.wins);
+    this.equip.append(this.titlebar, this.doll, this.stats);
+    this.panel.append(this.equip, this.wins);
     // the depot's panel: the depot and the inbox windows (world/depot.js), beside the inventory
     this.depotPanel = document.createElement("div");
     this.depotPanel.className = "depot-panel og-panel";
@@ -146,29 +159,38 @@ export class Inventory {
       if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame"].includes(rec.type)) this.dirty = true;
       const line = inboxLine(rec);
       if (line) { if (line.title) this.titles.set(line.index, line.title); else this.titles.delete(line.index); this.dirty = true; }
-      // the depot opened: the inventory with it (its backpack beside the depot, as the desktop shows them)
-      // (later, not now: the inbox's window comes in the same batch, right after the depot's; a backpack asked for now
-      // would take the same free index the server gives the inbox)
-      if (rec.type === "OpenContainer" && isDepot(rec)) { this.depotOpenedAt = Date.now(); if (!this.open) setTimeout(() => { if (!this.open) this.toggle(true); }, 250); }
-      // a container the player asked for (a corpse, a bag on the ground, a chest) opens the inventory with it: its window is
-      // drawn inside that panel (the desktop opens a window of its own); the login's own windows are not asked for
-      if (rec.type === "OpenContainer" && !isDepot(rec) && Date.now() - this.askedAt < ASK_MS && !this.open) this.toggle(true);
+      // (a container opened, a corpse, a bag, a chest, the depot: its own window, the equipment left as it is, as the
+      // desktop's: its I and the depot's chest open nothing else)
+      if (rec.type === "OpenContainer" && isDepot(rec)) this.depotOpenedAt = Date.now();
+      if (rec.type === "CloseContainer") this.folded.delete(rec.index);
       if (rec.type === "OpenContainer" || rec.type === "CloseContainer") this.sheet.close();
     });
     this.dirty = true;
   }
 
-  askedAt = 0;
   name(type) { return itemName(this.items, type, this.lang); }
   icon(type) { return this.items[String(type)]?.icon ? this.ui.itemIcon(type) : null; }
 
+  // the Inventory window (the equipment) open or closed; the container windows stay as they are (the desktop's I)
   toggle(on = !this.open) {
     this.open = on;
-    this.panel.hidden = !on;
-    // opening the inventory opens the backpack (the desktop shows it beside the equipment)
-    const bag = this.s.world.inventory.get(SLOT_BACKPACK);
-    if (on && bag && ![...this.s.world.windows.values()].some((w) => w.containerId === bag.itemId)) this.use({ kind: "slot", slot: SLOT_BACKPACK }, bag);
+    this.equip.hidden = !on;
+    this.button.classList.toggle("on", !!on);
+    this.showPanel();
     this.dirty = true;
+  }
+  // the backpack's window, when it is not open yet (an NPC's shop shows what we carry): the use of its slot
+  openBackpack() {
+    const bag = this.s.world.inventory.get(SLOT_BACKPACK);
+    if (bag && ![...this.s.world.windows.values()].some((w) => w.containerId === bag.itemId)) this.use({ kind: "slot", slot: SLOT_BACKPACK }, bag);
+  }
+  // how many container windows are open (the depot's two are in their own panel)
+  bagWindows() { return [...this.s.world.windows.values()].filter((w) => !isDepotWindow(w)).length; }
+  // the column's part shown while the equipment or a container window is
+  showPanel() {
+    const bags = this.bagWindows();
+    this.panel.hidden = !(this.open || bags);
+    this.panel.classList.toggle("has-bags", bags > 0);
   }
 
   // a window the server just opened is brought into the panel's visible part (the panel is short on a phone held sideways:
@@ -178,25 +200,32 @@ export class Inventory {
     const fresh = els.find((e) => !this.seenWins?.has(e.dataset.window));
     this.seenWins = now;
     if (!fresh || this.panel.hidden) return;
-    const pr = this.panel.getBoundingClientRect(), br = fresh.getBoundingClientRect();
-    const viewTop = pr.top + this.panel.clientTop;
-    this.panel.scrollTop = revealScroll({ viewTop, viewBottom: viewTop + this.panel.clientHeight, boxTop: br.top, boxBottom: br.bottom,
-      scrollTop: this.panel.scrollTop, scrollMax: this.panel.scrollHeight - this.panel.clientHeight });
+    // (what scrolls: a phone's panel; a desktop's column part of the containers, the panel being no box there)
+    const box = typeof getComputedStyle === "function" && getComputedStyle(this.panel).display === "contents" ? this.wins : this.panel;
+    const pr = box.getBoundingClientRect(), br = fresh.getBoundingClientRect();
+    const viewTop = pr.top + box.clientTop;
+    box.scrollTop = revealScroll({ viewTop, viewBottom: viewTop + box.clientHeight, boxTop: br.top, boxBottom: br.bottom,
+      scrollTop: box.scrollTop, scrollMax: box.scrollHeight - box.clientHeight });
   }
 
   send(rec) { this.sent.push(rec); this.s.conn.send([rec]); }
-  use(at, item) { this.askedAt = Date.now(); this.send(useRequest(at, item, freeWindow(this.s.world.windows))); }
+  use(at, item) { this.send(useRequest(at, item, freeWindow(this.s.world.windows))); }
 
   // ---- drawing (each frame when something changed)
   draw() {
     const w = this.s.world;
     const bag = w.inventory.get(SLOT_BACKPACK);
-    this.button.replaceChildren(this.iconEl(bag ? bag.itemType : 9, 1, false));
+    // (the button's own icon until the menu's icon takes its place: ui/menu.js)
+    if (!isIconized(this.button)) {
+      const t = String(bag ? bag.itemType : 9);
+      if (this.button.dataset.bagType !== t) { this.button.dataset.bagType = t; this.button.replaceChildren(this.iconEl(+t, 1, false)); }
+    }
     const depotOpen = [...w.windows.values()].some(isDepotWindow);
     if (!depotOpen && !this.depotPanel.hidden) this.depotPanel.hidden = true;
     this.root.classList.toggle("depot-open", depotOpen);   // (a phone shows the bag alone beside the depot: style.css)
-    if (!this.dirty || (!this.open && !depotOpen)) return;
+    if (!this.dirty) return;
     this.dirty = false;
+    this.showPanel();
     for (const [slot, el] of this.slotEls) {
       const it = w.inventory.get(slot);
       // an empty slot shows the game's faint silhouette of what goes there (the atlas's; none on an older assets site)
@@ -236,11 +265,12 @@ export class Inventory {
       }
       const mn = document.createElement("button");
       mn.className = "inv-minwin og-min"; mn.type = "button"; mn.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[this.lang] || "Minimize";
-      mn.onclick = () => { box.classList.toggle("inv-folded"); };
+      mn.onclick = () => { if (box.classList.toggle("inv-folded")) this.folded.add(index); else this.folded.delete(index); };
+      if (this.folded.has(index)) box.classList.add("inv-folded");   // (a window minimized stays so while it is drawn again)
       head.append(mn);
       const x = document.createElement("button");
       x.className = "inv-close og-x"; x.type = "button"; x.title = this.T.close || "Fechar";
-      x.onclick = () => { this.send(closeContainerRequest(index)); w.windows.delete(index); this.scrolls.delete(index); this.dirty = true; };   // (the server answers nothing)
+      x.onclick = () => { this.send(closeContainerRequest(index)); w.windows.delete(index); this.scrolls.delete(index); this.folded.delete(index); this.dirty = true; };   // (the server answers nothing)
       head.append(x);
       const grid = document.createElement("div");
       grid.className = `inv-grid og-well${isDepotWindow(win) ? " depot-grid" : ""}`;

@@ -198,7 +198,7 @@ img, canvas { image-rendering: pixelated; }
 /* the HUD (ui/hud.js), laid out as the client: the bars at the bottom centre between brackets, the minimap window top
    right, the target box top centre */
 .hud.hud-on { position: absolute; inset: 0; pointer-events: none; }
-.hud-on canvas, .hud-on img, .chat canvas { image-rendering: pixelated; display: block; }
+.hud-on canvas, .hud-on img, .chat canvas, .hud-mapbox canvas, .hud-mapbox img { image-rendering: pixelated; display: block; }
 .hud-me { position: absolute; left: max(50%, 700px); bottom: 10px; transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); display: grid; gap: 2px;
   padding: 0 calc(7 * var(--px)); }
 .hud-me::before, .hud-me::after { content: ""; position: absolute; top: calc(var(--fs) + 2px); bottom: 0; width: calc(5 * var(--px));
@@ -306,7 +306,8 @@ img, canvas { image-rendering: pixelated; }
 .banner.net { background: rgba(22, 34, 50, 0.92); border-color: var(--link); top: 64px; }   /* (the reconnect's banner: blue, not the reload's red) */
 
 /* the inventory (ui/inventory.js): the HUD's bag button, the paper doll, the stats line, the bag windows, a drag */
-.inv-button { position: absolute; right: 10px; top: 282px; width: 44px; height: 44px; padding: 0; background-color: transparent; display: grid; place-items: center; }
+.inv-button { width: 44px; height: 44px; padding: 0; background-color: transparent; display: grid; place-items: center; }
+.toolbar > .inv-button:not(.menu-icon) { width: 36px; height: 36px; }   /* (the bag's own icon in the top bar, until the menu's icon comes) */
 .inv-icon { image-rendering: pixelated; display: block; }
 .inv-icon.s1 { width: 25px; height: auto; }
 .inv-icon.s2 { width: 32px; height: 32px; object-fit: contain; }
@@ -397,7 +398,7 @@ img, canvas { image-rendering: pixelated; }
 .chat-badge { margin-left: 6px; padding: 0 5px; background: #c23a30; color: #fff; text-shadow: none; font: var(--fs)/1.1 var(--font-long); }
 /* the minimap folded behind a small button (ui/hud.js): a tap on the map folds it */
 .map-toggle { position: absolute; right: 8px; top: 8px; z-index: 6; pointer-events: auto; }
-.hud-on .hud-mapbox.tappable { pointer-events: auto; cursor: pointer; }
+.hud-mapbox.tappable { pointer-events: auto; cursor: pointer; }
 /* the "turn your phone" card (a touch phone upright, until "play upright") */
 .turn-card { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.72); }
 .turn-box { display: grid; justify-items: center; gap: 10px; max-width: 300px; padding: 18px 22px 20px; text-align: center; background: var(--panel); }
@@ -478,7 +479,6 @@ html.touch .world { -webkit-tap-highlight-color: transparent; }
    side (phone sideways); its grid six cells wide, scrolling inside the panel */
 .depot-panel { position: absolute; right: 290px; top: 334px; width: calc(101 * var(--px) + 12px); max-height: calc(100% - 400px); overflow-y: auto;
   overflow-x: hidden; display: grid; gap: 8px; z-index: 6; justify-items: center; }
-.depot-go { position: absolute; right: 60px; top: 282px; z-index: 5; }
 /* a finger on an item drags it; the empty cells and the panel itself still scroll */
 html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .inv-ghost[data-amount]:not([data-amount=""])::after { content: attr(data-amount); position: absolute; right: -10px; bottom: -8px;
@@ -494,7 +494,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   align-items: center; padding: 8px 12px; color: var(--gold); font: var(--fs)/1.2 var(--font-long); }
 /* a phone with the depot open: the bag's window alone (no paper doll, no stats line) beside the depot */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
-  .depot-open .inv-doll, .depot-open .inv-stats { display: none; }
+  .depot-open .inv-panel.has-bags .inv-doll, .depot-open .inv-panel.has-bags .inv-stats { display: none; }   /* (only once a bag is open: before it, the doll's backpack is how to open it) */
 }
 @media (max-width: 520px) {
   .depot-panel { left: 6px; right: 6px; top: auto; bottom: 8px; width: auto; max-height: 42%; }
@@ -573,7 +573,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .friends-add { display: flex; gap: 6px; } .friends-add input { flex: 1; min-width: 0; font: var(--fs)/1 var(--font-long); }
 /* a phone with a trade open: the bag's window alone beside it (no paper doll, no stats line); the offers side by side */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
-  .trade-open .inv-doll, .trade-open .inv-stats { display: none; }
+  .trade-open .inv-panel.has-bags .inv-doll, .trade-open .inv-panel.has-bags .inv-stats { display: none; }
   .trade-grid { grid-template-columns: repeat(4, 36px); gap: 2px; padding: 2px; } .trade-cell { width: 36px; height: 36px; border-width: 2px; border-image-width: 2px; }   /* (a thinner frame: the 32 px icon still centred, two grids side by side on a phone) */
   .trade-panel { gap: 5px; padding: 8px; }
 }
@@ -676,10 +676,11 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 /* ---- the equipment window as the desktop's: no frame, a translucent body over the world, the doll without slot frames (an
    empty slot a faint outline: the desktop's silhouettes are not in the exported sprites), the title bar's icon, - and x,
    the bag's title bar and scrollbar */
-.inv-panel.og-panel { border: 0; border-image: none; background: rgba(12, 12, 14, 0.5); padding: 6px; box-sizing: border-box; }
+.inv-panel.og-panel { border: 0; border-image: none; background: none; padding: 0; box-sizing: border-box; gap: 2px; }
 .inv-panel .inv-doll .inv-slot { border-image: none; border: 2px solid transparent; background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .inv-panel .inv-doll .inv-slot.empty { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
 .inv-min .inv-doll, .inv-min .inv-stats { display: none; }
+.inv-min .inv-titlebar .og-min::before, .inv-folded .inv-minwin::before, .battle-min .battle-titlebar .og-min::before { content: "+"; }
 .inv-folded .inv-body { display: none; }
 .inv-head .og-min, .inv-head .og-x { margin-left: 0; }
 .inv-head .inv-minwin { margin-left: auto; }
@@ -694,7 +695,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .inv-stats { justify-items: stretch; }
 .inv-stats .inv-faithcap { width: 100%; }
 .inv-panel .inv-stats { width: 100%; }
-.inv-panel .inv-titlebar, .inv-panel .inv-windows { width: 100%; }
+.inv-panel .inv-titlebar, .inv-panel .inv-windows, .inv-panel .equip-win { width: 100%; }
 .inv-body { gap: 2px; }
 .inv-rail { width: 6px; }
 .inv-panel .inv-window, .depot-panel .inv-window { box-sizing: border-box; max-width: 100%; }
@@ -782,6 +783,42 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   .trade-panel { overflow-y: auto; overflow-x: hidden; }
   .trade-hint { white-space: normal; overflow-wrap: anywhere; }
   .inv-panel { max-height: calc(100% - 8px - var(--bars-clear)); }
+}
+
+/* ---- the side column (ui/sidecol.js), as the desktop's: the Minimap, the Inventory, the Battle List, then each container
+   window in the order opened, stacked top to bottom at the right edge, every window as wide (101 interface pixels); one
+   closed or minimized lets those under it move up; the containers' part shrinks and scrolls when the screen is short.
+   A phone: no column (display: contents), each window keeps its place on the small screen. test: e2e/equip_panels.mjs */
+.side-col { display: contents; }
+.side-col [data-side="minimap"] { order: 0; } .side-col [data-side="equipment"] { order: 1; }
+.side-col [data-side="battle"] { order: 2; } .side-col [data-side="containers"] { order: 3; }
+.equip-win { display: grid; gap: 8px; justify-items: center; box-sizing: border-box; padding: 4px 6px 6px; background: rgba(12, 12, 14, 0.5); }
+.inv-panel .inv-window { box-sizing: border-box; padding: 2px 0 2px; background: rgba(12, 12, 14, 0.5); }   /* (no side padding: the window is 101 interface pixels, its four cells and the scrollbar exactly) */
+.inv-windows { display: grid; gap: 2px; align-content: start; }
+.inv-windows:empty { display: none; }
+.inv-button.on { filter: brightness(0.75); }   /* (the desktop's bar dims the button of a window that is open) */
+@media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
+  .side-col { position: absolute; right: 10px; top: 8px; z-index: 6; display: flex; flex-direction: column; gap: 2px;
+    width: calc(101 * var(--px)); max-height: calc(100% - 16px); pointer-events: none; }
+  .side-col > *, .side-col > .inv-panel > * { pointer-events: auto; }
+  .side-col > .hud-mapbox, .side-col > .battle-panel { position: static; right: auto; top: auto; width: auto; flex: none; box-sizing: border-box; }
+  .side-col > .hud-mapbox { justify-items: center; }
+  .side-col > .hud-mapbox .hud-map-title { justify-self: stretch; }
+  .side-col > .inv-panel:not([hidden]) { display: contents; }
+  .side-col .equip-win { flex: none; width: 100%; }
+  .side-col .inv-windows { flex: 0 1 auto; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  .side-col .inv-windows::-webkit-scrollbar { display: none; }
+  .side-col .inv-window { width: 100%; }
+  /* the windows beside the column: left of it */
+  .depot-panel { right: calc(101 * var(--px) + 22px); }
+  .battle-options, .inv-open .battle-options, .inv-open.depot-open .battle-options { right: calc(101 * var(--px) + 22px); top: 8px; }
+}
+@media (max-width: 520px) {
+  .inv-panel { width: calc(101 * var(--px) + 4px); max-height: calc(100% - 180px - 64px - 72px - 6px); }   /* (above the spell bar: 64 px up, 68 px tall) */
+  .chat { z-index: 7; }   /* (the open chat over the bag's windows, never under them) */
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .inv-panel { width: calc(101 * var(--px) + 4px); max-height: calc(100% - 8px - 60px - 72px - 6px); }   /* (above the spell bar: 60 px up) */
 }
 
 /* the game's icons from the assets' atlas (icons.png, ui/font.js iconEl): a whole number of screen pixels per sprite pixel */
@@ -1095,13 +1132,13 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .toolbar > .menu-icon { position: relative; }   /* (the tooltip's and the mark's anchor; the buttons on the right are placed absolutely already) */
 .menu-icon .og-icon-menu { --icon-k: 2; }
 .menu-icon .menu-label, .fs-button .menu-label { display: none; white-space: nowrap; }
-.toolbar > .menu-icon, .depot-go.menu-icon { width: 36px; height: 36px; justify-content: center; }
-.depot-go.menu-icon { width: 44px; height: 44px; }   /* (beside the bag's 44 px square) */
+.toolbar > .menu-icon { width: 36px; height: 36px; justify-content: center; }
 .toolbar { align-items: center; }
 .toolbar > * { order: 10; }
 .toolbar > .look, .toolbar > .leave { order: 0; }
-.toolbar > .stats-button { order: 2; }
+.toolbar > .stats-button { order: 2; } .toolbar > .inv-button { order: 3; }
 .toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; } .toolbar > .traits-button { order: 7; }
+.og-icon-item { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }   /* (a button's item picture: ui/menu.js ICON_ITEM) */
 /* the gold "+" of the points to spend, the menu's mark: a small number on the icon's corner */
 .menu-badge { position: absolute; right: -4px; top: -4px; min-width: 16px; padding: 0 3px; font: 16px/16px var(--font-long);
   color: #1b1a19; background: var(--gold); text-align: center; text-shadow: none; pointer-events: none; }
@@ -1113,7 +1150,6 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
     content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; white-space: nowrap; pointer-events: none;
     padding: 3px 7px; font: var(--fs)/1 var(--font-long); color: var(--ink); background: rgba(20, 19, 18, 0.92);
     border: 1px solid var(--edge-dark); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
-  .depot-go.menu-icon[data-tip]:hover::after, .depot-go.menu-icon[data-tip]:focus-visible::after { left: auto; right: 0; }
 }
 /* the phone: the menu button in the column (a 44 px square like the bag's); the list it opens left of the column, its top
    level with the menu button's (the bag's square and a gap above), over the world and the chat only; two columns sideways,
@@ -1125,7 +1161,8 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
   .dock > .menu-button.on { filter: brightness(1.3); }
   .dock > .menu-button:not(.menu-icon) { padding-right: calc(3 * var(--px) + 8px); }   /* (the word, before the icons come: room for its mark) */
   .dock > .menu-button, .dock > .depot-go.menu-icon, .dock .menu-list > .menu-icon { position: relative; }
-  .dock > .depot-go.menu-icon .menu-label { display: none; }
+  .dock > .depot-go.menu-icon .menu-label, .dock > .inv-button.menu-icon .menu-label { display: none; }
+  .dock > .inv-button.menu-icon { width: 44px; height: 44px; justify-content: center; position: relative; }
   .dock > .menu-list { position: absolute; top: 50px; right: calc(100% + 6px); z-index: 9; width: max-content; display: flex; flex-direction: column;
     gap: 2px; padding: 6px; max-height: calc(100vh - 300px); overflow-y: auto; overscroll-behavior: contain; }
   .dock > .menu-list[hidden] { display: none; }
