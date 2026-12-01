@@ -103,8 +103,17 @@ export class Hud {
     this.floorEl = el("div", "hud-floor");
     const compass = (d) => img(ui.sprite(`compass_${d}`), `hud-compass ${d}`, 7 * PX, 7 * PX);
     this.map = nineSlice(el("div", "hud-map", this.mapCanvas, compass("n"), compass("s"), compass("w"), compass("e")), ui, "frame");
-    // (the client's "Minimapa" window: its icon and title over the frame)
-    const icon = el("span", "og-icon"), title = el("div", "hud-map-title og-outline", icon, lang === "pt" ? "Minimapa" : lang === "es" ? "Minimapa" : "Minimap");
+    // (the client's "Minimapa" window: its icon and title over the frame, its minimize and close, as every window of the
+    // desktop's side column)
+    const mapName = lang === "pt" ? "Minimapa" : lang === "es" ? "Minimapa" : "Minimap";
+    const icon = el("span", "og-icon"), title = el("div", "hud-map-title og-outline", icon, el("span", "hud-map-name", mapName));
+    const mapMin = el("button", "og-min"), mapX = el("button", "og-x");
+    mapMin.type = mapX.type = "button";
+    mapMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[lang] || "Minimize";
+    mapX.title = T.close || { pt: "Fechar", es: "Cerrar", en: "Close" }[lang] || "Close";
+    mapMin.onclick = (ev) => { ev.stopPropagation(); this.mapBox.classList.toggle("hud-map-min"); };
+    mapX.onclick = (ev) => { ev.stopPropagation(); this.showMap(false); };
+    title.append(mapMin, mapX);
     this.mapBox = el("div", "hud-mapbox", title, this.map, this.floorEl);
 
     // ---- the target
@@ -116,14 +125,28 @@ export class Hud {
     host.append(this.me, this.target);
     // the minimap is the first window of the side column (ui/sidecol.js; a phone: its own place, top right)
     toSide(host.parentElement || host, this.mapBox, "minimap");
-    // A small screen (a phone): the minimap is a toggle. A tap on it folds it to a small "Mapa" button (the choice is
-    // remembered in this browser); a desktop's minimap stays as always (no button, not tappable).
+    // The minimap opens and closes, as the desktop's: its button in the top bar (Minimap, P), its own x. A small screen
+    // (a phone) keeps its own way: a tap on the map folds it to a small "Mapa" button. The choice is remembered in this
+    // browser.
     this.small = typeof matchMedia === "function" ? matchMedia("(max-width: 520px), (max-height: 500px) and (orientation: landscape)") : null;
     this.mapToggle = el("button", "map-toggle og-btn og-btn-small og-outline", lang === "pt" || lang === "es" ? "Mapa" : "Map");
     this.mapToggle.type = "button";
     this.mapToggle.onclick = () => this.showMap(true);
     this.mapBox.addEventListener("click", () => { if (this.small?.matches) this.showMap(false); });
     host.append(this.mapToggle);
+    // the top bar's Minimap button (its icon and tooltip: ui/menu.js; a phone: folded away by ui/dock.js)
+    this.mapButton = el("button", "minimap-button og-btn og-btn-small og-outline", mapName);
+    this.mapButton.type = "button";
+    this.mapButton.title = `${mapName} (P)`;
+    this.mapButton.onclick = () => this.showMap(!this.mapOpen);
+    (host.parentElement?.querySelector?.(".toolbar") || host).append(this.mapButton);
+    if (typeof addEventListener === "function") {
+      addEventListener("keydown", (ev) => {
+        const t = ev.target;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+        if ((ev.key === "p" || ev.key === "P") && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { this.showMap(!this.mapOpen); ev.preventDefault(); }
+      });
+    }
     let shown = true;
     try { shown = localStorage.getItem("og.minimap") !== "off"; } catch { /* no storage */ }
     this.showMap(shown, false);
@@ -132,13 +155,15 @@ export class Hud {
     this._tileMeta();
   }
 
-  // the minimap open or folded (only a small screen folds it); `keep`: remember the choice
+  // the minimap open or closed (a desktop: the bar's button, P, its x; a small screen: a tap on it, its "Mapa" button);
+  // `keep`: remember the choice
   showMap(open, keep = true) {
     this.mapOpen = !!open;
     const small = !!this.small?.matches;
-    this.mapBox.hidden = small && !open;
+    this.mapBox.hidden = !open;
     this.mapBox.classList.toggle("tappable", small);
     this.mapToggle.hidden = !small || open;
+    this.mapButton?.classList.toggle("on", !!open);
     if (keep) { try { localStorage.setItem("og.minimap", open ? "on" : "off"); } catch { /* no storage */ } }
   }
 

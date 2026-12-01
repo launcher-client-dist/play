@@ -680,7 +680,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .inv-panel .inv-doll .inv-slot { border-image: none; border: 2px solid transparent; background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .inv-panel .inv-doll .inv-slot.empty { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
 .inv-min .inv-doll, .inv-min .inv-stats { display: none; }
-.inv-min .inv-titlebar .og-min::before, .inv-folded .inv-minwin::before, .battle-min .battle-titlebar .og-min::before { content: "+"; }
+.inv-min .inv-titlebar .og-min::before, .inv-folded .inv-minwin::before, .hud-map-min .og-min::before, .battle-min .battle-titlebar .og-min::before { content: "+"; }
 .inv-folded .inv-body { display: none; }
 .inv-head .og-min, .inv-head .og-x { margin-left: 0; }
 .inv-head .inv-minwin { margin-left: auto; }
@@ -796,7 +796,12 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .inv-panel .inv-window { box-sizing: border-box; padding: 2px 0 2px; background: rgba(12, 12, 14, 0.5); }   /* (no side padding: the window is 101 interface pixels, its four cells and the scrollbar exactly) */
 .inv-windows { display: grid; gap: 2px; align-content: start; }
 .inv-windows:empty { display: none; }
-.inv-button.on { filter: brightness(0.75); }   /* (the desktop's bar dims the button of a window that is open) */
+.hud-map-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+.hud-mapbox .og-x, .hud-mapbox .og-min { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); pointer-events: auto; }
+.hud-mapbox .og-min::before { content: "–"; }
+.hud-mapbox .og-x::before { content: "×"; }
+.hud-map-min .hud-map, .hud-map-min .hud-floor { display: none; }
+.minimap-button.on, .inv-button.on { filter: brightness(0.75); }   /* (the desktop's bar dims the button of a window that is open) */
 @media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
   .side-col { position: absolute; right: 10px; top: 8px; z-index: 6; display: flex; flex-direction: column; gap: 2px;
     width: calc(101 * var(--px)); max-height: calc(100% - 16px); pointer-events: none; }
@@ -1136,7 +1141,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .toolbar { align-items: center; }
 .toolbar > * { order: 10; }
 .toolbar > .look, .toolbar > .leave { order: 0; }
-.toolbar > .stats-button { order: 2; } .toolbar > .inv-button { order: 3; }
+.toolbar > .minimap-button { order: 1; } .toolbar > .stats-button { order: 2; } .toolbar > .inv-button { order: 3; }
 .toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; } .toolbar > .traits-button { order: 7; }
 .og-icon-item { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }   /* (a button's item picture: ui/menu.js ICON_ITEM) */
 /* the gold "+" of the points to spend, the menu's mark: a small number on the icon's corner */

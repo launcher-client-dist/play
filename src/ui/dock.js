@@ -13,6 +13,9 @@ export const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orienta
 export const SIDE = ["inv-button", "near-button", "battle-button", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only)
 // the menu's list, top to bottom
 export const MENU_ITEMS = ["friends-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "market-button", "chat-toggle", "look", "fs-button", "feedback-button", "leave"];
+// the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the
+// Minimap's, as a phone folds its minimap with a tap on it and opens it with its own "Mapa" button (ui/hud.js)
+export const PUT_AWAY = ["minimap-button"];
 
 export function dockSideButtons(root, small = typeof matchMedia === "function" ? matchMedia(PHONE_QUERY) : null, { lang = "pt" } = {}) {
   const dock = document.createElement("div");
@@ -30,6 +33,9 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
   list.className = "menu-list og-panel";
   list.id = "og-menu-list";
   list.hidden = true;
+  const away = document.createElement("div");
+  away.className = "dock-away";
+  away.hidden = true;
   const isOpen = () => !list.hidden;
   const open = (on) => {
     list.hidden = !on;
@@ -56,7 +62,7 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
   const gather = (c, into) => {
     const b = c === "menu-button" ? button : root.querySelector(`.${c}`);
     if (!b) return;
-    if (b !== button && b.parentElement !== dock && b.parentElement !== list && !home.has(b)) home.set(b, { parent: b.parentElement, next: b.nextElementSibling });
+    if (b !== button && b.parentElement !== dock && b.parentElement !== list && b.parentElement !== away && !home.has(b)) home.set(b, { parent: b.parentElement, next: b.nextElementSibling });
     into.append(b);   // (appended in order: a button made later joins in its place)
   };
   let place = () => {
@@ -66,10 +72,12 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
       for (const c of SIDE) gather(c, dock);
       dock.append(list);
       for (const c of MENU_ITEMS) gather(c, list);
+      dock.append(away);
+      for (const c of PUT_AWAY) gather(c, away);
     } else {
       open(false);
       for (const [b, h] of [...home].reverse()) {
-        if (b.parentElement !== dock && b.parentElement !== list) continue;
+        if (b.parentElement !== dock && b.parentElement !== list && b.parentElement !== away) continue;
         if (h.next && h.next.parentElement === h.parent) h.parent.insertBefore(b, h.next); else h.parent.append(b);
       }
     }
@@ -94,9 +102,9 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
   document.fonts?.ready?.then?.(size);
   if (typeof MutationObserver === "function") {
     // (the windows are made as the page's pieces load, some after this: a button that shows up joins the column or the list)
-    const all = [...SIDE, ...MENU_ITEMS].filter((c) => c !== "menu-button");
+    const all = [...SIDE, ...MENU_ITEMS, ...PUT_AWAY].filter((c) => c !== "menu-button");
     const watch = new MutationObserver(() => {
-      if (small?.matches && all.some((c) => { const b = root.querySelector(`.${c}`); return b && b.parentElement !== dock && b.parentElement !== list; })) place();
+      if (small?.matches && all.some((c) => { const b = root.querySelector(`.${c}`); return b && b.parentElement !== dock && b.parentElement !== list && b.parentElement !== away; })) place();
     });
     watch.observe(root, { childList: true });
     const bar = root.querySelector(".toolbar");
