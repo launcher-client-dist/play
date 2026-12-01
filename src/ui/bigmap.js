@@ -3,11 +3,14 @@
 // discovered, black elsewhere; the region's name over it, the compass, the level ("Level:" and its bar; Ctrl or Shift and
 // the wheel step it), the cell under the pointer ("World Position:"), the player's arrow turned to where they face, the
 // creatures around as the minimap shows them. The wheel zooms, a drag pans (Ctrl and the walk keys too; Space centres it
-// again). A finger: a drag pans, two pinch. Rules: world/bigmap.js.
+// again), a click walks there (world/bigmap.js's long walk). A finger: a drag pans, two pinch, a tap walks. Rules:
+// world/bigmap.js.
 
 import * as B from "../world/bigmap.js";
 import { BIGMAP } from "../world/bigmap.data.js";
 import { tileOf } from "./hud.js";
+import { layerNear } from "../world/path.js";
+import { chunkOf, chunkKey } from "../vendor/cdata.js";
 
 const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 const DOT = { player: "#6ab0ff", npc: "#7ee07e", monster: "#ff5a4a", boss: "#ff9a2a", summon: "#c9a0ff", mount: "#bbbbbb" };
@@ -16,11 +19,15 @@ const OPTS_KEY = "og.bigmap.opts";
 const sheet = (url) => { const i = new Image(); i.src = url; return i; };
 export class BigMap {
   // root: the game's element; ui: loadUi()'s; hud: ui/hud.js (its tiles and their floors); talk: ui/talk.js (the
-  // character's map notes: their chunks are discovered); toast(text): the central message; lang
-  constructor(root, ui, { hud, talk, toast = () => {}, lang = "en", storage, discovery } = {}) {
+  // character's map notes: their chunks are discovered); walk: {routeTo, follower, corners, grid, cellAt} (the page's click route, its follower, the map's
+  // grid and the cells the routes plan on: world/bigmap.js's MapWalk); toast(text): the central message; lang
+  constructor(root, ui, { hud, talk, walk, toast = () => {}, lang = "en", storage, discovery } = {}) {
     this.root = root; this.ui = ui; this.hud = hud; this.talk = talk; this.toast = toast; this.lang = lang;
     this.disc = discovery || new B.Discovery(storage);
     this.tracker = new B.DiscoveryTracker(this.disc);
+    this.walk = walk ? new B.MapWalk({ routeTo: walk.routeTo, follower: walk.follower, corners: walk.corners, me: () => this.me,
+      loaded: (x, z) => { const [a, b] = chunkOf(Math.round(x), Math.round(z)); return !!walk.grid.chunks.get(chunkKey(a, b))?.c; },
+      standY: (x, z, y) => { const l = layerNear(walk.cellAt(Math.round(x), Math.round(z)), y); return l && !l.bad ? l.stand : null; } }) : null;
     this.arrow = sheet(BIGMAP.me.atlas);
     this.open = false;
     this.zoom = 0; this.cx = 0; this.cz = 0; this.pan = null;   // (pan: the centre while the player has moved it)
@@ -28,6 +35,7 @@ export class BigMap {
     this.yaw = 0; this.face = 0;
     this.me = null; this.others = [];
     this.hover = null;
+    this.lastClick = 0;
     let o = null;
     try { o = JSON.parse(globalThis.localStorage?.getItem(OPTS_KEY) || "null"); } catch { o = null; }
     this.opts = { lockNorth: !!o?.lockNorth };
@@ -113,6 +121,7 @@ export class BigMap {
     const v0 = this.disc.version;
     this.tracker.step(me, cut);
     if (this.disc.version !== v0) this.dirty = true;
+    this.walk?.tick();
     if (!this.open) return;
     this.others = others;
     this.yaw = this.opts.lockNorth ? 0 : yaw;
@@ -208,7 +217,7 @@ export class BigMap {
     this.dirty = false;
   }
 
-  // ---- the pointer: the wheel zooms (Ctrl or Shift: the level), a drag pans
+  // ---- the pointer: the wheel zooms (Ctrl or Shift: the level), a drag pans, a click walks
   _pointer() {
     const c = this.canvas;
     const cellAt = (ev) => { const v = this.view(); const [x, z] = B.toCell(v, ev.clientX - v.left, ev.clientY - v.top); return { x: Math.round(x), z: Math.round(z) }; };
@@ -255,7 +264,9 @@ export class BigMap {
     const up = (ev) => {
       pts.delete(ev.pointerId);
       if (pts.size < 2) pinch = null;
-      down = null; this.dragging = false;
+      const d = down; down = null; this.dragging = false;
+      if (!d || d.moved || ev.type === "pointercancel") return;
+      this._walkTo(cellAt(ev));
     };
     c.addEventListener("pointerup", up);
     c.addEventListener("pointercancel", up);
@@ -267,6 +278,18 @@ export class BigMap {
     const y = this.top ? this.level - 20 : this.level - 19;
     this.posText.textContent = `${this.w("MapWorldPosition")} ${h.x},${y},${h.z}`;
   }
+  // a click on the map: the long walk there (within WALK_REACH chunks of the player, else "Too far away.")
+  _walkTo(cell) {
+    const now = performance.now();
+    if (now - this.lastClick < B.CLICK_GAP_MS || !this.me || !this.walk) return;
+    this.lastClick = now;
+    const [a, b] = B.chunkOfCell(cell.x, cell.z), [pa, pb] = B.chunkOfCell(this.me.x, this.me.z);
+    if (!B.inMap(a, b) || Math.max(Math.abs(a - pa), Math.abs(b - pb)) > B.WALK_REACH) { this.toast(this.w("TooFarAway")); return; }
+    const y = this.top ? this.me.y : this.level - 19 + 0.8;
+    this.walk.go({ x: cell.x, y, z: cell.z });
+    this.walkGoal = cell;
+  }
+
   // ---- the keys while open
   _key(ev) {
     const t = ev.target, typing = t && (t.tagName === "INPUT" && t.type !== "checkbox" && t.type !== "range" || t.tagName === "TEXTAREA" || t.isContentEditable);

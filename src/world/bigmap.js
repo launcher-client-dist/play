@@ -1,6 +1,6 @@
 // The big map's rules (the desktop's Overworld map, M), without the DOM: which chunks the player has discovered and
 // when one is, which level it shows and how that level picks the map site's floor tiles, its zoom, a cell under the
-// pointer. ui/bigmap.js draws it.
+// pointer, and the long walk a click on the map starts (a short route at a time over the map loaded so far). ui/bigmap.js draws it.
 
 import { BIGMAP } from "./bigmap.data.js";
 
@@ -8,6 +8,8 @@ export const CHUNK = 16;
 export const C0 = BIGMAP.regions.c0;            // the map's chunks: C0 .. C0 + N - 1 on both axes
 export const N = BIGMAP.regions.n;
 export const LEVELS = 32;                       // a level is a layer index 0..32 (a cell's y + 16)
+export const WALK_REACH = 8;                    // chunks from the player's a click on the map may lie; past it: "Too far away."
+export const CLICK_GAP_MS = 250;                // between two walking clicks
 // The zoom: 0 the widest (a new map's), down to -2.5 the closest; the wheel moves it. At 0 a cell is H / 72 px (the
 // desktop: 10 px at 720 high, 12.5 at 900), and the closest is about 4.8 times that.
 export const ZOOM_MIN = -2.5, ZOOM_MAX = 0, ZOOM_STEP = 0.125;
@@ -113,4 +115,74 @@ export function toCell(v, sx, sy) {
 export function clampCentre(x, z) {
   const lo = C0 * CHUNK - 8, hi = (C0 + N) * CHUNK - 9;
   return [Math.max(lo, Math.min(hi, x)), Math.max(lo, Math.min(hi, z))];
+}
+
+// ---- the long walk a click on the map starts (the desktop's map click walks all the way, a short route at a time):
+// each stretch is the page's own route to the destination when its cell is loaded, else to the cell nearest it that
+// can be reached around the player (the map loads as the player walks); it ends on arrival, when no stretch gets
+// nearer, or when the player's own move takes the walk over (a key, a click, a finger: another route on the follower).
+export const ARRIVE_CELLS = 0.6;
+export const NEXT_TO_CELLS = 3.5;
+export const STRETCH_CELLS = 24;       // the farthest a stretch aims past the map loaded (two chunks of the 5 x 5)
+export const MAX_STRETCHES = 400;
+export class MapWalk {
+  // routeTo(from, {x, y, z}) -> {path, x, y, z} | null (the page's click route); follower: world/path.js's PathFollower;
+  // corners(path) -> points; me() -> the player's drawn position; loaded(x, z) -> whether the map has that cell's chunk;
+  // standY(x, z, nearY) -> a height one stands at in that cell (or null)
+  constructor({ routeTo, follower, corners, me, loaded, standY }) {
+    Object.assign(this, { routeTo, follower, corners, me, loaded, standY });
+    this.goal = null; this.stage = null; this.n = 0; this.best = Infinity; this.fails = 0;
+    const prev = follower.onEnd;
+    follower.onEnd = (why) => { prev?.(why); this._ended(why); };
+  }
+  get active() { return this.goal != null; }
+  go(t) { this.goal = { x: t.x, y: t.y, z: t.z }; this.n = 0; this.best = Infinity; this.fails = 0; this.stage = null; return this._next(); }
+  stop() { const was = this.goal; this.goal = null; this.stage = null; if (was && this.follower.active && this.follower.goal === this._sg) this.follower.stop("map"); }
+  // each frame: another route took the follower (the player's own click or key) -> the walk ends
+  tick() {
+    if (!this.goal) return;
+    if (this.follower.active && this._sg && this.follower.goal !== this._sg) { this.goal = null; this.stage = null; return; }
+    if (!this.follower.active) this._next();
+  }
+  _ended(why) {
+    if (!this.goal || this.follower.goal !== this._sg) return;
+    // arrived, blocked or refused: the next stretch on the next tick; anything else (keys, a finger, a teleport, the page
+    // hidden ...): the walk is over
+    if (why !== "arrived" && why !== "blocked" && why !== "refused") { this.goal = null; this.stage = null; }
+  }
+  _next() {
+    const me = this.me(), g = this.goal;
+    if (!me || !g) return false;
+    const d = Math.hypot(g.x - me.x, g.z - me.z);
+    if (d < ARRIVE_CELLS || (this.n > 0 && d < NEXT_TO_CELLS && d >= this.best - 0.25)) { this.goal = null; return false; }
+    if (this.n > 0 && d >= this.best - 0.25 && ++this.fails > 3) { this.goal = null; return false; }
+    if (d < this.best - 0.25) { this.best = d; this.fails = 0; }
+    if (++this.n > MAX_STRETCHES) { this.goal = null; return false; }
+    for (const t of this._aims(me, g, d)) {
+      const r = this.routeTo(me, t);
+      if (r && r.path.length) {
+        const pts = this.corners(r.path);
+        this.follower.go(pts);
+        this._sg = this.follower.goal;
+        this.stage = { x: r.x, z: r.z };
+        return true;
+      }
+    }
+    this.goal = null;
+    return false;
+  }
+  // where a stretch may aim: the destination itself when its chunk is loaded, else points toward it at most a stretch
+  // away (straight, then turned 30 and 60 degrees either way, nearer ones after)
+  *_aims(me, g, d) {
+    const y = (x, z) => this.standY(x, z, g.y ?? me.y) ?? me.y;
+    if (this.loaded(g.x, g.z) && d <= STRETCH_CELLS * 2) yield { x: Math.round(g.x), z: Math.round(g.z), y: y(g.x, g.z) };
+    const ux = (g.x - me.x) / (d || 1), uz = (g.z - me.z) / (d || 1);
+    for (const len of [Math.min(d, STRETCH_CELLS), Math.min(d, STRETCH_CELLS / 2), Math.min(d, 6)]) {
+      for (const deg of [0, 30, -30, 60, -60]) {
+        const r = (deg * Math.PI) / 180, vx = ux * Math.cos(r) - uz * Math.sin(r), vz = ux * Math.sin(r) + uz * Math.cos(r);
+        const x = Math.round(me.x + vx * len), z = Math.round(me.z + vz * len);
+        if (this.loaded(x, z)) yield { x, z, y: y(x, z) };
+      }
+    }
+  }
 }

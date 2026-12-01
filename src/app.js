@@ -413,7 +413,7 @@ async function play(cfg, ch) {
     chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk });
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());
-    bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t) });
+    bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners, grid, cellAt: planCellAt } });
     fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH });
     window.__og.fight = fight;
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
