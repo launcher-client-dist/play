@@ -1,0 +1,102 @@
+// The item options menu's own rows and lines, as the desktop's Ctrl + click menu (the window itself is ui/loot.js's, with
+// its Alt rows for the loot lists); the rules are world/itemopts.js's:
+// - Rotate Item Right / Left: a piece of furniture lying on the map that the server turns. RotateItem (74) goes; the server
+//   answers with the piece turned (nothing is turned here first). A container whose window is open is refused ("Close
+//   container first!").
+// - the hint lines under the rows (the desktop's ten, each with its condition);
+// - Ctrl + click on an item lying on the map: its menu, walking next to it first when it is farther than 1.5 cells; the menu
+//   closes when the player is past 2 cells from it, or the item is gone;
+// - Alt + click on an item in a container window: Move Up (81), to the parent bag (the top bag's items: to the feet, when
+//   the Options' "Allow Move Up to drop items" is on; the server decides);
+// - a plain click on an item: the desktop's line "Hold [control] to see extra item options.";
+// - a touch screen: the item's sheet carries the rotate rows; a tap on an item lying within reach opens its sheet.
+// The book window (ItemText) is ui/book.js's.
+import { itemOptWords, hintLines, canRotate, OPEN_REACH, MENU_REACH } from "../world/itemopts.js";
+import { rotateItemRequest } from "../net/itemrecs.js";
+import { settings } from "../world/options.js";
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+export class ItemMenu {
+  // root: the world's element; view: view/scene.js; s: the GameSession; inv: ui/inventory.js's; loot: ui/loot.js's (its
+  // options window); walk: {routeTo, follower, corners} (the page's route, for a far item); words(): the game's word lists
+  constructor(root, view, s, inv, loot, { lang = "pt", touch = false, toast = () => {}, say = toast, walk = null, words = () => null } = {}) {
+    Object.assign(this, { root, view, s, inv, loot, touch, toast, say, walk });
+    this.W = itemOptWords(lang);
+    this.prefs = settings();
+    this.sent = [];
+    this.pending = null;   // {item, at, since}: walking to a ground item to open its menu
+    inv.menu = this;
+    if (loot) loot.menu = this;
+    this.timer = setInterval(() => this.tick(), 100);
+  }
+  send(rec) { this.sent.push(rec); this.s.conn.send([rec]); }
+  me() { return this.s.walker?.predicted?.() || this.s.world.pos; }
+
+  // ---- the menu's rows and lines (ui/loot.js draws them)
+  rows(item, at, close = () => this.loot?.closeOpts()) {
+    if (!canRotate(item.itemType, at)) return [];
+    return [["right", this.W.UIRotateItemRight], ["left", this.W.UIRotateItemLeft]].map(([way, label]) => {
+      const b = el("button", "og-btn og-btn-small item-rotate", label); b.type = "button";
+      b.dataset.rotate = way;
+      b.onclick = () => { close(); this.rotate(item, at, way === "right"); };
+      return b;
+    });
+  }
+  hints(item, at) { return this.touch ? [] : hintLines(this.W, item, at, { shiftLook: !!this.prefs.get("tooltipShift") }); }
+
+  // ---- rotate: the request; a container with its window open is refused first
+  rotate(item, at, right) {
+    if ([...this.s.world.windows.values()].some((w) => w.containerId === item.itemId)) { this.say(this.W.CloseContainerFirst); return null; }
+    const rec = rotateItemRequest(item.itemId, right, at.pos);
+    this.send(rec);
+    return rec;
+  }
+
+  // a plain click on an item: the desktop's line about Ctrl
+  plainClick() { this.say(this.W.ControlForItemOptions); }
+
+  // ---- Ctrl + click on an item on the map: its menu where it lies, walking there first when it is far
+  ground(item, at, x, y) {
+    const me = this.me();
+    if (!me) return null;
+    if (Math.hypot(me.x - at.pos.x, me.z - at.pos.z) <= OPEN_REACH) { this.openGround(item, at); return "open"; }
+    const r = this.walk?.routeTo(me, { x: Math.round(at.pos.x), z: Math.round(at.pos.z), y: at.pos.y - 0.2 });   // (an item lies 0.2 above where one stands)
+    if (!r) return null;
+    if (r.path.length) this.walk.follower.go(this.walk.corners(r.path));
+    this.pending = { item, at, since: performance.now() };
+    return "walk";
+  }
+  openGround(item, at) {
+    this.pending = null;
+    this.groundOpen = { id: item.itemId, pos: at.pos };
+    this.loot?.showOpts(item, at, null, this.screenOf(at.pos));
+  }
+  screenOf(pos) {
+    const q = this.view?.project?.(pos.x, pos.y, pos.z);
+    return q ? { x: q.x, y: q.y } : null;
+  }
+  // each 100 ms: a walk to an item that ended near it opens its menu; a ground item's menu closes past its reach or when
+  // the item is gone
+  tick() {
+    const me = this.me();
+    const p = this.pending;
+    if (p && me) {
+      const near = Math.hypot(me.x - p.at.pos.x, me.z - p.at.pos.z) <= OPEN_REACH;
+      if (!this.s.world.items.has(p.item.itemId)) this.pending = null;
+      else if (!this.walk?.follower.active) { if (near) this.openGround(p.item, p.at); else this.pending = null; }
+      else if (performance.now() - p.since > 12000) this.pending = null;
+    }
+    const g = this.groundOpen;
+    if (g && this.loot?.optItem?.item?.itemId === g.id) {
+      const it = this.s.world.items.get(g.id);
+      // (flat, with half a cell for the page's predicted position, a step ahead of the server's)
+      if (!it || (me && Math.hypot(me.x - g.pos.x, me.z - g.pos.z) > MENU_REACH + 0.5)) { this.loot.closeOpts(); this.groundOpen = null; }
+    } else this.groundOpen = null;
+  }
+  // another walk (a click on the ground, the keys) drops a pending open
+  cancel() { this.pending = null; }
+
+  // ---- a touch screen: the sheet's rows (the rotate rows of a ground item)
+  sheetRows(item, at, close) { return this.rows(item, at, close); }
+}

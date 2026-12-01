@@ -21,6 +21,7 @@ import { hasLootAll } from "../world/loot.js";
 import { toSide } from "./sidecol.js";
 import { isIconized } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { OPEN_REACH } from "../world/itemopts.js";
 
 const PX = 2;          // a sprite pixel on the screen
 const CELL = 40;       // a slot's size in CSS pixels
@@ -388,7 +389,7 @@ export class Inventory {
     if (!el || ev.button !== 0) return;
     ev.preventDefault();
     const touch = ev.pointerType === "touch";
-    this.drag = { from: el._at, item: el._item, x0: ev.clientX, y0: ev.clientY, moved: false, mods: { ctrl: ev.ctrlKey, shift: ev.shiftKey },
+    this.drag = { from: el._at, item: el._item, x0: ev.clientX, y0: ev.clientY, moved: false, mods: { ctrl: ev.ctrlKey, shift: ev.shiftKey, alt: ev.altKey },
       touch, at: Date.now(), typed: "", pid: ev.pointerId };
     // a finger held still: the item's sheet (its name, count, the split amount)
     if (touch) {
@@ -401,16 +402,21 @@ export class Inventory {
     this.drag = null;
     if (d) { clearTimeout(d.hold); d.ghost?.remove(); }
   }
-  // a mouse's click on an item (no drag): the desktop's Shift-click is the quick move (the depot open), Ctrl + click
-  // the item's options (a finger's tap is handled at its lift, `up`: the browser may send no click after it)
+  // a mouse's click on an item (no drag), in the desktop's order: Shift first (a container's item only: into an open
+  // trade's offer, else the quick move), then Alt (a container's item: Move Up, ui/itemmenu.js), then Ctrl (the item's
+  // options), else the desktop's line about Ctrl (a finger's tap is handled at its lift, `up`: the browser may send no
+  // click after it)
   clickItem(ev) {
     const el = ev.target.closest(".inv-item");
     const up = this.lastUp;
     this.lastUp = null;
     if (!el || !up || up.item !== el._item) return;
-    if (up.ctrl && this.loot) this.loot.showOpts(el._item, el._at, el);   // (the desktop's Ctrl + click: the item's options)
-    else if (up.shift && this.trade?.open) this.trade.add(el._at, el._item);   // (a trade open: into the offer)
-    else if (up.shift) this.quickMove(el._at, el._item);
+    const at = el._at, inWin = at.kind === "window";
+    if (up.shift) {
+      if (this.trade?.open) this.trade.add(at, el._item);   // (a trade open: into the offer)
+      else this.quickMove(at, el._item);
+    } else if (up.ctrl && this.loot) this.loot.showOpts(el._item, at, el);   // (the desktop's Ctrl + click: the item's options)
+    else if (!up.ctrl) this.menu?.plainClick();
   }
   // what a tap does (one function: Client's rule, 2026-11-28): with a trade open, the item into our offer (a trade wins
   // over the depot: it is the window being used); with the depot open, the quick move; otherwise the item's sheet; two
@@ -455,7 +461,21 @@ export class Inventory {
     const it = id != null && this.s.world.items.get(id);
     if (!it) return;
     this.drag = { from: { kind: "ground", pos: it.pos }, item: { itemId: it.id, itemType: it.itemType, count: it.count ?? 1 },
-      x0: ev.clientX, y0: ev.clientY, moved: false, mods: { ctrl: ev.ctrlKey, shift: ev.shiftKey }, ground: true, pid: ev.pointerId };
+      x0: ev.clientX, y0: ev.clientY, moved: false, mods: { ctrl: ev.ctrlKey, shift: ev.shiftKey }, ground: true, pid: ev.pointerId,
+      touch: ev.pointerType === "touch" };
+  }
+  // a click on an item lying on the map, no drag: Ctrl (no Shift, no creature over it) is its options menu, as the
+  // desktop's (ui/itemmenu.js walks next to it first when it is far); a finger's tap on one within reach (not a corpse:
+  // its tap loots) is its sheet, with the rotate rows; the click that follows is no walk
+  groundClick(d, ev) {
+    if (!this.menu) return;
+    const creature = this.view.pickEntity?.(ev.clientX, ev.clientY, this.s.world.meId, 6);
+    if (creature != null && this.s.world.creatures.get(creature)?.health !== 0) return;
+    if (!d.touch && d.mods.ctrl && !d.mods.shift) { this.justDragged = true; this.menu.ground(d.item, d.from, ev.clientX, ev.clientY); return; }
+    if (d.touch && !this.view.isCorpse?.(d.item.itemId)) {
+      const me = this.s.walker?.predicted?.() || this.s.world.pos;
+      if (me && Math.hypot(me.x - d.from.pos.x, me.z - d.from.pos.z) <= OPEN_REACH) { this.justDragged = true; this.sheet.show(d.item, d.from); }
+    }
   }
   move(ev) {
     const d = this.drag;
@@ -480,10 +500,10 @@ export class Inventory {
     if (!d) return;
     clearTimeout(d.hold);
     if (!d.moved) {
-      if (d.ground) return;
+      if (d.ground) { this.groundClick(d, ev); return; }
       // a finger's tap: here, at the lift (after a swipe on a list the browser can drop the click that would follow it)
       if (d.touch) { this.tapItem(d.from, d.item); return; }
-      this.lastUp = { item: d.item, touch: false, shift: d.mods.shift, ctrl: d.mods.ctrl };
+      this.lastUp = { item: d.item, touch: false, shift: d.mods.shift, ctrl: d.mods.ctrl, alt: d.mods.alt };
       return;
     }
     d.ghost.remove();
@@ -514,10 +534,12 @@ export class Inventory {
     return null;
   }
   // ---- using: a right-click on an item (eat, drink, open a bag in a free window)
+  // (Ctrl + a right click on an item that is no container: its options, as the desktop's)
   rightClick(ev) {
     const el = ev.target.closest(".inv-item");
     if (!el) return;
     ev.preventDefault();
+    if (ev.ctrlKey && !ev.shiftKey && this.loot && !(this.items[String(el._item.itemType)]?.bag > 0)) { this.loot.showOpts(el._item, el._at, el); return; }
     this.use(el._at, el._item);
   }
   rightClickGround(ev) {
@@ -527,6 +549,7 @@ export class Inventory {
     const id = this.view.pickItem(ev.clientX, ev.clientY);
     const it = id != null && this.s.world.items.get(id);
     ev.preventDefault();
+    if (it && ev.ctrlKey && !ev.shiftKey && this.menu) { this.menu.ground({ itemId: it.id, itemType: it.itemType, count: it.count ?? 1 }, { kind: "ground", pos: it.pos }, ev.clientX, ev.clientY); return; }
     if (it) this.use({ kind: "ground", pos: it.pos }, { itemId: it.id, itemType: it.itemType });
   }
 }

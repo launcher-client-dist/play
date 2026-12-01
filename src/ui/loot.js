@@ -1,9 +1,9 @@
 // Loot All and the loot lists on the page (world/loot.js holds the rules and the words):
 // - the Loot All button under a loot window's cells (ui/inventory.js draws it and calls lootAll), and the keypad's +
 //   (the desktop's Loot All key);
-// - Ctrl + a click on an item: its options window (its name, the hint line); with Alt held, Add to / Remove from the
-//   Blacklist and the Whitelist, as the desktop's. A touch screen has no Ctrl or Alt: the item's sheet carries the two
-//   buttons (sheetButtons);
+// - Ctrl + a click on an item: its options window (its name, ui/itemmenu.js's rows and hint lines); with Alt held, Add
+//   to / Remove from the Blacklist and the Whitelist, as the desktop's. A touch screen has no Ctrl or Alt: the item's
+//   sheet carries the two buttons (sheetButtons);
 // - the Loot List window ("Loot Ignore List"): the two lists, each entry with its five rarity toggles, its icon and its
 //   remove button, and the game's three hint lines. The desktop opens it from its options menu; here a menu button
 //   (folded behind the menu on a phone) opens it;
@@ -109,16 +109,21 @@ export class LootUi {
     return d;
   }
 
-  // ---- the item options (Ctrl + click)
-  showOpts(item, at, anchor) {
+  // ---- the item options (Ctrl + click): its rows (ui/itemmenu.js adds the rotate rows and the hint lines)
+  // where it goes, as the desktop's: beside a slot, 20 px off on the side with more room (its middle 15 px above the
+  // slot's); for an item on the map (`ground`: its screen point), its lower left corner 40 px right of and 10 px above it
+  showOpts(item, at, anchor, ground = null) {
     this.optItem = { item, at };
     this.drawOpts();
     this.opts.hidden = false;
-    // beside the item, kept inside the world's element
     const r = this.root.getBoundingClientRect(), a = anchor?.getBoundingClientRect?.();
     const w = this.opts.offsetWidth, h = this.opts.offsetHeight;
-    let x = a ? a.left - r.left - w - 4 : (r.width - w) / 2, y = a ? a.top - r.top : (r.height - h) / 2;
-    if (x < 4) x = a ? a.right - r.left + 4 : 4;
+    let x = (r.width - w) / 2, y = (r.height - h) / 2;
+    if (a) {
+      const cx = (a.left + a.right) / 2 - r.left, cy = (a.top + a.bottom) / 2 - r.top;
+      x = cx < r.width / 2 ? a.right - r.left + 20 : a.left - r.left - 20 - w;
+      y = cy - 15 - h / 2;
+    } else if (ground) { x = ground.x - r.left + 40; y = ground.y - r.top - 10 - h; }
     x = Math.max(4, Math.min(x, r.width - w - 4));
     y = Math.max(4, Math.min(y, r.height - h - 4));
     this.opts.style.left = `${x}px`;
@@ -127,7 +132,7 @@ export class LootUi {
   closeOpts() { this.optItem = null; this.opts.hidden = true; }
   drawOpts() {
     if (!this.optItem) return;
-    const { item } = this.optItem, W = this.W, type = item.itemType;
+    const { item, at } = this.optItem, W = this.W, type = item.itemType;
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const head = el("div", "loot-opts-head");
     const x = el("button", "og-x"); x.type = "button"; x.title = "×"; x.onclick = () => this.closeOpts();
@@ -143,7 +148,9 @@ export class LootUi {
         rows.push(b);
       }
     }
-    rows.push(el("div", "loot-opts-tip", W.ItemHoldAlt));
+    if (this.menu) rows.push(...this.menu.rows(item, at));
+    const hints = this.menu ? this.menu.hints(item, at) : [W.ItemHoldAlt];
+    if (hints.length) rows.push(el("div", "loot-opts-tip", hints.join("\n")));
     this.opts.replaceChildren(...rows);
   }
   // add or remove an entry, with the game's line about it

@@ -69,7 +69,7 @@ import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { BossBar } from "./ui/bossbar.js";
-import { LootUi } from "./ui/loot.js";
+import { LootUi } from "./ui/loot.js"; import { ItemMenu } from "./ui/itemmenu.js";
 import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js"; import { keys } from "./world/hotkeys.js"; import { codeOfEvent } from "./world/keynames.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
@@ -468,6 +468,8 @@ async function play(cfg, ch) {
     // Loot List window; their lines as the central message
     window.__og.loot = new LootUi(root, s, inventory, { ui, lang: itemLang, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
       toast: (t) => fight?.toast(t) });
+    // the item options' rows and lines, Move Up, the books (ui/itemmenu.js, ui/book.js)
+    window.__og.itemMenu = new ItemMenu(root, view, s, inventory, window.__og.loot, { lang: itemLang, touch: TOUCH, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners }, words: () => bannedWords });
     // the Options window (ui/options.js): the gear and its key, Escape; the rows the page honours, the hotkeys
     window.__og.keys = keys();
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {

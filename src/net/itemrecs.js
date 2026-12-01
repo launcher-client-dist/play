@@ -92,4 +92,11 @@ export function lootContainerRequest(index, black = [], white = []) {
   return [TAG.LOOT_CONTAINER, w.done()];
 }
 
+// ---- the item options, books and move up (as the desktop sends them)
+export const TAG_ROTATE_ITEM = 74;
+const BIT31 = 0x80000000;
+// RotateItem (74): u32 id with bit 31 set for a turn to the right, P the item's place on the map
+export const rotateItemRequest = (id, right, pos) =>
+  [TAG_ROTATE_ITEM, new Writer().u32(right ? (id | BIT31) >>> 0 : id & 0x7fffffff).pos(pos).done()];
+
 export { Reader };

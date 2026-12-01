@@ -1,7 +1,9 @@
 // An item's sheet (a touch screen's long press, or a tap with no depot open): the item's name and count (a phone shows
 // no tooltip), the amount to move when it is a stack (the desktop's split: there it is typed while dragging), and what
 // to do with it: Use, the quick move to the other side when the depot is open, or "Choose where" (the next tap on a
-// slot, a window or the ground puts that amount there). The moves are the inventory's (ui/inventory.js); this only asks.
+// slot, a window or the ground puts that amount there); an item lying on the map within reach (a tap on it) has its
+// sheet too, with the desktop's rotate rows for a piece of furniture. The moves are the inventory's (ui/inventory.js);
+// this only asks.
 import { quickTarget } from "../world/depot.js";
 
 import { wordsFor } from "./words.js";
@@ -68,13 +70,16 @@ export class ItemSheet {
     const acts = document.createElement("div");
     acts.className = "item-sheet-acts";
     acts.append(b(W.use, () => { this.close(); inv.use(at, item); }));
-    const to = quickTarget(at, inv.s.world.windows);
+    const to = at.kind === "ground" ? null : quickTarget(at, inv.s.world.windows);
     if (to) {
       const toDepot = inv.s.world.windows.get(to.index)?.itemType === 180;
       acts.append(b(toDepot ? W.toDepot : W.toBag, () => { const n = this.amount; this.close(); inv.quickMove(at, item, n); }, "og-btn-gold"));
     }
     acts.append(b(W.where, () => this.choose()), b(W.close, () => this.close()));
     rows.push(acts);
+    // the desktop's menu rows for it (an item on the map that turns: Rotate Item Right / Left, ui/itemmenu.js)
+    const more = inv.menu?.sheetRows(item, at, () => this.close()) || [];
+    if (more.length) { const r = document.createElement("div"); r.className = "item-sheet-acts item-sheet-rotate"; r.append(...more); rows.push(r); }
     // the loot lists (a touch screen's way to the desktop's Ctrl + click and Alt: ui/loot.js)
     if (inv.loot) {
       const lists = document.createElement("div");
