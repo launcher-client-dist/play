@@ -11,10 +11,11 @@ export const N = BIGMAP.regions.n;
 export const LEVELS = 32;                       // a level is a layer index 0..32 (a cell's y + 16)
 export const WALK_REACH = 8;                    // chunks from the player's a click on the map may lie; past it: "Too far away."
 export const CLICK_GAP_MS = 250;                // between two walking clicks
-// The zoom: 0 the widest (a new map's), down to -2.5 the closest; the wheel moves it. At 0 a cell is H / 72 px (the
-// desktop: 10 px at 720 high, 12.5 at 900), and the closest is about 4.8 times that.
-export const ZOOM_MIN = -2.5, ZOOM_MAX = 0, ZOOM_STEP = 0.125;
-export const cellPx = (h, zoom) => (h / 72) / (1 + 0.317 * zoom);
+// The zoom: 0 a new map's, up to 1 the closest, down to -2.5 the widest; the wheel moves it (toward the player: closer).
+// At 0 a cell is H / 72 px (the desktop: 10 px at 720 high, 12.5 at 900); the closest is about 4.8 times that, the
+// widest about a third (the desktop's map size: its own zoom and the camera's, one linear scale).
+export const ZOOM_MIN = -2.5, ZOOM_MAX = 1, ZOOM_STEP = 0.125;
+export const cellPx = (h, zoom) => (h / 72) / (1 - 0.792 * zoom);
 export const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
 // the symbols in the New Notation window's grid: the sprites' order with 53 and 52 first (the desktop's window)
 export const SYMBOL_ORDER = [53, 52, ...BIGMAP.symbols.rects.map((_, i) => i).filter((i) => i !== 52 && i !== 53)];
@@ -64,8 +65,10 @@ export class Discovery {
 }
 
 // When the desktop discovers a chunk, from the player's moves (fed each frame): walking into another chunk discovers it
-// (fully when the player stands under its light cut); an arrival (the login, a teleport, a respawn: a jump) discovers
-// nothing; the game's level cut changing while the player stands under the chunk's light cut discovers it fully.
+// (fully when the player stands under its light cut); an arrival (the login, a teleport, a respawn: a jump) is no walk
+// into it; the game's level cut changing while the player stands under the chunk's light cut discovers it fully, an
+// arrival's too (the desktop, teleported onto open ground at the Caravan: that chunk found at once; onto a chunk with no
+// light cut: nothing).
 export const JUMP_CELLS = 4;
 export class DiscoveryTracker {
   constructor(discovery) { this.d = discovery; this.last = null; this.pos = null; this.cut = undefined; }
@@ -75,8 +78,8 @@ export class DiscoveryTracker {
     const [a, b] = chunkOfCell(pos.x, pos.z), jump = !this.pos || Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) > JUMP_CELLS;
     this.pos = { x: pos.x, z: pos.z };
     const under = pos.y < lightCut(a, b);
-    if (this.last == null || jump) { this.last = [a, b]; this.cut = cut; return; }
-    if (this.last[0] !== a || this.last[1] !== b) { this.last = [a, b]; this.d.discover(a, b, under); }
+    if (this.last == null || jump) this.last = [a, b];
+    else if (this.last[0] !== a || this.last[1] !== b) { this.last = [a, b]; this.d.discover(a, b, under); }
     if (cut !== this.cut) { this.cut = cut; if (under) this.d.discover(a, b, true); }
   }
 }

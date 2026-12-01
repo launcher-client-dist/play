@@ -252,8 +252,8 @@ export class BigMap {
         g.fillStyle = "#fff"; g.fillText(label, Math.round(x), Math.round(y + sh / 2 + 1));
       }
     }
-    // the player: the arrow, turned to where they face
-    if (this.me) {
+    // the player: the arrow, turned to where they face (on a found chunk only, as the desktop's)
+    if (this.me && found(this.me.x, this.me.z)) {
       const [x, y] = B.toScreen(v, this.me.x, this.me.z), r = BIGMAP.me.rects[1], sw = r[2] * 2, sh = r[3] * 2;
       g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(this.face + rot);
       g.drawImage(this.arrow, r[0], r[1], r[2], r[3], -sw / 2, -sh / 2, sw, sh);
@@ -276,9 +276,11 @@ export class BigMap {
     const cellAt = (ev) => { const v = this.view(); const [x, z] = B.toCell(v, ev.clientX - v.left, ev.clientY - v.top); return { x: Math.round(x), z: Math.round(z) }; };
     c.addEventListener("wheel", (ev) => {
       ev.preventDefault();
-      const n = Math.sign(ev.deltaY) * Math.max(1, Math.round(Math.abs(ev.deltaY) / 100));
+      const dy = ev.deltaY || ev.deltaX;   // (Shift and the wheel: a browser may turn it sideways)
+      if (!dy) return;
+      const n = Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100));
       if (ev.ctrlKey || ev.shiftKey) { this.setLevel(this.level - n, true); return; }
-      this.zoom = B.clampZoom(this.zoom + n * B.ZOOM_STEP);   // (the wheel toward the player: closer)
+      this.zoom = B.clampZoom(this.zoom - n * B.ZOOM_STEP);   // (the wheel toward the player: closer)
       this.dirty = true;
     }, { passive: false });
     const pts = new Map();
@@ -301,7 +303,7 @@ export class BigMap {
         const [p, q] = [...pts.values()], d = Math.hypot(p.x - q.x, p.y - q.y);
         // (a pinch apart zooms in: the zoom's level of a cell's size follows the fingers' spread)
         const want = B.cellPx(100, pinch.zoom) * (d / Math.max(1, pinch.d));
-        this.zoom = B.clampZoom((100 / 72 / want - 1) / 0.317);
+        this.zoom = B.clampZoom((1 - 100 / 72 / want) / 0.792);
         this.dirty = true; return;
       }
       if (ev.pointerType === "mouse") { const h = cellAt(ev); this.hover = h; this._posUi(h); this._hoverNote(ev); }
@@ -367,10 +369,10 @@ export class BigMap {
     const PAN = { w: 1, arrowup: 1, s: 1, arrowdown: 1, a: 1, arrowleft: 1, d: 1, arrowright: 1 };
     if (PAN[k] && !ev.ctrlKey) return;   // (the walk keys alone walk, as on the desktop)
     if (PAN[k] && ev.ctrlKey) { this.keys.add(k); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
-    if (k === "m" && !ev.ctrlKey && !ev.altKey) this.show(false);
-    else if (k === " ") { this.pan = null; this.dirty = true; }
+    if (k === "m" && !ev.ctrlKey && !ev.altKey) { this.show(false); ev.preventDefault(); }
+    else if (k === " ") { this.pan = null; this.dirty = true; ev.preventDefault(); }
     if (k === "shift" || k === "control") return;
-    ev.preventDefault(); ev.stopImmediatePropagation();   // (the window hotkeys wait while the map is open)
+    ev.stopImmediatePropagation();   // (the page's window hotkeys wait while the map is open; the browser's own keys still work)
   }
   _panKeys() {
     if (!this.keys.size) return;
