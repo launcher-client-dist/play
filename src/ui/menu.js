@@ -28,7 +28,7 @@ export const MENU_WORDS = {
     minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie" },
 };
 // the keys that open the same windows (shown in the tooltip after the name)
-export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I", overworld: "M" };
+export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I", overworld: "M", look: "O" };
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
 export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Interface_8"],   // (the auto-target key: the game's reticle)
   minimap: ["sprites", "Interface_9"] };   // (an atlas before the menu's own "minimap": the same desktop button in its sprites group)

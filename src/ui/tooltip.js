@@ -10,6 +10,7 @@
 import { itemTipLines, creatureLookLines, tipPlace, LookCache, LOOK_DWELL_MS } from "../world/look.js";
 import { lookItemRequest, lookCreatureRequest } from "../net/lookrecs.js";
 import { slotPos, windowPos, SLOT_X } from "../net/itemrecs.js";
+import { settings } from "../world/options.js";
 
 export const CARD_MS = 4000;   // a touch screen's look card stays this long (or until the next touch)
 const NOWHERE = { x: SLOT_X, y: 0, z: 0 };
@@ -42,6 +43,8 @@ export class Tooltips {
   // root: the world's element; s: the GameSession; view: view/scene.js's; items: the page's item table
   constructor(root, s, view, { items = {}, lang = "pt", touch = false, inventory = null, send = (rec) => s.conn?.send([rec]) } = {}) {
     Object.assign(this, { root, s, view, items, lang, touch, inventory });
+    this.opts = settings();
+    this.shift = false;
     this.looks = new LookCache(send);
     s.world.on((rec) => {
       this.looks.onRecord(rec);
@@ -77,8 +80,12 @@ export class Tooltips {
     // Alt: held, the look; the browser's own use of the key (its menu) is kept away
     addEventListener("keydown", (ev) => { if (ev.key === "Alt") { ev.preventDefault(); if (!this.alt) { this.alt = true; this.refreshWorld(); } } });
     addEventListener("keyup", (ev) => { if (ev.key === "Alt") { ev.preventDefault(); this.alt = false; this.refreshWorld(); } });
-    addEventListener("blur", () => { this.alt = false; this.hide(); });
+    addEventListener("blur", () => { this.alt = false; this.shift = false; this.hide(); });
+    // Shift held: the boxes when the Options keep them for Shift
+    const shift = (ev) => { if (ev.key === "Shift" && this.shift !== (ev.type === "keydown")) { this.shift = ev.type === "keydown"; this.redraw(); } };
+    addEventListener("keydown", shift); addEventListener("keyup", shift);
   }
+  shiftOnly() { return !this.touch && !!this.opts?.get("tooltipShift"); }
 
   // ---- the page's windows
   overDom(ev) {
@@ -138,7 +145,8 @@ export class Tooltips {
     const t = this.cur;
     if (!t) return;
     const lines = this.lines(t);
-    if (!lines.length) { this.box.hidden = true; return; }
+    // (the Options' "Hold shift to show tooltip": the box only while Shift is held)
+    if (!lines.length || (this.shiftOnly() && !this.shift)) { this.box.hidden = true; return; }
     renderLines(this.box, lines);
     this.box.hidden = false;
     this.follow(t.x, t.y);

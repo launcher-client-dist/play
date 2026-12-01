@@ -45,7 +45,7 @@ import { MarketWindow } from "./ui/market.js";
 import { MarketLink } from "./net/marketrecs.js";
 import { dockSideButtons } from "./ui/dock.js";
 import { feedbackLink } from "./ui/feedback.js";
-import { menuIcons, setLabel } from "./ui/menu.js";
+import { menuIcons } from "./ui/menu.js";
 import { CraftUse } from "./ui/craftuse.js";
 import { PropUse } from "./ui/propuse.js";
 import { taggedWellAt, LinksPack } from "./world/links.js";
@@ -70,6 +70,7 @@ import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { BossBar } from "./ui/bossbar.js";
 import { LootUi } from "./ui/loot.js";
+import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 
@@ -322,6 +323,7 @@ function updateBanner(why) {
 async function play(cfg, ch) {
   const log = (t) => console.log(t);
   const s = new GameSession(cfg, { log, lang: GAME_LANG });
+  const options = window.__og_options = settings();   // (world/options.js: kept in this browser)
   const social = new Social(s.world);   // (world/social.js: from the first record: the friends list comes with the login)
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
@@ -338,7 +340,7 @@ async function play(cfg, ch) {
   const root = $("#world");
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
-  const { view, grid, stream, cutAt, store, assetsBase } = await worldView(cfg, root);
+  const { view, grid, stream, cutAt, store, assetsBase, look, setLook, hasFull } = await worldView(cfg, root);
   portrait(root, view);
   // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
   // gate opened, a wall raised: world/livewalls.js)
@@ -369,7 +371,8 @@ async function play(cfg, ch) {
     window.__og.wake = holdScreen();
   }
   // the HUD and the chat in the game's pieces (the assets site's ui/); without them the plain line stays
-  let gameHud = null, uiFont = null, bigMap = null;
+  let gameHud = null, uiFont = null, bigMap = null, optUi = null, frameDt = 0;
+  if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
   const debug = new URLSearchParams(location.search).has("debug") || cfg.debug === true;
@@ -462,6 +465,12 @@ async function play(cfg, ch) {
     // Loot List window; their lines as the central message
     window.__og.loot = new LootUi(root, s, inventory, { ui, lang: itemLang, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
       toast: (t) => fight?.toast(t) });
+    // the Options window (ui/options.js): the gear and its key, Escape; the rows the page honours, the hotkeys
+    optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: null, lang: L, touch: TOUCH, hooks: {
+      has: (n) => (n === "look" ? hasFull : n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
+      look: () => look.mode, setLook, shadowsOff: () => options.get("shadowsOff") ?? TOUCH, setShadowsOff: (off) => view.setShadows?.(!off),
+      toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
+      escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
     window.__og.menuIcons = menuIcons(root, ui, L);
   }).catch((e) => console.warn("ui:", e.message));
@@ -479,7 +488,7 @@ async function play(cfg, ch) {
   // ---- input
   const held = new Set();
   // the camera under the mouse and the keys (ui/deskcam.js): right-drag turns it, Q/E turn it by eased 45-degree steps
-  const deskCam = window.__og.deskCam = new DeskCam(view.S).attach(view.canvas);
+  const deskCam = window.__og.deskCam = new DeskCam(view.S, options).attach(view.canvas);   // (the Options' camera speed and direction)
   const MOVE = { w: [1, 0], arrowup: [1, 0], s: [-1, 0], arrowdown: [-1, 0], d: [0, 1], arrowright: [0, 1], a: [0, -1], arrowleft: [0, -1] };
   const keyDir = () => {
     let f = 0, r = 0;
@@ -702,7 +711,7 @@ async function play(cfg, ch) {
     // the page walks only to a target the server confirmed (SetTarget): an attack refused (a protection zone, PvP off)
     // never moves us; while the answer is pending the chase waits, and its end stops the walk it started
     const w0 = s.world, pending = fight ? fight.pending() : false;
-    const tgt = chase && !w0.dead && w0.target != null ? w0.creatures.get(w0.target) : null;
+    const tgt = chase && !w0.dead && w0.target != null && !options.get("dontFollowOnAttack") ? w0.creatures.get(w0.target) : null;   // (the Options' "Disable Auto-follow target": no chase)
     const meNow = s.walker.predicted();
     if (chase && !pending && (!tgt || w0.dead || tgt.health === 0)) {
       chase = false;
@@ -760,7 +769,8 @@ async function play(cfg, ch) {
     if (now - lastStream > 500) { lastStream = now; stream(me); }
     if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
     bigMap?.tick(me, { cut: cutAt(me), covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, dir: s.walker.dir });
-    if (!bigMap?.open) view.frame(dt);   // (the big map open: the world is not drawn under it, as the desktop's cameras stop)
+    frameDt += dt;   // (the Options' FPS limit: a frame not drawn passes its time to the next drawn one)
+    if (!bigMap?.open && (!optUi || optUi.frame(now))) { view.frame(Math.min(0.25, frameDt)); frameDt = 0; }   // (the big map open: the world is not drawn under it, as the desktop's cameras stop)
     const where = `${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)}${s.conn.rtt != null ? `  ·  ${Math.round(s.conn.rtt)} ms` : ""}`;
     if (gameHud) {
       gameHud.update(w, me, { covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me") });
@@ -810,18 +820,13 @@ async function worldView(cfg, root) {
     }
     for (const c of grid.prune(p.x, p.z, r + 2)) view.dropChunk(c);
   };
-  const btn = root.querySelector(".look");
-  const label = () => setLabel(btn, look.mode === "full" ? T.lookLight : T.lookFull);
-  if (btn) {
-    btn.hidden = !full.size;
-    label();
-    btn.onclick = () => {
-      view.setLook(look.mode === "full" ? "simplified" : "full");
-      try { localStorage.setItem("og.look", look.mode); } catch { /* no storage */ }
-      label();
-      stream({ x: view.S.x, z: view.S.z });
-    };
-  }
+  // the look's switch: the Options window's quality (ui/options.js); the choice kept in this browser
+  const setLook = (m) => {
+    if (!full.size || (m !== "full" && m !== "simplified") || m === look.mode) return;
+    view.setLook(m);
+    try { localStorage.setItem("og.look", look.mode); } catch { /* no storage */ }
+    stream({ x: view.S.x, z: view.S.z });
+  };
   // a roof or a cave ceiling over a spot: what is above its head is cut (the game hides it near its character)
   const cutAt = (me) => {
     const cell = grid.cellAt(Math.round(me.x), Math.round(me.z));
@@ -829,7 +834,7 @@ async function worldView(cfg, root) {
     const over = cell && cell.cubes.some((c) => c.y - 1 > feet + 1.6);
     return over ? feet + 2.4 : 1000;
   };
-  return { view, grid, look, stream, cutAt, store, assetsBase };
+  return { view, grid, look, stream, cutAt, store, assetsBase, setLook, hasFull: full.size > 0 };
 }
 
 // A phone held upright: the game is made for a sideways screen (its camera shows ~6 cells across on a 390-px-wide one).

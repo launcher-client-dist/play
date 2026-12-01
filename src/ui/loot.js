@@ -10,8 +10,9 @@
 // - the server's "You looted ..." line and the lists' own lines show as the central message, as the desktop's.
 import { closeContainerRequest, lootContainerRequest } from "../net/itemrecs.js";
 import { RARITY_FRAME, RARITY_TEXT } from "../world/market.js";
-import { LootLists, MSG_LOOTED, LOOT_KEY, RARITIES, TOGGLE_KEYS, firstLootWindow, keyDecision, lootWords, fill,
+import { LootLists, MSG_LOOTED, LOOT_KEY, RARITIES, TOGGLE_KEYS, firstLootWindow, hasLootAll, keyDecision, lootWords, fill,
   lootedParts, readLooted, richParts } from "../world/loot.js";
+import { settings } from "../world/options.js";
 
 function safeStorage() {
   try { return globalThis.localStorage || null; } catch { return null; }
@@ -22,6 +23,7 @@ export class LootUi {
   // root: the world's element; s: the GameSession; inv: ui/inventory.js's; toast(parts | text): the central message
   constructor(root, s, inv, { ui = {}, lang = "pt", toolbar = null, touch = false, toast = () => {}, storage = safeStorage() } = {}) {
     Object.assign(this, { root, s, inv, ui, lang, touch, toast });
+    this.opts = settings();
     this.W = lootWords(lang);
     this.lists = new LootLists(storage, "");
     this.sent = [];   // (the tests read the requests sent)
@@ -70,6 +72,10 @@ export class LootUi {
       this.toast(lootedParts(looted, { lang: this.lang, name: (t) => this.inv.name(t), color: (r) => RARITY_TEXT[r] || RARITY_TEXT[0] }));
     }
     if (rec.type === "CloseContainer" || rec.type === "OpenContainer") this.closeOpts();
+    // the Options' "Auto-press Loot All": a loot window takes its loot at once, as its button would
+    if (rec.type === "OpenContainer" && this.opts?.get?.("autoPressLoot")) {
+      setTimeout(() => { const win = this.s.world.windows.get(rec.index); if (win && hasLootAll(win)) this.lootAll(rec.index); }, 0);
+    }
   }
   send(rec) { this.sent.push(rec); this.s.conn?.send([rec]); }
 

@@ -12,6 +12,10 @@ export const TURN_GAIN = 100;       // 2 * sensitivity (ASSUMED 50) degrees a se
 export const DECAY = 20;            // the speed decays like exp(-20 t)
 export const CLICK_SLOP = 4;        // pixels a right press may move and still be a click
 export const DEG_PER_PX = (TURN_GAIN * PX_TO_SPEED) / DECAY;   // 0.5
+// the Options' camera speed (0..100, 50 by default: the numbers above) -> the key steps a second and the drag's gain, as
+// the desktop's; 0 turns the drag off. Its "Invert camera direction" turns the drag the other way.
+export const stepRate = (sens) => Math.min(20, Math.max(5, 0.2 * sens));
+export const turnGain = (sens) => 2 * sens;
 
 const norm = (d) => ((d % 360) + 360) % 360;
 export const snap45 = (d) => norm(Math.round(d / 45) * 45);
@@ -19,8 +23,10 @@ const ease = (t) => t * t * (3 - 2 * t);   // (the desktop's curve is a function
 
 export class DeskCam {
   // S: the view's state ({yaw}); the caller drives frame(dt) (the page's loop), or start() runs its own
-  constructor(S) {
+  // opts: world/options.js's Options (the camera speed, the drag's direction), or none: the defaults
+  constructor(S, opts = null) {
     this.S = S;
+    this.opts = opts;
     this.vel = 0;            // the drag's turn speed
     this.step = null;        // {from, to, t}
     this.keys = new Set();   // "q" / "e" held
@@ -57,7 +63,7 @@ export class DeskCam {
     }
     if (this.step) {
       const st = this.step;
-      st.t = Math.min(1, st.t + STEP_RATE * dt);
+      st.t = Math.min(1, st.t + stepRate(this.sens()) * dt);
       // the shortest way, in the key's own direction
       this.S.yaw = norm(st.from + st.a * ease(st.t));
       if (st.t >= 1) { this.S.yaw = st.to; this.step = null; }
@@ -65,10 +71,11 @@ export class DeskCam {
     // (the slide integrated exactly over the frame, so a slow frame turns as far as many fast ones: the desktop's
     // per-frame update at 60 fps comes to the same)
     const k = 1 - Math.exp(-DECAY * dt);
-    if (Math.abs(this.vel) > 0.01) this.S.yaw = norm(this.S.yaw + (TURN_GAIN * this.vel * k) / DECAY);
+    if (Math.abs(this.vel) > 0.01) this.S.yaw = norm(this.S.yaw + (turnGain(this.sens()) * (this.opts?.get("invertScroll") ? -1 : 1) * this.vel * k) / DECAY);
     this.vel -= this.vel * k;
     if (Math.abs(this.vel) <= 0.01) this.vel = 0;
   }
+  sens() { const v = this.opts?.get("cameraSensitivity"); return Number.isFinite(v) ? v : 50; }
   get turning() { return !!this.step || this.vel !== 0; }
 
   // the page: the canvas's mouse, and a loop
