@@ -28,9 +28,16 @@ export const SUBPROTOCOL = "opengea.game.v1";
 // Offered only when the config says the server has it (`noticeSubprotocol`, off by default): no browser opens a socket
 // whose 101 echoes nothing it offered, or a list. One feature, one versioned token: a later one gets its own.
 export const NOTICE_SUBPROTOCOL = "og.notice.v1";
+// The "unstable connection" notices (net/unstable.js): offered with the notices, after them. The server prefers it over
+// og.notice.v1 and echoes it alone: it means the notices AND the unstable ones. Echoed og.notice.v1 = the notices only
+// (a server without the feature, which never sends them).
+export const UNSTABLE_SUBPROTOCOL = "og.unstable.v1";
 
 // the subprotocols the page offers
-export const subprotocols = (notice) => (notice ? [SUBPROTOCOL, NOTICE_SUBPROTOCOL] : [SUBPROTOCOL]);
+export const subprotocols = (notice) => (notice ? [SUBPROTOCOL, NOTICE_SUBPROTOCOL, UNSTABLE_SUBPROTOCOL] : [SUBPROTOCOL]);
+// what a 101's picked subprotocol agreed: {notices, unstable}
+export const agreed = (protocol) => ({ notices: protocol === NOTICE_SUBPROTOCOL || protocol === UNSTABLE_SUBPROTOCOL,
+  unstable: protocol === UNSTABLE_SUBPROTOCOL });
 
 // an OG notice (one TEXT message: a small JSON object with "og") -> the object, or null (not one: ignored)
 export function readNotice(text) {
@@ -79,7 +86,8 @@ export class Connection {
   constructor({ url, publicKey, onRecord = () => {}, onClose = () => {}, onFrame = null, log = () => {},
     WebSocketImpl = globalThis.WebSocket, secret = null, now = null, notice = false, onNotice = () => {} }) {
     Object.assign(this, { url, publicKey, onRecord, onClose, onFrame, log, WebSocketImpl, notice, onNotice });
-    this.notices = false;       // the server agreed to notices (its 101 picked NOTICE_SUBPROTOCOL)
+    this.notices = false;       // the server agreed to notices (its 101 picked NOTICE_SUBPROTOCOL or UNSTABLE_SUBPROTOCOL)
+    this.unstable = false;      // ... and to the unstable ones (UNSTABLE_SUBPROTOCOL)
     this._secret = secret;
     this._now = now;
     this.reader = new FrameReader();
@@ -98,6 +106,9 @@ export class Connection {
     this.lastHeard = performance.now();   // the last message from the server (anything)
   }
 
+  // the socket's bytes not sent yet (net/unstable.js: not drained for a while = the uplink is slow)
+  get buffered() { try { return !this.closed && this.ws ? this.ws.bufferedAmount || 0 : 0; } catch { return 0; } }
+
   // nothing heard for `ms` (a link to check: the tab came back into view)
   stale(ms = SILENT_MS) { return !this.closed && performance.now() - this.lastHeard > ms; }
 
@@ -111,8 +122,8 @@ export class Connection {
       let opened = false;
       ws.onopen = () => {
         opened = true;
-        this.notices = ws.protocol === NOTICE_SUBPROTOCOL;
-        if (this.notice) this.log(`notices ${this.notices ? "agreed" : "not agreed"} (the server picked ${ws.protocol || "nothing"})`);
+        ({ notices: this.notices, unstable: this.unstable } = agreed(ws.protocol));
+        if (this.notice) this.log(`notices ${this.notices ? "agreed" : "not agreed"}${this.unstable ? ", unstable too" : ""} (the server picked ${ws.protocol || "nothing"})`);
         this._handshake().then(resolve, (e) => { this._finish(`handshake: ${e.message}`); reject(e); });
       };
       ws.onmessage = (ev) => {

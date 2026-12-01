@@ -1,6 +1,7 @@
 // The page: the runtime config, the login, the world. Goal 1: show the world, walk and see.
 import { GameSession, gameLang } from "./client.js";
 import { Reconnector } from "./net/reconnect.js";
+import { unstableWords } from "./net/unstable.js";
 import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
 import { checkSignup } from "./net/signup.js";
@@ -89,6 +90,7 @@ const T = {
     connecting: "Conectando…", entering: "Entrando no mundo…", noConfig: "Em breve no navegador.",
     choose: "Escolha o personagem", leave: "Sair",
     ended: "Desconectado", again: "Entrar de novo", reconnecting: "Conexão perdida. Reconectando…", nextIn: "próxima tentativa em",
+    unstable: "Conexão instável", safe: "seguro",
     back: "Reconectado.", gaveUp: "Não foi possível reconectar.", tryAgain: "Tentar de novo", lookLight: "Visual leve", lookFull: "Visual completo", loading: "Carregando o mapa…", noRoute: "Sem caminho até lá",
     level: "Nv", floor: "Andar", surface: "Superfície", chatHint: "Enter: falar · #y gritar · *nome* privado",
     noMana: "Mana insuficiente.", notInPz: "Não é possível atacar aqui.",
@@ -101,6 +103,7 @@ const T = {
     connecting: "Connecting…", entering: "Entering the world…", noConfig: "Coming soon to the browser.",
     choose: "Choose a character", leave: "Leave",
     ended: "Disconnected", again: "Enter again", reconnecting: "Connection lost. Reconnecting…", nextIn: "next try in",
+    unstable: "Unstable connection", safe: "safe",
     back: "Reconnected.", gaveUp: "Could not reconnect.", tryAgain: "Try again", lookLight: "Light look", lookFull: "Full look", loading: "Loading the map…", noRoute: "No way there",
     level: "Lv", floor: "Floor", surface: "Surface", chatHint: "Enter: say · #y yell · *name* private",
     noMana: "Not enough mana.", notInPz: "You cannot attack here.",
@@ -113,6 +116,7 @@ const T = {
     connecting: "Conectando…", entering: "Entrando al mundo…", noConfig: "Pronto en el navegador.",
     choose: "Elige el personaje", leave: "Salir",
     ended: "Desconectado", again: "Entrar de nuevo", reconnecting: "Conexión perdida. Reconectando…", nextIn: "próximo intento en",
+    unstable: "Conexión inestable", safe: "seguro",
     back: "Reconectado.", gaveUp: "No se pudo reconectar.", tryAgain: "Intentar de nuevo", lookLight: "Aspecto ligero", lookFull: "Aspecto completo", loading: "Cargando el mapa…", noRoute: "No hay camino hasta allí",
     level: "Nv.", floor: "Piso", surface: "Superficie", chatHint: "Enter: hablar · #y gritar · *nombre* privado",
     noMana: "Maná insuficiente.", notInPz: "No puedes atacar aquí.",
@@ -702,6 +706,22 @@ async function play(cfg, ch) {
     };
   };
   watchEnd();
+  // "Conexão instável" (net/unstable.js): the server's hold notice or the page's own signs (late step answers, unsent
+  // bytes piling up); a light banner that covers nothing and takes no click. "seguro" only on the server's protected
+  // hold. The reconnect's banner, while it shows, says more: this one waits.
+  const unstableBanner = $("#unstable");
+  let unstableKey = "";
+  const drawUnstable = (now) => {
+    const v = s.unstableView(now);
+    const w = back.state === "up" ? unstableWords(v, T) : null;
+    const key = w ? `${w.text}|${w.safe || ""}` : "";
+    window.__og_unstable = { ...v, shown: !!w };
+    if (key === unstableKey) return;
+    unstableKey = key;
+    if (w) unstableBanner.replaceChildren(h("span", {}, w.text), ...(w.safe ? [h("span", { class: "unstable-safe" }, w.safe)] : []));
+    unstableBanner.hidden = !w;
+    console.log(w ? `unstable banner: ${key} (${v.source})` : "unstable banner: gone");
+  };
   // back into view, or online again: check the link at once (a hidden or frozen tab may have lost it silently)
   const checkLink = (why) => {
     if (back.state === "waiting") { back.now(); return; }
@@ -748,6 +768,7 @@ async function play(cfg, ch) {
     fishUi?.tick(now);
     houseWin.tick();
     s.walker.tick(now);
+    drawUnstable(now);
     const me = s.walker.predicted() || entered.pos;
     const w = s.world;
     // the creatures on our floor (one deck down or a cave under us stays out of the picture, as in the game)

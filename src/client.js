@@ -5,6 +5,7 @@ import { decodeServer, enterGameRequest, leaveGameRequest, recordName, speakRequ
 import { skillsHello } from "./net/skillrecs.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
+import { UnstableWatch } from "./net/unstable.js";
 import { World } from "./world/state.js";
 import { Walker } from "./world/walker.js";
 
@@ -52,6 +53,7 @@ export class GameSession {
     this.notices = [];      // the OG notices that came (only with `noticeSubprotocol` on and agreed)
     this.refused = null;    // a {"og": "refused", ...} notice: why the server refused the login
     this.onNotice = null;   // (notice) -> the page
+    this.unstable = new UnstableWatch();   // the "unstable connection" banner's model (net/unstable.js)
   }
 
   // the server's address and key from the runtime config; a character {login, password, name, id} (kept in memory
@@ -59,6 +61,7 @@ export class GameSession {
   async enter(ch, { timeoutMs = 30000 } = {}) {
     this._ch = ch;
     this._watchEnds();
+    this.unstable.reset();   // (a new link: the last one's hold is over, a lost "stable" with it)
     const key = await importServerKey(this.config.rsaModulus, this.config.rsaExponent || "AQAB");
     this.conn = await Connection.open({
       url: this.config.gameUrl, publicKey: key, WebSocketImpl: this.WebSocketImpl, log: this.log,
@@ -145,8 +148,17 @@ export class GameSession {
     this.notices.push(n);
     if (n.og === "refused") this.refused = n;
     if (n.og === "restart") this.restarting = true;
+    this.unstable.notice(n, typeof performance !== "undefined" ? performance.now() : Date.now());
     this.log(`notice: ${JSON.stringify(n)}`);
     if (this.onNotice) this.onNotice(n);
+  }
+
+  // The banner's state this frame (the page calls it from its frame): the server's word and the page's own signs (the
+  // oldest step waiting for its answer, the socket's unsent bytes). -> {show, safe, source}
+  unstableView(now) {
+    const w = this.walker, c = this.conn;
+    if (!c || c.closed) return this.unstable.view();
+    return this.unstable.tick(now, { waiting: w ? w.inFlight.length : 0, lastAnswer: w ? w.lastAnswer : null, buffered: c.buffered });
   }
 
   // One server record. Tolerant where the protocol allows it, loud where it does not:
