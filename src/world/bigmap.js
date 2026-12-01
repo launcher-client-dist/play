@@ -141,24 +141,28 @@ export function putNote(mem, { pos, title = "", text = "", symbol = 0, tracked =
 
 // ---- the long walk a click on the map starts (the desktop's map click walks all the way, a short route at a time):
 // each stretch is the page's own route to the destination when its cell is loaded, else to the cell nearest it that
-// can be reached around the player (the map loads as the player walks); it ends on arrival, when no stretch gets
-// nearer, or when the player's own move takes the walk over (a key, a click, a finger: another route on the follower).
+// can be reached around the player (the map loads as the player walks). A stretch that gets nearer is taken at once;
+// else a way round: every direction is routed and the end with the fewest steps plus the straight line left wins (the
+// desktop's own way round), away from where the walk already went. It ends on arrival, when six stretches in a row get
+// no nearer, or when the player's own move takes the walk over (a key, a click, a finger: another route on the follower).
 export const ARRIVE_CELLS = 0.6;
 export const NEXT_TO_CELLS = 3.5;
 export const STRETCH_CELLS = 24;       // the farthest a stretch aims past the map loaded (two chunks of the 5 x 5)
 export const MAX_STRETCHES = 400;
+export const MAX_FAILS = 6;            // stretches in a row that get no nearer
+export const TRAIL_CELLS = 4;          // a way round never ends this near where a stretch already ended
 export class MapWalk {
   // routeTo(from, {x, y, z}) -> {path, x, y, z} | null (the page's click route); follower: world/path.js's PathFollower;
   // corners(path) -> points; me() -> the player's drawn position; loaded(x, z) -> whether the map has that cell's chunk;
   // standY(x, z, nearY) -> a height one stands at in that cell (or null)
   constructor({ routeTo, follower, corners, me, loaded, standY }) {
     Object.assign(this, { routeTo, follower, corners, me, loaded, standY });
-    this.goal = null; this.stage = null; this.n = 0; this.best = Infinity; this.fails = 0;
+    this.goal = null; this.stage = null; this.n = 0; this.best = Infinity; this.fails = 0; this.trail = [];
     const prev = follower.onEnd;
     follower.onEnd = (why) => { prev?.(why); this._ended(why); };
   }
   get active() { return this.goal != null; }
-  go(t) { this.goal = { x: t.x, y: t.y, z: t.z }; this.n = 0; this.best = Infinity; this.fails = 0; this.stage = null; return this._next(); }
+  go(t) { this.goal = { x: t.x, y: t.y, z: t.z }; this.n = 0; this.best = Infinity; this.fails = 0; this.stage = null; this.trail = []; return this._next(); }
   stop() { const was = this.goal; this.goal = null; this.stage = null; if (was && this.follower.active && this.follower.goal === this._sg) this.follower.stop("map"); }
   // each frame: another route took the follower (the player's own click or key) -> the walk ends
   tick() {
@@ -177,30 +181,35 @@ export class MapWalk {
     if (!me || !g) return false;
     const d = Math.hypot(g.x - me.x, g.z - me.z);
     if (d < ARRIVE_CELLS || (this.n > 0 && d < NEXT_TO_CELLS && d >= this.best - 0.25)) { this.goal = null; return false; }
-    if (this.n > 0 && d >= this.best - 0.25 && ++this.fails > 3) { this.goal = null; return false; }
+    if (this.n > 0 && d >= this.best - 0.25 && ++this.fails > MAX_FAILS) { this.goal = null; return false; }
     if (d < this.best - 0.25) { this.best = d; this.fails = 0; }
     if (++this.n > MAX_STRETCHES) { this.goal = null; return false; }
+    this.trail.push({ x: me.x, z: me.z });
+    const near = (x, z) => this.trail.some((p) => Math.hypot(p.x - x, p.z - z) < TRAIL_CELLS);
+    const left = (r) => Math.hypot(g.x - r.x, g.z - r.z);
+    let best = null;
     for (const t of this._aims(me, g, d)) {
       const r = this.routeTo(me, t);
-      if (r && r.path.length) {
-        const pts = this.corners(r.path);
-        this.follower.go(pts);
-        this._sg = this.follower.goal;
-        this.stage = { x: r.x, z: r.z };
-        return true;
-      }
+      if (!r || !r.path.length) continue;
+      if (left(r) < d - 2 && left(r) < this.best - 0.25) { best = r; break; }   // (nearer than ever: taken at once)
+      if (near(r.x, r.z)) continue;
+      const score = r.path.length + left(r);
+      if (!best || score < best.score) best = { ...r, score };
     }
-    this.goal = null;
-    return false;
+    if (!best) { this.goal = null; return false; }
+    this.follower.go(this.corners(best.path));
+    this._sg = this.follower.goal;
+    this.stage = { x: best.x, z: best.z };
+    return true;
   }
   // where a stretch may aim: the destination itself when its chunk is loaded, else points toward it at most a stretch
-  // away (straight, then turned 30 and 60 degrees either way, nearer ones after)
+  // away (straight, then turned 30, 60, 90, 120 and 150 degrees either way, nearer ones after)
   *_aims(me, g, d) {
     const y = (x, z) => this.standY(x, z, g.y ?? me.y) ?? me.y;
     if (this.loaded(g.x, g.z) && d <= STRETCH_CELLS * 2) yield { x: Math.round(g.x), z: Math.round(g.z), y: y(g.x, g.z) };
     const ux = (g.x - me.x) / (d || 1), uz = (g.z - me.z) / (d || 1);
     for (const len of [Math.min(d, STRETCH_CELLS), Math.min(d, STRETCH_CELLS / 2), Math.min(d, 6)]) {
-      for (const deg of [0, 30, -30, 60, -60]) {
+      for (const deg of [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150]) {
         const r = (deg * Math.PI) / 180, vx = ux * Math.cos(r) - uz * Math.sin(r), vz = ux * Math.sin(r) + uz * Math.cos(r);
         const x = Math.round(me.x + vx * len), z = Math.round(me.z + vz * len);
         if (this.loaded(x, z)) yield { x, z, y: y(x, z) };
