@@ -551,6 +551,8 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .player-menu { position: absolute; z-index: 30; display: grid; gap: 3px; padding: 6px; min-width: 190px; font: var(--fs)/1.2 var(--font-long); }
 .player-menu-name { color: var(--gold); text-align: center; padding: 2px 0 4px; }
 .player-menu-row { justify-content: flex-start; } .player-menu-row.danger { color: #ff8a80; }
+/* a short screen (a phone sideways): the rows in two columns, so Follow, Report Player and Mute fit under the name */
+@media (max-height: 500px) { .player-menu { grid-template-columns: 1fr 1fr; } .player-menu-name { grid-column: 1 / -1; } }
 /* the Report Player window (ui/report.js), as the desktop's: a centred panel (about 400 px wide at 1600x900), its title
    bar, the reason's line and the text's box in a well, Send and Cancel under it, then "For more support:" and the
    community's link */
