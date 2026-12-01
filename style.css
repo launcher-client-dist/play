@@ -1818,12 +1818,12 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .opt-close { position: absolute; left: calc(2 * var(--px)); top: calc(2 * var(--px)); }
 :root.touch .opt-close { width: 32px; height: 32px; }
 .opt-nav { display: grid; align-content: start; gap: calc(2 * var(--px)); width: calc(118 * var(--px)); }
-.opt-nav .og-btn { width: 100%; box-sizing: border-box; white-space: nowrap; font: calc(var(--fs) + 2px)/1 var(--font-thick); min-height: calc(17 * var(--px)); }
+.opt-nav .og-btn { width: 100%; box-sizing: border-box; white-space: nowrap; font: var(--fs)/1 var(--font-long); min-height: calc(17 * var(--px)); padding: 0 calc(2 * var(--px)); }
 .opt-nav .og-btn.on, .opt-more .og-btn.on, .opt-hk-tabs .og-tab.on { color: #9aa6d8; filter: brightness(0.92); }
 .opt-fps { padding: calc(2 * var(--px)) calc(4 * var(--px)); color: var(--ink); white-space: pre; }
 .opt-body { display: flex; gap: calc(4 * var(--px)); align-items: flex-start; min-width: 0; }
 .opt-pane { display: grid; gap: calc(2 * var(--px)); width: calc(190 * var(--px)); max-width: 100%; align-content: start; }
-.opt-title { text-align: center; font: calc(var(--fs) + 2px)/1.2 var(--font-thick); color: var(--ink); padding-bottom: var(--px); white-space: nowrap; }
+.opt-title { text-align: center; font: var(--fs)/1.2 var(--font-long); color: var(--ink); padding-bottom: var(--px); white-space: nowrap; }
 .opt-row { display: flex; align-items: center; gap: calc(3 * var(--px)); min-height: calc(14 * var(--px)); padding: var(--px) calc(4 * var(--px));
   background: rgba(20, 19, 18, 0.85); box-shadow: inset 0 0 0 var(--px) #4a4846; cursor: pointer; }
 .opt-row .opt-label { flex: 1; }
@@ -1859,6 +1859,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 @media (max-width: 1000px) {
   .opt-win { grid-template-columns: 1fr; width: calc(100vw - 16px); }
   .opt-nav { width: auto; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 26px; }
+  .opt-nav .og-btn { white-space: normal; line-height: 1.1; }
   .opt-body { flex-direction: column; align-items: stretch; }
   .opt-pane, .opt-tips, .opt-hotkeys { width: auto; }
 }
