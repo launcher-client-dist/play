@@ -1749,7 +1749,8 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 
 /* ---- the big map (ui/bigmap.js): the desktop's Overworld map, over the whole window (the HUD under it, the central
    message over it). Measured on the desktop at 1600 x 900: the title over the top centre, the compass's words about
-   370 / 350 px from the centre, "Level:" on the left, "World Position:" under the bottom centre. ------------------------------------------------------------------------------------- */
+   370 / 350 px from the centre, "Level:" on the left, "World Position:" under the bottom centre, the "Tracked Notations"
+   side 296 px wide on the right. ------------------------------------------------------------------------------------- */
 .toolbar > .bigmap-button { order: 6; }
 .bigmap { position: fixed; inset: 0; z-index: 20; background: #160d0d; overflow: hidden; touch-action: none; user-select: none; }
 .bigmap.fade::after { content: ""; position: absolute; inset: 0; background: #000; pointer-events: none; animation: bigmap-fade 0.2s linear forwards; }
@@ -1772,12 +1773,36 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .bigmap-pos { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 6px 18px; background: rgba(10, 8, 8, 0.85); white-space: nowrap;
   font: var(--fs)/1.1 var(--font-long); pointer-events: none; }
 .bigmap-pos:empty { display: none; }
-/* a phone or a tablet: the same sheet, the level at the left */
+.bigmap-side { position: absolute; right: 22px; top: 12px; bottom: 22px; width: 296px; display: grid; grid-template-rows: auto auto 1fr auto; gap: 4px; z-index: 1; }
+.bigmap-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.bigmap-toggle { justify-content: space-between; gap: 6px; color: var(--ink); }
+.bigmap-list { overflow-y: auto; display: grid; align-content: start; gap: 2px; min-height: 0; }
+.bigmap-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left; font: 18px/1.1 var(--font-long); }
+.bigmap-row:hover { background: rgba(255, 255, 255, 0.08); }
+.bigmap-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bigmap-sym { display: inline-block; flex: none; background-repeat: no-repeat; image-rendering: pixelated; }
+.bigmap-hint { text-align: center; padding: 4px; background: rgba(10, 8, 30, 0.75); font: 18px/1.05 var(--font-long); }
+.bigmap-note { position: absolute; left: 50%; top: 124px; transform: translateX(-50%); z-index: 4; width: 276px; display: grid; gap: 6px; padding: 6px;
+  font: 18px/1.1 var(--font-long); }
+.bigmap-note-title { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px; }
+.bigmap-text { resize: none; height: 66px; }
+.bigmap-note-track { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+.bigmap-symbols { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; max-height: 58px; overflow-y: auto; }
+.bigmap-symbol { display: grid; place-items: center; height: 26px; padding: 0; border: 2px solid transparent; background: #2a2928; cursor: pointer; }
+.bigmap-symbol.on { border-color: #f4f1ea; }
+.bigmap-note-buttons { display: flex; justify-content: center; gap: 22px; }
+.bigmap-cancel { color: #ff8f7e; }
+/* a phone or a tablet: the same sheet, its side as a short strip at the bottom (the map keeps the middle), the level at the left */
 @media (max-width: 900px), (max-height: 500px) and (orientation: landscape) {
+  .bigmap-side { left: auto; right: 8px; top: auto; bottom: 8px; width: min(296px, calc(100% - 16px)); height: min(190px, 34%); }
   .bigmap-pos { bottom: auto; top: 52px; }
   .bigmap-level { left: 2px; }
   .bigmap-level-bar { height: min(236px, 34vh); }
   .bigmap-title { top: 8px; max-width: calc(100% - 190px); overflow: hidden; text-overflow: ellipsis; }
+  .bigmap-note { top: 50%; transform: translate(-50%, -50%); width: min(276px, calc(100% - 16px)); }
   .bigmap-bar { left: 8px; top: 8px; }
   .bigmap-close, .bigmap-opts-btn { width: 36px; height: 36px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .bigmap-side { width: 230px; height: calc(100% - 60px); }
 }

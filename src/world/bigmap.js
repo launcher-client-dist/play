@@ -1,6 +1,7 @@
 // The big map's rules (the desktop's Overworld map, M), without the DOM: which chunks the player has discovered and
 // when one is, which level it shows and how that level picks the map site's floor tiles, its zoom, a cell under the
-// pointer, and the long walk a click on the map starts (a short route at a time over the map loaded so far). ui/bigmap.js draws it.
+// pointer, the player's own notes (one per cell, kept with the character's other map notes in this browser), and the
+// long walk a click on the map starts (a short route at a time over the map loaded so far). ui/bigmap.js draws it.
 
 import { BIGMAP } from "./bigmap.data.js";
 
@@ -15,6 +16,9 @@ export const CLICK_GAP_MS = 250;                // between two walking clicks
 export const ZOOM_MIN = -2.5, ZOOM_MAX = 0, ZOOM_STEP = 0.125;
 export const cellPx = (h, zoom) => (h / 72) / (1 + 0.317 * zoom);
 export const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+// the symbols in the New Notation window's grid: the sprites' order with 53 and 52 first (the desktop's window)
+export const SYMBOL_ORDER = [53, 52, ...BIGMAP.symbols.rects.map((_, i) => i).filter((i) => i !== 52 && i !== 53)];
+export const SYMBOL_COUNT = BIGMAP.symbols.rects.length;
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 // a cell -> its chunk (16 x 16 cells; chunk 0 covers -8 .. 7)
@@ -115,6 +119,21 @@ export function toCell(v, sx, sy) {
 export function clampCentre(x, z) {
   const lo = C0 * CHUNK - 8, hi = (C0 + N) * CHUNK - 9;
   return [Math.max(lo, Math.min(hi, x)), Math.max(lo, Math.min(hi, z))];
+}
+
+// ---- the notes: the character's map notes (ui/talk.js keeps them per character in this browser, the NPCs' ones too):
+// {id: {title, text, pos: [x, y, z], symbol, tracked}}. The player's own: one per cell ("c<x>,<y>,<z>"); a quest's track
+// ("q<id>") is not edited from the map.
+export const noteId = (pos) => `c${pos.map((v) => Math.round(v)).join(",")}`;
+export const isQuestNote = (id) => String(id).startsWith("q");
+export const noteLabel = (n) => n.title || n.text || "";
+// a note added or replaced at its cell (the desktop: the same cell's note keeps its title and takes the new text, symbol
+// and track); -> the id
+export function putNote(mem, { pos, title = "", text = "", symbol = 0, tracked = true }) {
+  const id = noteId(pos), was = mem.notes.get(id);
+  const n = was ? { ...was, text, symbol, tracked } : { title, text, pos: pos.map((v) => Math.round(v)), symbol, tracked };
+  mem.addNote(id, n);
+  return id;
 }
 
 // ---- the long walk a click on the map starts (the desktop's map click walks all the way, a short route at a time):

@@ -5,6 +5,7 @@
 
 import { conditionRow, conditionState } from "../world/conditions.js";
 import { toSide } from "./sidecol.js";
+import { BIGMAP } from "../world/bigmap.data.js";
 
 const PX = 2;   // one sprite pixel on screen (the game's UI is drawn at whole multiples)
 
@@ -64,7 +65,8 @@ export function tileOf(x, z) {
   return { tx, ty, ix: px - tx * 256, iy: py - ty * 256, px, py };
 }
 
-const NOTE = "#ffd84a";   // a map note (the NPCs' marks)
+// the map notes' symbols (the desktop's map symbols: world/bigmap.data.js), drawn at the minimap's scale
+const SYMBOLS = typeof Image === "function" ? Object.assign(new Image(), { src: BIGMAP.symbols.atlas }) : null;
 const DOT = { me: "#ffffff", player: "#6ab0ff", npc: "#7ee07e", monster: "#ff5a4a", boss: "#ff9a2a", summon: "#c9a0ff", mount: "#bbbbbb" };
 
 export class Hud {
@@ -190,9 +192,11 @@ export class Hud {
   }
 
   setTarget(id) { this.targetId = id; }
-  // the map notes the NPCs gave this character ({id, title, pos: [x, y, z], symbol}: ui/talk.js keeps them): drawn on the
-  // minimap, at the frame's edge when farther than it shows (a pointer to them)
-  setNotes(notes) { this.notes = (notes || []).filter((n) => Array.isArray(n.pos)); this._lastMap = null; }
+  // the character's map notes ({id, title, pos: [x, y, z], symbol}: ui/talk.js keeps them): as the desktop's minimap,
+  // each one's symbol where it lies inside the minimap's square, only while the big map's "Tracks:" is on; the quests'
+  // tracks ("q<id>") only on the big map
+  setNotes(notes) { this.notes = (notes || []).filter((n) => Array.isArray(n.pos) && !String(n.id).startsWith("q")); this._lastMap = null; }
+  setNotesShown(on) { this.notesShown = !!on; this._lastMap = null; }
 
   // the condition row: [{key, tip}] in the row's order (each icon's tooltip: the game's line, the mouse over it)
   drawConditions(list) {
@@ -238,7 +242,7 @@ export class Hud {
     // the minimap (redrawn when the character moved a little, or a tile came in)
     if (!this.floors || !me) return;
     const floor = tileFloor(this.floors, me.y, covered);
-    const sig = `${floor}|${me.x.toFixed(1)}|${me.z.toFixed(1)}|${others.length}|${this.notes?.length || 0}`;
+    const sig = `${floor}|${me.x.toFixed(1)}|${me.z.toFixed(1)}|${others.length}|${this.notes?.length || 0}|${this.notesShown !== false}|${!!SYMBOLS?.complete}`;
     this.tx.set(this.floorEl, floor === "s" ? (this.T.surface || "Superfície") : `${this.T.floor || "Andar"} ${floor}`,
       { font: "ApogeaLong", scale: 2, color: white });
     if (sig === this._lastMap) return;
@@ -261,15 +265,11 @@ export class Hud {
       g.fillStyle = DOT[e.kind] || DOT.monster;
       g.fillRect(p.px - x0 - 1, p.py - y0 - 1, 2, 2);
     }
-    for (const n of this.notes || []) {
-      const p = tileOf(n.pos[0], n.pos[2]);
-      let x = p.px - x0, y = p.py - y0;
-      const inside = x >= 2 && y >= 2 && x <= N - 3 && y <= N - 3;
-      x = Math.max(2, Math.min(N - 3, x)); y = Math.max(2, Math.min(N - 3, y));
-      g.globalAlpha = inside ? 1 : 0.6;
-      g.fillStyle = "#000"; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 5, 5);
-      g.fillStyle = NOTE; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
-      g.globalAlpha = 1;
+    for (const n of this.notesShown === false ? [] : this.notes || []) {
+      const { px, py } = tileOf(n.pos[0], n.pos[2]), x = px - x0, y = py - y0;
+      const r = BIGMAP.symbols.rects[n.symbol] || BIGMAP.symbols.rects[0];
+      if (x < 0 || y < 0 || x >= N || y >= N || !SYMBOLS?.complete) continue;
+      g.drawImage(SYMBOLS, r[0], r[1], r[2], r[3], Math.round(x - r[2] / 2), Math.round(y - r[3] / 2), r[2], r[3]);
     }
     g.fillStyle = "#000"; g.fillRect(half - 2, half - 2, 4, 4);
     g.fillStyle = DOT.me; g.fillRect(half - 1, half - 1, 2, 2);
