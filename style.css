@@ -1233,7 +1233,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .dock > .menu-list { display: grid; grid-template-columns: auto auto; grid-auto-rows: 36px; column-gap: 8px; max-height: calc(100vh - 130px); }
-  #world:has(.hud-cond) .dock > .menu-list { max-height: calc(100vh - 130px - 30px); grid-auto-rows: 34px; }   /* (the condition row over the bars: 24 px icons, 6 px gaps; six rows of 34 px still fit) */
+  #world:has(.hud-cond) .dock > .menu-list { max-height: calc(100vh - 130px - 30px); grid-auto-rows: 30px; }   /* (the condition row over the bars: 24 px icons, 6 px gaps; seven rows of 30 px, Leave across both columns, still fit) */
   #world:has(.hud-cond) .dock .menu-list > *, #world:has(.hud-cond) .dock .menu-list > .menu-icon { min-height: 0; }
 }
 /* an upright phone: the list ends above the health and mana bars (its top 50 px under the column's, which is 180 px down;
