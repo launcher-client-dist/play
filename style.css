@@ -304,11 +304,11 @@ img, canvas { image-rendering: pixelated; }
 .banner .og-btn { min-height: calc(12 * var(--px)); }
 
 .banner.net { background: rgba(22, 34, 50, 0.92); border-color: var(--link); top: 64px; }   /* (the reconnect's banner: blue, not the reload's red) */
-/* "Conexão instável" (net/unstable.js): the reconnect banner's look, lighter; it covers nothing and takes no click */
-.banner.unstable { top: 64px; padding: 5px 14px; gap: 10px; pointer-events: none; background: rgba(46, 38, 16, 0.72);
-  border: 1px solid rgba(230, 180, 70, 0.75); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); color: #f3dfa8; }
+/* "Conexão instável" (net/unstable.js): the desktop's banner, one line on a dark amber box (a lighter cousin of the
+   reconnect's); it covers nothing and takes no click */
+.banner.unstable { top: 64px; padding: 4px 14px; gap: 0; pointer-events: none; background: rgba(31, 20, 5, 0.8); border: 0;
+  box-shadow: none; color: rgb(255, 224, 153); }
 @media (max-width: 520px) { .banner.unstable { left: 8px; transform: none; max-width: calc(100% - 150px); } }   /* (a phone upright: the minimap holds the top right) */
-.banner.unstable .unstable-safe { padding: 1px 8px; border-radius: 9px; background: rgba(70, 130, 70, 0.55); color: #dff3d6; }
 
 /* the inventory (ui/inventory.js): the HUD's bag button, the paper doll, the stats line, the bag windows, a drag */
 .inv-button { width: 44px; height: 44px; padding: 0; background-color: transparent; display: grid; place-items: center; }

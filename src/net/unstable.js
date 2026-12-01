@@ -58,5 +58,6 @@ export class UnstableWatch {
   }
 }
 
-// the banner's words: "Conexão instável" (+ "seguro" only on the server's protected hold); words: {unstable, safe}
-export const unstableWords = (v, words) => (v.show ? { text: words.unstable, safe: v.safe ? words.safe : null } : null);
+// the banner's line, as the desktop writes it: "Conexão instável", or "Conexão instável - seguro" on the server's protected
+// hold; words: {unstable, safe}. null: nothing shown
+export const unstableWords = (v, words) => (v.show ? (v.safe ? `${words.unstable} - ${words.safe}` : words.unstable) : null);

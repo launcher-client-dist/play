@@ -714,11 +714,11 @@ async function play(cfg, ch) {
   const drawUnstable = (now) => {
     const v = s.unstableView(now);
     const w = back.state === "up" ? unstableWords(v, T) : null;
-    const key = w ? `${w.text}|${w.safe || ""}` : "";
+    const key = w || "";
     window.__og_unstable = { ...v, shown: !!w };
     if (key === unstableKey) return;
     unstableKey = key;
-    if (w) unstableBanner.replaceChildren(h("span", {}, w.text), ...(w.safe ? [h("span", { class: "unstable-safe" }, w.safe)] : []));
+    if (w) unstableBanner.replaceChildren(h("span", {}, w));
     unstableBanner.hidden = !w;
     console.log(w ? `unstable banner: ${key} (${v.source})` : "unstable banner: gone");
   };
