@@ -14,6 +14,7 @@ import { TraitTree, fillText, lineEnds } from "../world/traits.js";
 import { unlockTrait, resetTraits, MSG_TRAITS_RESET, MSG_CANT_RESET_TRAITS, TRAIT_RESET_ITEM } from "../net/traitrecs.js";
 import { setBadge, isIconized } from "./menu.js";
 import { wordsFor } from "./words.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 
 export const COMPACT_QUERY = "(max-width: 767px), (max-height: 500px) and (orientation: landscape)";
 const LONG_PRESS_MS = 450;
@@ -96,8 +97,8 @@ export class TraitWindow {
     root.append(this.host);
     s.world.on((rec) => this.onRecord(rec));
     addEventListener("keydown", (ev) => {
-      if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if ((ev.key === "n" || ev.key === "N") && this.tree) { this.toggle(); ev.preventDefault(); }
+      if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
+      if (hotkeys().matches(ev, "openSkills") && this.tree) { this.toggle(); ev.preventDefault(); }
       else if (ev.key === "Escape" && this.open) { if (this.dialog) this.closeDialog(); else this.toggle(false); ev.preventDefault(); }
     });
     this.mq?.addEventListener?.("change", () => { if (this.open) this.build(); });

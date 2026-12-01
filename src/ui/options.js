@@ -6,6 +6,7 @@
 // browser at once. The words are the game's own (world/options.words.js).
 import { OPTION_WORDS } from "../world/options.words.js";
 import { ROWS, PANES, QUALITY_STEPS, rowsOf } from "../world/options.js";
+import { HotkeyList } from "./hotkeys.js";
 import { setLabel } from "./menu.js";
 
 export const optionWords = (lang) => OPTION_WORDS[lang] || OPTION_WORDS.en;
@@ -48,7 +49,7 @@ export class OptionsWindow {
     ];
     this.navB = new Map();
     for (const [k, label] of navRows) {
-      if (k === "hotkeys") continue;   // (the keys' list: the next piece)
+      if (k === "hotkeys" && touch) continue;   // (a touch screen has no keys to set)
       if (k === "loot" && !hooks.loot) continue;
       const b = mk("button", `og-btn opt-nav-${k}`, label);
       b.type = "button";
@@ -111,6 +112,10 @@ export class OptionsWindow {
         for (const r of rowsOf(p.id, this.hooks)) right.append(this.row(r));
         parts.push(right);
       }
+    } else if (this.pane === "hotkeys") {
+      this.hotkeys ||= new HotkeyList(this.keys, { lang: this.lang, words: W, say: this.hooks.toast });
+      parts.push(this.hotkeys.el);
+      this.hotkeys.draw();
     } else if (this.pane === "tips") {
       const p = mk("div", "opt-pane opt-tips og-well");
       p.append(mk("div", "opt-title og-outline", W.UIShortcuts || W.UIShowTips));
@@ -210,9 +215,10 @@ export function wireOptions({ root, s, opts, keys, lang = "pt", touch = false, h
   addEventListener("keydown", (ev) => {
     const t = ev.target;
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return;
-    if (ev.code === "KeyO" && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { win.toggle(); ev.preventDefault(); return; }
+    if (keys.matches(ev, "openOptions")) { win.toggle(); ev.preventDefault(); return; }
+    if (keys.matches(ev, "logout")) { hooks.leave?.(); ev.preventDefault(); return; }   // (Control + L by default: the browser's own Ctrl+L is kept from it)
     // Escape: the desktop's last use of it, when nothing else took it (an attack, a window): the Options window
-    if (ev.key === "Escape" && !ev.defaultPrevented && hooks.escapeFree?.() !== false) { win.toggle(); ev.preventDefault(); }
+    if (ev.key === "Escape" && !ev.defaultPrevented && !keys.capturing && hooks.escapeFree?.() !== false) { win.toggle(); ev.preventDefault(); }
   });
   // the FPS and ping line on the screen (Other Options' row)
   const line = document.createElement("div");

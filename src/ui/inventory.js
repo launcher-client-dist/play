@@ -20,6 +20,7 @@ import { revealScroll } from "./reveal.js";
 import { hasLootAll } from "../world/loot.js";
 import { toSide } from "./sidecol.js";
 import { isIconized } from "./menu.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 
 const PX = 2;          // a sprite pixel on the screen
 const CELL = 40;       // a slot's size in CSS pixels
@@ -144,7 +145,7 @@ export class Inventory {
     }
     addEventListener("keydown", (ev) => {
       if (ev.target instanceof HTMLInputElement) return;
-      if (ev.key === "i" || ev.key === "I") { this.toggle(); ev.preventDefault(); }
+      if (hotkeys().matches(ev, "openInventory")) { this.toggle(); ev.preventDefault(); }
     });
     // drags: from a slot or a window (pointerdown on an item), or from the ground (on the canvas over an item)
     for (const el of [this.panel, this.leftWins, this.depotPanel]) {

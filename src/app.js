@@ -70,7 +70,7 @@ import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { BossBar } from "./ui/bossbar.js";
 import { LootUi } from "./ui/loot.js";
-import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js";
+import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js"; import { keys } from "./world/hotkeys.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 
@@ -466,7 +466,8 @@ async function play(cfg, ch) {
     window.__og.loot = new LootUi(root, s, inventory, { ui, lang: itemLang, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
       toast: (t) => fight?.toast(t) });
     // the Options window (ui/options.js): the gear and its key, Escape; the rows the page honours, the hotkeys
-    optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: null, lang: L, touch: TOUCH, hooks: {
+    window.__og.keys = keys();
+    optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
       has: (n) => (n === "look" ? hasFull : n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
       look: () => look.mode, setLook, shadowsOff: () => options.get("shadowsOff") ?? TOUCH, setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
@@ -486,13 +487,16 @@ async function play(cfg, ch) {
   }
 
   // ---- input
-  const held = new Set();
+  const held = new Map(), spun = new Map();   // key codes held -> the move action / the camera's turn
   // the camera under the mouse and the keys (ui/deskcam.js): right-drag turns it, Q/E turn it by eased 45-degree steps
   const deskCam = window.__og.deskCam = new DeskCam(view.S, options).attach(view.canvas);   // (the Options' camera speed and direction)
-  const MOVE = { w: [1, 0], arrowup: [1, 0], s: [-1, 0], arrowdown: [-1, 0], d: [0, 1], arrowright: [0, 1], a: [0, -1], arrowleft: [0, -1] };
+  // the walk: the Move keys (world/hotkeys.js: W A S D by default) and the arrows (fixed, as on the desktop); held by code
+  const MOVE = { moveUp: [1, 0], moveDown: [-1, 0], moveRight: [0, 1], moveLeft: [0, -1] };
+  const ARROWS = { ArrowUp: "moveUp", ArrowDown: "moveDown", ArrowRight: "moveRight", ArrowLeft: "moveLeft" };
+  const moveOf = (ev) => ARROWS[ev.code] || Object.keys(MOVE).find((a) => keys().matches(ev, a)) || null;
   const keyDir = () => {
     let f = 0, r = 0;
-    for (const k of held) { const m = MOVE[k]; if (m) { f += m[0]; r += m[1]; } }
+    for (const a of new Set(held.values())) { const m = MOVE[a]; if (m) { f += m[0]; r += m[1]; } }
     if (!f && !r) return null;
     return keyDirection(f, r, view.S.yaw);
   };
@@ -502,11 +506,12 @@ async function play(cfg, ch) {
   addEventListener("keyup", (ev) => { if (ev.key === "Shift") setSlow(false); }, true);
   addEventListener("keydown", (ev) => {
     if (ev.target instanceof HTMLInputElement) return;
-    const k = ev.key.toLowerCase();
-    if (MOVE[k]) { held.add(k); follow.stop("keys"); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
-    deskCam.keyDown(k);
+    const a = moveOf(ev);
+    if (a) { held.set(ev.code, a); follow.stop("keys"); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
+    // the Spin Camera keys (Z / C by default): the camera's eased 45-degree steps
+    if (keys().matches(ev, "spinLeft")) { spun.set(ev.code, "q"); deskCam.keyDown("q"); } else if (keys().matches(ev, "spinRight")) { spun.set(ev.code, "e"); deskCam.keyDown("e"); }
   });
-  addEventListener("keyup", (ev) => { held.delete(ev.key.toLowerCase()); deskCam.keyUp(ev.key.toLowerCase()); });
+  addEventListener("keyup", (ev) => { held.delete(ev.code); if (spun.has(ev.code)) { deskCam.keyUp(spun.get(ev.code)); spun.delete(ev.code); } });
   // a touch device: a finger held or dragged on the world walks toward it (ui/touchwalk.js); a tap stays a tap
   // A finger held still on a creature shows its look in a card (the desktop's Alt and the mouse over it); a monster is
   // attacked too (the desktop's attack click, as before). A tap keeps its meaning (a player's menu, an NPC's talk, an attack).
@@ -542,7 +547,7 @@ async function play(cfg, ch) {
   // two fingers: pinch zooms, a twist turns the camera (snapped to the keys' 45-degree steps when they lift)
   window.__og.touchCam = TOUCH ? new TouchCam(view.canvas, view, { onTwoTap: (x, y) => point(x, y) }) : null;
   window.__og.onPlayerMenu = onPlayerMenu; window.__og.hasPlayerMenu = hasPlayerMenu;   // (test hooks: a menu registered from the tests)
-  addEventListener("blur", () => { held.clear(); deskCam.clearKeys(); setSlow(false); });
+  addEventListener("blur", () => { held.clear(); spun.clear(); deskCam.clearKeys(); setSlow(false); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) { held.clear(); follower.stop("hidden"); } });
   view.canvas.addEventListener("wheel", (ev) => {
     ev.preventDefault();

@@ -11,6 +11,7 @@ import { Writer } from "../net/bytes.js";
 
 import { wordsFor } from "./words.js";
 import { setBadge, isIconized } from "./menu.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 export const TAG_SPEND_STAT_POINT = 51;
 export const STAT = { health: 0, mana: 1, hpRegen: 2, mpRegen: 3, ability: 4, magic: 5, capacity: 6 };
 export const spendStatPoint = (index) => [TAG_SPEND_STAT_POINT, new Writer().u8(index).done()];
@@ -80,7 +81,7 @@ export class StatsSheet {
     root.append(this.el);
     addEventListener("keydown", (ev) => {
       if (ev.target instanceof HTMLInputElement) return;
-      if (ev.key === "k" || ev.key === "K") { this.toggle(); ev.preventDefault(); }
+      if (hotkeys().matches(ev, "openStats")) { this.toggle(); ev.preventDefault(); }
     });
     this.pending = new Map();   // a finger's points not yet confirmed: index -> n
     this.spent = null;          // the stats' spent points, last seen

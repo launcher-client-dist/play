@@ -16,6 +16,7 @@
 import { SPELLS, TABS, TAB_KEYS, OWN_TAB, SLOTS, COLOR, textsFor, tabGroups, tabOf, rowView, groupLine, casterOf } from "../world/spells.js";
 import { messageText } from "./chat.js";
 import { setBadge } from "./menu.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 
 export const COMPACT_QUERY = "(max-width: 767px), (max-height: 500px) and (orientation: landscape)";
 export const MSG = { justLearn: 40, cantLearn: 41, notSkilledToLearn: 80 };
@@ -68,8 +69,8 @@ export class SpellWindow {
     fight.onSlotHover = (i, at) => this.slotTip(i, at);
     s.world.on((rec) => this.onRecord(rec));
     addEventListener("keydown", (ev) => {
-      if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (ev.key === "j" || ev.key === "J") { this.toggle(); ev.preventDefault(); }
+      if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
+      if (hotkeys().matches(ev, "openAbilities")) { this.toggle(); ev.preventDefault(); }
       else if (ev.key === "Escape" && this.open) { this.toggle(false); ev.preventDefault(); }
     });
     this.mq?.addEventListener?.("change", () => { if (this.open) this.build(); });

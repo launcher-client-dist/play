@@ -6,6 +6,7 @@
 
 import { FEEDBACK_WORDS } from "./feedback.js";
 import { BIGMAP } from "../world/bigmap.data.js";
+import { keys } from "../world/hotkeys.js";
 
 // each button by its class -> the icon's key
 export const MENU_KEYS = {
@@ -27,8 +28,13 @@ export const MENU_WORDS = {
     depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
     minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie" },
 };
-// the keys that open the same windows (shown in the tooltip after the name)
-export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I", overworld: "M", look: "O" };
+// the keys that open the same windows (shown in the tooltip after the name): the player's own keys (world/hotkeys.js,
+// set in the Options), and the page's own fixed one (the professions)
+export const HOTKEY_ACTIONS = { stats: "openStats", traits: "openSkills", friends: "openVip", spells: "openAbilities", battle: "openBattle",
+  target: "autoTarget", minimap: "openMinimap", inventory: "openInventory", overworld: "openMap", look: "openOptions" };
+export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I",
+  overworld: "M", look: "O", skills: "Ctrl+G" };   // (the defaults; the page's own fixed one: the professions)
+export const hotkeyOf = (key) => (HOTKEY_ACTIONS[key] ? keys().label(HOTKEY_ACTIONS[key]) : HOTKEYS[key] || "");
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
 export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Interface_8"],   // (the auto-target key: the game's reticle)
   minimap: ["sprites", "Interface_9"] };   // (an atlas before the menu's own "minimap": the same desktop button in its sprites group)
@@ -72,7 +78,11 @@ export function spriteIcon(ui, name) {
 
 export const menuWords = (lang) => MENU_WORDS[lang] || MENU_WORDS.en;
 export const menuName = (key, lang) => menuWords(lang)[key] ?? key;
-export const tipFor = (key, name) => (HOTKEYS[key] ? `${name} (${HOTKEYS[key]})` : name);
+export const tipFor = (key, name) => { const k = hotkeyOf(key); return k ? `${name} (${k})` : name; };
+// every drawn button's tooltip again (a key set in the Options)
+export function refreshTips(root = typeof document !== "undefined" ? document : null) {
+  for (const b of root?.querySelectorAll?.("[data-menu]") || []) b.dataset.tip = tipFor(b.dataset.menu, b.getAttribute("aria-label") || b.dataset.menu);
+}
 export const isIconized = (b) => !!b?.dataset?.menu;
 
 const mk = (cls) => { const e = document.createElement("span"); e.className = cls; return e; };
@@ -125,6 +135,7 @@ export function iconize(b, key, iconFor, name) {
 // every menu button in the world's element -> its icon (ui: loadUi()'s, with icon(group, key)); -> how many were drawn
 export function menuIcons(root, ui, lang) {
   if (!ui?.icon || !ui.icon("menu", "menu")) return 0;   // (an assets site without the menu's icons: every button as before)
+  if (!root._tipsWatched) { root._tipsWatched = true; keys().on(() => refreshTips(root)); }
   let n = 0;
   for (const [cls, key] of Object.entries(MENU_KEYS)) {
     for (const b of root.querySelectorAll(`.${cls}`)) {

@@ -6,6 +6,7 @@ import { addFriend, removeFriend } from "../net/socialrecs.js";
 import { openChatTabRequest } from "../net/dialogrecs.js";
 
 import { wordsFor } from "./words.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 export const WORDS = {
   pt: { title: "Amigos", button: "Amigos (Y)", add: "Adicionar", name: "Nome", message: "Mensagem", remove: "Remover", none: "Nenhum amigo ainda." },
   en: { title: "Friends", button: "Friends (Y)", add: "Add", name: "Name", message: "Message", remove: "Remove", none: "No friends yet." },
@@ -31,7 +32,7 @@ export class FriendsPanel {
     root.append(this.el);
     addEventListener("keydown", (ev) => {
       if (ev.target instanceof HTMLInputElement) return;
-      if (ev.key === "y" || ev.key === "Y") { this.toggle(); ev.preventDefault(); }
+      if (hotkeys().matches(ev, "openVip")) { this.toggle(); ev.preventDefault(); }
     });
     social.on(() => { this.dirty = true; });
     this.picked = null;

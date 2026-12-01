@@ -14,6 +14,7 @@ import { tileOf } from "./hud.js";
 import { layerNear } from "../world/path.js";
 import { chunkOf, chunkKey } from "../vendor/cdata.js";
 import { Grid } from "../world/grid.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 
 const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 const DOT = { player: "#6ab0ff", npc: "#7ee07e", monster: "#ff5a4a", boss: "#ff9a2a", summon: "#c9a0ff", mount: "#bbbbbb" };
@@ -376,19 +377,19 @@ export class BigMap {
     const k = ev.key.toLowerCase();
     if (!this.open) {
       if (typing || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (k === "m") { this.show(true); ev.preventDefault(); ev.stopImmediatePropagation(); }
+      if (hotkeys().matches(ev, "openMap")) { this.show(true); ev.preventDefault(); ev.stopImmediatePropagation(); }
       return;
     }
     if (k === "escape") { if (!this.notePanel.hidden) this._closeNote(false); else this.show(false); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
     // typing in the note's fields: the letters are the field's (the page's walk keys and hotkeys do not see them)
     if (typing) { if (this.sheetEl.contains(t)) ev.stopImmediatePropagation(); return; }
-    const WALK = { w: 1, arrowup: 1, s: 1, arrowdown: 1, a: 1, arrowleft: 1, d: 1, arrowright: 1 };
-    if (WALK[k] && !ev.ctrlKey) return;   // (the walk keys alone walk, as on the desktop)
+    const walkKey = k.startsWith("arrow") || ["moveLeft", "moveUp", "moveRight", "moveDown"].some((a) => hotkeys().get(a)?.key && hotkeys().codeOf(a) === ev.code);
+    if (walkKey && !ev.ctrlKey) return;   // (the walk keys alone walk, as on the desktop)
     // (the desktop pans on Ctrl and its move keys; a browser keeps Ctrl+W (the tab's close) and Ctrl+S, Ctrl+A, Ctrl+D
     // for itself: the page pans on Ctrl and the arrows)
     if (k.startsWith("arrow") && ev.ctrlKey) { this.keys.add(k); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
-    if (WALK[k] && ev.ctrlKey) return;
-    if (k === "m" && !ev.ctrlKey && !ev.altKey) { this.show(false); ev.preventDefault(); }
+    if (walkKey && ev.ctrlKey) return;
+    if (hotkeys().matches(ev, "openMap")) { this.show(false); ev.preventDefault(); }
     else if (k === " ") { this.pan = null; this.dirty = true; ev.preventDefault(); }
     if (k === "shift" || k === "control") return;
     ev.stopImmediatePropagation();   // (the page's window hotkeys wait while the map is open; the browser's own keys still work)

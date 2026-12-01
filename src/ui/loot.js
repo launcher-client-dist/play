@@ -10,20 +10,21 @@
 // - the server's "You looted ..." line and the lists' own lines show as the central message, as the desktop's.
 import { closeContainerRequest, lootContainerRequest } from "../net/itemrecs.js";
 import { RARITY_FRAME, RARITY_TEXT } from "../world/market.js";
-import { LootLists, MSG_LOOTED, LOOT_KEY, RARITIES, TOGGLE_KEYS, firstLootWindow, hasLootAll, keyDecision, lootWords, fill,
+import { LootLists, MSG_LOOTED, RARITIES, TOGGLE_KEYS, firstLootWindow, hasLootAll, keyDecision, lootWords, fill,
   lootedParts, readLooted, richParts } from "../world/loot.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 import { settings } from "../world/options.js";
 
 function safeStorage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
-const typing = (t) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t?.isContentEditable;
 
 export class LootUi {
   // root: the world's element; s: the GameSession; inv: ui/inventory.js's; toast(parts | text): the central message
   constructor(root, s, inv, { ui = {}, lang = "pt", toolbar = null, touch = false, toast = () => {}, storage = safeStorage() } = {}) {
     Object.assign(this, { root, s, inv, ui, lang, touch, toast });
     this.opts = settings();
+    this.lootHeld = null;   // (the Loot All key's code while held)
     this.W = lootWords(lang);
     this.lists = new LootLists(storage, "");
     this.sent = [];   // (the tests read the requests sent)
@@ -56,10 +57,10 @@ export class LootUi {
     if (s.world.entered && s.world.me?.name) this.lists.use(LootLists.keyFor(s.world.me.name));
     addEventListener("keydown", (ev) => {
       if (ev.key === "Alt") { if (!this.alt) { this.alt = true; this.drawOpts(); } return; }
-      if (ev.code === LOOT_KEY && !typing(ev.target) && !ev.repeat) { ev.preventDefault(); this.keyLoot(); return; }
+      if (hotkeys().matches(ev, "lootAll")) { this.lootHeld = ev.code; if (!ev.repeat) { ev.preventDefault(); this.keyLoot(); } return; }
       if (ev.key === "Escape" && !this.opts.hidden) this.closeOpts();
     });
-    addEventListener("keyup", (ev) => { if (ev.key === "Alt" && this.alt) { this.alt = false; this.drawOpts(); } });
+    addEventListener("keyup", (ev) => { if (ev.code === this.lootHeld) this.lootHeld = null; if (ev.key === "Alt" && this.alt) { this.alt = false; this.drawOpts(); } });
     addEventListener("blur", () => { if (this.alt) { this.alt = false; this.drawOpts(); } });
     // a press anywhere outside the options window closes it
     addEventListener("pointerdown", (ev) => { if (!this.opts.hidden && !this.opts.contains(ev.target)) this.closeOpts(); }, true);
@@ -72,8 +73,9 @@ export class LootUi {
       this.toast(lootedParts(looted, { lang: this.lang, name: (t) => this.inv.name(t), color: (r) => RARITY_TEXT[r] || RARITY_TEXT[0] }));
     }
     if (rec.type === "CloseContainer" || rec.type === "OpenContainer") this.closeOpts();
-    // the Options' "Auto-press Loot All": a loot window takes its loot at once, as its button would
-    if (rec.type === "OpenContainer" && this.opts?.get?.("autoPressLoot")) {
+    // the Options' "Auto-press Loot All" (or the Loot All key held as it opens): a loot window takes its loot at once,
+    // as its button would
+    if (rec.type === "OpenContainer" && (this.opts?.get?.("autoPressLoot") || this.lootHeld)) {
       setTimeout(() => { const win = this.s.world.windows.get(rec.index); if (win && hasLootAll(win)) this.lootAll(rec.index); }, 0);
     }
   }

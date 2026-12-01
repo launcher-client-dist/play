@@ -6,6 +6,7 @@
 import { conditionRow, conditionState } from "../world/conditions.js";
 import { toSide } from "./sidecol.js";
 import { BIGMAP } from "../world/bigmap.data.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 
 const PX = 2;   // one sprite pixel on screen (the game's UI is drawn at whole multiples)
 
@@ -147,7 +148,7 @@ export class Hud {
       addEventListener("keydown", (ev) => {
         const t = ev.target;
         if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-        if ((ev.key === "p" || ev.key === "P") && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { this.showMap(!this.mapOpen); ev.preventDefault(); }
+        if (hotkeys().matches(ev, "openMinimap")) { this.showMap(!this.mapOpen); ev.preventDefault(); }
       });
     }
     let shown = true;

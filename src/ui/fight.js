@@ -8,6 +8,7 @@ import { ANIM, CLIP_OF, DAMAGE_OUTLINE, HEAL_RGB, QUIET_EFFECTS, attackRequest, 
 import { LONG_MS } from "./touchwalk.js";
 import { nineSlice } from "./hud.js";
 import { SPELLS, SpellBar, SLOTS } from "../world/spells.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 
 const MSG_NOT_ENOUGH_MANA = 60;   // (the client has no text for it: the page's own line)
 
@@ -56,9 +57,12 @@ export class Fight {
     s.world.on((rec) => this.hear(rec));
     addEventListener("keydown", (ev) => {
       if (ev.target instanceof HTMLInputElement) return;
-      if (ev.key === "Escape") { this.stop(); ev.preventDefault(); }
-      const n = /^[1-9]$/.test(ev.key) ? +ev.key : 0;
-      if (n) { this.castKey(n); ev.preventDefault(); }
+      // Escape (the desktop's fixed key) and the Cancel Attack key: the attack off; Escape only when there is one (else it
+      // is the next one's: a window's close, the Options)
+      const attacking = this.s.world.target != null || this.picked != null;
+      if ((ev.key === "Escape" && attacking) || hotkeys().matches(ev, "cancelAttack")) { this.stop(); ev.preventDefault(); return; }
+      // the Skill 1..9 keys: the bar's slots
+      for (let n = 1; n <= 9; n++) if (hotkeys().matches(ev, `castSpell${n}`)) { this.castKey(n); ev.preventDefault(); return; }
     });
   }
 

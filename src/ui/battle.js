@@ -12,6 +12,7 @@ import { healthBarColor } from "../world/fight.js";
 import { wordsFor } from "./words.js";
 import { toSide } from "./sidecol.js";
 import { nineSlice } from "./hud.js";
+import { keys as hotkeys } from "../world/hotkeys.js";
 
 // the desktop's own words (pt, en); es the page's
 export const WORDS = {
@@ -115,9 +116,10 @@ export class BattleList {
 
     addEventListener("keydown", (ev) => {
       if (typingIn(ev.target) || ev.altKey || ev.metaKey) return;
-      if ((ev.key === "b" || ev.key === "B") && !ev.ctrlKey) { this.toggle(); ev.preventDefault(); return; }
-      // Space (with Shift: from the nearest again; Ctrl changes nothing, as on the desktop); a focused button keeps no Space
-      if (ev.code === "Space" || ev.key === " ") { ev.preventDefault(); if (!ev.repeat) this.autoTarget(ev.shiftKey); }
+      if (hotkeys().matches(ev, "openBattle")) { this.toggle(); ev.preventDefault(); return; }
+      // the Auto Target key, Space (with Shift: from the nearest again; Ctrl changes nothing, as on the desktop); a focused
+      // button keeps no Space
+      if (hotkeys().matches(ev, "autoTarget")) { ev.preventDefault(); if (!ev.repeat) this.autoTarget(ev.shiftKey); }
     });
     addEventListener("keyup", (ev) => { if ((ev.code === "Space" || ev.key === " ") && !typingIn(ev.target)) ev.preventDefault(); });
 
