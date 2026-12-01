@@ -17,6 +17,7 @@ export const OPTION_DEFAULTS = {
   neverAttackMoving: false,   // swings held while walking (told to the server)
   dontFollowOnAttack: false,  // an attack does not walk to its target
   autoPressLoot: false,       // a corpse's window takes its loot as it opens
+  moveUpDrop: false,          // Move Up from the top bag drops the item at the feet (told to the server)
   invertScroll: false,        // the camera's drag turns the other way
   cameraSensitivity: 50,      // the camera's turn speed (0: the drag does not turn it)
   showFpsPing: false,         // the FPS and ping line on the screen
@@ -75,12 +76,12 @@ function clamp(k, x) {
 let shared = null;
 export const settings = () => (shared ||= new Options());
 
-// the desktop's byte from the options (its Move Up drop is not on the page: off)
+// the desktop's byte from the options
 export function optionsByte(v, typing = false) {
-  return (v.neverAttackMoving ? 0 : OPT_ATTACK_MOVING) | (typing ? OPT_TYPING : 0) | (v.blockDMs ? OPT_NO_DMS : 0);
+  return (v.neverAttackMoving ? 0 : OPT_ATTACK_MOVING) | (v.moveUpDrop ? OPT_MOVE_UP_DROP : 0) | (typing ? OPT_TYPING : 0) | (v.blockDMs ? OPT_NO_DMS : 0);
 }
 // the options that the server is told of when they change
-export const SENT_OPTIONS = new Set(["neverAttackMoving", "blockDMs"]);
+export const SENT_OPTIONS = new Set(["neverAttackMoving", "moveUpDrop", "blockDMs"]);
 // ClientOptions (80): the byte
 export const clientOptionsRequest = (byte) => [CLIENT_OPTIONS_TAG, Uint8Array.of(byte & 0xff)];
 
@@ -135,7 +136,7 @@ export const ROWS = {
     toggle("neverAttackMoving", "UINeverAttackMoving", "neverAttackMoving"),
     toggle("dontFollowOnAttack", "UINeverAttackFollow", "dontFollowOnAttack"),
     toggle("autoPressLoot", "UIAutoLootPress", "autoPressLoot", { needs: "loot" }),
-    { id: "moveUpDrop", text: "UIMoveUpDrop", skip: "the page has no Move Up (Alt + click on an item)" },
+    toggle("moveUpDrop", "UIMoveUpDrop", "moveUpDrop", { needs: "mouse" }),   // (Move Up is a mouse's Alt + click)
     { id: "spellAim", text: "UIDisableSpellAim", skip: "the page has no spell aiming" },
   ],
   other: [

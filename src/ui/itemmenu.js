@@ -12,7 +12,7 @@
 // - a touch screen: the item's sheet carries the rotate rows; a tap on an item lying within reach opens its sheet.
 // The book window (ItemText) is ui/book.js's.
 import { itemOptWords, hintLines, canRotate, OPEN_REACH, MENU_REACH } from "../world/itemopts.js";
-import { rotateItemRequest } from "../net/itemrecs.js";
+import { rotateItemRequest, moveItemUpRequest, windowPos } from "../net/itemrecs.js";
 import { BookWindow } from "./book.js";
 import { settings } from "../world/options.js";
 
@@ -55,6 +55,13 @@ export class ItemMenu {
     return rec;
   }
 
+  // ---- move up: an item in a container window (the equipment and the ground have none)
+  moveUp(at, item) {
+    if (at?.kind !== "window") return null;
+    const rec = moveItemUpRequest(windowPos(at.index, at.slot), item.itemId);
+    this.send(rec);
+    return rec;
+  }
   // a plain click on an item: the desktop's line about Ctrl
   plainClick() { this.say(this.W.ControlForItemOptions); }
 

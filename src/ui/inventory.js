@@ -415,7 +415,8 @@ export class Inventory {
     if (up.shift) {
       if (this.trade?.open) this.trade.add(at, el._item);   // (a trade open: into the offer)
       else this.quickMove(at, el._item);
-    } else if (up.ctrl && this.loot) this.loot.showOpts(el._item, at, el);   // (the desktop's Ctrl + click: the item's options)
+    } else if (up.alt) this.menu?.moveUp(at, el._item);
+    else if (up.ctrl && this.loot) this.loot.showOpts(el._item, at, el);   // (the desktop's Ctrl + click: the item's options)
     else if (!up.ctrl) this.menu?.plainClick();
   }
   // what a tap does (one function: Client's rule, 2026-11-28): with a trade open, the item into our offer (a trade wins
