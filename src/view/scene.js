@@ -10,12 +10,28 @@ import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
 import { splitParts, crosses } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } from "./levels.js";
+import { lightTarget, sunTravel, easeColors, pageScale } from "./light.js";
 import { yawFor, turnToward, wantedFacing, smoothSpeed, TURN_RATE, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
+// The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
+// 18 cells there, plus the casters beside it), SHADOW_MAP texels a side (~0.023 cell a texel: the desktop's edges at its
+// default quality are soft, ~3-4 screen pixels, with no texel steps), the light's eye SHADOW_BACK cells up the sun's ray
+const SHADOW_MAP = 2048, SHADOW_HALF = 24, SHADOW_BACK = 60;
+// the page's shadow strength outdoors (the desktop's 0.8 is in its linear light; the page lights in the textures' own
+// values: measured on the same paving at noon, the desktop's shade is 0.58 / 0.64 / 0.76 of its sunlit part)
+const SHADOW_PAGE = 1.0;
+// The page's lights at the desktop's noon (with the render file): the sky (hemisphere, its ground colour the page's
+// earlier 0x8a929c share of it) and the sun, both at intensity pi (three's lambert: the texture times the light), split
+// so a top in the shade and one in the sun (the sun 0.766 up at noon) are the desktop's measured shares of the texture
+// (on its street at noon: 0.63 / 0.70 / 0.74 in the shade, 1.08 / 1.10 / 0.99 in the sun; its sky bluer than its
+// sun). Other hours and covers move each by the desktop's own colours, as fractions of their noon value
+// (view/light.js pageScale).
+const PAGE_SKY = [0.63, 0.70, 0.74], PAGE_LIT = [1.08, 1.10, 0.99], PAGE_GROUND_K = [0.541, 0.573, 0.612], NOON_UP = 0.766;
+const PAGE_SUN = PAGE_SKY.map((v, i) => (PAGE_LIT[i] - v) / NOON_UP);
 const KIND_RGB = {
   grass: "#6aa84f", dirt: "#8c6a43", sand: "#dccb86", rock: "#8a8378", paved: "#b9b4a2", wood: "#9a6b3c", snow: "#eef2f6",
   lava: "#f07020", other: "#a49c88", slopeN: "#a58a62", slopeE: "#a58a62", slopeS: "#a58a62", slopeW: "#a58a62",
@@ -31,7 +47,8 @@ const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
 //        actors: the actors' AssetStore or null}
 // render: the WebGL context's options, fixed at its making (ui/device.js renderOptions: {pixelRatio, antialias,
 //        preserveDrawingBuffer}); none: a desktop's, as always
-export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {} }) {
+// shadows: the sun's shadows on (a desktop's default) or off (a phone's); the render file (look.render) must be there too
+export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {}, shadows = true }) {
   const renderer = new THREE.WebGLRenderer({ antialias: render.antialias ?? true, preserveDrawingBuffer: render.preserveDrawingBuffer ?? true });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setPixelRatio(render.pixelRatio ?? Math.min(2, window.devicePixelRatio || 1));
@@ -42,10 +59,28 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0d11");
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 600);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a929c, 0.62 * Math.PI));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a929c, 0.62 * Math.PI);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 0.5 * Math.PI);
   sun.position.set(0.35, 0.9, 0.5);
-  scene.add(sun);
+  scene.add(sun, sun.target);
+  // ---- the desktop's sun and shadows (view/light.js), when the assets site has the render file ---------------------
+  const rdoc = look.render || null;
+  const noCast = new Set((rdoc && rdoc.shadows && rdoc.shadows.noCast) || []);
+  const sunState = { hour: null, cave: 0, shadows: !!(rdoc && shadows), travel: [0, -1, 0], strength: 0.8 };
+  if (rdoc) {
+    renderer.shadowMap.enabled = sunState.shadows;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    sun.castShadow = sunState.shadows;
+    const sh = sun.shadow;
+    sh.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+    sh.camera.left = sh.camera.bottom = -SHADOW_HALF;
+    sh.camera.right = sh.camera.top = SHADOW_HALF;
+    sh.camera.near = 1;
+    sh.camera.far = 2 * SHADOW_BACK;
+    sh.bias = -0.0004;
+    sh.normalBias = 0.02;
+  }
   const world = new THREE.Group();
   world.scale.z = -1;   // game axes: x east, y up, z north
   scene.add(world);
@@ -85,6 +120,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const modelMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 
   const S = { x: 0, y: 0, z: 0, yaw: 0, zoom: 1 };
+  // a mesh of the light look: it takes the sun's shadow and, unless water, casts one (with the render file only)
+  const shade = (m, cast) => { m.castShadow = !!rdoc && cast; m.receiveShadow = !!rdoc; return m; };
 
   // ---- ground --------------------------------------------------------------------------------------------------------
   const meshes = new Map();   // chunk key -> Object3D
@@ -98,7 +135,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       geo.setAttribute("color", new THREE.BufferAttribute(p.color.array, 4, true));
       geo.setIndex(new THREE.BufferAttribute(p.index.array, 1));
       geo.computeBoundingSphere();
-      grp.add(new THREE.Mesh(geo, p.material === "water" ? waterMat : groundMat));
+      grp.add(shade(new THREE.Mesh(geo, p.material === "water" ? waterMat : groundMat), p.material !== "water"));
     }
     return grp;
   }
@@ -141,13 +178,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
-      grp.add(new THREE.Mesh(geo, groundMat));
+      grp.add(shade(new THREE.Mesh(geo, groundMat), true));
     }
     if (WP.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(WP, 3));
       geo.computeVertexNormals();
-      grp.add(new THREE.Mesh(geo, waterC));
+      grp.add(shade(new THREE.Mesh(geo, waterC), false));
     }
     return grp;
   }
@@ -251,7 +288,18 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const url = look.store.chunkUrl(key);
     const g = await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
     const crowns = [];
-    g.scene.traverse((n) => { if (n.isMesh) { const crown = n.material.name === "crown"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, texOf(g, n.material)); if (crown) crowns.push(n); } });
+    g.scene.traverse((n) => {
+      if (!n.isMesh) return;
+      const crown = n.material.name === "crown", tex = texOf(g, n.material), water = n.material.name === "water";
+      n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex);
+      if (crown) crowns.push(n);
+      // (the desktop's casters: every texture whose shader has a caster pass and whose renderers cast; the water never;
+      // the grass cards are the page's stand-ins for the desktop's grass, which it grows itself: they cast none)
+      n.castShadow = !!rdoc && !water && !noCast.has(tex) && shadingOf(shading, tex).kind !== "grass";
+      // (the desktop's water shows its sun shadows only faintly: measured at the docks, a pier's shadow on the water
+      // is 0.94-0.99 of the open water's colour, against 0.58-0.76 on paving; the page's water takes none)
+      n.receiveShadow = !!rdoc && !water;
+    });
     g.scene.userData.parts = crowns.flatMap(splitHideable);
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
@@ -275,6 +323,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       g2.setIndex(new THREE.BufferAttribute(ix, 1));
       const m = new THREE.Mesh(g2, n.material);
       m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
+      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender;
       parent.add(m);
       out.push({ mesh: m, lo: p.lo, hi: p.hi });
     }
@@ -442,6 +491,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         tints.push(tinted(out, saved.map((c, i) => (e.colors && e.colors.length === 5 ? e.colors[i] : c))));
       }
       n.material = out;
+      n.castShadow = n.receiveShadow = !!rdoc;   // (the desktop's bodies cast and take shadows)
     });
     const mixer = new THREE.AnimationMixer(root);
     const acts = {};
@@ -579,6 +629,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       Promise.resolve(model(e.actorType)).then((m) => {
         if (!m || it.look !== want || !ents.has(id)) return;
         const mesh = new THREE.Mesh(m.geo, modelMat);
+        mesh.castShadow = mesh.receiveShadow = !!rdoc;
         mesh.scale.set(...m.scale);
         mesh.position.set(...(m.translation || [0, 0, 0]));
         it.grp.remove(it.body);
@@ -780,6 +831,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
   function frame(dt) {
+    lightNow.dt = dt;
     const k = 1 - Math.exp(-dt * 14);
     const barK = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / (host.clientHeight || 600);   // (a bar's screen pixels -> its sprite scale)
     floorBudget = 2;
@@ -829,6 +881,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (tg) targetMesh.position.set(tg.shown.x, tg.shown.y - STAND + 0.05, tg.shown.z);
     fxFrame(dt);
     placeCamera();
+    placeSun();
     placeHole();
     hideFrame();
     if (shading) {   // the desktop's hidden level eases toward its target; the block level is set at once
@@ -840,6 +893,39 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     renderer.render(scene, camera);
   }
+
+  // The sun at the game's hour (view/light.js): its direction, the shadow's strength (outdoors 0.8, under a cover 1), and
+  // the shadow camera on the character, moved in whole texels along the light's own axes (the desktop's stable fit:
+  // the edges do not crawl while walking). Three's light shines from its position toward its target (z mirrored).
+  const _lx = new THREE.Vector3(), _ly = new THREE.Vector3(), _lz = new THREE.Vector3(), _ctr = new THREE.Vector3();
+  function placeSun() {
+    if (!rdoc) return;
+    const t = lightTarget(rdoc.light, sunState.hour, sunState.cave);
+    const d = sunTravel(t.euler[0], t.euler[1]);
+    sunState.travel = d;
+    sunState.strength = t.shadow;
+    _lz.set(d[0], d[1], -d[2]).normalize();                   // (three's axes)
+    _lx.set(0, 1, 0).cross(_lz).normalize();
+    _ly.copy(_lz).cross(_lx).normalize();
+    const texel = (2 * SHADOW_HALF) / SHADOW_MAP;
+    _ctr.set(S.x, S.y, -S.z);
+    const a = Math.round(_ctr.dot(_lx) / texel) * texel, b = Math.round(_ctr.dot(_ly) / texel) * texel, c = _ctr.dot(_lz);
+    _ctr.copy(_lx).multiplyScalar(a).addScaledVector(_ly, b).addScaledVector(_lz, c);
+    sun.target.position.copy(_ctr);
+    sun.position.copy(_ctr).addScaledVector(_lz, -SHADOW_BACK);
+    sun.shadow.intensity = Math.min(1, SHADOW_PAGE * t.shadow / rdoc.light.shadow.outdoor);
+    // the colours eased toward the hour's (and the cover's) as the desktop's lighting step does
+    lightNow.colors = easeColors(lightNow.colors, t.colors, lightNow.dt, rdoc.light.speed);
+    const day = rdoc.light.day, lc = lightNow.colors;
+    const sky = pageScale(lc[0], day[0]), eq = pageScale(lc[1], day[1]), sn = pageScale(lc[3], day[3]);
+    hemi.color.setRGB(PAGE_SKY[0] * sky[0], PAGE_SKY[1] * sky[1], PAGE_SKY[2] * sky[2]);
+    hemi.groundColor.setRGB(PAGE_SKY[0] * PAGE_GROUND_K[0] * eq[0], PAGE_SKY[1] * PAGE_GROUND_K[1] * eq[1], PAGE_SKY[2] * PAGE_GROUND_K[2] * eq[2]);
+    sun.color.setRGB(PAGE_SUN[0] * sn[0], PAGE_SUN[1] * sn[1], PAGE_SUN[2] * sn[2]);
+    // (without the shadows, a cover's ceiling cannot darken what is under it: its sun is taken away instead)
+    if (!sunState.shadows && sunState.cave) sun.color.setRGB(0, 0, 0);
+  }
+  const lightNow = { colors: null, dt: 0 };
+  if (rdoc) { hemi.intensity = Math.PI; sun.intensity = Math.PI; }
 
   // the click target on the ground: screen point -> {x, y, z} in game cells, or null
   const ray = new THREE.Raycaster();
@@ -1077,7 +1163,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     cutNow: () => (shading ? lvU.uLvHidden.value : cut.constant),   // (tests) the cut now: the desktop's hidden level, or the plane's height
     setCut(y) { cut.constant = y; },   // (no shading table) everything above y hidden (a roof over us); 1000: nothing hidden
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
-    setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); },
+    setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); sunState.cave = covered ? 1 : 0; },
+    // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
+    setHour(h) { sunState.hour = h == null || !Number.isFinite(h) ? null : h; },
+    // the sun's shadows on or off (a phone's default: off); only with the render file
+    setShadows(on) { sunState.shadows = !!(rdoc && on); renderer.shadowMap.enabled = sunState.shadows; sun.castShadow = sunState.shadows; },
+    sunNow: () => ({ on: !!rdoc, shadows: sunState.shadows, hour: sunState.hour, cave: sunState.cave, travel: [...sunState.travel], strength: sunState.strength,
+      mapSize: rdoc ? sun.shadow.mapSize.x : 0, shadowIntensity: sun.shadow.intensity ?? null, rev: THREE.REVISION }),   // (tests)
     levels: () => ({ on: !!shading, hidden: lvU.uLvHidden.value, block: lvU.uLvBlock.value, target: { ...lvTarget } }),
     shadingOfMesh(n) { return n?.material?.userData?.shading || null; },
     floorCost() { const r = { ...floorStat, build: { ...floorBuild }, pending: floorJobs.length }; floorStat.n = 0; floorStat.ms = 0; floorStat.max = 0; floorBuild.ms = 0; floorBuild.max = 0; floorBuild.frames = 0; return r; },   // (tests) the floor lookups since the last call

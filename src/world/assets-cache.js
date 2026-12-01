@@ -140,3 +140,21 @@ export async function loadShading(base, fetchImpl = (...a) => globalThis.fetch(.
   const doc = await r.json();
   return doc && doc.format === 1 && doc.textures ? doc : null;
 }
+
+// The render file (the desktop's sun, day / night / cave light, shadow casters, water and torches: view/light.js), when
+// the site's latest.json names one ("render": "<V>/render.json"): its JSON with "base" (its textures' folder URL), or
+// null (an older site: the page keeps its noon look, no shadows, the still water).
+export async function loadRender(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).render;
+  if (!path) return null;
+  const url = new URL(path, root);
+  const r = await fetchImpl(url.href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  if (!doc || doc.format !== 1 || !doc.light) return null;
+  doc.base = new URL("render/", url).href;
+  return doc;
+}

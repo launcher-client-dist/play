@@ -11,7 +11,7 @@ import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
 import { createView, STAND } from "./view/scene.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender } from "./world/assets-cache.js";
 import { coveredAt } from "./view/levels.js";
 import { loadUi } from "./ui/font.js";
 import { Hud } from "./ui/hud.js";
@@ -73,6 +73,8 @@ import { LootUi } from "./ui/loot.js";
 import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js"; import { keys } from "./world/hotkeys.js"; import { codeOfEvent } from "./world/keynames.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
+import { GameClock } from "./net/clockrec.js";
+import { hourOf } from "./view/light.js";
 
 markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
 
@@ -324,6 +326,7 @@ async function play(cfg, ch) {
   const log = (t) => console.log(t);
   const s = new GameSession(cfg, { log, lang: GAME_LANG });
   const options = window.__og_options = settings(); s.enterOptions = options.byte();   // (world/options.js: kept in this browser; the login carries its byte)
+  const gameClock = new GameClock(s.world);   // (the game's hour: the sun, the light and the torches)
   const social = new Social(s.world);   // (world/social.js: from the first record: the friends list comes with the login)
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
@@ -771,6 +774,7 @@ async function play(cfg, ch) {
     view.focus(shownMe);
     view.setCut(cutAt(me));
     view.setLevels(me.y, coveredAt(grid.cellAt(Math.round(me.x), Math.round(me.z))?.cubes, me.y));   // (the desktop's levels: view/levels.js, when the assets site has its table)
+    view.setHour(hourOf(gameClock.read()));
     if (now - lastStream > 500) { lastStream = now; stream(me); }
     if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
     bigMap?.tick(me, { cut: cutAt(me), covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, dir: s.walker.dir });
@@ -798,8 +802,9 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, groundStore, actors, shading] = await Promise.all([open("full"), open("simplified"), open("actors"),
-    loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; })]);
+  const [store, groundStore, actors, shading, renderDoc] = await Promise.all([open("full"), open("simplified"), open("actors"),
+    loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
+    loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; })]);
   const grid = await new Grid(mapBase.href, { ground: groundStore }).init();
   // the look: the full one, except on a phone or a slow device (the light one: a third of the draw calls), which gets
   // the light look by default; the toolbar's button switches, and the player's choice is remembered and wins
@@ -808,8 +813,8 @@ async function worldView(cfg, root) {
   try { const saved = localStorage.getItem("og.look"); if (saved === "full" || saved === "simplified") mode = saved; } catch { /* no storage */ }
   const full = store ? store.keys() : new Set();
   if (!full.size) mode = "simplified";   // (no full look published there yet)
-  const look = { mode, store, actors, shading };
-  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions() });
+  const look = { mode, store, actors, shading, render: renderDoc };
+  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !TOUCH });   // (the sun's shadows: on a desktop; off on any touch screen, a phone's or a tablet's GPU: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   // the Simplified ground is fetched only where it is drawn: everywhere in "simplified", where no full chunk is in "full"
   const ground = (key) => look.mode === "simplified" || !full.has(key);
@@ -896,6 +901,7 @@ async function viewer(cfg, q) {
   }
   if (q.get("yaw")) view.S.yaw = +q.get("yaw");
   if (q.get("zoom")) view.S.zoom = clampZoom(+q.get("zoom"));
+  if (q.get("hour")) view.setHour(+q.get("hour"));
   root.querySelector(".hud").textContent = `${p.x}, ${p.y.toFixed(1)}, ${p.z}`;
   root.querySelector(".leave").hidden = true;
   view.focus(p);

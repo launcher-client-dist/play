@@ -46,13 +46,13 @@ const PLAIN = [14.49, 0, 0, 0, 0];   // a kind with no see-through (water, terra
 
 // one texture's numbers from the table ([kind, hiddenOffset, blockOffset, dither, alphaClip]); a texture the table does
 // not name gets the desktop's default material (offsets 0, the see-through on)
-// -> {a: [cut add, block add, ea, eb], b: [hiddenOffset, blockOffset, dither, threshold outside], clip}
+// -> {kind, a: [cut add, block add, ea, eb], b: [hiddenOffset, blockOffset, dither, threshold outside], clip}
 export function shadingOf(doc, tex) {
   const row = (doc && tex && doc.textures && doc.textures[tex]) || ["std", 0, 0, 1, 0.001];
   const kinds = (doc && doc.rule && doc.rule.kinds) || KINDS;
   const k = kinds[row[0]] || KINDS[row[0]] || PLAIN;
   const dither = row[3] ? 1 : 0;
-  return { a: [k[0], k[1], k[2], k[3]], b: [row[1] || 0, row[2] || 0, dither && k[2] ? 1 : 0, k[4] ? 1 : 0], clip: row[4] || 0 };
+  return { kind: row[0], a: [k[0], k[1], k[2], k[3]], b: [row[1] || 0, row[2] || 0, dither && k[2] ? 1 : 0, k[4] ? 1 : 0], clip: row[4] || 0 };
 }
 
 // the texture's name as the full look's chunks give it ("tex/<sha16>.<ext>" -> "<sha16>")
