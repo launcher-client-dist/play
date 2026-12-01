@@ -4,6 +4,8 @@
 // long walk a click on the map starts (a short route at a time over the map loaded so far). ui/bigmap.js draws it.
 
 import { BIGMAP } from "./bigmap.data.js";
+import { layerNear, stepTo, diagTo } from "./path.js";
+import { BAD } from "../vendor/cdata.js";
 
 export const CHUNK = 16;
 export const C0 = BIGMAP.regions.c0;            // the map's chunks: C0 .. C0 + N - 1 on both axes
@@ -145,24 +147,79 @@ export function putNote(mem, { pos, title = "", text = "", symbol = 0, tracked =
 // else a way round: every direction is routed and the end with the fewest steps plus the straight line left wins (the
 // desktop's own way round), away from where the walk already went and never more than 4 cells farther than now. It ends on arrival, when six stretches in a row get
 // no nearer, or when the player's own move takes the walk over (a key, a click, a finger: another route on the follower).
+// The whole route, planned once at the click (the desktop's walk plans it on the whole map's walk grid): an A* over the
+// map's cells (the page's own step rules: world/path.js) from the player to the clicked cell; when that cell cannot be
+// reached, the route to the reached cell nearest it (16 x its squared distance + the steps: the desktop's fallback).
+// cellAt: the cells of a grid holding the box between the two. -> [{x, y, z}] (the start left out) or null
+const SQ2 = Math.SQRT2;
+export function planRoute(cellAt, from, to, limit = 200000) {
+  const sx = Math.round(from.x), sz = Math.round(from.z), tx = Math.round(to.x), tz = Math.round(to.z);
+  const start = layerNear(cellAt(sx, sz), from.y);
+  if (!start) return null;
+  const h = (x, z) => { const ax = Math.abs(x - tx), az = Math.abs(z - tz); return Math.max(ax, az) + (SQ2 - 1) * Math.min(ax, az); };
+  const key = (x, z, f) => `${x},${z},${f}`;
+  const heap = [], push = (n) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p].f <= n.f) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; const fm = () => (m === i ? last.f : heap[m].f); if (l < heap.length && heap[l].f < fm()) m = l; if (r < heap.length && heap[r].f < fm()) m = r; if (m === i) break; heap[i] = heap[m]; i = m; } heap[i] = last; } return top; };
+  const s0 = { x: sx, z: sz, l: start, g: 0, f: h(sx, sz), p: null };
+  push(s0);
+  const cost = new Map([[key(sx, sz, start.f), 0]]);
+  let best = s0, bestScore = Infinity, seen = 0;
+  while (heap.length && seen++ < limit) {
+    const cur = pop();
+    if (cost.get(key(cur.x, cur.z, cur.l.f)) < cur.g) continue;
+    const score = 16 * ((cur.x - tx) ** 2 + (cur.z - tz) ** 2) + cur.g;
+    if (score < bestScore) { bestScore = score; best = cur; }
+    if (cur.x === tx && cur.z === tz) { best = cur; break; }
+    for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nl = dx && dz ? diagTo(cellAt, cur.x, cur.z, cur.l, dx, dz) : stepTo(cellAt, cur.x, cur.z, cur.l, dx, dz);
+      if (!nl) continue;
+      const nx = cur.x + dx, nz = cur.z + dz, g = cur.g + (dx && dz ? SQ2 : 1) + (nl.bad & BAD.water ? 2 : 0), k = key(nx, nz, nl.f);
+      if (cost.has(k) && cost.get(k) <= g) continue;
+      cost.set(k, g);
+      push({ x: nx, z: nz, l: nl, g, f: g + h(nx, nz), p: cur });
+    }
+  }
+  if (best === s0) return null;
+  const out = [];
+  for (let n = best; n && n !== s0; n = n.p) out.push({ x: n.x, y: n.l.stand, z: n.z });
+  return out.reverse();
+}
+
 export const ARRIVE_CELLS = 0.6;
 export const NEXT_TO_CELLS = 3.5;
 export const STRETCH_CELLS = 24;       // the farthest a stretch aims past the map loaded (two chunks of the 5 x 5)
 export const MAX_STRETCHES = 400;
 export const MAX_FAILS = 6;            // stretches in a row that get no nearer
 export const TRAIL_CELLS = 4;          // a way round never ends this near where a stretch already ended
+export const ROUTE_AHEAD = 16;         // with the planned route: a stretch aims this many route cells ahead of the player's place on it
 export class MapWalk {
   // routeTo(from, {x, y, z}) -> {path, x, y, z} | null (the page's click route); follower: world/path.js's PathFollower;
   // corners(path) -> points; me() -> the player's drawn position; loaded(x, z) -> whether the map has that cell's chunk;
-  // standY(x, z, nearY) -> a height one stands at in that cell (or null)
-  constructor({ routeTo, follower, corners, me, loaded, standY }) {
-    Object.assign(this, { routeTo, follower, corners, me, loaded, standY });
+  // standY(x, z, nearY) -> a height one stands at in that cell (or null); plan(from, to) -> Promise of the whole route
+  // (planRoute's, over a grid of its own) or null: while it is out, the stretches go by the straight line
+  constructor({ routeTo, follower, corners, me, loaded, standY, plan = null }) {
+    Object.assign(this, { routeTo, follower, corners, me, loaded, standY, plan });
     this.goal = null; this.stage = null; this.n = 0; this.best = Infinity; this.fails = 0; this.trail = [];
     const prev = follower.onEnd;
     follower.onEnd = (why) => { prev?.(why); this._ended(why); };
   }
   get active() { return this.goal != null; }
-  go(t) { this.goal = { x: t.x, y: t.y, z: t.z }; this.n = 0; this.best = Infinity; this.fails = 0; this.stage = null; this.trail = []; return this._next(); }
+  go(t) {
+    const goal = this.goal = { x: t.x, y: t.y, z: t.z };
+    this.n = 0; this.best = Infinity; this.fails = 0; this.stage = null; this.trail = []; this.route = null; this.ri = 0; this.bestRi = -1;
+    const me = this.me();
+    if (this.plan && me) {
+      Promise.resolve(this.plan(me, goal)).then((r) => { if (this.goal === goal && r && r.length) { this.route = r; this.ri = 0; } }).catch(() => {});
+    }
+    return this._next();
+  }
+  // the player's place on the planned route (the nearest route cell a little ahead of the last one)
+  _onRoute(me) {
+    const r = this.route;
+    let k = this.ri, bd = Infinity;
+    for (let i = this.ri; i < Math.min(r.length, this.ri + 60); i++) { const d = Math.hypot(r[i].x - me.x, r[i].z - me.z); if (d < bd) { bd = d; k = i; } }
+    return bd < 6 ? k : -1;
+  }
   stop() { const was = this.goal; this.goal = null; this.stage = null; if (was && this.follower.active && this.follower.goal === this._sg) this.follower.stop("map"); }
   // each frame: another route took the follower (the player's own click or key) -> the walk ends
   tick() {
@@ -181,16 +238,25 @@ export class MapWalk {
     if (!me || !g) return false;
     const d = Math.hypot(g.x - me.x, g.z - me.z);
     if (d < ARRIVE_CELLS || (this.n > 0 && d < NEXT_TO_CELLS && d >= this.best - 0.25)) { this.goal = null; return false; }
-    if (this.n > 0 && d >= this.best - 0.25 && ++this.fails > MAX_FAILS) { this.goal = null; return false; }
-    if (d < this.best - 0.25) { this.best = d; this.fails = 0; }
+    // (with the route: a stretch gains when the player's place on it moves on; else when the straight line gets shorter)
+    const on = this.route ? this._onRoute(me) : -1;
+    if (on >= 0) {
+      if (on > this.bestRi) { this.bestRi = on; this.fails = 0; } else if (this.n > 0 && ++this.fails > MAX_FAILS) { this.goal = null; return false; }
+      this.ri = on;
+      if (d < this.best) this.best = d;
+    } else {
+      if (this.n > 0 && d >= this.best - 0.25 && ++this.fails > MAX_FAILS) { this.goal = null; return false; }
+      if (d < this.best - 0.25) { this.best = d; this.fails = 0; }
+    }
     if (++this.n > MAX_STRETCHES) { this.goal = null; return false; }
     this.trail.push({ x: me.x, z: me.z });
     const near = (x, z) => this.trail.some((p) => Math.hypot(p.x - x, p.z - z) < TRAIL_CELLS);
     const left = (r) => Math.hypot(g.x - r.x, g.z - r.z);
     let best = null;
-    for (const t of this._aims(me, g, d)) {
+    for (const t of this._aims(me, g, d, on)) {
       const r = this.routeTo(me, t);
       if (!r || !r.path.length) continue;
+      if (t.route) { best = r; break; }   // (a cell of the planned route: taken)
       if (left(r) < d - 2 && left(r) < this.best - 0.25) { best = r; break; }   // (nearer than ever: taken at once)
       if (near(r.x, r.z) || left(r) > d + 4) continue;   // (a way round goes sideways, never back)
       const score = r.path.length + left(r);
@@ -204,8 +270,14 @@ export class MapWalk {
   }
   // where a stretch may aim: the destination itself when its chunk is loaded, else points toward it at most a stretch
   // away (straight, then turned 30, 60, 90, 120 and 150 degrees either way, nearer ones after)
-  *_aims(me, g, d) {
+  *_aims(me, g, d, on = -1) {
     const y = (x, z) => this.standY(x, z, g.y ?? me.y) ?? me.y;
+    if (on >= 0) {   // the planned route: the cell ROUTE_AHEAD ahead of the player's place on it, then nearer ones
+      for (const k of [ROUTE_AHEAD, ROUTE_AHEAD / 2, 4]) {
+        const c = this.route[Math.min(this.route.length - 1, on + k)];
+        if (c && this.loaded(c.x, c.z)) yield { x: c.x, z: c.z, y: c.y, route: true };
+      }
+    }
     if (this.loaded(g.x, g.z) && d <= STRETCH_CELLS * 2) yield { x: Math.round(g.x), z: Math.round(g.z), y: y(g.x, g.z) };
     const ux = (g.x - me.x) / (d || 1), uz = (g.z - me.z) / (d || 1);
     for (const len of [Math.min(d, STRETCH_CELLS), Math.min(d, STRETCH_CELLS / 2), Math.min(d, 6)]) {
