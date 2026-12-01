@@ -73,7 +73,7 @@ export class StatsSheet {
     this.button.title = this.W.button;
     this.button.textContent = "+";
     this.button.onclick = () => this.toggle();
-    root.append(this.button);
+    (root.querySelector?.(".toolbar") || root).append(this.button);   // (the top bar, as the desktop's Stats; a phone: the menu's list, ui/dock.js)
     this.el = document.createElement("div");
     this.el.className = "stats-panel og-panel";
     this.el.hidden = true;

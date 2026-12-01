@@ -526,9 +526,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 
 /* ---- the stats and the points to spend (ui/stats.js): the button left of the bag's, the sheet in the middle (a phone:
    along the bottom); the Depot button one further left */
-.stats-button { position: absolute; right: 60px; top: 282px; z-index: 5; min-width: 44px; }
-.depot-go { right: 110px; }
-.depot-go:not(.menu-icon) { right: 128px; }   /* (the word buttons: room for the stats button's "+NN", up to 64 px wide) */
+.stats-button:not(.menu-icon) { min-width: 44px; }
 .stats-panel { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); width: min(360px, calc(100% - 16px));
   max-height: calc(100% - 200px); overflow-y: auto; z-index: 7; display: grid; gap: 6px; padding: 10px; color: var(--ink);
   font: var(--fs)/1.2 var(--font-long); }
@@ -538,11 +536,9 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .stats-row { display: grid; grid-template-columns: 1fr auto 44px; gap: 8px; align-items: center; min-height: 30px; }
 .stats-value { text-align: right; }
 @media (max-width: 520px) {
-  .stats-button { top: 182px; right: 58px; } .depot-go { right: 108px; }
   .stats-panel { top: auto; bottom: 8px; max-height: 55%; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .stats-button { top: 182px; right: 58px; } .depot-go { right: 108px; }
   .stats-panel { top: 8px; max-height: calc(100% - 16px); }
 }
 /* a finger's pending stat points and their confirm (ui/stats.js) */
@@ -1099,9 +1095,13 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .toolbar > .menu-icon { position: relative; }   /* (the tooltip's and the mark's anchor; the buttons on the right are placed absolutely already) */
 .menu-icon .og-icon-menu { --icon-k: 2; }
 .menu-icon .menu-label, .fs-button .menu-label { display: none; white-space: nowrap; }
-.toolbar > .menu-icon, .stats-button.menu-icon, .depot-go.menu-icon { width: 36px; height: 36px; justify-content: center; }
-.stats-button.menu-icon, .depot-go.menu-icon { width: 44px; height: 44px; }   /* (beside the bag's 44 px square) */
+.toolbar > .menu-icon, .depot-go.menu-icon { width: 36px; height: 36px; justify-content: center; }
+.depot-go.menu-icon { width: 44px; height: 44px; }   /* (beside the bag's 44 px square) */
 .toolbar { align-items: center; }
+.toolbar > * { order: 10; }
+.toolbar > .look, .toolbar > .leave { order: 0; }
+.toolbar > .stats-button { order: 2; }
+.toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; } .toolbar > .traits-button { order: 7; }
 /* the gold "+" of the points to spend, the menu's mark: a small number on the icon's corner */
 .menu-badge { position: absolute; right: -4px; top: -4px; min-width: 16px; padding: 0 3px; font: 16px/16px var(--font-long);
   color: #1b1a19; background: var(--gold); text-align: center; text-shadow: none; pointer-events: none; }
@@ -1113,8 +1113,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
     content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; white-space: nowrap; pointer-events: none;
     padding: 3px 7px; font: var(--fs)/1 var(--font-long); color: var(--ink); background: rgba(20, 19, 18, 0.92);
     border: 1px solid var(--edge-dark); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
-  .stats-button.menu-icon[data-tip]:hover::after, .depot-go.menu-icon[data-tip]:hover::after,
-  .stats-button.menu-icon[data-tip]:focus-visible::after, .depot-go.menu-icon[data-tip]:focus-visible::after { left: auto; right: 0; }
+  .depot-go.menu-icon[data-tip]:hover::after, .depot-go.menu-icon[data-tip]:focus-visible::after { left: auto; right: 0; }
 }
 /* the phone: the menu button in the column (a 44 px square like the bag's); the list it opens left of the column, its top
    level with the menu button's (the bag's square and a gap above), over the world and the chat only; two columns sideways,
