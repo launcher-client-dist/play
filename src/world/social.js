@@ -89,17 +89,19 @@ export function inPz(grid, p) {
 }
 
 // the player menu's rows for player `target` ({id, name}), in the desktop's order (its Ctrl + click menu: Message, Copy
-// Name, Offer Trade, Follow, Invite / Accept + Refuse / Leave Party, Report, Mute, Add Vip), with Attack last, only
-// outside protection zones (here: neither of us in one). Follow, Report and Mute are not on the page.
+// Name, Offer Trade, Follow, Invite / Accept + Refuse / Leave Party, Report Player, Mute, Add Vip), with Attack last, only
+// outside protection zones (here: neither of us in one)
 export function menuRows(social, target, { meId, pz = false } = {}) {
   const rows = ["message", "copy"];
   if (!social.tradingWith(target.id)) rows.push(social.requests.has(target.id) ? "tradeJoin" : "trade");
+  rows.push("follow");
   if (social.invitedBy(target.name)) rows.push("partyAccept", "partyRefuse");
   else if (social.inParty(meId) && social.inParty(target.id)) {
     rows.push("partyLeave");
     if (social.leads(meId)) rows.push("partyKick");
   } else if (!social.inParty(meId) || social.leads(meId)) rows.push("partyInvite");
   else rows.push("partyLeave");
+  rows.push("report", "mute");
   rows.push(social.friends.has(target.name) ? "friendRemove" : "friendAdd");
   if (!pz) rows.push("attack");
   return rows;

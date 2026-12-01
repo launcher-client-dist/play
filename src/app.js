@@ -6,6 +6,7 @@ import { LoginApi } from "./net/login.js";
 import { checkSignup } from "./net/signup.js";
 import { Grid } from "./world/grid.js";
 import { findPath, corners, layerNear, PathFollower } from "./world/path.js";
+import { Follow } from "./world/follow.js"; import { mutes } from "./world/mutes.js";
 import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
 import { createView, STAND } from "./view/scene.js";
@@ -397,7 +398,7 @@ async function play(cfg, ch) {
     if (rec.type === "NpcDef" && talk.defArrived()) chatBox?.drawWords();   // the tree of the NPC being talked to is here: greet by it
     if (rec.type === "NpcScript" && talk.stock) chatBox?.drawWords();         // (its scripts: the greeting that waited for them)
     if (rec.type === "EnterGame") gameHud?.setNotes(talk.notes());           // this character's map notes (the page's storage)
-    if (rec.type === "CreatureSpeak" && !rec.channel && rec.speakType >= 1 && rec.speakType <= 3)
+    if (rec.type === "CreatureSpeak" && !rec.channel && rec.speakType >= 1 && rec.speakType <= 3 && !mutes.speaker(s.world, rec.speakerId))
       bubbles.add(rec.speakerId, rec.text, rec.speakType === 3 ? "yell" : rec.speakType === 2 ? "whisper" : "say", performance.now() / 1000);
     if (talk.active) chatBox?.drawWords();
   });
@@ -441,7 +442,7 @@ async function play(cfg, ch) {
     trade = window.__og.trade = new TradeWindow(root, s, social, inventory, { lang: itemLang,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
     inventory.trade = trade;
-    window.__og.playerMenu = new SocialMenu(root, s, social, { grid, lang: L,
+    window.__og.playerMenu = new SocialMenu(root, s, social, { grid, lang: L, follow, ui, toast: (t) => fight?.toast(t),
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } } });
     friends = window.__og.friends = new FriendsPanel(root, root.querySelector(".toolbar"), s, social, { lang: L });
     window.__og.social = social;
@@ -491,14 +492,14 @@ async function play(cfg, ch) {
   addEventListener("keydown", (ev) => {
     if (ev.target instanceof HTMLInputElement) return;
     const k = ev.key.toLowerCase();
-    if (MOVE[k]) { held.add(k); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
+    if (MOVE[k]) { held.add(k); follow.stop("keys"); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
     deskCam.keyDown(k);
   });
   addEventListener("keyup", (ev) => { held.delete(ev.key.toLowerCase()); deskCam.keyUp(ev.key.toLowerCase()); });
   // a touch device: a finger held or dragged on the world walks toward it (ui/touchwalk.js); a tap stays a tap
   // A finger held still on a creature shows its look in a card (the desktop's Alt and the mouse over it); a monster is
   // attacked too (the desktop's attack click, as before). A tap keeps its meaning (a player's menu, an NPC's talk, an attack).
-  const touchWalk = TOUCH ? new TouchWalk(view.canvas, view, { onStart: () => { follower.stop("finger"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); view.mark(null); },
+  const touchWalk = TOUCH ? new TouchWalk(view.canvas, view, { onStart: () => { follow.stop("finger"); follower.stop("finger"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); view.mark(null); },
     creatureAt: (x, y) => { const id = view.pickEntity(x, y, s.world.meId, 8); return id != null && s.world.creatures.has(id) ? id : null; },
     onLongPress: (id, x, y) => {   // a long press only looks (players, NPCs and monsters alike); a tap on a monster attacks
       tips?.lookCard(id, x, y);
@@ -520,6 +521,7 @@ async function play(cfg, ch) {
     busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return (id != null && s.world.creatures.get(id)?.health !== 0) || view.pickItem(ev.clientX, ev.clientY) != null; },
     say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
   window.__og.touchWalk = touchWalk;
+  const follow = window.__og.follow = new Follow({ world: s.world, me: () => s.walker.predicted(), halt: () => follower.stop("follow"), useLink: (p) => propUse.use(p), walkTo: (t) => { const r = routeTo(s.walker.predicted(), t); if (r?.path.length) follower.go(corners(r.path)); return !!r?.path.length; } });
   // fishing (ui/fishing.js): a right click or a tap on a spot's rings fishes there, walking into reach first; the bite's
   // bar over our head, the key F (a phone: the Hook button)
   fishUi = window.__og.fishing = new FishUi(root, view, s, { model: fishing, follower, touch: TOUCH, lang: L, ...(fishItems || {}),
@@ -581,7 +583,7 @@ async function play(cfg, ch) {
       // a mouse: a left click only selects the creature (the white ring and its box); the attack is the right click's
       // (the desktop's left click also walks to the clicked cell, so the creature's: the walk stops on the cell next to it)
       if (leftClickOnCreature(TOUCH) === "select") {
-        chase = false; follower.stop("select"); view.setTarget(hit, "select"); gameHud?.setTarget(hit);
+        chase = false; follow.stop("select"); follower.stop("select"); view.setTarget(hit, "select"); gameHud?.setTarget(hit);
         const cp = s.world.creatures.get(hit)?.pos, me0 = s.walker.predicted();
         if (cp && me0) {
           const cx = Math.round(cp.x), cz = Math.round(cp.z), r = routeTo(me0, { x: cx, z: cz, y: cp.y + STAND });
@@ -607,7 +609,7 @@ async function play(cfg, ch) {
     if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && craftUse.use(ev.clientX, ev.clientY)) return;   // (not while an item waits for its cell)
     if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && fishUi?.tap(ev.clientX, ev.clientY)) return;   // (a spot's rings: one tap casts)
     if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && propUse.tap(ev.clientX, ev.clientY)) return;   // (a door or a chest: the desktop's right click)
-    depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel();
+    depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); follow.stop("ground");
     const me = s.walker.predicted();
     const p = view.pick(ev.clientX, ev.clientY, standable);
     if (!p || !me) return;
@@ -714,6 +716,7 @@ async function play(cfg, ch) {
         lastChase = { far, route: route ? route.path.length : null, me: meNow, to: tgt.pos };
       }
     }
+    follow.tick();
     follower.tick(s.walker.predicted());
     depotUse.tick(now);
     marketWin?.tick(now);

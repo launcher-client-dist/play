@@ -551,6 +551,28 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .player-menu { position: absolute; z-index: 30; display: grid; gap: 3px; padding: 6px; min-width: 190px; font: var(--fs)/1.2 var(--font-long); }
 .player-menu-name { color: var(--gold); text-align: center; padding: 2px 0 4px; }
 .player-menu-row { justify-content: flex-start; } .player-menu-row.danger { color: #ff8a80; }
+/* the Report Player window (ui/report.js), as the desktop's: a centred panel (about 400 px wide at 1600x900), its title
+   bar, the reason's line and the text's box in a well, Send and Cancel under it, then "For more support:" and the
+   community's link */
+.report-win { position: absolute; z-index: 40; left: 50%; top: 26%; transform: translateX(-50%); width: min(400px, calc(100% - 32px));
+  box-sizing: border-box; display: grid; gap: 8px; padding: 6px 8px 10px; justify-items: center; }
+.report-titlebar { justify-self: stretch; display: flex; align-items: center; gap: 6px; }
+.report-titlebar .report-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.report-title { flex: 1; font: var(--fs)/1 var(--font-long); color: var(--ink); }
+.report-titlebar .og-x { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
+.report-titlebar .og-x::before { content: "×"; }
+.report-fields { justify-self: stretch; display: grid; gap: 6px; padding: 5px; }
+.report-reason, .report-text { box-sizing: border-box; width: 100%; background: #121212; color: var(--ink); border: 2px solid #3d3b38;
+  font: var(--fs)/1.2 var(--font-long); padding: 6px 8px; }
+.report-text { height: 230px; resize: none; }
+.report-reason::placeholder, .report-text::placeholder { color: #57554f; }
+.report-buttons { display: flex; gap: 20px; }
+.report-buttons .og-btn { min-width: 138px; }
+.report-cancel { color: #ff8a80; }
+.report-support { font: var(--fs)/1.1 var(--font-long); color: var(--ink); margin-top: 4px; }
+.report-discord { min-width: 196px; color: var(--link); text-decoration: none; }
+@media (max-height: 500px) and (orientation: landscape) { .report-win { top: 8px; gap: 5px; } .report-text { height: 96px; } }
+@media (max-width: 520px) { .report-win { top: 12%; } .report-text { height: 180px; } }
 .social-banner { position: absolute; left: 50%; top: 130px; transform: translateX(-50%); z-index: 24; display: flex; gap: 10px; align-items: center;
   padding: 8px 12px; max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; color: var(--ink); font: var(--fs)/1.2 var(--font-long); }
 .trade-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; display: grid; gap: 8px; padding: 10px;

@@ -55,8 +55,9 @@ export function battleLine(rec, { world, lang = "pt" }) {
   return { kind: "event", from: null, text: `${prefix(lang, "battle")} ${text}`, color: COLORS.system };
 }
 
-// one chat line of a record, or null: {kind, from, text, color}
-export function chatLine(rec, { world, table, lang = "pt" }) {
+// one chat line of a record, or null: {kind, from, text, color}. muted(id): a creature whose spoken lines show nowhere
+// (another player's menu's Mute: world/mutes.js)
+export function chatLine(rec, { world, table, lang = "pt", muted = null }) {
   if (rec.type === "CreatureSpeak") {
     if (!SHOWN.has(rec.speakType)) return null;   // (200 and up: the server's own lines to the client, no chat)
     const verb = (k) => table?.speech?.[k]?.[lang] || table?.speech?.[k]?.en || "";
@@ -66,6 +67,7 @@ export function chatLine(rec, { world, table, lang = "pt" }) {
     }
     const speaker = world.creatures.get(rec.speakerId);
     if (speaker && BUBBLE_ONLY.has(speaker.kind)) return null;
+    if (muted?.(rec.speakerId)) return null;
     const who = rec.speakerId === world.meId ? world.me.name : speaker?.name || "?";
     const kind = rec.speakType === SPEAK.yell ? "yell" : rec.speakType === SPEAK.whisper ? "whisper" : "say";
     const v = verb(kind === "yell" ? "CharYells" : kind === "whisper" ? "CharWhispers" : "CharSays");

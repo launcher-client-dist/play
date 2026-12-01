@@ -12,6 +12,10 @@ export const SOCIAL_TAG = {
   PARTY_MOVE: 78, PARTY_TELEPORT: 79,
 };
 const T = SOCIAL_TAG;
+// Feedback (73, the page's): u8 flags (0: the player's own words), the title, the body. The Report window's (ui/report.js);
+// the server keeps it and answers with Message 110 (received) or 111 (not sent)
+export const FEEDBACK_TAG = 73, MSG_REPORT = { received: 110, failed: 111 };
+export const feedbackReport = (title, body) => [FEEDBACK_TAG, new Writer().u8(0).pstr(title).pstr(body).done()];
 // a trade entry's flag bits (the third layout of an item entry: rarity 1, count 2, enchant 8)
 export const TRADE_BITS = { rarity: 0x01, enchant: 0x08, count: 0x02 };
 export const TRADE_ACCEPTED = 0x40000000, TRADE_PARTNER_ACCEPTED = 0x80000000;

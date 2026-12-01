@@ -1,13 +1,17 @@
 // Another player's menu (world/social.js decides its rows): a tap on a player on a touch screen, or Ctrl + click on a
 // desktop (the desktop client's own menu), through ui/playermenu.js's hook. The rows, in the desktop's order: Message (its
-// private tab), Copy Name, Offer Trade (or join the trade they asked for), Invite to Party / Accept + Refuse / Leave
-// Party (+ Kick for a leader), Add / Remove Friend, and Attack outside protection zones. Also two short banners: a party
+// private tab), Copy Name, Offer Trade (or join the trade they asked for), Follow (world/follow.js: the page's own walk),
+// Invite to Party / Accept + Refuse / Leave Party (+ Kick for a leader), Report Player (its window: ui/report.js), Mute
+// (world/mutes.js: kept on this device; "{0} is now Muted." / "{0} is now Unmuted."), Add / Remove Friend, and Attack
+// outside protection zones. Also two short banners: a party
 // invitation (Accept / Refuse) and a trade request (Trade / Ignore), as the desktop's lines "{0} is inviting you to its
 // party." and "{0} wishes to trade." with their answers one tap away.
 import { onPlayerMenu } from "./playermenu.js";
 import { menuRows, inPz } from "../world/social.js";
 import { openTrade, partyInvite, partyAccept, partyRefuse, partyLeave, partyKick, addFriend, removeFriend } from "../net/socialrecs.js";
 import { openChatTabRequest } from "../net/dialogrecs.js";
+import { mutes as pageMutes } from "../world/mutes.js";
+import { ReportWindow } from "./report.js";
 
 import { wordsFor } from "./words.js";
 export const BANNER_MS = 30000;
@@ -15,23 +19,29 @@ export const WORDS = {
   pt: { message: "Mensagem", copy: "Copiar nome", trade: "Negociar", tradeJoin: "Aceitar negociação", partyInvite: "Convidar para o grupo",
     partyAccept: "Aceitar grupo", partyRefuse: "Recusar grupo", partyLeave: "Sair do grupo", partyKick: "Tirar do grupo",
     friendAdd: "Adicionar amigo", friendRemove: "Remover amigo", attack: "Atacar", invited: "{0} te convidou para o grupo.",
-    wishes: "{0} quer negociar.", ignore: "Ignorar", close: "Fechar" },
+    wishes: "{0} quer negociar.", ignore: "Ignorar", close: "Fechar",
+    follow: "Seguir {0}", report: "Denunciar Jogador", mute: "Silenciar", muted: "{0} foi silenciado.", unmuted: "{0} foi dessilenciado." },
   en: { message: "Message", copy: "Copy name", trade: "Offer trade", tradeJoin: "Join the trade", partyInvite: "Invite to party",
     partyAccept: "Accept party", partyRefuse: "Refuse party", partyLeave: "Leave party", partyKick: "Kick from party",
     friendAdd: "Add friend", friendRemove: "Remove friend", attack: "Attack", invited: "{0} is inviting you to its party.",
-    wishes: "{0} wishes to trade.", ignore: "Ignore", close: "Close" },
+    wishes: "{0} wishes to trade.", ignore: "Ignore", close: "Close",
+    follow: "Follow {0}", report: "Report Player", mute: "Mute", muted: "{0} is now Muted.", unmuted: "{0} is now Unmuted." },
   es: { message: "Mensaje", copy: "Copiar nombre", trade: "Comerciar", tradeJoin: "Unirse al comercio", partyInvite: "Invitar al grupo",
     partyAccept: "Aceptar grupo", partyRefuse: "Rechazar grupo", partyLeave: "Salir del grupo", partyKick: "Expulsar del grupo",
     friendAdd: "Agregar amigo", friendRemove: "Quitar amigo", attack: "Atacar", invited: "{0} te invita a su grupo.",
-    wishes: "{0} quiere comerciar.", ignore: "Ignorar", close: "Cerrar" },
+    wishes: "{0} quiere comerciar.", ignore: "Ignorar", close: "Cerrar",
+    follow: "Seguir a {0}", report: "Reportar Jugador", mute: "Silenciar", muted: "{0} ahora está silenciado.", unmuted: "{0} ya no está silenciado." },
 };
 
 export class SocialMenu {
   // root: the world's element; s: the GameSession; social: world/social.js's; grid: the map's (protection zones);
-  // attack(id): the page's own attack (the fight and its chase)
-  constructor(root, s, social, { grid = null, attack = () => {}, lang = "pt", send = (recs) => s.conn.send(recs) } = {}) {
-    Object.assign(this, { root, s, social, grid, attack, send });
+  // attack(id): the page's own attack (the fight and its chase); follow: world/follow.js's; ui: loadUi()'s;
+  // toast(text): the central message (Mute's line, the report's answer)
+  constructor(root, s, social, { grid = null, attack = () => {}, lang = "pt", send = (recs) => s.conn.send(recs), follow = null,
+    ui = null, toast = () => {}, mutes = pageMutes } = {}) {
+    Object.assign(this, { root, s, social, grid, attack, send, follow, toast, mutes });
     this.W = wordsFor(WORDS, lang);
+    this.report = new ReportWindow(root, s, { ui, lang, toast, send });
     this.sent = [];
     this.el = document.createElement("div");
     this.el.className = "player-menu og-panel";
@@ -63,7 +73,7 @@ export class SocialMenu {
     const items = this.rows(id, this.target.name).map((k) => {
       const b = document.createElement("button");
       b.type = "button"; b.className = `og-btn og-btn-small player-menu-row${k === "attack" ? " danger" : ""}`;
-      b.dataset.row = k; b.textContent = k === "message" ? `${W.message} ${this.target.name}` : W[k];
+      b.dataset.row = k; b.textContent = k === "message" ? `${W.message} ${this.target.name}` : k === "follow" ? W.follow.replace("{0}", this.target.name) : W[k];
       b.onclick = () => { this.close(); this.act(k); };
       return b;
     });
@@ -90,6 +100,9 @@ export class SocialMenu {
       case "friendAdd": this.do(addFriend(name)); break;
       case "friendRemove": this.do(removeFriend([...this.social.friends.keys()].find((n) => n.toLowerCase() === name.toLowerCase()) || name)); break;
       case "attack": this.attack(id); break;
+      case "follow": this.follow?.start(id); break;
+      case "report": this.report.show(name); break;
+      case "mute": this.toast((this.mutes.toggle(name) ? this.W.muted : this.W.unmuted).replace("{0}", name)); break;
     }
     this.drawBanner();
   }

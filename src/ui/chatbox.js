@@ -11,6 +11,7 @@ import { wrapRows } from "./wrap.js";
 import { TOUCH } from "./device.js";
 import { lineLinks, linksOnRows } from "./links.js";
 import { confirmLink, openTab } from "./linkconfirm.js";
+import { mutes } from "../world/mutes.js";
 
 const LINK = [110, 190, 255];   // a link's letters (underlined; a private line's blue is lighter)
 
@@ -78,7 +79,7 @@ export class ChatBox {
 
   _record(rec) {
     if (rec.type === "CreatureSpeak" || rec.type === "Message") {
-      const l = chatLine(rec, { world: this.s.world, table: this.ui.messages, lang: this.lang });
+      const l = chatLine(rec, { world: this.s.world, table: this.ui.messages, lang: this.lang, muted: (id) => mutes.speaker(this.s.world, id) });
       if (l) this.add(l);
     } else if (rec.type === "CreatureDamage") {
       const l = battleLine(rec, { world: this.s.world, lang: this.lang });
