@@ -70,7 +70,7 @@ import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { BossBar } from "./ui/bossbar.js";
 import { LootUi } from "./ui/loot.js";
-import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js"; import { keys } from "./world/hotkeys.js";
+import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js"; import { keys } from "./world/hotkeys.js"; import { codeOfEvent } from "./world/keynames.js";
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 
@@ -493,7 +493,7 @@ async function play(cfg, ch) {
   // the walk: the Move keys (world/hotkeys.js: W A S D by default) and the arrows (fixed, as on the desktop); held by code
   const MOVE = { moveUp: [1, 0], moveDown: [-1, 0], moveRight: [0, 1], moveLeft: [0, -1] };
   const ARROWS = { ArrowUp: "moveUp", ArrowDown: "moveDown", ArrowRight: "moveRight", ArrowLeft: "moveLeft" };
-  const moveOf = (ev) => ARROWS[ev.code] || Object.keys(MOVE).find((a) => keys().matches(ev, a)) || null;
+  const moveOf = (ev) => ARROWS[codeOfEvent(ev)] || Object.keys(MOVE).find((a) => keys().matches(ev, a)) || null;
   const keyDir = () => {
     let f = 0, r = 0;
     for (const a of new Set(held.values())) { const m = MOVE[a]; if (m) { f += m[0]; r += m[1]; } }
@@ -507,11 +507,11 @@ async function play(cfg, ch) {
   addEventListener("keydown", (ev) => {
     if (ev.target instanceof HTMLInputElement) return;
     const a = moveOf(ev);
-    if (a) { held.set(ev.code, a); follow.stop("keys"); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
+    if (a) { held.set(codeOfEvent(ev), a); follow.stop("keys"); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
     // the Spin Camera keys (Z / C by default): the camera's eased 45-degree steps
-    if (keys().matches(ev, "spinLeft")) { spun.set(ev.code, "q"); deskCam.keyDown("q"); } else if (keys().matches(ev, "spinRight")) { spun.set(ev.code, "e"); deskCam.keyDown("e"); }
+    if (keys().matches(ev, "spinLeft")) { spun.set(codeOfEvent(ev), "q"); deskCam.keyDown("q"); } else if (keys().matches(ev, "spinRight")) { spun.set(codeOfEvent(ev), "e"); deskCam.keyDown("e"); }
   });
-  addEventListener("keyup", (ev) => { held.delete(ev.code); if (spun.has(ev.code)) { deskCam.keyUp(spun.get(ev.code)); spun.delete(ev.code); } });
+  addEventListener("keyup", (ev) => { const c = codeOfEvent(ev); held.delete(c); if (spun.has(c)) { deskCam.keyUp(spun.get(c)); spun.delete(c); } });
   // a touch device: a finger held or dragged on the world walks toward it (ui/touchwalk.js); a tap stays a tap
   // A finger held still on a creature shows its look in a card (the desktop's Alt and the mouse over it); a monster is
   // attacked too (the desktop's attack click, as before). A tap keeps its meaning (a player's menu, an NPC's talk, an attack).

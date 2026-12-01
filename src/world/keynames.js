@@ -19,8 +19,15 @@ for (let i = 1; i <= 15; i++) NAMED[`F${i}`] = `F${i}`;
 export const CODE_OF = NAMED;                                                          // desktop name -> code
 export const NAME_OF = Object.fromEntries(Object.entries(NAMED).map(([n, c]) => [c, n]));   // code -> desktop name
 
-// the modifier keys themselves are never a hotkey's key (the desktop's dropdown holds them)
-export const MODIFIER_CODES = new Set(["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"]);
-
 // a key event's code -> the desktop's name, or null for a key the desktop has no name for
 export const keyName = (code) => NAME_OF[code] ?? null;
+// a key event's code; an event without one (some on-screen keyboards) by its key: a letter, a digit, Space, a named key
+export function codeOfEvent(ev) {
+  if (ev?.code && NAME_OF[ev.code]) return ev.code;
+  const k = ev?.key;
+  if (typeof k !== "string") return ev?.code || "";
+  if (/^[a-z]$/i.test(k)) return `Key${k.toUpperCase()}`;
+  if (/^[0-9]$/.test(k)) return `Digit${k}`;
+  if (k === " ") return "Space";
+  return NAME_OF[k] ? k : CODE_OF[k] || ev.code || "";
+}

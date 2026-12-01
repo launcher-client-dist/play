@@ -5,6 +5,7 @@
 // up; a modifier that would give two actions the same combination is refused with the game's line (the central
 // message). The rules: world/hotkeys.js.
 import { MODS, TABS, MOD_NAMES } from "../world/hotkeys.js";
+import { codeOfEvent } from "../world/keynames.js";
 
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const MOD_WORDS = MOD_NAMES;   // (the desktop's list shows them in English in every language)
@@ -72,7 +73,7 @@ export class HotkeyList {
     if (!this.capture) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    this.keys.rebind(this.capture, ev.code);   // (a refused key: nothing changes, the wait ends all the same)
+    this.keys.rebind(this.capture, codeOfEvent(ev));   // (a refused key: nothing changes, the wait ends all the same)
     this.cancel();
     this.draw();
   }

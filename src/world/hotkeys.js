@@ -12,7 +12,7 @@
 //    the game; L alone would not fire then).
 //  - The three tabs are filters, each on or off, all on at first.
 // The page's handlers ask `matches(ev, id)`; nothing matches while Rebind waits for its key, nor while typing. No DOM.
-import { CODE_OF, keyName } from "./keynames.js";
+import { CODE_OF, keyName, codeOfEvent } from "./keynames.js";
 
 export const MODS = ["none", "ctrl", "shift", "alt"];
 export const MOD_NAMES = { none: "None", ctrl: "Control", shift: "Shift", alt: "Alt" };   // (the desktop's own words for them, in every language)
@@ -123,7 +123,7 @@ export class KeyBindings {
   matches(ev, id) {
     if (this.capturing || !ev || typing(ev.target)) return false;
     const b = this.b.get(id);
-    if (!b?.key || CODE_OF[b.key] !== ev.code) return false;
+    if (!b?.key || CODE_OF[b.key] !== codeOfEvent(ev)) return false;
     if (b.mod !== "none") return heldMod(ev, b.mod);
     // (None: not while a modifier is held that another action uses with this key)
     for (const [o, v] of this.b) if (o !== id && v.key === b.key && v.mod !== "none" && heldMod(ev, v.mod)) return false;
@@ -132,7 +132,7 @@ export class KeyBindings {
   // the action a key event fires (the one with the held modifier first, then None), or null
   actionOf(ev) {
     if (this.capturing || !ev || typing(ev.target)) return null;
-    const name = keyName(ev.code);
+    const name = keyName(codeOfEvent(ev));
     if (!name) return null;
     for (const [id, b] of this.b) if (b.key === name && b.mod !== "none" && heldMod(ev, b.mod)) return id;
     for (const [id, b] of this.b) if (b.key === name && b.mod === "none" && this.matches(ev, id)) return id;
