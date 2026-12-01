@@ -5,7 +5,7 @@
 // page honours are shown (world/options.js's ROWS: the others say why they are left out). Each change is kept in this
 // browser at once. The words are the game's own (world/options.words.js).
 import { OPTION_WORDS } from "../world/options.words.js";
-import { ROWS, PANES, QUALITY_STEPS, rowsOf } from "../world/options.js";
+import { ROWS, PANES, QUALITY_STEPS, rowsOf, SENT_OPTIONS as SENT, clientOptionsRequest } from "../world/options.js";
 import { HotkeyList } from "./hotkeys.js";
 import { setLabel } from "./menu.js";
 
@@ -200,7 +200,8 @@ export class FrameGate {
 }
 
 // The window wired into the page: the top bar's gear (the desktop's Options button, in its place) and the Options
-// key; Escape opens it when nothing else took the key; the FPS and ping line on the screen.
+// key; Escape opens it when nothing else took the key; the options the server is told of go as ClientOptions on a
+// change and ride the next login's EnterGame; the FPS and ping line on the screen.
 // ctx: {root, s (the GameSession), opts, keys, lang, touch, hooks, tipName(name): the bar's tooltip}
 export function wireOptions({ root, s, opts, keys, lang = "pt", touch = false, hooks = {} }) {
   const fps = new FrameGate(opts);
@@ -212,6 +213,12 @@ export function wireOptions({ root, s, opts, keys, lang = "pt", touch = false, h
     setLabel(btn, win.W.UIOptions);
     btn.onclick = () => win.toggle();
   }
+  // the server's options: told at once on a change, and the next login carries them
+  s.enterOptions = opts.byte();
+  opts.on((k) => {
+    s.enterOptions = opts.byte();
+    if (SENT.has(k) && s.conn && !s.conn.closed) s.conn.send([clientOptionsRequest(opts.byte())]);
+  });
   addEventListener("keydown", (ev) => {
     const t = ev.target;
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return;

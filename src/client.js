@@ -34,6 +34,7 @@ export class GameSession {
   constructor(config, { log = () => {}, WebSocketImpl, web = true, lang = null } = {}) {
     this.web = web;
     this.lang = gameLang(lang ?? config.lang);
+    this.enterOptions = null;   // the options byte EnterGame carries (the page's Options: world/options.js); null: the desktop's default
     this.config = config;
     this.log = log;
     this.WebSocketImpl = WebSocketImpl;
@@ -86,8 +87,11 @@ export class GameSession {
     // (the accepted server rules' receipt, when there is one, goes after the language: then the language goes for English too)
     // (the options byte is the desktop's default, "look towards the target" on: 0 would turn on "never attack while moving",
     // which the server keeps in the character's save)
-    const tail = this.lang !== "en" || ch.rules ? { build: ch.build ?? "", checksum: ch.checksum ?? "", options: ENTER_OPTIONS, lang: this.lang, rules: ch.rules || null }
-      : { build: ch.build ?? null, checksum: ch.checksum ?? null };
+    // (every login carries it, as the desktop's: the server keeps it with the character; English without a rules receipt
+    // stops after it)
+    const options = this.enterOptions ?? ENTER_OPTIONS;
+    const tail = this.lang !== "en" || ch.rules ? { build: ch.build ?? "", checksum: ch.checksum ?? "", options, lang: this.lang, rules: ch.rules || null }
+      : { build: ch.build ?? "", checksum: ch.checksum ?? "", options };
     this.conn.send([enterGameRequest({ account: ch.login, password: ch.password, name: ch.name, id: ch.id, ...tail })]);
     const rec = await entered;
     this.onEnd = null;

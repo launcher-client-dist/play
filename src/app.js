@@ -323,7 +323,7 @@ function updateBanner(why) {
 async function play(cfg, ch) {
   const log = (t) => console.log(t);
   const s = new GameSession(cfg, { log, lang: GAME_LANG });
-  const options = window.__og_options = settings();   // (world/options.js: kept in this browser)
+  const options = window.__og_options = settings(); s.enterOptions = options.byte();   // (world/options.js: kept in this browser; the login carries its byte)
   const social = new Social(s.world);   // (world/social.js: from the first record: the friends list comes with the login)
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
