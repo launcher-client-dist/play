@@ -1183,6 +1183,13 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 @media (max-height: 500px) and (orientation: landscape) {
   .dock > .menu-list { display: grid; grid-template-columns: auto auto; grid-auto-rows: 36px; column-gap: 8px; max-height: calc(100vh - 130px); }
 }
+/* an upright phone: the list ends above the health and mana bars (its top 50 px under the column's, which is 180 px down;
+   the bars 62 px tall with their gap), and when its rows do not fit at 36 px each one shrinks (to 28 px at the least),
+   so every button, Leave the last, stays inside the list whatever their number. test: e2e/phone_layout.mjs (1b-menu-open) */
+@media (max-width: 520px) {
+  .dock > .menu-list { max-height: calc(100vh - 180px - 50px - 62px); }
+  .dock .menu-list > *, .dock .menu-list > .menu-icon { flex: 0 1 36px; min-height: 28px; }
+}
 /* ---- the Market on a phone (ui/market.js COMPACT_QUERY: under 768 px wide, or a landscape phone): the window fills
    the screen, the tabs are a strip that scrolls sideways, one pane at a time with a back bar, the item's form pinned
    at the bottom of its pane, the confirm over the whole screen ---- */
