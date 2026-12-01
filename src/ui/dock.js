@@ -47,7 +47,7 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
   list.addEventListener?.("click", (ev) => { if (ev.target?.closest?.("button, a")) open(false); });
   if (typeof document.addEventListener === "function") {
     document.addEventListener("pointerdown", (ev) => { if (isOpen() && !dock.contains(ev.target)) open(false); }, true);
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && isOpen()) { open(false); button.focus?.(); } });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && isOpen()) { open(false); button.focus?.(); ev.preventDefault?.(); } });
   }
   // the menu button's mark: the chat's missed lines (a number), else a "+" while there are points to spend
   const mark = () => {

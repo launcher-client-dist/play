@@ -48,7 +48,7 @@ export class FishUi {
       if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const k = ev.key.toLowerCase();
       if (k === "f" && this.model.bite) { ev.preventDefault(); this.hook(); }
-      else if (k === "escape" && this.model.action) this.stop();
+      else if (k === "escape" && this.model.action) { this.stop(); ev.preventDefault(); }   // (Escape used: not the Options')
     });
     this.model.on((what, rec) => {
       if (what === "catch") { this.showCard(rec); }
