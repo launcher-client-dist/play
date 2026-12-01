@@ -832,6 +832,15 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   .inv-windows-left .og-x::before { content: "×"; }
   .inv-windows-left .inv-folded .inv-minwin::before { content: "+"; }
 }
+/* a tablet (touch, or a window 521 to 1000 px wide): the top bar may take two rows and the open chat stands higher (96 px up),
+   so the left column starts under both rows and ends above the chat; a touch screen's spell bar sits at the bottom right,
+   under the side column, which then ends above it */
+@media (min-width: 521px) and (max-width: 1000px) and (min-height: 501px), (min-width: 521px) and (max-width: 1000px) and (orientation: portrait) {
+  .inv-windows-left:not([hidden]) { top: 96px; max-height: calc(100% - 96px - 360px); }
+}
+@media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
+  html.touch .side-col { max-height: calc(100% - 8px - 190px); }
+}
 /* a narrower desktop or a tablet: the centred health and mana bars reach under the column, which then ends above them */
 @media (min-width: 521px) and (max-width: 1399px) and (min-height: 501px), (min-width: 521px) and (max-width: 1399px) and (orientation: portrait) {
   .side-col { max-height: calc(100% - 8px - 100px); }
