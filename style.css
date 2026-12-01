@@ -787,7 +787,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 
 /* ---- the side column (ui/sidecol.js), as the desktop's: the Minimap, the Inventory, the Battle List, then each container
    window in the order opened, stacked top to bottom at the right edge, every window as wide (101 interface pixels); one
-   closed or minimized lets those under it move up; the containers' part shrinks and scrolls when the screen is short.
+   closed or minimized lets those under it move up; when they do not fit the screen the column scrolls.
    A phone: no column (display: contents), each window keeps its place on the small screen. test: e2e/equip_panels.mjs */
 .side-col { display: contents; }
 .side-col [data-side="minimap"] { order: 0; } .side-col [data-side="equipment"] { order: 1; }
@@ -804,15 +804,15 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .minimap-button.on, .inv-button.on { filter: brightness(0.75); }   /* (the desktop's bar dims the button of a window that is open) */
 @media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
   .side-col { position: absolute; right: 10px; top: 8px; z-index: 6; display: flex; flex-direction: column; gap: 2px;
-    width: calc(101 * var(--px)); max-height: calc(100% - 16px); pointer-events: none; }
+    width: calc(101 * var(--px)); max-height: calc(100% - 16px);
+    overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }   /* (a short window: the column scrolls, no window squeezed to nothing) */
   .side-col > *, .side-col > .inv-panel > * { pointer-events: auto; }
   .side-col > .hud-mapbox, .side-col > .battle-panel { position: static; right: auto; top: auto; width: auto; flex: none; box-sizing: border-box; }
   .side-col > .hud-mapbox { justify-items: center; }
   .side-col > .hud-mapbox .hud-map-title { justify-self: stretch; }
   .side-col > .inv-panel:not([hidden]) { display: contents; }
   .side-col .equip-win { flex: none; width: 100%; }
-  .side-col .inv-windows { flex: 0 1 auto; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
-  .side-col .inv-windows::-webkit-scrollbar { display: none; }
+  .side-col .inv-windows { flex: none; width: 100%; }
   .side-col .inv-window { width: 100%; }
   /* the windows beside the column: left of it */
   .depot-panel { right: calc(101 * var(--px) + 22px); }

@@ -200,8 +200,8 @@ export class Inventory {
     const fresh = els.find((e) => !this.seenWins?.has(e.dataset.window));
     this.seenWins = now;
     if (!fresh || this.panel.hidden) return;
-    // (what scrolls: a phone's panel; a desktop's column part of the containers, the panel being no box there)
-    const box = typeof getComputedStyle === "function" && getComputedStyle(this.panel).display === "contents" ? this.wins : this.panel;
+    // (what scrolls: a phone's panel; a desktop's side column, the panel being no box there)
+    const box = typeof getComputedStyle === "function" && getComputedStyle(this.panel).display === "contents" ? (this.panel.parentElement || this.wins) : this.panel;
     const pr = box.getBoundingClientRect(), br = fresh.getBoundingClientRect();
     const viewTop = pr.top + box.clientTop;
     box.scrollTop = revealScroll({ viewTop, viewBottom: viewTop + box.clientHeight, boxTop: br.top, boxBottom: br.bottom,
