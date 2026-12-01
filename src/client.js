@@ -26,6 +26,8 @@ export const MSG_SERVICE_DISABLED = 246, MSG_CANT_LOGOUT = 11;
 export const OWN_CHANNEL = 202, WEB_WORD = "web";
 // the language code EnterGame tells the server (the NpcDef's language): pt-BR, es, else en
 export const gameLang = (l) => { const x = String(l || "").toLowerCase(); return x.startsWith("pt") ? "pt-BR" : x.startsWith("es") ? "es" : "en"; };
+// EnterGame's options byte: the desktop's default (bit 0, "look towards the target", on; every other bit off)
+export const ENTER_OPTIONS = 0x01;
 
 export class GameSession {
   // web: say `web <lang>` after EnterGame (the page does; a desktop-like test session sets it false); lang: the language code
@@ -82,7 +84,9 @@ export class GameSession {
     });
     // the language rides EnterGame's tail (after build, checksum and options): the page has no desktop build, so those go empty
     // (the accepted server rules' receipt, when there is one, goes after the language: then the language goes for English too)
-    const tail = this.lang !== "en" || ch.rules ? { build: ch.build ?? "", checksum: ch.checksum ?? "", options: 0, lang: this.lang, rules: ch.rules || null }
+    // (the options byte is the desktop's default, "look towards the target" on: 0 would turn on "never attack while moving",
+    // which the server keeps in the character's save)
+    const tail = this.lang !== "en" || ch.rules ? { build: ch.build ?? "", checksum: ch.checksum ?? "", options: ENTER_OPTIONS, lang: this.lang, rules: ch.rules || null }
       : { build: ch.build ?? null, checksum: ch.checksum ?? null };
     this.conn.send([enterGameRequest({ account: ch.login, password: ch.password, name: ch.name, id: ch.id, ...tail })]);
     const rec = await entered;
