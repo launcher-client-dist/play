@@ -1746,3 +1746,38 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   .lootlist-well { min-height: 50px; max-height: 110px; }
   .lootlist-rar { width: 16px; height: 26px; }
 }
+
+/* ---- the big map (ui/bigmap.js): the desktop's Overworld map, over the whole window (the HUD under it, the central
+   message over it). Measured on the desktop at 1600 x 900: the title over the top centre, the compass's words about
+   370 / 350 px from the centre, "Level:" on the left, "World Position:" under the bottom centre. ------------------------------------------------------------------------------------- */
+.toolbar > .bigmap-button { order: 6; }
+.bigmap { position: fixed; inset: 0; z-index: 20; background: #160d0d; overflow: hidden; touch-action: none; user-select: none; }
+.bigmap.fade::after { content: ""; position: absolute; inset: 0; background: #000; pointer-events: none; animation: bigmap-fade 0.2s linear forwards; }
+@keyframes bigmap-fade { from { opacity: 1; } to { opacity: 0; } }
+.bigmap-open .toast { z-index: 22; }
+.bigmap-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: default; }
+.bigmap-bar { position: absolute; left: 12px; top: 12px; display: flex; gap: 14px; align-items: center; z-index: 2; }
+.bigmap-btn { cursor: pointer; }
+.bigmap-close { width: 26px; height: 26px; }
+.bigmap-opts-btn { width: 26px; height: 26px; padding: 0; border: 2px solid #5d5a57; background: #2c2a28; color: var(--ink); font: 20px/1 var(--font-long); }
+.bigmap-opts { position: absolute; left: 12px; top: 46px; z-index: 3; width: 250px; display: grid; gap: 8px; padding: 8px; font: 18px/1.15 var(--font-long); }
+.bigmap-opt { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
+.bigmap-info { white-space: pre-line; color: var(--ink-dim); font-size: 16px; }
+.bigmap-title { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 26px; z-index: 1; pointer-events: none;
+  background: #2b2a29; border: 2px solid #6a6866; font: var(--fs)/1.1 var(--font-long); white-space: nowrap; }
+.bigmap-dir { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: var(--fs)/1 var(--font-long); white-space: nowrap; }
+.bigmap-level { position: absolute; left: 6px; top: 50%; transform: translateY(-62%); display: grid; justify-items: center; gap: 6px; z-index: 1; }
+.bigmap-level-text { white-space: pre-line; text-align: center; font: var(--fs)/1.15 var(--font-long); pointer-events: none; }
+.bigmap-level-bar { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 236px; accent-color: #77746d; cursor: pointer; }
+.bigmap-pos { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 6px 18px; background: rgba(10, 8, 8, 0.85); white-space: nowrap;
+  font: var(--fs)/1.1 var(--font-long); pointer-events: none; }
+.bigmap-pos:empty { display: none; }
+/* a phone or a tablet: the same sheet, the level at the left */
+@media (max-width: 900px), (max-height: 500px) and (orientation: landscape) {
+  .bigmap-pos { bottom: auto; top: 52px; }
+  .bigmap-level { left: 2px; }
+  .bigmap-level-bar { height: min(236px, 34vh); }
+  .bigmap-title { top: 8px; max-width: calc(100% - 190px); overflow: hidden; text-overflow: ellipsis; }
+  .bigmap-bar { left: 8px; top: 8px; }
+  .bigmap-close, .bigmap-opts-btn { width: 36px; height: 36px; }
+}

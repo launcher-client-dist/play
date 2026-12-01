@@ -38,6 +38,7 @@ import { fullscreenButton, holdScreen, canFullscreen, goFullscreen } from "./ui/
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { DeskCam } from "./ui/deskcam.js";
+import { BigMap } from "./ui/bigmap.js";
 import { openPlayerMenu, hasPlayerMenu, onPlayerMenu } from "./ui/playermenu.js";
 import { DepotUse } from "./ui/depotuse.js";
 import { MarketWindow } from "./ui/market.js";
@@ -368,7 +369,7 @@ async function play(cfg, ch) {
     window.__og.wake = holdScreen();
   }
   // the HUD and the chat in the game's pieces (the assets site's ui/); without them the plain line stays
-  let gameHud = null, uiFont = null;
+  let gameHud = null, uiFont = null, bigMap = null;
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
   const debug = new URLSearchParams(location.search).has("debug") || cfg.debug === true;
@@ -390,7 +391,7 @@ async function play(cfg, ch) {
     lang: GAME_LANG,
     onCentral: (text) => fight?.toast(text),
     onLower: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }),
-    onNote: () => gameHud?.setNotes(talk.notes()),
+    onNote: (n) => { gameHud?.setNotes(talk.notes()); bigMap?.onNote(n); },
   });
   window.__og.talk = talk;
   // what is said aloud shows over its speaker's head (say, yell, whisper: not the channels)
@@ -412,6 +413,7 @@ async function play(cfg, ch) {
     chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk });
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());
+    bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t) });
     fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH });
     window.__og.fight = fight;
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
@@ -757,7 +759,8 @@ async function play(cfg, ch) {
     view.setLevels(me.y, coveredAt(grid.cellAt(Math.round(me.x), Math.round(me.z))?.cubes, me.y));   // (the desktop's levels: view/levels.js, when the assets site has its table)
     if (now - lastStream > 500) { lastStream = now; stream(me); }
     if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
-    view.frame(dt);
+    bigMap?.tick(me, { cut: cutAt(me), covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, dir: s.walker.dir });
+    if (!bigMap?.open) view.frame(dt);   // (the big map open: the world is not drawn under it, as the desktop's cameras stop)
     const where = `${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)}${s.conn.rtt != null ? `  ·  ${Math.round(s.conn.rtt)} ms` : ""}`;
     if (gameHud) {
       gameHud.update(w, me, { covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me") });

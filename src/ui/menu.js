@@ -5,29 +5,30 @@
 // readers (aria-label). Without the atlas's "menu" group (an older assets site) a button keeps its text, as before.
 
 import { FEEDBACK_WORDS } from "./feedback.js";
+import { BIGMAP } from "../world/bigmap.data.js";
 
 // each button by its class -> the icon's key
 export const MENU_KEYS = {
   "menu-button": "menu", look: "look", leave: "leave", "chat-toggle": "chat", "stats-button": "stats", "traits-button": "traits",
   "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
   "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target",
-  "minimap-button": "minimap", "inv-button": "inventory",
+  "minimap-button": "minimap", "inv-button": "inventory", "bigmap-button": "overworld",
 };
 
 // the buttons' names (the look's name is its current label: what a press switches to)
 export const MENU_WORDS = {
   pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", lookLight: "Visual leve", lookFull: "Visual completo",
-    minimap: "Minimapa", inventory: "Inventário" },
+    minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo" },
   en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
     depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", lookLight: "Light look", lookFull: "Full look",
-    minimap: "Minimap", inventory: "Inventory" },
+    minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld },
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
-    minimap: "Minimapa", inventory: "Inventario" },
+    minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie" },
 };
 // the keys that open the same windows (shown in the tooltip after the name)
-export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I" };
+export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", skills: "Ctrl+G", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I", overworld: "M" };
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
 export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Interface_8"],   // (the auto-target key: the game's reticle)
   minimap: ["sprites", "Interface_9"] };   // (an atlas before the menu's own "minimap": the same desktop button in its sprites group)
@@ -37,6 +38,19 @@ export const ICON_SPRITE = { battle: "win_icon" };
 // a button whose icon, on an atlas without its own, is an item's picture: the Inventory's is the Simple Bag (the page's
 // bag button before the atlas had the desktop's helmet)
 export const ICON_ITEM = { inventory: 99 };
+// a button whose icon is a picture the page carries itself: the Overworld's, the desktop's own bar button
+// (world/bigmap.data.js)
+export const ICON_URL = { overworld: [BIGMAP.button.atlas, BIGMAP.button.size] };
+export function urlIcon(key) {
+  const u = ICON_URL[key];
+  if (!u || typeof document === "undefined") return null;
+  const el = document.createElement("span");
+  el.className = "og-icon og-icon-sprite";
+  const [w, h] = u[1];
+  for (const [k, v] of [["--iw", w], ["--ih", h], ["--ix", 0], ["--iy", 0], ["--aw", w], ["--ah", h]]) el.style.setProperty(k, v);
+  el.style.backgroundImage = `url("${u[0]}")`;
+  return el;
+}
 export function itemIcon(ui, type) {
   const url = ui?.items?.[String(type)]?.icon && ui.itemIcon ? ui.itemIcon(type) : null;
   if (!url) return null;
@@ -116,7 +130,7 @@ export function menuIcons(root, ui, lang) {
     for (const b of root.querySelectorAll(`.${cls}`)) {
       const name = key === "look" ? b.textContent.trim() || menuName("lookLight", lang) : menuName(key, lang);
       if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null)
-        || (ICON_ITEM[k] ? itemIcon(ui, ICON_ITEM[k]) : null), name)) n++;
+        || (ICON_ITEM[k] ? itemIcon(ui, ICON_ITEM[k]) : null) || urlIcon(k), name)) n++;
     }
   }
   return n;
