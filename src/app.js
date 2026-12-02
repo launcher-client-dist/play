@@ -35,6 +35,9 @@ import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES } 
 import { checkName } from "./net/charname.js";
 import { Loading } from "./ui/loading.js";
 import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
+// a slow device (at most 2 GB or 2 cores, as the browser says): the only one that starts in the light look with no shadows;
+// every other device, phones too, starts as the desktop's best setting (the player's own choice still wins)
+const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
 import { wireSound } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen } from "./ui/install.js";
 import { TouchWalk } from "./ui/touchwalk.js";
@@ -484,7 +487,7 @@ async function play(cfg, ch) {
     window.__og.keys = keys();
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
       has: (n) => (n === "look" ? hasFull : n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
-      phone: () => PHONE, look: () => look.mode, setLook, shadowsOff: () => options.get("shadowsOff") ?? TOUCH, setShadowsOff: (off) => view.setShadows?.(!off),
+      phone: () => PHONE, look: () => look.mode, setLook, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
@@ -835,15 +838,15 @@ async function worldView(cfg, root) {
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; })]);
   const grid = await new Grid(mapBase.href, { ground: groundStore }).init();
-  // the look: the full one, except on a phone or a slow device (the light one: a third of the draw calls), which gets
-  // the light look by default; the toolbar's button switches, and the player's choice is remembered and wins
-  const slow = typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
-  let mode = cfg.look === "simplified" || (!cfg.look && (PHONE || slow)) ? "simplified" : "full";
+  // the look: the full one (phones too), except on a slow device (at most 2 GB or 2 cores: the light one, a third of the
+  // draw calls) by default; the toolbar's button switches, and the player's choice is remembered and wins
+  const slow = slowDevice();
+  let mode = cfg.look === "simplified" || (!cfg.look && slow) ? "simplified" : "full";
   try { const saved = localStorage.getItem("og.look"); if (saved === "full" || saved === "simplified") mode = saved; } catch { /* no storage */ }
   const full = store ? store.keys() : new Set();
   if (!full.size) mode = "simplified";   // (no full look published there yet)
   const look = { mode, store, actors, shading, render: renderDoc };
-  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !TOUCH });   // (the sun's shadows: on a desktop; off on any touch screen, a phone's or a tablet's GPU: ~2 ms a frame)
+  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
   // the Simplified ground is fetched only where it is drawn: everywhere in "simplified", where no full chunk is in "full"
