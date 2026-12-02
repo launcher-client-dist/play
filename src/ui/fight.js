@@ -10,7 +10,7 @@ import { LONG_MS } from "./touchwalk.js";
 import { nineSlice } from "./hud.js";
 import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
-import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, FLASH_S, PLANE_DOWN, TAP_CASTS } from "../world/aim.js";
+import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
 import { castAimingSpell } from "../net/records.js";
 import { AimStrip } from "./aim.js";
 
@@ -439,21 +439,43 @@ Fight.prototype.drawTouchBar = function () {
     k.append(this.ui.font.text(String(sp.key), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
     b.append(shade, k, nm);
     this.btn.set(sp.type, b);
-    // a tap casts (as the key does: at the target, else at the cell last touched, else at our feet); held LONG_MS it names
-    // the spell instead and casts nothing
-    let timer = 0, long = false, id = null;
+    // a tap casts (as the key does: at the target, else at the cell last touched, else at our feet; a line spell toward
+    // the target, else ahead); held LONG_MS it names the spell instead and casts nothing. A line spell's drag out of the
+    // button aims it: the strip follows the finger, lifting it casts there, lifting it back on the button casts nothing.
+    let timer = 0, long = false, id = null, dragging = false;
+    const inside = (e) => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    const away = (e) => { const r = b.getBoundingClientRect(); return Math.max(r.left - e.clientX, e.clientX - r.right, r.top - e.clientY, e.clientY - r.bottom) > DRAG_PX; };
     b.addEventListener("pointerdown", (e) => {
       if (id != null) return;
-      id = e.pointerId; long = false;
+      id = e.pointerId; long = false; dragging = false;
       try { b.setPointerCapture(id); } catch { /* fine */ }
       timer = setTimeout(() => { long = true; this.tip(sp, true); }, LONG_MS);
       e.preventDefault();
+    });
+    b.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id || long || !stripOf(sp)) return;
+      if (!dragging && away(e)) {
+        clearTimeout(timer);
+        this.cancelAim();
+        if (this.s.world.dead || !this.startAim(sp, sp.key)) { id = null; return; }
+        dragging = true;
+      }
+      if (dragging) { this.aimXY = [e.clientX, e.clientY]; this.followAim(); }
     });
     const end = (e, cancel) => {
       if (e.pointerId !== id) return;
       id = null;
       clearTimeout(timer);
-      if (long) this.tip(sp, false); else if (!cancel) this.castKey(sp.key);
+      if (dragging) {
+        dragging = false;
+        if (cancel || inside(e)) { this.cancelAim(); return; }
+        this.aimXY = [e.clientX, e.clientY];
+        this.followAim();
+        const s2 = this.aim.release();
+        if (s2) this.fireAim(s2, this.aimAt);
+        return;
+      }
+      if (long) this.tip(sp, false); else if (!cancel) this.castKey(sp.key, { tap: true });
     };
     b.addEventListener("pointerup", (e) => end(e, false));
     b.addEventListener("pointercancel", (e) => end(e, true));
