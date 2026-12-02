@@ -337,7 +337,9 @@ export class BigMap {
     }
     // the player: the arrow, turned to where they face (on a found chunk only, as the desktop's)
     if (this.me && found(this.me.x, this.me.z)) {
-      const [x, y] = M.project(v, this.me.x, this.me.y, this.me.z), r = BIGMAP.me.rects[1], sw = r[2] * 2, sh = r[3] * 2;
+      // (the desktop's arrow is one step larger than the creatures' pictures: 3 screen pixels a sprite pixel at the icons' 2)
+      const ak = cubes ? this.opts.iconScale + 1 : 2;
+      const [x, y] = M.project(v, this.me.x, this.me.y, this.me.z), r = BIGMAP.me.rects[1], sw = r[2] * ak, sh = r[3] * ak;
       g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(this.face + rot);
       g.drawImage(this.arrow, r[0], r[1], r[2], r[3], -sw / 2, -sh / 2, sw, sh);
       g.restore();
