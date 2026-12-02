@@ -61,6 +61,9 @@ export function createTorches(doc, parent, k = 1) {
   // the lit torches in the texture (world points, ranges, importance) and their version: a piece's pick is kept until
   // they change
   let litList = [], litVer = 0, litKey = "", npix = 2, nvert = 4, hideCut = true, cutEps = 0;
+  // (ownVer: the own-box meshes' pick version, which a carried light's move changes too; litTorchKey / litHeld: the
+  // torches' part of the key and the carried lights' cells, to tell a carried light's move from a new set)
+  let ownVer = 0, litTorchKey = "", litHeld = [];
   const _box = new THREE.Box3(), _fold = new Float32Array(30), _f32 = new Float32Array(32);
   const at4 = (col, row) => 4 * ((Math.floor(col / PIECE_W) * PIECE_ROWS + row) * PIECE_W + (col % PIECE_W));
   // a piece's pick into the pieces' texture's column col
@@ -117,6 +120,36 @@ export function createTorches(doc, parent, k = 1) {
     }
     pieceTex.needsUpdate = true;
   }
+  // A carried light moved (the same lights otherwise): only the pieces its old or new reach touches pick again
+  // (spheres: [{pos, range}], game axes)
+  function repickNear(spheres) {
+    if (piecesVer !== litVer) return;   // (a whole pick is due anyway)
+    const reach = (lo, hi) => spheres.some((s) => {
+      let o = 0;
+      for (let k = 0; k < 3; k++) { const v = s.pos[k] < lo[k] ? lo[k] - s.pos[k] : s.pos[k] > hi[k] ? s.pos[k] - hi[k] : 0; o += v * v; }
+      return o <= s.range * s.range;
+    });
+    if (pieces) {
+      for (let dz = -GROUND_R; dz <= GROUND_R; dz++) for (let dx = -GROUND_R; dx <= GROUND_R; dx++) {
+        const col = 2 * slotOf(gcx + dx, gcz + dz), b = pieces.boxes[`${gcx + dx}_${gcz + dz}`];
+        for (let u = 0; u < 2; u++) {
+          const box = b && b[u];
+          if (box && reach(box.slice(0, 3), box.slice(3, 6))) writePiece(col + u, box.slice(0, 3), box.slice(3, 6));
+        }
+      }
+    }
+    if (lastCells) {
+      for (const s of spheres) {
+        const i0 = Math.max(0, Math.floor(s.pos[0] - s.range - gx)), i1 = Math.min(GRID - 1, Math.ceil(s.pos[0] + s.range - gx));
+        const j0 = Math.max(0, Math.floor(s.pos[2] - s.range - gz)), j1 = Math.min(GRID - 1, Math.ceil(s.pos[2] + s.range - gz));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const lo = [gx + i - 0.5, gy - 0.2, gz + j - 0.5], hi = [gx + i + 0.5, gy + 1.8, gz + j + 0.5];
+          if (reach(lo, hi)) writePiece(GROUND_SLOTS + j * GRID + i, lo, hi);
+        }
+      }
+    }
+    pieceTex.needsUpdate = true;
+  }
   // what a mesh is: a chunk's ground (key), a prop, or its own (the default): a vertex attribute (torchmath.js torchLit
   // aTPiece: 0 its own, 1 its cell, 2 + slot its chunk's), so a chunk's meshes need nothing before each draw; ->
   // whether the mesh picks for its own box (it then needs onBefore)
@@ -137,14 +170,14 @@ export function createTorches(doc, parent, k = 1) {
     const ud = this.userData;
     {
       let ls = ud.tls;
-      if (!ls || ls.ver !== litVer || this.isSkinnedMesh) {
+      if (!ls || ls.ver !== ownVer || this.isSkinnedMesh) {
         if (this.isSkinnedMesh) { _box.min.set(-0.5, 0, -0.5); _box.max.set(0.5, 2, 0.5); _box.applyMatrix4(_m.makeTranslation(_v.setFromMatrixPosition(this.matrixWorld))); }
         else { if (!geometry.boundingBox) geometry.computeBoundingBox(); _box.copy(geometry.boundingBox).applyMatrix4(this.matrixWorld); }
         const lo = [_box.min.x, _box.min.y, -_box.max.z], hi = [_box.max.x, _box.max.y, -_box.min.z];
         const p = lightSetBox(litList, lo, hi, npix, null, nvert);
         const f = new Float32Array(32);
         foldTexels(foldRest(litList, p.rest, p.ctr, _fold), f, 0);
-        ls = ud.tls = { ver: litVer, i0: [p.pix[0], p.pix[1], p.vert[0], p.vert[1]], i1: [p.vert[2], p.vert[3]], f };
+        ls = ud.tls = { ver: ownVer, i0: [p.pix[0], p.pix[1], p.vert[0], p.vert[1]], i1: [p.vert[2], p.vert[3]], f };
       }
       lights.uTMIdx.value.set(...ls.i0);
       lights.uTMIdx2.value.set(...ls.i1);
@@ -278,10 +311,22 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     }
     // (a carried light changes the key when its carrier steps into another cell or its range changes, not every frame)
     const key = lit.map((x) => x.t.cell || x.t.light.join(",")).join(";");
-    if (key !== litKey) {   // (the lit torches changed: every object picks its lights again)
-      litKey = key; litVer++;
-      litList = lit.map(({ t }) => { const col = t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity)); return { pos: [...t.light], range: t.l.range, col,
-        lum: 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2] }; });
+    if (key !== litKey) {
+      const toList = ({ t }) => { const col = t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity)); return { pos: [...t.light], range: t.l.range, col,
+        lum: 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2] }; };
+      const torchKey = lit.filter((x) => !x.t.carried).map((x) => x.t.light.join(",")).join(";");
+      const heldNow = lit.filter((x) => x.t.carried);
+      litKey = key; ownVer++;
+      if (torchKey === litTorchKey && heldNow.length === litHeld.length && heldNow.every((x, i) => x.t.cell.split("@")[0] === litHeld[i].split("@")[0])) {
+        // (only carried lights moved: their entries in place, the pieces they reached or reach now pick again)
+        const spheres = [];
+        heldNow.forEach((x, i) => { spheres.push({ pos: litList[i].pos, range: litList[i].range }); litList[i] = toList(x); spheres.push({ pos: litList[i].pos, range: litList[i].range }); });
+        repickNear(spheres);
+      } else {   // (the lit torches changed: every object picks its lights again)
+        litVer++;
+        litList = lit.map(toList);
+      }
+      litTorchKey = torchKey; litHeld = heldNow.map((x) => x.t.cell);
     }
     for (let i = 0; i < lit.length; i++) {
       const t = lit[i].t;
@@ -307,8 +352,8 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
   // (tests: the pixel lights an object takes, 1 or 2; the page's share of the light; each part's scale, the vertex
   // lights' cut and the pieces' colours)
   function setRule(r = {}) {
-    if (r.pix != null && r.pix !== npix) { npix = r.pix; litVer++; }
-    if (r.nvert != null && r.nvert !== nvert) { nvert = r.nvert; litVer++; }   // (0: the vertex lights folded with the rest)
+    if (r.pix != null && r.pix !== npix) { npix = r.pix; litVer++; ownVer++; }
+    if (r.nvert != null && r.nvert !== nvert) { nvert = r.nvert; litVer++; ownVer++; }   // (0: the vertex lights folded with the rest)
     if (r.k != null) lights.uTLK.value = r.k;
     if (r.kp != null) lights.uTLKs.value.set(r.kp, r.kv ?? 1, r.kf ?? 1);
     if (r.debug != null) lights.uTLDebug.value = r.debug ? 1 : 0;
