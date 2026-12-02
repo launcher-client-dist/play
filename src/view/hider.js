@@ -1,6 +1,6 @@
 // The game's MeshHider, as far as the page can read it: a part of the map's props (a tree's crown, a stall's awning, a well's
 // roof) is hidden whole while the client's sphere (radius 1) swept from the camera to the character's feet meets the part's
-// box. The "full" look carries the parts apart only by
+// box, from the picture only (its shadow stays: partDraw). The "full" look carries the parts apart only by
 // material, a chunk's crown parts in ONE mesh; splitParts tells them apart again by their triangles (joined where they share
 // a vertex or their boxes overlap), each with its own box. Pure functions (the tests), no three.js.
 
@@ -54,6 +54,16 @@ export function splitParts(positions, index, { grow = 0.02 } = {}) {
     parts = out;
   }
   return parts;
+}
+
+// How a part is drawn this frame. The desktop fades a hidden part in its own picture only: the sun's shadow pass draws
+// it still, so a tree crown hidden over the character keeps its shadow on the street. hidden: the sweep meets its box;
+// casts: it casts and the sun's shadow map is drawn now.
+// -> { visible, ghost }: ghost = kept in the scene for the shadow pass only (drawn in the picture with a material that
+// writes nothing); not visible = left out of both (it casts nothing anyway, or the shadow map isn't drawn)
+export function partDraw(hidden, casts) {
+  if (!hidden) return { visible: true, ghost: false };
+  return casts ? { visible: true, ghost: true } : { visible: false, ghost: false };
 }
 
 // Does the segment from `eye` to `target` meet the box [lo, hi] grown by `r` on every side? (the slab test)

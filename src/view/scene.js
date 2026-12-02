@@ -8,7 +8,7 @@ import { unpack } from "../world/grid.js";
 import { glbJson } from "../world/assets-cache.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
-import { splitParts, crosses } from "./hider.js";
+import { splitParts, crosses, partDraw } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } from "./levels.js";
 import { lightTarget, sunTravel, easeColors, pageScale } from "./light.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
@@ -385,9 +385,22 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   let hide = true;   // (setHide(false): the before picture)
   const _eye = [0, 0, 0], _feet = [0, 0, 0], _c = new THREE.Vector3(), _box = new THREE.Box3();
+  // a hidden part that casts: drawn in the picture with a material that writes nothing, so the sun's shadow pass (which
+  // takes its texture, alpha test and sides from the part's material) still draws it, as the desktop's does
+  const ghosts = new WeakMap();
+  function ghostOf(m) {
+    let g = ghosts.get(m);
+    if (!g) {
+      g = new THREE.MeshBasicMaterial({ map: m.map || null, alphaTest: m.alphaTest || 0, side: m.side, colorWrite: false, depthWrite: false });
+      g.shadowSide = m.shadowSide;
+      ghosts.set(m, g);
+    }
+    return g;
+  }
   function hideFrame() {
     _eye[0] = camera.position.x; _eye[1] = camera.position.y; _eye[2] = -camera.position.z;
     _feet[0] = S.x; _feet[1] = S.y; _feet[2] = S.z;
+    const mapDrawn = renderer.shadowMap.enabled && renderer.shadowMap.autoUpdate;
     for (const o of fulls.values()) {
       if (!o || !o.visible || !o.userData.parts) continue;
       for (const p of o.userData.parts) {
@@ -398,7 +411,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           for (let i = 0; i < 8; i++) _box.expandByPoint(_c.set(i & 1 ? p.hi[0] : p.lo[0], i & 2 ? p.hi[1] : p.lo[1], i & 4 ? p.hi[2] : p.lo[2]).applyMatrix4(p.mesh.matrixWorld));
           p.box = { lo: [_box.min.x, _box.min.y, -_box.max.z], hi: [_box.max.x, _box.max.y, -_box.min.z] };
         }
-        p.mesh.visible = !(hide && crosses(p.box.lo, p.box.hi, _eye, _feet));
+        if (!p.mat) p.mat = p.mesh.material;
+        p.hidden = hide && crosses(p.box.lo, p.box.hi, _eye, _feet);
+        const d = partDraw(p.hidden, mapDrawn && p.mesh.castShadow);
+        p.mesh.visible = d.visible;
+        p.mesh.material = d.ghost ? ghostOf(p.mat) : p.mat;
       }
     }
   }
@@ -1263,12 +1280,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     levels: () => ({ on: !!shading, hidden: lvU.uLvHidden.value, block: lvU.uLvBlock.value, target: { ...lvTarget } }),
     shadingOfMesh(n) { return n?.material?.userData?.shading || null; },
     floorCost() { const r = { ...floorStat, build: { ...floorBuild }, pending: floorJobs.length }; floorStat.n = 0; floorStat.ms = 0; floorStat.max = 0; floorBuild.ms = 0; floorBuild.max = 0; floorBuild.frames = 0; return r; },   // (tests) the floor lookups since the last call
-    partsNear(x, z, r = 6) {   // (tests) the MeshHider parts whose box is within r cells of x, z: their box (game axes) and whether hidden now
+    partsNear(x, z, r = 6) {   // (tests) the MeshHider parts whose box is within r cells of x, z: their box (game axes), whether hidden now and whether its shadow is still cast
       const out = [];
       for (const o of fulls.values()) for (const p of (o && o.userData.parts) || []) {
         if (!p.box) continue;
         if (p.box.lo[0] > x + r || p.box.hi[0] < x - r || p.box.lo[2] > z + r || p.box.hi[2] < z - r) continue;
-        out.push({ box: [...p.box.lo, ...p.box.hi].map((v) => +v.toFixed(2)), hidden: !p.mesh.visible });
+        out.push({ box: [...p.box.lo, ...p.box.hi].map((v) => +v.toFixed(2)), hidden: !!p.hidden, casting: p.mesh.visible && p.mesh.castShadow });
       }
       return out;
     },
