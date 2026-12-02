@@ -42,7 +42,7 @@ export function panBy(v, dx, dy) {
 }
 // how many chunks from the centre's a view can show (any turn; the cubes' heights lean into the picture too)
 export function chunkReach(v) {
-  const sp = Math.sin((v.pitch ?? 90) * RAD), tall = 34 * Math.cos((v.pitch ?? 90) * RAD) / sp;
+  const sp = Math.sin((v.pitch ?? 90) * RAD), tall = 20 * Math.cos((v.pitch ?? 90) * RAD) / sp;
   return Math.ceil((Math.hypot(v.w, v.h / sp) / 2 / v.cell + tall) / CHUNK) + 1;
 }
 // the 4 x 4 matrix (column-major) taking a chunk's mesh units (1/256 cell from the chunk's corner, y from 0) to clip
