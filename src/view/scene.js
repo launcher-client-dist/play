@@ -833,7 +833,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (e.kind === "me") it.input = e.dir || null;
     else if (e.dir && (e.dir[0] || e.dir[1])) {
       const k = `${e.dir[0].toFixed(3)},${e.dir[1].toFixed(3)}`;
-      if (k !== it.dirKey) { it.dirKey = k; it.pending = e.dir; }
+      if (k !== it.dirKey) { it.dirKey = k; it.pending = it.faced = e.dir; }
     }
     const key = actorKey(e);
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
@@ -851,6 +851,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           it.lab.position.y = Math.min(6, Math.max(1.6, inst.top + 0.35));
           if (it.ring) it.ring.visible = false;   // (the model shows who it is; the only ring under a creature is the target's)
           if (it.hands) weaponKit();
+          if (it.faced && it.kind === "player") it.pending = it.faced;   // (its facing again: the model's own forward is known only now)
         });
         return it;
       }
