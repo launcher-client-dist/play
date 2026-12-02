@@ -201,10 +201,11 @@ img, canvas { image-rendering: pixelated; }
 .hud-on canvas, .hud-on img, .chat canvas, .hud-mapbox canvas, .hud-mapbox img { image-rendering: pixelated; display: block; }
 .hud-me { position: absolute; left: max(50%, 700px); bottom: 10px; transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); display: grid; gap: 2px;
   padding: 0 calc(7 * var(--px)); }
-.hud-me::before, .hud-me::after { content: ""; position: absolute; top: calc(var(--fs) + 2px); bottom: 0; width: calc(5 * var(--px));
+.hud-me::before, .hud-me::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(5 * var(--px));
   background: var(--sp-bracket, none) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 .hud-me::before { left: 0; } .hud-me::after { right: 0; transform: scaleX(-1); }
-.hud-title { display: flex; justify-content: center; gap: 12px; align-items: center; }
+/* (no name and level line over the bars: the desktop's bars have none, only the condition icons' row) */
+.hud-title { display: none; }
 .hud-row { display: flex; align-items: center; }
 .hud-on .hud-orb { display: none; }   /* (the client has no orbs by the bars) */
 .hud-track { position: relative; flex: 1; height: calc(12 * var(--px)); }
@@ -293,11 +294,11 @@ img, canvas { image-rendering: pixelated; }
   text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
 .toast.on { opacity: 1; }
 /* (as the desktop's, it stands at one height whatever the conditions: over the bars' box with one row of condition icons
-   (its 10 px margin, the name line, the row, the bars: 124 px) and 4 px apart) */
+   (its 10 px margin, the row, the bars: 102 px) and 4 px apart) */
 /* (the desktop's bar: slots of 22x23 sprite pixels (the empty slot's picture, a spell's icon in its place) 5 apart, the
    bar 5 wider than the row on each side: here 2 px a sprite pixel, so 44x46 slots 10 px apart; the panel's own side
    edge is 3 of those 5) */
-.hotbar { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: flex; gap: 10px; padding: 0 4px; }
+.hotbar { position: absolute; left: 50%; bottom: 106px; transform: translateX(-50%); display: flex; gap: 10px; padding: 0 4px; }
 .hot { position: relative; width: 44px; height: 46px; display: grid; place-items: center; }
 .hot.empty { opacity: 0.5; }
 .hot-key { position: absolute; left: 3px; top: 2px; z-index: 1; }
@@ -1726,7 +1727,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 :root:has(.hud-me .hud-cond) { --conds-h: 28px; }
 .hud-cond { --icon-k: 2; pointer-events: auto; cursor: help;
   margin: calc((12 - var(--ih)) * 1px) calc((11 - var(--iw)) * 1px); }
-.hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(var(--fs) + 2px + 24px + 4px + 2px); }
+.hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(24px + 4px + 2px); }
 @media (max-width: 520px) { .hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(24px + 4px + 2px); } }
 @media (max-height: 500px) and (orientation: landscape) { .hud-me:has(.hud-cond)::before, .hud-me:has(.hud-cond)::after { top: calc(24px + 4px + 2px); } }
 /* the creatures' small pictures: a Battle List row's (left of the name), a death row's (left of its lines), the boss bar's
