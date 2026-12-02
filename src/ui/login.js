@@ -7,6 +7,7 @@ import { WORDS } from "./words.js";
 import { logoUrl } from "./look.js";
 import { CLIENT_VERSION } from "../version.js";
 import { feedbackLink } from "./feedback.js";
+import { installLine } from "./install.js";
 import { topBar, downloadCard, field as l1Field, icon, bare, fill, classArt, RULES_UI, squireFigure } from "./pregame.js";
 
 const REMEMBER = "og.account";   // (this browser keeps the account NAME only, never the password)
@@ -101,10 +102,33 @@ export class Screens {
       remember(box.checked ? d.login : "");
       onSubmit({ login: d.login, password: d.password, name: d.name, id: d.id ? +d.id : null });
     });
-    this._showL1([this.card(W.login, W.loginSub, f, "l1-log")]);
+    // a phone or tablet: "Install app" (and on Android "Full screen now") under the form, where the browser can (ui/install.js)
+    const inst = installLine({ make: (k) => this._installPiece(k), openSteps: () => this._installSteps() });
+    this._showL1([this.card(W.login, W.loginSub, inst ? [f, inst] : f, "l1-log")]);
     const first = f.querySelector(saved || account ? "[name=password]" : "input");
     first?.focus();
     return f;
+  }
+
+  // the install line's pieces in the card's look: the line, "Install app", "Full screen now"
+  _installPiece(kind) {
+    const W = this.W;
+    if (kind === "line") return h("div", { class: "l1-inst" });
+    if (kind === "install") return h("button", { class: "l1-minor l1-inst-btn", type: "button" }, icon("install"), h("span", {}, W.installApp));
+    return h("button", { class: "l1-minor l1-full-btn", type: "button" }, icon("expand"), h("span", {}, W.fullscreenNow));
+  }
+
+  // iPhone and iPad Safari (no install question of its own): the two steps, Share then "Add to Home Screen", with their
+  // icons as Safari draws them
+  _installSteps() {
+    const W = this.W;
+    const ok = h("button", { class: "l1-btn l1-go l1-big l1-ios-ok", type: "button", onclick: () => this._closeModal() }, W.gotIt);
+    const step = (n, ico, text) => h("li", {}, h("span", { class: "l1-ios-n" }, String(n)), h("span", { class: "l1-ios-ico" }, icon(ico)), h("span", { class: "l1-ios-t" }, text));
+    this._modal(h("section", { class: "l1-dlg l1-ios" },
+      h("div", { class: "l1-dlg-hd" }, h("i", {}, icon("install")), h("h2", { class: "l1-h" }, W.iosTitle)),
+      h("ol", { class: "l1-ios-steps" }, step(1, "share", W.iosStep1), step(2, "addbox", W.iosStep2)),
+      h("p", { class: "l1-ios-after" }, W.iosAfter), ok), W.iosTitle, ".l1-inst-btn");
+    ok.focus();
   }
 
   // the create-account form: account, e-mail, password, the password again; `keep` refills what was typed (never the passwords)
@@ -233,8 +257,10 @@ export class Screens {
   }
 
   // one modal over the current screen (Escape or a click outside it closes it, not while the request is out)
-  _modal(body, label) {
+  // `back`: what gets the focus when it closes
+  _modal(body, label, back = ".l1-del") {
     this._closeModal(false);
+    this._modalBack = back;
     const m = h("div", { class: "l1-modal", role: "dialog", "aria-modal": "true", "aria-label": label }, body);
     const free = () => !m.querySelector("button:disabled");
     m.addEventListener("mousedown", (ev) => { if (ev.target === m && free()) this._closeModal(); });
@@ -247,7 +273,7 @@ export class Screens {
     if (!this._modalEl) return;
     this._modalEl.remove();
     this._modalEl = null;
-    if (refocus) this.box.querySelector(".l1-del")?.focus({ preventScroll: true });
+    if (refocus) this.box.querySelector(this._modalBack || ".l1-del")?.focus({ preventScroll: true });
   }
 
   // The server rules before the sign-in (net/rules.js holds the flow, the desktop's): the server's title, its line ("read

@@ -40,6 +40,12 @@ export const ICONS = {
   warn: { stroke: 2, d: ["M12 3l10 18H2z", "M12 10v4", "M12 17.5v.5"] },
   logout: { stroke: 2, d: ["M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4", "M14 12H21", "M17 8l4 4-4 4"] },
   down: { stroke: 2.4, d: ["M6 9l6 6 6-6"] },
+  // the page as an app: a phone with an arrow into it, the fullscreen corners, Safari's Share (a box, an arrow up out of
+  // it) and its "Add to Home Screen" (a plus in a rounded square)
+  install: { stroke: 2, d: ["M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M12 7v8", "M9 12l3 3 3-3"] },
+  expand: { stroke: 2.2, d: ["M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5"] },
+  share: { stroke: 2, d: ["M12 3v12", "M8 7l4-4 4 4", "M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"] },
+  addbox: { stroke: 2, d: ["M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z", "M12 8v8", "M8 12h8"] },
   globe: { stroke: 2, d: ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18", "M3 12h18", "M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9s1.3-6.3 3.8-9z"] },
 };
 

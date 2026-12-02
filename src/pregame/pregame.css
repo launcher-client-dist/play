@@ -487,3 +487,34 @@
   .og-l1 .l1-rules-btns .l1-btn.l1-big { height: 38px; }
   .og-l1 .l1-rules-ver { margin-top: 4px; font-size: 11.5px; }
 }
+
+/* ---- the page as an app (ui/install.js): the login card's line, the iPhone/iPad steps card --------------------------- */
+.og-l1 .l1-inst { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--l1-border); }
+.og-l1 .l1-inst[hidden], .og-l1 .l1-inst > [hidden] { display: none; }
+.og-l1 .l1-inst .l1-minor { color: var(--l1-text); }
+.og-l1 .l1-inst .l1-minor .l1-ico { color: var(--l1-accent); }
+.og-l1 .l1-dlg.l1-ios { width: 420px; border-color: rgba(134, 217, 87, 0.45); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.95), 0 0 0 6px rgba(134, 217, 87, 0.08); }
+.og-l1 .l1-ios .l1-dlg-hd i { background: rgba(134, 217, 87, 0.14); color: var(--l1-accent); }
+.og-l1 .l1-ios .l1-dlg-hd .l1-h { font-size: 22px; }
+.og-l1 .l1-ios-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.og-l1 .l1-ios-steps li { display: grid; grid-template-columns: 24px 40px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px;
+  background: var(--l1-bg-deep); border: 1px solid var(--l1-border); font-size: 14.5px; line-height: 1.45; color: var(--l1-text); }
+.og-l1 .l1-ios-n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--l1-accent); color: var(--l1-on-accent);
+  font: 700 13px/1 Rubik, "Segoe UI", system-ui, sans-serif; }
+/* (Safari's own blue for its Share and Add icons, on a light key as its sheet shows them) */
+.og-l1 .l1-ios-ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: #f2f2f7; color: #0a84ff; }
+.og-l1 .l1-ios-ico .l1-ico { width: 24px; height: 24px; }
+.og-l1 .l1-ios-after { margin: 0; font-size: 14px; line-height: 1.5; color: var(--l1-muted); }
+@media (max-width: 640px) {
+  .og-l1 .l1-ios .l1-dlg-hd .l1-h { font-size: 20px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .og-l1 .l1-inst { margin-top: 8px; padding-top: 6px; gap: 2px 16px; }
+  .og-l1 .l1-inst .l1-minor { padding: 2px 6px; font-size: 13.5px; }
+  .og-l1 .l1-dlg.l1-ios { width: 560px; }
+  .og-l1 .l1-ios-steps { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .og-l1 .l1-ios-steps li { grid-template-columns: 22px 34px minmax(0, 1fr); gap: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.35; }
+  .og-l1 .l1-ios-ico { width: 34px; height: 34px; }
+  .og-l1 .l1-ios-ico .l1-ico { width: 20px; height: 20px; }
+  .og-l1 .l1-ios-after { font-size: 12.5px; }
+}

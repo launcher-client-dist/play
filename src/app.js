@@ -39,7 +39,7 @@ import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
 // every other device, phones too, starts as the desktop's best setting (the player's own choice still wins)
 const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
 import { wireSound, wireLoginMusic } from "./audio/wire.js";
-import { fullscreenButton, holdScreen, canFullscreen, goFullscreen } from "./ui/install.js";
+import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { DeskCam } from "./ui/deskcam.js";
@@ -83,6 +83,7 @@ import { GameClock } from "./net/clockrec.js";
 import { hourOf } from "./view/light.js";
 
 markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
+watchInstall();   // (the browser's install offer, kept for the login card's "Install app": ui/install.js)
 
 // the page's language: ?lang=pt-BR|es|en (as the game's below), else the browser's
 const L = pageLang();

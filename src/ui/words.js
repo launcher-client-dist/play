@@ -58,6 +58,11 @@ export const WORDS = {
     passRule: "A senha precisa de 8 caracteres ou mais, com uma maiúscula, uma minúscula, um número e um símbolo.",
     playingAt: "Jogando no navegador em", langLabel: "Idioma",
     dlTitle: "Baixe o jogo", dlBest: "Melhor experiência", dlLine: "O jogo inteiro, sempre atualizado.", dlButton: "Baixar",
+    // the page as an app (ui/install.js): the login card's line, and the iPhone/iPad steps card
+    installApp: "Instalar app", fullscreenNow: "Tela cheia agora", iosTitle: "Instalar no seu aparelho",
+    iosStep1: "Toque em Compartilhar na barra do Safari (se não aparecer, toque antes em •••).",
+    iosStep2: "Role e toque em \"Adicionar à Tela de Início\".", iosAfter: "O jogo abre em tela cheia pelo ícone, como um app.",
+    gotIt: "Entendi",
     // the new character as a stage (C3): the badge, the panels, "Seu caminho" (the class trainer's price is the desktop's
     // "Aceitar (100g)"; a class is for good: decided 2026-10-29), the sex cards' short words
     stageBadge: "{0} · Nível {1}", whoAreYou: "Quem é você", yourPath: "Seu caminho", startAs: "Você começa como {0}",
@@ -108,6 +113,10 @@ export const WORDS = {
     passRule: "The password needs 8 characters or more, with an uppercase, a lowercase, a digit and a symbol.",
     playingAt: "Playing in the browser at", langLabel: "Language",
     dlTitle: "Get the game", dlBest: "Best experience", dlLine: "The full game, always up to date.", dlButton: "Download",
+    installApp: "Install app", fullscreenNow: "Full screen now", iosTitle: "Install on your device",
+    iosStep1: "Tap Share in Safari's bar (if you don't see it, tap ••• first).",
+    iosStep2: "Scroll and tap \"Add to Home Screen\".", iosAfter: "The game opens full screen from its icon, like an app.",
+    gotIt: "Got it",
     stageBadge: "{0} · Level {1}", whoAreYou: "Who you are", yourPath: "Your path", startAs: "You start as a {0}",
     trainerTeaches: "Later, a class trainer teaches you to be a:", classCost: "It costs 100 gold and the choice is for good.",
     sexMaleShort: "Male", sexFemaleShort: "Female",
@@ -154,6 +163,10 @@ export const WORDS = {
     passRule: "La contraseña necesita 8 caracteres o más, con una mayúscula, una minúscula, un número y un símbolo.",
     playingAt: "Jugando en el navegador en", langLabel: "Idioma",
     dlTitle: "Descarga el juego", dlBest: "Mejor experiencia", dlLine: "El juego completo, siempre actualizado.", dlButton: "Descargar",
+    installApp: "Instalar app", fullscreenNow: "Pantalla completa ahora", iosTitle: "Instalar en tu dispositivo",
+    iosStep1: "Toca Compartir en la barra de Safari (si no aparece, toca antes •••).",
+    iosStep2: "Desliza y toca \"Agregar a pantalla de inicio\".", iosAfter: "El juego se abre en pantalla completa desde su icono, como una app.",
+    gotIt: "Entendido",
     stageBadge: "{0} · Nivel {1}", whoAreYou: "Quién eres", yourPath: "Tu camino", startAs: "Empiezas como {0}",
     trainerTeaches: "Después, un entrenador de clase te enseña a ser:", classCost: "Cuesta 100 de oro y la elección es para siempre.",
     sexMaleShort: "Masculino", sexFemaleShort: "Femenino",

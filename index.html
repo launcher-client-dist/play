@@ -18,6 +18,8 @@
               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"},
   "integrity": {"https://cdnjs.cloudflare.com/ajax/libs/three.js/0.170.0/three.module.min.js": "sha512-zTnt1Hf43YVf2to5DC6GE6cPRSC/xgPJDf3PLQussTsaDak1uHdbnWtIYnOQiL40AIa2OZfFkayQXVdzL1/DqA=="}
 }</script>
+<!-- (the browser's "this page can be installed" may come before the page's scripts have run: kept here for ui/install.js) -->
+<script>addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__ogInstallEvent = e; });</script>
 <script type="module" src="src/app.js"></script>
 </head>
 <body>
