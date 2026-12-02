@@ -30,6 +30,16 @@ export function messageText(rec, table, lang = "pt") {
   return tpl.replace(/\{(\d+)\}/g, (_, i) => (vals[+i] ?? `{${i}}`));
 }
 
+// a Message's words when the page has them (the game's table, or the page's own for 70 and 144; a GM's own line), else
+// null: the chat's Event line and the message drawn on the screen (ui/screenmsg.js) say the same
+export function messageWords(rec, table, lang = "pt") {
+  const m = table?.messages?.[String(rec.kind)];
+  const own = PAGE_TEXT[rec.kind];
+  if (own && !(m && (m[lang] || m.en))) return own[lang] || own.en;
+  if (rec.kind !== MSG_SERVER_WRITTEN && !(m && (m[lang] || m.en))) return null;
+  return messageText(rec, table, lang) || null;
+}
+
 // the desktop's own words for the Event tab's two prefixes (EnumTranslations EventEvent, EventBattle)
 const PREFIX = { en: { event: "(Event)", battle: "(Battle)" }, pt: { event: "(Evento)", battle: "(Batalha)" }, es: { event: "(Evento)", battle: "(Batalla)" } };
 export const prefix = (lang, k) => (PREFIX[lang] || PREFIX.en)[k];
@@ -77,11 +87,7 @@ export function chatLine(rec, { world, table, lang = "pt", muted = null }) {
   if (rec.type === "Message") {
     // only the messages the client has a text for (or a GM's own line): the others are the client's own business
     // (a panel, a sound, a refresh), never a chat line of their own
-    const m = table?.messages?.[String(rec.kind)];
-    const own = PAGE_TEXT[rec.kind];
-    if (own && !(m && (m[lang] || m.en))) return { kind: "event", from: null, text: `${prefix(lang, "event")} ${own[lang] || own.en}`, color: COLORS.system };
-    if (rec.kind !== MSG_SERVER_WRITTEN && !(m && (m[lang] || m.en))) return null;
-    const text = messageText(rec, table, lang);
+    const text = messageWords(rec, table, lang);
     if (!text) return null;
     // the desktop's Event tab: "(Event) You are dead." (its own prefix word: EnumTranslations EventEvent)
     return { kind: "event", from: null, text: `${prefix(lang, "event")} ${text}`, color: COLORS.system };

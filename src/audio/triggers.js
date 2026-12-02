@@ -22,7 +22,9 @@
 // - CreatureTurn while pointing: a ping and the pointer's voice at it.
 // - SetTarget: the target sound (2D), or the untarget sound when the target is gone.
 // - OpenContainer (a new window): the open sound; CloseContainer: the close sound.
+// - Message: the message's own sound, not placed (world/messages.data.js: a found chest, a refusal, a locked door).
 
+import { MSG_SHOW } from "../world/messages.data.js";
 export const ANIM_NAMES = { 10: "Attack", 11: "Special", 12: "Special", 13: "Damage", 14: "Attack", 19: "Block", 21: "Dash" };
 // the animation each record sets (its own name: a spell is "Spell", a dig "Dig")
 export const ANIM_SET = { 10: "Attack", 11: "Special", 12: "Spell", 13: "Damage", 14: "Dig", 15: "Run", 19: "Block", 20: "Action", 21: "Dash" };
@@ -190,6 +192,9 @@ export class SoundTriggers {
         at(known ? M.ui?.selectTarget : M.ui?.unselectTarget, null);
         break;
       }
+      case "Message":   // a message's own sound, not placed (world/messages.data.js; a death's and a logout's have none here)
+        at(MSG_SHOW[rec.kind]?.[1] || null, null);
+        break;
       case "OpenContainer":
         if (!this.windows.has(rec.index)) at(M.ui?.openContainer, null);
         this.windows.add(rec.index);

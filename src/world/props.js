@@ -18,7 +18,13 @@ import { freeWindow } from "./items.js";
 export const DOOR_TYPE = 257;   // the item type every door's click names
 export const REACH = 3;         // cells (on x and on z) the server takes a click from
 export const HEIGHT = 3;        // and in height
-export const PROP_PX = 30;      // a press this near a prop's centre on the screen is on it
+export const PROP_PX = 30;      // a ladder: a press this near its rungs on the screen is on it
+export const DOOR_BOX = [-0.3, 0.7];   // a door's cube, from its standing height: where a press on a door counts
+export const DOOR_TALL = 1.9;   // a door's leaf stands this high over its standing height (its upper half is over its cube)
+export const OWN = 0.35;        // a prop's model may stand this far out of its cube (a big chest's sides, its handles)
+export const HALF = 0.48;       // half a prop's cube, across
+export const BIG_CHEST = 267;   // the item type whose model takes a press over its cube too
+export const LID = [0.1, 0.17]; // a lid: a press on the model this far out of the cube's sides, this far over its top, is on the prop
 export const HOUSE_FACE = 0.8;  // cells from a house door's middle, along its axis, a hit on its face may lie
 export const MSG = { chestFound: 70, chestEmpty: 71, chestSealed: 73, chestLocked: 75, doorLocked: 76, doorSealed: 79, inFight: 14 };
 
@@ -91,3 +97,46 @@ export const chestRequest = ([x, y, z, type, tag], windows) =>
 // the cube's centre (y - 0.5) against the player's standing height
 export const chestInReach = ([x, y, z], me, reach = REACH) =>
   Math.max(Math.abs(x - me.x), Math.abs(z - me.z)) <= reach && Math.abs(y - 0.5 - me.y) < HEIGHT;
+
+// ---- a press on a prop, as the desktop takes it: the line of sight from the pointer goes through the map's cubes and
+// the first one it meets that the screen shows decides. A prop is its cell's whole cube (a chest, a barrel, a lever:
+// the cube under its top; a door: one cube at standing height), so a press anywhere on that cube's faces is on the
+// prop, its model's own shape aside; a wall or another prop's cube in front takes the press instead. A model that
+// stands over its cube (the big chest's lid) also takes a press on that part.
+// a prop's cube: [x0, y0, z0, x1, y1, z1]
+// (a hair inside the cell: a press on the very edge is the neighbour's)
+export const cubeOf = (x, top, z) => [x - HALF, top - 1, z - HALF, x + HALF, top, z + HALF];
+export const doorCube = (door, [x, z]) => [x - HALF, door.y + DOOR_BOX[0], z - HALF, x + HALF, door.y + DOOR_BOX[1], z + HALF];
+const grown = (b, side, up) => [b[0] - side, b[1], b[2] - side, b[3] + side, b[4] + up, b[5] + side];
+// a press's entries: {cube, own (what its own model may fill: never in its own way), lid (a hit there is on it), prop}
+export const chestEntry = (c) => { const cube = cubeOf(c[0], c[1], c[2]); return { cube, own: grown(cube, OWN, OWN), lid: c[3] === BIG_CHEST ? grown(cube, LID[0], LID[1]) : null, prop: { kind: "chest", chest: c } }; };
+export const doorEntry = (door, cell) => { const cube = doorCube(door, cell); return { cube, own: grown(cube, OWN, door.y + DOOR_TALL - cube[4]), lid: null, prop: { kind: "door", door, cell } }; };
+export const linkEntry = (l) => { const cube = cubeOf(l.x, l.y, l.z); return { cube, own: grown(cube, OWN, OWN), lid: null, prop: { kind: "link", link: l } }; };
+// how far along the line {o, d} it enters the cube (0 when it starts inside), or null when it misses
+export function enterCube({ o, d }, b) {
+  let t0 = 0, t1 = Infinity;
+  for (const [k, lo, hi] of [["x", b[0], b[3]], ["y", b[1], b[4]], ["z", b[2], b[5]]]) {
+    if (Math.abs(d[k]) < 1e-9) { if (o[k] < lo || o[k] > hi) return null; continue; }
+    let a = (lo - o[k]) / d[k], c = (hi - o[k]) / d[k];
+    if (a > c) [a, c] = [c, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+const inBox = (p, b) => p.x >= b[0] && p.x <= b[3] && p.y >= b[1] && p.y <= b[4] && p.z >= b[2] && p.z <= b[5];
+// the prop a line of sight meets first: entries as above, line = {o, d, top (nothing above it is drawn)}, hit = the first
+// thing drawn along the line ({x, y, z, t}, or null). null when it meets none, or something drawn that is not the
+// prop's own model stands in front of the nearest one's cube
+export function propOnLine(line, hit, entries) {
+  let best = null, bestT = Infinity;
+  for (const e of entries) {
+    if (line.top != null && e.cube[1] > line.top + 0.01) continue;
+    const t = enterCube(line, e.cube);
+    if (t != null && t < bestT) { bestT = t; best = e; }
+  }
+  if (best) return hit && hit.t < bestT - 0.05 && !inBox(hit, best.own) ? null : best.prop;
+  // no cube on the line: the model's part over its cube (clear of the floor around it)
+  if (hit) for (const e of entries) if (e.lid && hit.y > e.cube[1] + 0.2 && inBox(hit, e.lid)) return e.prop;
+  return null;
+}

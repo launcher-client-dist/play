@@ -289,10 +289,17 @@ img, canvas { image-rendering: pixelated; }
 .death canvas, .hotbar canvas { image-rendering: pixelated; display: block; }
 .death-line { margin: 0; color: #f1d7d3; font: var(--fs)/1.2 var(--font-long); text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
 .death-where { margin: 6px 0 0; color: var(--ink-dim); font: var(--fs)/1.2 var(--font-long); }
-.toast { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); padding: 6px 14px; color: #ffd7cf; font: var(--fs)/1.2 var(--font-long);
-  background: var(--panel); border: 2px solid var(--edge); opacity: 0; transition: opacity 0.2s; pointer-events: none;
-  text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
-.toast.on { opacity: 1; }
+/* the messages on the screen (ui/screenmsg.js), as the desktop's: white, the thick font, a seventh of a second to fade.
+   The central one over the character (its middle 81 px above the screen's), on a dark box; the lower one a line over
+   the bars and the condition icons (over the hotbar when it shows) */
+.msg-central, .msg-lower { position: absolute; left: 50%; z-index: 6; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; text-align: center; color: #fff; pointer-events: none;
+  font: 14px/1.15 var(--font-thick); opacity: 0; transition: opacity 0.143s linear; white-space: pre-line;
+  text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px 1px #000, 1px -1px #000, -1px -1px #000; }
+.msg-central { top: calc(50% - 81px); transform: translate(-50%, -50%); padding: 8px 13px 7px; background: rgba(0, 0, 0, 0.5); }
+.msg-lower { bottom: 107px; transform: translateX(-50%); }
+#world:has(.hotbar:not([hidden])) .msg-lower { bottom: 146px; }
+@media (max-width: 1000px) { .msg-lower { bottom: calc(107px + var(--conds-h, 0px)); } #world:has(.hotbar:not([hidden])) .msg-lower { bottom: calc(146px + var(--conds-h, 0px)); } }
+.msg-central.on, .msg-lower.on { opacity: 1; }
 /* (as the desktop's, it stands at one height whatever the conditions: over the bars' box with one row of condition icons
    (its 10 px margin, the row, the bars: 102 px) and 4 px apart) */
 /* (the desktop's bar: slots of 22x23 sprite pixels (the empty slot's picture, a spell's icon in its place) 5 apart, the
@@ -450,7 +457,8 @@ img, canvas { image-rendering: pixelated; }
   .inv-button { top: 182px; right: 8px; } .inv-panel { top: 8px; right: 60px; max-height: calc(100% - 16px); }
   .chat { left: 10px; bottom: calc(60px + var(--conds-h)); width: min(340px, 42vw); } .chat-log { height: 96px; }   /* (above the bars: never over the HUD) */
   .hotbar { bottom: 60px; gap: 5px; padding: 0 2px; } .hot { width: 22px; height: 23px; } .hot-name { display: none; }   /* (1 px a sprite pixel) */
-  .toast { top: 56px; }
+  .msg-central { top: calc(50% - 60px); } .msg-lower { bottom: calc(64px + var(--conds-h, 0px)); }
+  #world:has(.hotbar:not([hidden])) .msg-lower { bottom: calc(112px + var(--conds-h, 0px)); }
 }
 
 /* ---- phones: the touch spell bar (ui/fight.js, drawTouchBar) ------------------------------------------------------
@@ -1801,7 +1809,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .bigmap { position: fixed; inset: 0; z-index: 20; background: #160d0d; overflow: hidden; touch-action: none; user-select: none; }
 .bigmap.fade::after { content: ""; position: absolute; inset: 0; background: #000; pointer-events: none; animation: bigmap-fade 0.2s linear forwards; }
 @keyframes bigmap-fade { from { opacity: 1; } to { opacity: 0; } }
-.bigmap-open .toast { z-index: 22; }
+.bigmap-open .msg-central, .bigmap-open .msg-lower { z-index: 22; }
 .bigmap-open .death { z-index: 21; }   /* (a death while the map is open: its screen over the map) */
 .bigmap-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: default; }
 .bigmap-bar { position: absolute; left: 12px; top: 12px; display: flex; gap: 14px; align-items: center; z-index: 2; }

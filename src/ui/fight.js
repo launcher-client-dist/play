@@ -47,10 +47,6 @@ export class Fight {
     this.deathEl.className = "death";
     this.deathEl.hidden = true;
     root.append(this.deathEl);
-    // a short line for the page's own notices (no mana, a cast refused with no text)
-    this.toastEl = document.createElement("div");
-    this.toastEl.className = "toast";
-    root.append(this.toastEl);
     // the hotbar
     this.barEl = nineSlice(document.createElement("div"), ui, "panel");
     this.barEl.className = touch ? "hotbar touch" : "hotbar";
@@ -353,15 +349,8 @@ export class Fight {
     el.replaceChildren(t, ...[lost, levels].filter(Boolean).map((s) => line(s, "death-line")), line(where, "death-where"));
     el.hidden = false;
   }
-  // text, or parts [{text, color?}] (a line with coloured words: "You looted a Rare Knife.")
-  toast(text) {
-    if (Array.isArray(text)) {
-      this.toastEl.replaceChildren(...text.map((p) => { const s = document.createElement("span"); s.textContent = p.text; if (p.color) s.style.color = p.color; return s; }));
-    } else this.toastEl.textContent = text;
-    this.toastEl.classList.add("on");
-    clearTimeout(this._toastT);
-    this._toastT = setTimeout(() => this.toastEl.classList.remove("on"), 2000);
-  }
+  // the page's own notices (no mana, a cast refused with no text): the central message, at low priority (ui/screenmsg.js)
+  toast(text) { this.screen?.central(text, { low: true }); }
   // whether the player knows any spell of the table (the bar shows then, its empty slots too, as the desktop's)
   knowsAny() { for (const t of this.s.world.spells) if (this.spells[t]) return true; return false; }
   drawBar() {

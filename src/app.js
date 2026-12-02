@@ -18,7 +18,9 @@ import { gridBetween } from "./view/seethrough.js";
 import { loadUi } from "./ui/font.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
-import { COLORS } from "./ui/chat.js";
+import { COLORS, messageWords } from "./ui/chat.js";
+import { ScreenMessages, showMessage } from "./ui/screenmsg.js";
+import { MSG_SHOW } from "./world/messages.data.js";
 import { BubbleStack, composeBubble } from "./ui/bubbles.js";
 import { NpcTalk } from "./ui/talk.js";
 import { Fight } from "./ui/fight.js";
@@ -364,6 +366,9 @@ async function play(cfg, ch) {
   window.__og_login_music?.close();   // (the world's music from here)
   $("#screen").hidden = true;
   const root = $("#world");
+  // the messages on the screen (ui/screenmsg.js): the central one over the character, the lower one over the bars
+  const screenMsg = new ScreenMessages(root);
+  const MSG_OWN = new Set([52, 60, 64, 110, 111, 145]);
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
   const { view, grid, stream, cutAt, store, assetsBase, look } = await worldView(cfg, root);
@@ -389,7 +394,7 @@ async function play(cfg, ch) {
     s.leave();
     setTimeout(() => { if (s.leaving && !s.conn.closed) s.close(); }, 3000);   // (no answer at all: close it ourselves)
   };
-  window.__og = { session: s, view, grid, store, cutAt, liveWalls, me: () => s.walker.predicted() };   // (for the tests' pictures and the console)
+  window.__og = { session: s, view, grid, store, cutAt, liveWalls, screenMsg, me: () => s.walker.predicted() };   // (for the tests' pictures and the console)
   // the music and the ambience read where we are (audio/musicwire.js); the sounds, what we can see (audio/hearing.js)
   window.__og_sound.attach({ me: () => s.walker.predicted() || s.world.pos, pz: (p) => inPz(grid, p), covered: (p) => cutAt(p) < 1000,
     hour: () => hourOf(gameClock.read()), cellAt: (x, z) => grid.cellAt(x, z), viewState: () => view.S });
@@ -421,8 +426,8 @@ async function play(cfg, ch) {
     // the scripts' outputs (ui/npcscript.js): a central message (the toast), the lower one (a system line), a map note
     // (the minimap draws them), in the trees' language
     lang: GAME_LANG,
-    onCentral: (text) => fight?.toast(text),
-    onLower: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }),
+    onCentral: (text) => screenMsg.central(text),
+    onLower: (text) => { screenMsg.lower(text); chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }); },
     onNote: (n) => { gameHud?.setNotes(talk.notes()); bigMap?.onNote(n); },
   });
   window.__og.talk = talk;
@@ -451,6 +456,10 @@ async function play(cfg, ch) {
     openMap2(assetsBase, { slow: slowDevice(), phone: PHONE }).then((r) => { if (r) { window.__og.map2 = r; bigMap.setMap2(r); gameHud.setMap2?.(r); } });
     fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH, options });
     window.__og.fight = fight;
+    fight.screen = screenMsg;
+    // the server's messages on the screen, where the desktop draws each (ui/screenmsg.js); the ones a window of the page
+    // answers itself (the loot's line, a report's answer, a refused attack, no mana, a house's guests) are left to it
+    s.world.on((rec) => { if (rec.type === "Message" && !MSG_OWN.has(rec.kind)) showMessage(screenMsg, MSG_SHOW, rec.kind, messageWords(rec, ui.messages, L)); });
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
     // the Battle List (ui/battle.js): the creatures in reach, a click attacks; B opens it, Space attacks the next one
     battle = window.__og.battle = new BattleList(root, s, fight, { ui, lang: L, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
@@ -495,9 +504,9 @@ async function play(cfg, ch) {
       toolbar: root.querySelector(".toolbar"),
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
     // Loot All and the loot lists (ui/loot.js): a loot window's button, the keypad's +, Ctrl + click on an item, the
-    // Loot List window; their lines as the central message
+    // Loot List window; their lines as the lower message
     window.__og.loot = new LootUi(root, s, inventory, { ui, lang: itemLang, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
-      toast: (t) => fight?.toast(t) });
+      toast: (t) => screenMsg.lower(t) });
     // the item options' rows and lines, Move Up, the books (ui/itemmenu.js, ui/book.js)
     window.__og.itemMenu = new ItemMenu(root, view, s, inventory, window.__og.loot, { lang: itemLang, touch: TOUCH, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners }, words: () => bannedWords });
     // the Options window (ui/options.js): the gear and its key, Escape; the rows the page honours, the hotkeys

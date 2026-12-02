@@ -1314,14 +1314,25 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     _plane.constant = -y;
     return ray.ray.intersectPlane(_plane, _hit) ? { x: _hit.x, y, z: -_hit.z } : null;
   }
+  // the height over which nothing is drawn (a roof or a floor over us is cut away): a press goes through what is not drawn
+  const pressTop = () => (shading ? lvU.uLvHidden.value - 15.5 : cut.constant);
   function pick(clientX, clientY, accept = null) {
     const r = canvas.getBoundingClientRect();
     const v = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, camera);
-    const hits = ray.intersectObjects(groundG.children, true).filter((h) => h.point.y <= cut.constant + 0.01)
-      .map((h) => ({ x: h.point.x, y: h.point.y, z: -h.point.z }));
+    const top = pressTop();
+    const hits = ray.intersectObjects(groundG.children, true).filter((h) => h.point.y <= top + 0.01)
+      .map((h) => ({ x: h.point.x, y: h.point.y, z: -h.point.z, t: h.distance }));
     if (!hits.length) return null;
     return (accept && hits.find(accept)) || hits[0];
+  }
+  // the line of sight through a screen point, in game cells: {o: where it starts, d: its direction (length 1)}; a hit's
+  // `t` is its distance along it. top: nothing above that height is drawn for a press (a roof over us)
+  function sightLine(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+    const o = ray.ray.origin, d = ray.ray.direction;
+    return { o: { x: o.x, y: o.y, z: -o.z }, d: { x: d.x, y: d.y, z: -d.z }, top: pressTop() };
   }
 
   // the creature under a screen point (its model, its capsule or its name): its id, or null (skip: an id passed over,
@@ -1529,7 +1540,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
-    S, canvas, renderer, frame, pick, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
+    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook,
     // (a drawn body's own place, view.shown(id): the camera keeps on it as each frame moves it)

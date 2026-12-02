@@ -4,15 +4,15 @@
 // there, as the desktop's right click does. A door is used from the cell in front of it on our side; the side is read
 // when the click goes out, after the walk. A ladder is used at the end we stand at. A one-way prop warns once first.
 // The server decides and says why not in the chat.
-import { doorAt, doorsNear, doorFront, doorRequest, doorInReach, chestAt, chestsNear, chestRequest,
-  chestInReach, PROP_PX, REACH } from "../world/props.js";
-import { linkAt, linksNear, linkRequest, linkInReach, linkTarget, ladderAt, laddersNear, ladderEnd, ladderTag,
+import { doorsNear, doorFront, doorRequest, doorInReach, chestsNear, chestRequest,
+  chestInReach, PROP_PX, REACH, chestEntry, doorEntry, linkEntry, propOnLine } from "../world/props.js";
+import { linksNear, linkRequest, linkInReach, linkTarget, ladderAt, laddersNear, ladderEnd, ladderTag,
   ladderOneWay, ladderRequest, ladderInReach, standAt, FLAG, OneWayWarnings } from "../world/links.js";
 import { corners } from "../world/path.js";
 import { wordsFor } from "./words.js";
 
 export const ARRIVE_MS = 12000;   // a walk that has not arrived by then is given up
-export const TAP_PX = 18;         // a finger: this near a prop's centre (a tap on the ground beside it stays a walk)
+export const TAP_PX = 18;         // a finger: this near a ladder's rungs (a tap on the ground beside it stays a walk)
 
 export const WORDS = {
   pt: { noWay: "Sem caminho até lá", oneWay: "Você tem um mau pressentimento sobre isso.", slippery: "A escada está escorregadia." },
@@ -39,39 +39,36 @@ export class PropUse {
   }
   me() { return this.s.walker.predicted() || this.s.world.pos; }
 
-  // the prop under a screen point: the hit inside one's cells, else the nearest centre within `px`;
+  // the prop under a screen point, as the desktop takes a press: the first prop's cube the line of sight meets, unless
+  // something drawn stands in front of it (world/props.js propOnLine); a ladder: a hit on it, else its rungs within `px`;
   // {kind: "door", door, cell} | {kind: "chest", chest} | {kind: "link", link} | {kind: "ladder", ladder, hitY} | null
-  propUnder(x, y, px = PROP_PX) {
+  // finger: a tap. A house's door then also takes a tap within `px` of its leaf anywhere along its height (a finger is
+  // wider than a pointer, and the door stands beside its sign)
+  propUnder(x, y, px = PROP_PX, finger = false) {
     const me = this.me();
     if (!me) return null;
     const hit = this.view.pick(x, y);
+    const line = this.view.sightLine?.(x, y);
+    if (line) {
+      const entries = [];
+      for (const d of doorsNear(me, 14)) for (const cell of d.cells) entries.push(doorEntry(d, cell));
+      for (const c of chestsNear(me, 14)) entries.push(chestEntry(c));
+      for (const l of linksNear(me, 14)) entries.push(linkEntry(l));
+      const prop = propOnLine(line, hit, entries);
+      if (prop) return { ...prop };
+    }
     if (hit) {
-      const d = doorAt(hit);
-      if (d) return { kind: "door", ...d };
-      const c = chestAt(hit);
-      if (c) return { kind: "chest", chest: c };
-      const l = linkAt(hit);
-      if (l) return { kind: "link", link: l };
       const lad = ladderAt(hit);
       if (lad) return { kind: "ladder", ladder: lad, hitY: hit.y };
     }
     let best = null, bestD = px;
-    for (const d of doorsNear(me, 14)) for (const cell of d.cells) {
-      const q = this.view.project(cell[0], d.y + 1, cell[1]);
-      let dd = Math.hypot(q.x - x, q.y - y);
-      // (a house's door: anywhere along its height, not only its middle; the floor before it stays a walk)
-      if (d.house) for (const up of [0.4, 0.7, 1.3, 1.6]) { const t = this.view.project(cell[0], d.y + up, cell[1]); dd = Math.min(dd, Math.hypot(t.x - x, t.y - y)); }
-      if (dd < bestD) { bestD = dd; best = { kind: "door", door: d, cell }; }
-    }
-    for (const c of chestsNear(me, 14)) {
-      const q = this.view.project(c[0], c[1] - 0.5, c[2]);
-      const dd = Math.hypot(q.x - x, q.y - y);
-      if (dd < bestD) { bestD = dd; best = { kind: "chest", chest: c }; }
-    }
-    for (const l of linksNear(me, 14)) {
-      const q = this.view.project(l.x, l.y - 0.5, l.z);
-      const dd = Math.hypot(q.x - x, q.y - y);
-      if (dd < bestD) { bestD = dd; best = { kind: "link", link: l }; }
+    if (finger) for (const d of doorsNear(me, 14)) {
+      if (!d.house) continue;
+      for (const cell of d.cells) for (const up of [0.4, 0.7, 1, 1.3, 1.6]) {
+        const q = this.view.project(cell[0], d.y + up, cell[1]);
+        const dd = Math.hypot(q.x - x, q.y - y);
+        if (dd < bestD) { bestD = dd; best = { kind: "door", door: d, cell }; }
+      }
     }
     for (const lad of laddersNear(me, 14)) for (const end of ["top", "bottom"]) {
       const hy = standAt(lad, end) + 0.7;   // (the rungs a cube above where one stands at that end)
@@ -84,14 +81,14 @@ export class PropUse {
   // a house's door under a screen point (a hit in its cell, else its centre within `px`), or null: it keeps its own click
   // where a house's sign hangs beside it (ui/housesign.js asks)
   houseDoorUnder(x, y, px = TAP_PX) {
-    const prop = this.propUnder(x, y, px);
+    const prop = this.propUnder(x, y, px, true);
     return prop && prop.kind === "door" && prop.door.house ? prop : null;
   }
   // a tap on the world (a finger): a door, a quest chest or a world link -> use it (true), walking there first when far; a plain
   // container (a barrel, a sack, a box, a chest with no quest) only when already within reach; else false (the page's
   // own tap goes on: a plain walk)
   tap(x, y) {
-    const prop = this.propUnder(x, y, TAP_PX);
+    const prop = this.propUnder(x, y, TAP_PX, true);
     if (!prop) return false;
     if (prop.kind === "chest" && !prop.chest[4]) {
       const me = this.me();
