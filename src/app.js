@@ -755,7 +755,7 @@ async function play(cfg, ch) {
       .map((c) => ({ id: c.id, name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
-      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint });
+      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, ...outfitWin?.preview() });
     view.syncEntities(list);
     // the bubbles over the heads: redrawn only when a speaker's lines change
     const t = now / 1000;
