@@ -7,14 +7,14 @@ import * as M from "../world/map2.js";
 
 const VS = `
 attribute vec3 aPos; attribute float aTop; attribute vec4 aCol;
-uniform mat4 uM; uniform vec3 uGrade, uSide, uLift; uniform vec2 uBand;
+uniform mat4 uM; uniform vec3 uOff, uGrade, uSide, uLift; uniform vec2 uBand;
 varying vec3 vCol;
 void main() {
   vec3 c = aCol.rgb * uGrade;
   float lit = step(uBand.x, aTop) * step(aTop, uBand.y);
   c += lit * dot(aCol.rgb, vec3(0.299, 0.587, 0.114)) * uLift;
   vCol = c * (aCol.a > 0.5 ? vec3(aCol.a) : uSide);
-  gl_Position = uM * vec4(aPos, 1.0);
+  gl_Position = uM * vec4(aPos + uOff, 1.0);
 }`;
 const FS = `precision mediump float; varying vec3 vCol; void main() { gl_FragColor = vec4(vCol, 1.0); }`;
 const BUILD_MS = 5;       // mesh building a frame
@@ -44,7 +44,7 @@ export class Map2Renderer {
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
       this.prog = p;
-      this.u = Object.fromEntries(["uM", "uGrade", "uSide", "uLift", "uBand"].map((n) => [n, gl.getUniformLocation(p, n)]));
+      this.u = Object.fromEntries(["uM", "uOff", "uGrade", "uSide", "uLift", "uBand"].map((n) => [n, gl.getUniformLocation(p, n)]));
     } catch (e) { console.warn("map2 shader:", e.message); this.prog = null; }
   }
   _mesh(a, b, surface) {
@@ -93,6 +93,10 @@ export class Map2Renderer {
     for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
     const ca = Math.floor((Math.round(v.cx) + 8) / M.CHUNK), cb = Math.floor((Math.round(v.cz) + 8) / M.CHUNK);
     const sideReach = this.phone ? 5 : 99;
+    // (one matrix from the centre chunk's corner for every chunk, each chunk's own corner added as whole numbers: two
+    // chunks' shared edges land on the same pixels, no seam between them)
+    const bx = ca * M.CHUNK - 8, bz = cb * M.CHUNK - 8;
+    gl.uniformMatrix4fv(this.u.uM, false, M.clipMatrix(v, bx, bz));
     for (let b = cb - reach; b <= cb + reach; b++) for (let a = ca - reach; a <= ca + reach; a++) {
       const st = o.state(a, b);
       if (!st) continue;
@@ -100,7 +104,7 @@ export class Map2Renderer {
       if (!m || m.empty) continue;
       const nt = M.drawCount(m.topAt, o.level, o.all), ns = Math.max(Math.abs(a - ca), Math.abs(b - cb)) > sideReach ? 0 : M.drawCount(m.sideAt, o.level, o.all);
       if (!nt) continue;
-      gl.uniformMatrix4fv(this.u.uM, false, M.clipMatrix(v, m.x0, m.z0));
+      gl.uniform3f(this.u.uOff, (m.x0 - bx) * M.UNIT, 0, (m.z0 - bz) * M.UNIT);
       gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
       gl.vertexAttribPointer(0, 3, gl.SHORT, false, M.STRIDE, 0);
       gl.vertexAttribPointer(1, 1, gl.SHORT, false, M.STRIDE, 6);
