@@ -41,6 +41,7 @@ const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceM
 import { wireSound, wireLoginMusic } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
 import { watchPageLeave } from "./ui/pageleave.js";
+import { walkHint } from "./ui/walkhint.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { DeskCam } from "./ui/deskcam.js";
@@ -543,7 +544,9 @@ async function play(cfg, ch) {
   // a touch device: a finger held or dragged on the world walks toward it (ui/touchwalk.js); a tap stays a tap
   // A finger held still on a creature shows its look in a card (the desktop's Alt and the mouse over it); a monster is
   // attacked too (the desktop's attack click, as before). A tap keeps its meaning (a player's menu, an NPC's talk, an attack).
-  const touchWalk = TOUCH ? new TouchWalk(view.canvas, view, { onStart: () => { follow.stop("finger"); follower.stop("finger"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); view.mark(null); },
+  // (the first time: a faint line saying how to walk, gone with the first walk: ui/walkhint.js)
+  const walkTip = TOUCH ? walkHint(root, L) : null;
+  const touchWalk = TOUCH ? new TouchWalk(view.canvas, view, { onStart: () => { walkTip?.done(); follow.stop("finger"); follower.stop("finger"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); view.mark(null); },
     creatureAt: (x, y) => { const id = view.pickEntity(x, y, s.world.meId, 8); return id != null && s.world.creatures.has(id) ? id : null; },
     onLongPress: (id, x, y) => {   // a long press only looks (players, NPCs and monsters alike); a tap on a monster attacks
       tips?.lookCard(id, x, y);

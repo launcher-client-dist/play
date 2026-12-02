@@ -1987,3 +1987,10 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   .of-buttons { top: auto; bottom: 70px; gap: 6px; }
   .of-buttons .og-btn { min-width: 110px; min-height: 30px; }
 }
+
+/* a phone's first steps (ui/walkhint.js): a faint line over the world, above the character, until the first walk */
+.walk-hint { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); z-index: 4; max-width: calc(100vw - 32px); padding: 6px 14px; pointer-events: none;
+  color: var(--ink); font: var(--fs)/1.25 var(--font-long); text-align: center; background: rgba(0, 0, 0, 0.35); border-radius: 6px; opacity: 0.8;
+  animation: walk-hint-in 0.8s ease-out both; }
+@keyframes walk-hint-in { from { opacity: 0; } to { opacity: 0.8; } }
+@media (prefers-reduced-motion: reduce) { .walk-hint { animation: none; } }
