@@ -237,6 +237,16 @@ export class Connection {
       if (this._outLog.length > 4000) this._outLog.splice(0, 2000);
     }).catch((e) => this._finish(`send: ${e.message}`));
   }
+  // A frame made ahead (the same bytes whenever it is sent: every frame starts from the same IV), for a moment with no
+  // time to wait for the cipher: the page going away. -> the wire frame
+  async ready(records) {
+    return wireFrame(await C.encrypt(this.key, this.iv, buildRecordsPlaintext(records)));
+  }
+  sendReady(frame) {
+    if (this.closed || !this.ws || this.ws.readyState !== 1) return false;
+    this.ws.send(frame);
+    return true;
+  }
   _ping() {
     if (this.closed) return;
     if (this.stale()) { this._finish(`nothing heard for ${Math.round((performance.now() - this.lastHeard) / 1000)} s`, true); return; }

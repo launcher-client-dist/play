@@ -29,7 +29,7 @@ export function watchPageLeave(session, { touch = false, win = globalThis } = {}
   });
   win.addEventListener?.("pagehide", () => {
     const cur = s();
-    if (goingAway(cur, touch) === "logout") cur.leave();
+    if (goingAway(cur, touch) === "logout") (cur.leaveNow ? cur.leaveNow() : cur.leave());
   });
 }
 

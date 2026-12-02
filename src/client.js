@@ -101,6 +101,7 @@ export class GameSession {
     // once, right after EnterGame: the web mark, then the professions' hello (net/skillrecs.js: the panel's level, as the
     // desktop says its own on speak 204; the server answers with the professions' list only while they are on)
     if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), skillsHello()]);
+    this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }
 
@@ -196,6 +197,20 @@ export class GameSession {
   leave() {
     this.leaving = true;
     if (this.conn && !this.conn.closed) this.conn.send([leaveGameRequest()]);
+  }
+  // The same as the page goes away: no time to wait for the cipher there, so the Logout made ahead goes at once
+  // (without one yet, the ordinary way, which may not leave in time).
+  leaveNow() {
+    const c = this.conn;
+    if (!c || c.closed) return false;
+    if (!this._leaveFrame || this._leaveKey !== c.key) { this.leave(); return false; }
+    this.leaving = true;
+    return c.sendReady(this._leaveFrame);
+  }
+  // The Logout frame made ahead for leaveNow (the same bytes whenever it is sent on this link)
+  async readyLeave() {
+    const c = this.conn;
+    if (c && !c.closed && c.key) { this._leaveFrame = await c.ready([leaveGameRequest()]); this._leaveKey = c.key; }
   }
   close() { if (this.conn) this.conn.close(); }
 }
