@@ -36,6 +36,61 @@ export function takesEnter(active, own) {
 
 const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 
+// a line's text cut as its picture rows: each row's own letters, with the space the wrap took at its end (the pieces put
+// back together are the line)
+export function rowTexts(full, rows) {
+  if (rows.length < 2) return [full];
+  const out = [];
+  let at = 0;
+  rows.forEach((r, n) => {
+    const i = full.indexOf(r, at);
+    const start = i >= 0 ? i : at;
+    const next = n < rows.length - 1 ? full.indexOf(rows[n + 1], start + r.length) : -1;
+    const end = n === rows.length - 1 ? full.length : next >= 0 ? next : start + r.length;
+    out.push(full.slice(at, end));
+    at = end;
+  });
+  return out;
+}
+
+// the see-through text over one row's picture, stretched to the picture's width so a drag from the row's first letter to
+// its last takes all of it (the picture's font is the game's, the text's the system's: the stretch makes them the same
+// length)
+const COPY_FONT = "16px sans-serif";
+let measurer = null;
+const measure = (t) => {
+  try { measurer ||= document.createElement("canvas").getContext("2d"); measurer.font = COPY_FONT; return measurer.measureText(t).width; }
+  catch { return 0; }
+};
+function copyText(text, shown, pic) {
+  const t = el("span", "chat-copy", text);
+  const w = measure(shown.trimEnd() || shown), W = pic.width || 0, H = pic.height || 32;
+  t.style.lineHeight = `${H}px`;
+  if (w > 0 && W > 0) t.style.transform = `scaleX(${(W / w).toFixed(4)})`;
+  return t;
+}
+
+// the selection's text inside a log: the lines it touches, each on its own line (a wrapped line's rows joined back) ->
+// null when the selection is not in the log
+export function selectedLines(log, sel) {
+  if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!log.contains(range.commonAncestorContainer)) return null;
+  const out = [];
+  for (const line of log.querySelectorAll(".chat-line")) {
+    let s = "";
+    for (const p of line.querySelectorAll(".chat-copy")) {
+      const t = p.firstChild;
+      if (!t || !range.intersectsNode(t)) continue;
+      const a = range.startContainer === t ? range.startOffset : 0;
+      const b = range.endContainer === t ? range.endOffset : t.data.length;
+      s += t.data.slice(a, b);
+    }
+    if (s.trim()) out.push(s.replace(/\s+$/, ""));
+  }
+  return out.length ? out.join("\n") : null;
+}
+
 export class ChatBox {
   constructor(host, ui, session, { lang = "pt", T = {}, talk = null } = {}) {
     this.ui = ui; this.s = session; this.lang = lang; this.T = T; this.talk = talk;
@@ -44,6 +99,7 @@ export class ChatBox {
     this.tabs = new ChatTabs();
     this.bar = el("div", "chat-tabs");
     this.log = el("div", "chat-log");   // (the client's see-through box: style.css)
+    this.selectable();
     this.words = el("div", "chat-words");
     this.words.hidden = true;
     this.input = el("input", "chat-input");
@@ -143,12 +199,12 @@ export class ChatBox {
     // row's picture, a click asks first (ui/linkconfirm.js)
     const links = lineLinks(l).map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
     const onRows = linksOnRows(full, rows, links);
+    const texts = rowTexts(full, rows);
     rows.forEach((r, n) => {
       const pieces = onRows[n];
       const pic = font.text(r, { ...opt, color: l.color, marks: pieces.length ? pieces.map((k) => ({ from: k.from, to: k.to, color: LINK, underline: true })) : null });
-      if (!pieces.length) { row.append(pic); return; }
       const wrap = el("div", "chat-row");
-      wrap.append(pic);
+      wrap.append(pic, copyText(texts[n], r, pic));
       pieces.forEach((k, j) => wrap.append(this.linkSpot(pic, k, j, r)));
       row.append(wrap);
     });
@@ -185,7 +241,7 @@ export class ChatBox {
   linkClicks(row) {
     const spots = () => [...row.querySelectorAll(".chat-link")];
     const at = (ev) => spots().find((a) => { const b = a.getBoundingClientRect(); return ev.clientX >= b.left && ev.clientX < b.right && ev.clientY >= b.top && ev.clientY < b.bottom; });
-    const copy = row.querySelector(".chat-copy");
+    const copies = [...row.querySelectorAll(".chat-copy")];
     let down = null;
     row.addEventListener("pointerdown", (ev) => { down = [ev.clientX, ev.clientY]; });
     row.addEventListener("click", (ev) => {
@@ -198,16 +254,14 @@ export class ChatBox {
       ev.preventDefault(); ev.stopPropagation();   // (the end of a long press too: it is the chat's, never a tap on the world)
       if (what === "ask") this.askLink(a.dataset.url);
     });
-    const hover = (a) => { for (const s of spots()) s.classList.toggle("hover", s === a); if (copy) copy.style.cursor = a ? "pointer" : ""; };
+    const hover = (a) => { for (const s of spots()) s.classList.toggle("hover", s === a); for (const c of copies) c.style.cursor = a ? "pointer" : ""; };
     row.addEventListener("mousemove", (ev) => hover(at(ev)));
     row.addEventListener("mouseleave", () => hover(null));
   }
   askLink(url) { confirmLink(url, { lang: this.lang, open: this.openLink }); }
-  // The line is a picture (the game's pixel font), so a real, see-through text sits over it: drag-select and Ctrl+C copy it
-  // as plain text (the /pos line too); on a phone a long press brings a "Copiar" button
+  // The line is a picture (the game's pixel font), so a real, see-through text sits over each of its rows (copyText):
+  // drag-select and Ctrl+C copy it as plain text (the /pos line too); on a phone a long press brings a "Copiar" button
   copyable(row, text) {
-    const t = el("span", "chat-copy", text);
-    row.append(t);
     // A long press is the finger held LONG_PRESS_MS, measured by the touch events' own times: a page that stalls between the
     // finger's down and up can run the timer late, but then the up says it was a tap, and the Copiar it brought goes again
     let timer = 0, startAt = null;
@@ -227,6 +281,33 @@ export class ChatBox {
     for (const ev of ["touchmove", "touchcancel"]) row.addEventListener(ev, () => { cancel(); startAt = null; }, { passive: true });
     // the click that ends a long press (any line, a link or not) stays in the chat
     row.addEventListener("click", (ev) => { if (linkClick({ sinceLongPress: Date.now() - (row._pressed || 0) }) === "stop") { ev.preventDefault(); ev.stopPropagation(); } });
+  }
+  // Selecting in the log, as in a text box: a drag across lines, Ctrl+A (after a click in the log: every line of the tab)
+  // and Ctrl+C (each line on its own line, a wrapped line's rows joined back)
+  selectable() {
+    let mine = false;
+    document.addEventListener("pointerdown", (ev) => { mine = this.log.contains(ev.target); }, true);
+    document.addEventListener("keydown", (ev) => {
+      if (!mine || !(ev.ctrlKey || ev.metaKey) || ev.altKey || (ev.key !== "a" && ev.key !== "A")) return;
+      const a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || "")) return;   // (a field's own Ctrl+A)
+      const all = this.log.querySelectorAll(".chat-copy");
+      if (!all.length) return;
+      ev.preventDefault();
+      const r = document.createRange();
+      r.setStart(all[0], 0);
+      r.setEnd(all[all.length - 1], all[all.length - 1].childNodes.length);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+    });
+    document.addEventListener("copy", (ev) => {
+      const sel = typeof getSelection === "function" ? getSelection() : null;
+      const text = selectedLines(this.log, sel);
+      if (text == null || !ev.clipboardData) return;
+      ev.clipboardData.setData("text/plain", text);
+      ev.preventDefault();
+    });
   }
   copyButton(row, text) {
     this.log.querySelector(".chat-copy-btn")?.remove();

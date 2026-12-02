@@ -235,8 +235,9 @@ img, canvas { image-rendering: pixelated; }
 .chat-log { height: 170px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; display: flex; flex-direction: column;
   background: rgba(10, 10, 10, 0.45); padding: 4px 6px; }
 .chat-line { flex: none; position: relative; }
-/* a see-through real text over the line's picture: drag-select and Ctrl+C copy it (ui/chatbox.js copyable) */
-.chat-copy { position: absolute; inset: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; color: transparent; font: 14px/32px sans-serif; cursor: text;
+/* a see-through real text over each row's picture, stretched to the row's width (ui/chatbox.js copyText): a drag across
+   rows and lines, Ctrl+A after a click in the log, Ctrl+C copy it (its font is chatbox.js's COPY_FONT) */
+.chat-copy { position: absolute; left: 0; top: 0; height: 100%; white-space: pre; transform-origin: 0 0; color: transparent; font: 16px/32px sans-serif; cursor: text;
   user-select: text; -webkit-user-select: text; -webkit-touch-callout: none; }
 .chat-copy::selection { background: rgba(120, 170, 255, 0.45); color: transparent; }
 .chat-copy-btn { position: absolute; right: 2px; top: 0; z-index: 3; pointer-events: auto; }
