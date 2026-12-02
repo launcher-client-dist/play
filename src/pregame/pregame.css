@@ -518,3 +518,41 @@
   .og-l1 .l1-ios-ico .l1-ico { width: 20px; height: 20px; }
   .og-l1 .l1-ios-after { font-size: 12.5px; }
 }
+
+/* ---- phones held upright (and other tall, narrow windows): every screen keeps its main action in view -----------------
+   The character list is a column the height of the screen: the title on top, the cards in a box of their own that scrolls,
+   the play button and its links pinned under it. The forms are tighter on a short phone, and their main button stays at
+   the bottom of the window while the rest scrolls. The screen's height is dvh, so a browser's own bars never hide it. */
+@media (max-width: 860px) and (min-height: 501px) {
+  .og-l1.l1-list .l1-page { height: 100%; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .og-l1.l1-list .og-title-center.l1-mid { min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); align-content: stretch; padding-bottom: 6px; }
+  .og-l1.l1-list .og-charsel.l1-s2 { height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+  .og-l1.l1-list .og-charsel > :not(.l1-cards) { flex: none; }
+  .og-l1.l1-list .l1-cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; padding: 2px 2px 8px; box-sizing: border-box; }
+  .og-l1.l1-list .l1-char { height: min(250px, 28dvh); flex: none; }
+  .og-l1.l1-list .l1-char.on { height: min(360px, 40dvh); }
+  .og-l1.l1-list .l1-go-row { margin-top: 10px; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .og-l1.l1-list .l1-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  /* the new character: the name, the hint and the buttons in a bar that stays at the bottom while the rest scrolls */
+  .og-l1.l1-create-char .l1-c3-name { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 3; gap: 8px; padding: 12px 14px;
+    background: rgba(16, 18, 22, 0.97); }
+  .og-l1.l1-create-char .l1-c3-name .l1-hint { font-size: 12.5px; line-height: 1.35; }
+  .og-l1.l1-create-char .l1-c3-btns { flex-direction: row; gap: 8px; }
+  .og-l1.l1-create-char .l1-c3-btns .l1-btn.l1-big { flex: 1 1 0; min-width: 0; width: auto; padding: 0 10px; font-size: 15px; gap: 6px; }
+  .og-l1.l1-create-char .l1-c3-btns .l1-back { flex: none; width: auto; padding: 0 12px; }
+}
+@media (max-width: 640px) and (min-height: 501px) {
+  .og-l1 .l1-form > .l1-go { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 2; }
+}
+@media (max-width: 640px) and (min-height: 501px) and (max-height: 800px) {
+  .og-l1 .l1-top { padding: 10px 16px; }
+  .og-l1 .og-title-center.l1-mid { gap: 10px; }
+  .og-l1 .og-logo.l1-logo { width: 170px; margin-bottom: -10px; }
+  .og-l1 .l1-logo-text { font-size: 40px; }
+  .og-l1 .l1-card { padding: 16px 16px 14px; }
+  .og-l1 .l1-h { font-size: 24px; }
+  .og-l1 .l1-sub { margin-bottom: 10px; }
+  .og-l1 .l1-form { gap: 10px; }
+  .og-l1 .l1-input { height: 44px; }
+  .og-l1 .l1-btn.l1-big { height: 48px; }
+}
