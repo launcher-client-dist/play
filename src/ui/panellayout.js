@@ -129,7 +129,11 @@ export class PanelLayout {
     if (this.movable) this.movable.locked = on;
     this.root.classList.toggle("layout-editing", on);
     if (!on) { for (const o of this.overlays.values()) o.box.remove(); this.overlays.clear(); }
-    else this.draw();
+    else {
+      // (the overlays follow their panels every frame while editing: a panel that opens or moves is covered at once)
+      const loop = () => { if (!this.editing) return; this.draw(); requestAnimationFrame(loop); };
+      this.draw(); requestAnimationFrame(loop);
+    }
     this.onEdit(on);
   }
   // an overlay on each visible panel (and each floating container): dragged = moved; the corner grip = resized
