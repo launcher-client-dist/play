@@ -10,7 +10,7 @@ import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
 import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw } from "./hider.js";
-import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } from "./levels.js";
+import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
@@ -84,6 +84,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const sunState = { hour: null, cave: 0, share: 0, count: 0, sunK: 1, shadows: !!(rdoc && shadows), travel: [0, -1, 0], strength: 0.8 };
   // the cave count (view/cave.js) from the render file's dark markers (none: the chunks' light cut alone), every 0.1 s as
   // the desktop recounts it
+  // the level cut's roof markers (the render file's "cut"; without them the cut goes by the character's height alone)
+  const cutCols = rdoc && rdoc.cut && rdoc.cut.runs ? cutColumns(rdoc.cut) : null;
   const darkCols = darkColumns(rdoc && rdoc.dark), caveRule = (rdoc && rdoc.dark && rdoc.dark.rule) || CAVE_RULE;
   let caveClock = 0;
   // the night's and the covers' light come with the torches' light the desktop's nights and covers have, which needs the
@@ -1550,7 +1552,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     cutNow: () => (shading ? lvU.uLvHidden.value : cut.constant),   // (tests) the cut now: the desktop's hidden level, or the plane's height
     setCut(y) { cut.constant = y; },   // (no shading table) everything above y hidden (a roof over us); 1000: nothing hidden
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
-    setLevels(standY, covered, between = false) { Object.assign(lvTarget, levelsFor(standY, covered, between)); },   // (the light: the cave count, frame())
+    setLevels(standY, covered, between = false, markHidden = null) { Object.assign(lvTarget, levelsFor(standY, covered, between, markHidden)); },
+    // the roof marker over a place (view/levels.js roofCut; null: none, or a render file without the markers)
+    roofCut: (pos) => (cutCols ? roofCut(pos, cutCols, rdoc.cut.rule) : null),   // (the light: the cave count, frame())
     eye: () => ({ x: camera.position.x, y: camera.position.y, z: -camera.position.z }),   // the camera's place, game axes
     setSolid(cellAt) { solid.cellAt = cellAt; },   // the map's cells (x, z) -> {cubes}: the water's foam reads its solid cubes
     // (tests: the desktop's grass on, or the cards the full look came with: the before picture and the cost)
