@@ -58,7 +58,9 @@ export class PropUse {
     let best = null, bestD = px;
     for (const d of doorsNear(me, 14)) for (const cell of d.cells) {
       const q = this.view.project(cell[0], d.y + 1, cell[1]);
-      const dd = Math.hypot(q.x - x, q.y - y);
+      let dd = Math.hypot(q.x - x, q.y - y);
+      // (a house's door: anywhere along its height, not only its middle; the floor before it stays a walk)
+      if (d.house) for (const up of [0.4, 0.7, 1.3, 1.6]) { const t = this.view.project(cell[0], d.y + up, cell[1]); dd = Math.min(dd, Math.hypot(t.x - x, t.y - y)); }
       if (dd < bestD) { bestD = dd; best = { kind: "door", door: d, cell }; }
     }
     for (const c of chestsNear(me, 14)) {

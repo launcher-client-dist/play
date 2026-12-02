@@ -19,6 +19,7 @@ export const DOOR_TYPE = 257;   // the item type every door's click names
 export const REACH = 3;         // cells (on x and on z) the server takes a click from
 export const HEIGHT = 3;        // and in height
 export const PROP_PX = 30;      // a press this near a prop's centre on the screen is on it
+export const HOUSE_FACE = 0.8;  // cells from a house door's middle, along its axis, a hit on its face may lie
 export const MSG = { chestFound: 70, chestEmpty: 71, chestSealed: 73, chestLocked: 75, doorLocked: 76, doorSealed: 79, inFight: 14 };
 
 // ---- doors: {tag, axis, y, cells: [[x, z], ...]}
@@ -36,6 +37,13 @@ export function doorAt(p, list = doors()) {
     if (p.y < d.y - 0.6 || p.y > d.y + 2.6) continue;
     const cell = d.cells.find(([cx, cz]) => cx === x && cz === z);
     if (cell) return { door: d, cell };
+  }
+  // a house's door seen from in front: the hit on its face lies up to a cell's edge and a little past it along the axis
+  // it is crossed on (its neighbours there are the two cells one stands on, never another prop)
+  for (const d of list) {
+    if (!d.house || p.y < d.y - 0.6 || p.y > d.y + 2.6) continue;
+    const [cx, cz] = d.cells[0];
+    if (d.axis === "x" ? z === cz && Math.abs(p.x - cx) <= HOUSE_FACE : x === cx && Math.abs(p.z - cz) <= HOUSE_FACE) return { door: d, cell: d.cells[0] };
   }
   return null;
 }
