@@ -20,7 +20,7 @@ export function wireSound(world, options, o = {}) {
     st.table = table;
     if (!table || !AC) return;
     const ctx = new AC();
-    const clips = new ClipCache(table.base, { decode: (ab) => ctx.decodeAudioData(ab) });
+    const clips = new ClipCache(table.base, { decode: (ab) => ctx.decodeAudioData(ab), fxBase: table.fxBase });
     st.clips = clips;
     st.player = new SoundPlayer(ctx, table, clips, { listener: o.listener, volume, underground: () => !!st.underground });
     st.triggers = new SoundTriggers(world, table);

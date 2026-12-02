@@ -184,7 +184,8 @@ export class SoundPlayer {
   }
 }
 
-// the sound table of the assets site (latest.json "sound"), with "base" (its folder's URL), or null (an older site)
+// the sound table of the assets site (latest.json "sound"), with "base" (its folder's URL), "fxBase" (where its bare
+// clip names are) and "musicBase" (where its songs are), or null (an older site)
 export async function loadSoundTable(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
   const root = new URL(base.endsWith("/") ? base : base + "/");
   const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
@@ -198,5 +199,6 @@ export async function loadSoundTable(base, fetchImpl = (...a) => globalThis.fetc
   if (!doc || doc.format !== 1 || !doc.sounds) return null;
   doc.base = new URL("./", url).href;
   doc.fxBase = new URL(doc.fx || "fx/", doc.base).href;
+  doc.musicBase = new URL(doc.musicBase || "./", doc.base).href;   // (the songs' folder: an earlier version's when the table says so)
   return doc;
 }

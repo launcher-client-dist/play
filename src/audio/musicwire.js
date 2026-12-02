@@ -27,16 +27,16 @@ export function wireMusic(sound, world, options, o = {}) {
   const music = sound.table.music, ctx = sound.player.ctx;
   const mb = musicBus(ctx, options, o.phone);
   const songs = new SongDirector(music, { random: o.random });
-  const deck = new SongDeck(ctx, sound.table.base, mb.bus, { Audio: o.Audio });
+  const deck = new SongDeck(ctx, (sound.table.musicBase || sound.table.base), mb.bus, { Audio: o.Audio });
   const mixer = new LoopMixer(music.ambient);
-  const loops = new LoopDeck(ctx, sound.table.base, sound.player.master, { Audio: o.Audio, fetch: o.fetch });
+  const loops = new LoopDeck(ctx, (sound.table.musicBase || sound.table.base), sound.player.master, { Audio: o.Audio, fetch: o.fetch });
   const m = { songs, deck, mixer, loops, hooks: null, env: null, noises: null, dead: null, closed: false, stingers: [] };
   const fetchImpl = o.fetch || ((...a) => globalThis.fetch(...a));
   let noisesAsked = false;
   const loadNoises = () => {
     if (noisesAsked || !music.noises?.at) return;
     noisesAsked = true;
-    fetchImpl(new URL(music.noises.at, sound.table.base).href).then((r) => (r.ok ? r.json() : null))
+    fetchImpl(new URL(music.noises.at, (sound.table.musicBase || sound.table.base)).href).then((r) => (r.ok ? r.json() : null))
       .then((d) => { m.noises = d; }, () => { noisesAsked = false; });
   };
 
@@ -97,7 +97,7 @@ export function loginMusic(table, options, o = {}) {
   if (!L || L.track == null || !AC) return null;
   const ctx = new AC();
   const mb = musicBus(ctx, options, o.phone);
-  const deck = new SongDeck(ctx, table.base, mb.bus, { Audio: o.Audio, loop: true });
+  const deck = new SongDeck(ctx, table.musicBase || table.base, mb.bus, { Audio: o.Audio, loop: true });
   const lm = { deck, fade: 0, closed: false };
   let last = null;
   const step = () => {
