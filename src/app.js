@@ -36,8 +36,8 @@ import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES } 
 import { checkName } from "./net/charname.js";
 import { Loading } from "./ui/loading.js";
 import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
-// a slow device (at most 2 GB or 2 cores, as the browser says): the only one that starts in the light look with no shadows;
-// every other device, phones too, starts as the desktop's best setting (the player's own choice still wins)
+// a slow device (at most 2 GB or 2 cores, as the browser says): the only one that starts with no shadows; every other
+// device, phones too, starts as the desktop's best setting (the player's own choice still wins)
 const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
 import { wireSound, wireLoginMusic } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
@@ -104,7 +104,7 @@ const T = {
     choose: "Escolha o personagem", leave: "Sair",
     ended: "Desconectado", again: "Entrar de novo", reconnecting: "Conexão perdida. Reconectando…", nextIn: "próxima tentativa em",
     unstable: "Conexão instável", safe: "seguro", connGood: "Conexão estável", connSlow: "Conexão lenta", connNone: "Medindo a conexão…",
-    back: "Reconectado.", gaveUp: "Não foi possível reconectar.", tryAgain: "Tentar de novo", lookLight: "Visual leve", lookFull: "Visual completo", loading: "Carregando o mapa…", noRoute: "Sem caminho até lá",
+    back: "Reconectado.", gaveUp: "Não foi possível reconectar.", tryAgain: "Tentar de novo", loading: "Carregando o mapa…", noRoute: "Sem caminho até lá",
     level: "Nv", floor: "Andar", surface: "Superfície", chatHint: "Enter: falar · #y gritar · *nome* privado",
     noMana: "Mana insuficiente.", notInPz: "Não é possível atacar aqui.",
     inventory: "Inventário (I)", armor: "Armadura", defense: "Defesa", damage: "Dano", weight: "Peso", close: "Fechar", up: "Voltar", lostExp: "Experiência perdida: {0}", lostLevels: "Níveis perdidos: {0}",
@@ -117,7 +117,7 @@ const T = {
     choose: "Choose a character", leave: "Leave",
     ended: "Disconnected", again: "Enter again", reconnecting: "Connection lost. Reconnecting…", nextIn: "next try in",
     unstable: "Unstable connection", safe: "safe", connGood: "Stable connection", connSlow: "Slow connection", connNone: "Measuring the connection…",
-    back: "Reconnected.", gaveUp: "Could not reconnect.", tryAgain: "Try again", lookLight: "Light look", lookFull: "Full look", loading: "Loading the map…", noRoute: "No way there",
+    back: "Reconnected.", gaveUp: "Could not reconnect.", tryAgain: "Try again", loading: "Loading the map…", noRoute: "No way there",
     level: "Lv", floor: "Floor", surface: "Surface", chatHint: "Enter: say · #y yell · *name* private",
     noMana: "Not enough mana.", notInPz: "You cannot attack here.",
     inventory: "Inventory (I)", armor: "Armor", defense: "Defense", damage: "Damage", weight: "Weight", close: "Close", up: "Up", lostExp: "Experience lost: {0}", lostLevels: "Levels lost: {0}",
@@ -130,7 +130,7 @@ const T = {
     choose: "Elige el personaje", leave: "Salir",
     ended: "Desconectado", again: "Entrar de nuevo", reconnecting: "Conexión perdida. Reconectando…", nextIn: "próximo intento en",
     unstable: "Conexión inestable", safe: "seguro", connGood: "Conexión estable", connSlow: "Conexión lenta", connNone: "Midiendo la conexión…",
-    back: "Reconectado.", gaveUp: "No se pudo reconectar.", tryAgain: "Intentar de nuevo", lookLight: "Aspecto ligero", lookFull: "Aspecto completo", loading: "Cargando el mapa…", noRoute: "No hay camino hasta allí",
+    back: "Reconectado.", gaveUp: "No se pudo reconectar.", tryAgain: "Intentar de nuevo", loading: "Cargando el mapa…", noRoute: "No hay camino hasta allí",
     level: "Nv.", floor: "Piso", surface: "Superficie", chatHint: "Enter: hablar · #y gritar · *nombre* privado",
     noMana: "Maná insuficiente.", notInPz: "No puedes atacar aquí.",
     inventory: "Inventario (I)", armor: "Armadura", defense: "Defensa", damage: "Daño", weight: "Peso", close: "Cerrar", up: "Volver", lostExp: "Experiencia perdida: {0}", lostLevels: "Niveles perdidos: {0}",
@@ -366,7 +366,7 @@ async function play(cfg, ch) {
   const root = $("#world");
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
-  const { view, grid, stream, cutAt, store, assetsBase, look, setLook, hasFull } = await worldView(cfg, root);
+  const { view, grid, stream, cutAt, store, assetsBase, look } = await worldView(cfg, root);
   portrait(root, view);
   // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
   // gate opened, a wall raised: world/livewalls.js)
@@ -503,8 +503,8 @@ async function play(cfg, ch) {
     // the Options window (ui/options.js): the gear and its key, Escape; the rows the page honours, the hotkeys
     window.__og.keys = keys();
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
-      has: (n) => (n === "look" ? hasFull : n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
-      phone: () => PHONE, look: () => look.mode, setLook, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
+      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
+      phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
@@ -887,34 +887,27 @@ async function play(cfg, ch) {
   requestAnimationFrame(tick);
 }
 
-// The world's picture, shared by the game and the viewer: the view, the map's grid, the look ("full" by default: the
-// client's own look; "simplified": the light one, a toggle remembered in this browser), both from the assets site
-// (the config's "assetsBase", default assets.opengea.tech: world/assets-cache.js, kept in this browser's cache), the
-// streaming. The grid (the walk, the click routes, the cut) stays the map's (the config's "mapBase").
+// The world's picture, shared by the game and the viewer: the view, the map's grid, the look (the client's own: one
+// look for every device since 2026-12-02, the light one is gone), from the assets site (the config's "assetsBase",
+// default assets.opengea.tech: world/assets-cache.js, kept in this browser's cache), the streaming. The grid (the walk,
+// the click routes, the cut) stays the map's (the config's "mapBase"); a chunk with no full file shows the grid's blocks.
 async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, groundStore, actors, shading, renderDoc, grassDoc] = await Promise.all([open("full"), open("simplified"), open("actors"),
+  const [store, actors, shading, renderDoc, grassDoc] = await Promise.all([open("full"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
     loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; })]);
-  const grid = await new Grid(mapBase.href, { ground: groundStore }).init();
-  // the look: the full one (phones too), except on a slow device (at most 2 GB or 2 cores: the light one, a third of the
-  // draw calls) by default; the toolbar's button switches, and the player's choice is remembered and wins
-  const slow = slowDevice();
-  let mode = cfg.look === "simplified" || (!cfg.look && slow) ? "simplified" : "full";
-  try { const saved = localStorage.getItem("og.look"); if (saved === "full" || saved === "simplified") mode = saved; } catch { /* no storage */ }
-  const full = store ? store.keys() : new Set();
-  if (!full.size) mode = "simplified";   // (no full look published there yet)
+  const grid = await new Grid(mapBase.href).init();
+  try { localStorage.removeItem("og.look"); } catch { /* no storage */ }   // (the old look switch's saved choice)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
-  const look = { mode, store, actors, shading, render: renderDoc, weapons, grass: grassDoc };
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, grass: grassDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
-  // the Simplified ground is fetched only where it is drawn: everywhere in "simplified", where no full chunk is in "full"
-  const ground = (key) => look.mode === "simplified" || !full.has(key);
+  const ground = false;   // (the grid's cells only: the ground is the full look's)
   // the chunks streamed around us: 2 chunks each way (25: 80 cells across). A phone: 1 each way (9: 48 cells; its
   // landscape view spans ~30 at the character) and one more row ahead, where the camera looks far (12 chunks); the wide
   // upright camera sees much further ahead, so it keeps 2. Dropped 2 chunks beyond.
@@ -927,13 +920,6 @@ async function worldView(cfg, root) {
     }
     for (const c of grid.prune(p.x, p.z, r + 2)) view.dropChunk(c);
   };
-  // the look's switch: the Options window's quality (ui/options.js); the choice kept in this browser
-  const setLook = (m) => {
-    if (!full.size || (m !== "full" && m !== "simplified") || m === look.mode) return;
-    view.setLook(m);
-    try { localStorage.setItem("og.look", look.mode); } catch { /* no storage */ }
-    stream({ x: view.S.x, z: view.S.z });
-  };
   // a roof or a cave ceiling over a spot: what is above its head is cut (the game hides it near its character)
   const cutAt = (me) => {
     const cell = grid.cellAt(Math.round(me.x), Math.round(me.z));
@@ -941,7 +927,7 @@ async function worldView(cfg, root) {
     const over = cell && cell.cubes.some((c) => c.y - 1 > feet + 1.6);
     return over ? feet + 2.4 : 1000;
   };
-  return { view, grid, look, stream, cutAt, store, assetsBase, setLook, hasFull: full.size > 0 };
+  return { view, grid, look, stream, cutAt, store, assetsBase };
 }
 
 // A phone held upright: the game is made for a sideways screen (its camera shows ~6 cells across on a 390-px-wide one).
@@ -979,14 +965,12 @@ function portrait(root, view) {
 }
 
 // The viewer (local test configs only: "viewer": true): no login, the world at ?at=x,z or x,y,z (y: the top layer
-// there), ?yaw=, ?zoom=, ?look=full|simplified, ?cut=off, ?assets=<assets site>. For pictures and checks of the looks.
+// there), ?yaw=, ?zoom=, ?cut=off, ?assets=<assets site>. For pictures and checks of the look.
 async function viewer(cfg, q) {
   $("#screen").hidden = true;
   const root = $("#world");
   root.hidden = false;
-  if (q.get("look")) cfg = { ...cfg, look: q.get("look") };
   if (q.get("assets")) cfg = { ...cfg, assetsBase: q.get("assets") };   // (another assets site: the raw-against-compressed check)
-  try { localStorage.removeItem("og.look"); } catch { /* no storage */ }
   const { view, grid, stream, cutAt, store } = await worldView(cfg, root);
   view.setCover(false);   // (no character here: the look pictures show every wall)
   const at = q.get("at").split(",").map(Number);

@@ -5,7 +5,7 @@
 // page honours are shown (world/options.js's ROWS: the others say why they are left out). Each change is kept in this
 // browser at once. The words are the game's own (world/options.words.js).
 import { OPTION_WORDS } from "../world/options.words.js";
-import { ROWS, PANES, QUALITY_STEPS, rowsOf, SENT_OPTIONS as SENT, clientOptionsRequest } from "../world/options.js";
+import { ROWS, PANES, rowsOf, SENT_OPTIONS as SENT, clientOptionsRequest } from "../world/options.js";
 import { HotkeyList } from "./hotkeys.js";
 import { setLabel } from "./menu.js";
 
@@ -182,7 +182,7 @@ export class OptionsWindow {
   }
 }
 
-export { QUALITY_STEPS, ROWS };
+export { ROWS };
 
 // The FPS limit and the frames counted: gate(now) says whether this frame is drawn (the limit's spacing, with a little
 // slack so a 60 Hz screen keeps 60 at a limit of 60); fps() the frames drawn in the last second.

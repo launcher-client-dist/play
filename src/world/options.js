@@ -93,10 +93,7 @@ export const clientOptionsRequest = (byte) => [CLIENT_OPTIONS_TAG, Uint8Array.of
 
 // ---- the window's rows, in the desktop's panes and order. A row the page cannot honour carries `skip` (why) and is
 // not shown; a row that needs a switch the page may lack has `needs` (the hooks' has(row) answers).
-// The quality bar's steps: the page's two looks, named as the desktop's quality levels they stand for
-// (the light look is "Low"; the full look, the desktop's own look, is its default "Very High"; no steps between: the page
-// has no third look)
-export const QUALITY_STEPS = [{ look: "simplified", word: "QualityLow" }, { look: "full", word: "QualityVeryHigh" }];
+// (no quality bar: the page has one look, the desktop's own at its default "Very High", since 2026-12-02)
 const fill = (s, v) => String(s ?? "").replace("{0}", v);
 const toggle = (id, text, opt, extra = {}) => ({ id, kind: "toggle", text, read: (o) => !!o.get(opt), write: (o, v) => o.set(opt, !!v), opt, ...extra });
 export const PANES = [
@@ -107,10 +104,6 @@ export const PANES = [
 ];
 export const ROWS = {
   general: [
-    { id: "quality", kind: "bar", text: "OptionsQuality", min: 0, max: QUALITY_STEPS.length - 1, step: 1, needs: "look",
-      read: (o, h) => h.look?.() ?? "full", write: (o, v, h) => h.setLook?.(v),
-      toBar: (look) => Math.max(0, QUALITY_STEPS.findIndex((q) => q.look === look)), fromBar: (i) => QUALITY_STEPS[i].look,
-      label: (W, look) => fill(W.OptionsQuality, W[(QUALITY_STEPS.find((q) => q.look === look) || QUALITY_STEPS[0]).word]) },
     // the two volume bars, as the desktop's (0..100, its words "Music Volume: 30"); a change of the Audio bar plays
     // the bar's own sound at the new volume, as the desktop does. The music itself comes with the music round.
     { id: "music", kind: "bar", text: "OptionsMusicVolume", min: 0, max: 100, step: 1, needs: "sound",
