@@ -37,10 +37,9 @@ const PAGE_SUN = PAGE_SKY.map((v, i) => (PAGE_LIT[i] - v) / NOON_UP);
 // the water's share of its texture under that light (the desktop's water at noon against its texture: its own
 // specular split and colour grading, measured, not rebuilt)
 const WATER_PAGE = [0.89, 0.86, 0.81];
-// a torch's light on the page: its share of the desktop's (view/torchmath.js torchLit), fitted on the desktop's pools of
-// light at 00:00 (the lamp post at -248.3 202.1, the depot): its red against the page's, the colour in linear as the
-// desktop's (torches.js)
-const TORCH_PAGE = 2.6;
+// a torch's light on the page: its share of the desktop's (view/torchmath.js torchLit): 1, the desktop's own, with its
+// colour x intensity in gamma as the desktop's project takes it (torchmath.js lightLinear)
+const TORCH_PAGE = 1;
 const KIND_RGB = {
   grass: "#6aa84f", dirt: "#8c6a43", sand: "#dccb86", rock: "#8a8378", paved: "#b9b4a2", wood: "#9a6b3c", snow: "#eef2f6",
   lava: "#f07020", other: "#a49c88", slopeN: "#a58a62", slopeE: "#a58a62", slopeS: "#a58a62", slopeW: "#a58a62",
@@ -78,12 +77,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const noCast = new Set((rdoc && rdoc.shadows && rdoc.shadows.noCast) || []);
   const sunState = { hour: null, cave: 0, shadows: !!(rdoc && shadows), travel: [0, -1, 0], strength: 0.8 };
   // the torches' lights and flames (view/torches.js), with the render file
-  const torches = rdoc && rdoc.torches ? createTorches(rdoc, scene) : null;
+  const torches = rdoc && rdoc.torches ? createTorches(rdoc, scene, TORCH_PAGE) : null;
   // a world material lit by the torches too (its own shader changes kept)
   const torchy = (mat) => {
     if (!torches) return mat;
     const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
-    mat.onBeforeCompile = (s, r) => { if (prev) prev.call(mat, s, r); torchLit(s, torches.lights, TORCH_PAGE); };
+    mat.onBeforeCompile = (s, r) => { if (prev) prev.call(mat, s, r); torchLit(s, torches.lights); };
     mat.customProgramCacheKey = () => `${key ? key.call(mat) : ""}|torch`;
     return mat;
   };
@@ -367,6 +366,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       // (the desktop's water shows its sun shadows only faintly: measured at the docks, a pier's shadow on the water
       // is 0.94-0.99 of the open water's colour, against 0.58-0.76 on paving; the page's water takes none)
       n.receiveShadow = !!rdoc && !water;
+      torches?.setPiece(n, water ? "own" : "full", key, tex);
       objLit(n);
     });
     g.scene.userData.parts = crowns.flatMap(splitHideable);
@@ -392,7 +392,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       g2.setIndex(new THREE.BufferAttribute(ix, 1));
       const m = new THREE.Mesh(g2, n.material);
       m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
-      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender;
+      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tpiece = n.userData.tpiece;
       parent.add(m);
       out.push({ mesh: m, lo: p.lo, hi: p.hi });
     }
@@ -469,6 +469,17 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     catch (e) { console.warn("chunk", ch.key, e); m = ch.c ? buildC(ch.c) : null; }
     if (!m) return;
     m.userData.key = ch.key;
+    // (the light look's ground: its chunk's ground and underground, as the desktop lights them; its water its own.
+    // Each chunk draws with its own copy of the shared material (the same program): three sends a material's own
+    // uniforms again only when the material changes between two draws, so meshes sharing one would all take the
+    // first one's pick)
+    if (torches) m.traverse((n) => {
+      if (!n.isMesh) return;
+      torches.setPiece(n, n.material === waterMat || n.material === waterC ? "own" : "ground", ch.key);
+      const c = n.material.clone();
+      c.onBeforeCompile = n.material.onBeforeCompile; c.customProgramCacheKey = n.material.customProgramCacheKey;
+      n.material = c; n.userData.ownMat = true;
+    });
     m.visible = !(look.mode === "full" && fulls.get(ch.key));
     meshes.set(ch.key, m);
     groundG.add(m);
@@ -479,7 +490,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); dispose(o); } fulls.delete(ch.key);
   }
-  function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
+  function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.userData?.ownMat) n.material.dispose(); }); }
 
   // ---- models ------------------------------------------------------------------------------------------------------
   let index = null;
@@ -977,7 +988,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z }, sunState.hour, sunState.cave, camera, torchForce, look.mode === "full");
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.cave, camera, torchForce, look.mode === "full");
     }
     placeHole();
     hideFrame();
@@ -1289,6 +1300,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFoam(on) { solid.off = !on; if (solid.tex) wU.uWOn.value = on ? 1 : 0; },   // (tests: the foam's ray walk off, its cost)
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)
+    setTorchRule(r) { torches?.setRule(r); },   // (tests: {pix, nvert, k, kp, kv, kf, debug, hideCut})
     waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
     setHour(h) { sunState.hour = h == null || !Number.isFinite(h) ? null : h; },

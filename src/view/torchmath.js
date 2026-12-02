@@ -2,13 +2,19 @@
 // shader text. No three.js here (the tests).
 import { curveAt } from "./light.js";
 
-export const MAX_LIGHTS = 128;  // the lit torches near the character in the lights' texture (each object picks its own)
+export const MAX_LIGHTS = 256;  // the lit torches near the character in the lights' texture (each object picks its own)
 export const TABLE_N = 32;   // samples of a particle's life
 export const NEAR = 40;      // torches within this many cells of the character are drawn and lit
 
 // a colour as Unity lights with it in linear colour space (the desktop's project): its sRGB value taken to linear
 export function srgbToLinear(c) {
   return c.map((v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+}
+// a light's colour x intensity as the desktop lights with it: its project applies a light's intensity in gamma space
+// (colour x intensity first, then taken to linear; over 1 by the power 2.2, as Unity takes it), so a torch's
+// (1, 0.835, 0.255) x 2 is (4.59, 3.09, 0.22) in linear, not 2 x its linear colour
+export function lightLinear(c, intensity) {
+  return c.map((v0) => { const v = v0 * intensity; return v <= 0.04045 ? v / 12.92 : v < 1 ? Math.pow((v + 0.055) / 1.055, 2.4) : Math.pow(v, 2.2); });
 }
 
 // a torch's place: [kind, x, y, z, rx, ry, rz] (its prefab's root, the record's Euler turn) and a local point of its
@@ -66,50 +72,157 @@ export function emitterTable(e) {
     clip: e.render?.clip ?? 0.001 };
 }
 
-// The desktop's light selection (Unity's built-in forward lighting, its default quality's pixelLightCount 2): each
-// object (here: each mesh) ranks the lights by their importance at the object (their colour x intensity x falloff at its
-// bounds' centre; a light whose range does not reach the bounds is left out), lights the 2 most important per pixel, the
-// next 4 per vertex, and folds the rest into its ambient. lights: [{pos [x, y, z], range, lum}] (the lit torches, world
-// axes), center, radius: the object's bounds -> {pix: [i, i], vert: [i x4], rest: [i...]} (indices into lights; -1 none)
 export const PIXEL_LIGHTS = 2, VERTEX_LIGHTS = 4;
-export function lightSet(lights, center, radius) {
+// a light's edge at its range (d2: the distance squared over the range squared): 1 to 0.8 of the range, then down to 0
+// at the range (Unity's smoothstep)
+export function rangeEdge(d2) {
+  if (d2 <= 0.64) return 1;
+  if (d2 >= 1) return 0;
+  const t = (d2 - 0.64) / 0.36;
+  return 1 - t * t * (3 - 2 * t);
+}   // (the desktop's default quality: 2 lights per pixel, 4 per vertex)
+
+// The desktop's pick for one of its objects, whole: the lights whose sphere reaches the object's box (lo, hi: game axes)
+// ranked by their importance at the box's centre; the npix first lit per pixel, the next 4 per vertex, the rest folded
+// into the object's ambient (foldRest). -> {pix: [i, i], vert: [i x4], rest: [i...], ctr: [x, y, z]} (-1: none)
+export function lightSetBox(lights, lo, hi, npix = PIXEL_LIGHTS, ids = null, nvert = VERTEX_LIGHTS) {
+  const ctr = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
   const ranked = [];
-  lights.forEach((l, i) => {
-    const d = Math.hypot(l.pos[0] - center[0], l.pos[1] - center[1], l.pos[2] - center[2]);
-    if (d - radius > l.range) return;
-    const u = d / l.range;
-    ranked.push({ i, w: l.lum / (1 + 25 * u * u) });
+  (ids || lights.map((_, i) => i)).forEach((i) => {
+    const l = lights[i];
+    let o = 0;   // (the light's distance to the box, squared)
+    for (let k = 0; k < 3; k++) { const v = l.pos[k] < lo[k] ? lo[k] - l.pos[k] : l.pos[k] > hi[k] ? l.pos[k] - hi[k] : 0; o += v * v; }
+    if (o > l.range * l.range) return;
+    const u2 = ((l.pos[0] - ctr[0]) ** 2 + (l.pos[1] - ctr[1]) ** 2 + (l.pos[2] - ctr[2]) ** 2) / (l.range * l.range);
+    ranked.push({ i, w: l.lum / (1 + 25 * u2) });
   });
   ranked.sort((a, b) => b.w - a.w);
   const at = (k) => (ranked[k] ? ranked[k].i : -1);
-  return { pix: [at(0), at(1)], vert: [at(2), at(3), at(4), at(5)], rest: ranked.slice(PIXEL_LIGHTS + VERTEX_LIGHTS).map((r) => r.i) };
+  const pix = [npix > 0 ? at(0) : -1, npix > 1 ? at(1) : -1];
+  const vert = [0, 1, 2, 3].map((k) => (k < nvert ? at(npix + k) : -1));
+  return { pix, vert, rest: ranked.slice(npix + nvert).map((r) => r.i), ctr };
 }
 
-// A world material's shader (onBeforeCompile's) lit by the torches too, as the desktop lights an object: its 2 pixel
-// lights (colour x intensity x the falloff 1 / (1 + 25 d^2), d the distance over the range, faded to 0 at the range, x the
-// facing; its vertex lights and folded rest are left out, below), summed in linear light as the desktop sums them, added to the page's own lighting taken to linear (its
-// texture's own values read as the screen's curve), and the total taken back once; k: the page's share of it
-export function torchLit(s, lights, k = 1) {
+// The lights the desktop does not draw for an object, folded into its ambient as it folds them: each one's light at the
+// object's centre (colour x intensity x the falloff, faded to 0 at the range as every light of the desktop's is: a light
+// whose range misses the centre adds nothing) as a light from that way, in the ambient's three bands (the light
+// on a face of normal n: L0 + L1 . n + n . M n, close to max(0, n . d) for one light). -> Float32Array(30), game axes:
+// [L0 rgb, L1x rgb, L1y rgb, L1z rgb, Mxx rgb, Myy rgb, Mzz rgb, Mxy rgb, Myz rgb, Mzx rgb]
+export const FOLD_L0 = 0.25 - 0.15625, FOLD_L1 = 0.5, FOLD_L2 = 0.46875;
+export function foldRest(lights, rest, ctr, out = new Float32Array(30)) {
+  out.fill(0);
+  for (const i of rest) {
+    const l = lights[i];
+    let dx = l.pos[0] - ctr[0], dy = l.pos[1] - ctr[1], dz = l.pos[2] - ctr[2];
+    const d = Math.hypot(dx, dy, dz) || 1e-6;
+    const u2 = (d * d) / (l.range * l.range);
+    const a = rangeEdge(u2) / (1 + 25 * u2);
+    dx /= d; dy /= d; dz /= d;
+    const q = [FOLD_L0, FOLD_L1 * dx, FOLD_L1 * dy, FOLD_L1 * dz, FOLD_L2 * dx * dx, FOLD_L2 * dy * dy, FOLD_L2 * dz * dz,
+      2 * FOLD_L2 * dx * dy, 2 * FOLD_L2 * dy * dz, 2 * FOLD_L2 * dz * dx];
+    for (let b = 0; b < 10; b++) for (let c = 0; c < 3; c++) out[3 * b + c] += q[b] * l.col[c] * a;
+  }
+  return out;
+}
+// the folded light on a face of normal n (game axes): the shader's sum, for the tests
+export function foldAt(f, n) {
+  const [x, y, z] = n, w = [1, x, y, z, x * x, y * y, z * z, x * y, y * z, z * x];
+  return [0, 1, 2].map((c) => w.reduce((s, v, b) => s + v * f[3 * b + c], 0));
+}
+
+// A world material's shader (onBeforeCompile's) lit by the torches too, as the desktop lights an object (Unity's forward
+// lighting): its pixel lights (colour x intensity x the falloff 1 / (1 + 25 d^2), d the distance over the range, faded
+// to 0 at the range (rangeEdge), x the facing), its 4 vertex lights (the same, at the vertex) and its folded rest
+// (foldRest's bands, at the vertex), summed in linear light as the desktop sums them, added to the page's own lighting
+// taken to linear (its texture's own values read as the screen's curve), and the total taken back once.
+// The object's pick (its "piece") comes from one of three places, by uTPMode:
+//   0: the mesh's own, in uniforms set before its draw (uTMIdx: pixel 2 + vertex 2, uTMIdx2: vertex 2, uTMFold: the bands);
+//   1: the desktop renderer it belongs to, a row of the pieces' texture: uTPSlot.x, or uTPSlot.y below the height uTPSlot.z
+//      (a chunk's ground and its underground);
+//   2: its cell's, from the cells' block of that texture (uTPGrid: first cell x, z, width, first row).
+// The pieces' texture: a column per piece, 10 rows: [pix 0, pix 1, vert 0, vert 1], [vert 2, vert 3, -, -], then the
+// bands as 8 texels (foldTexels).
+export const PIECE_ROWS = 10;
+export function foldTexels(f, out, off) {   // the 30 band values as 8 texels (32 floats) at out[off]
+  for (let b = 0; b < 10; b++) for (let c = 0; c < 3; c++) out[off + 3 * b + c] = f[3 * b + c];
+  out[off + 30] = 0; out[off + 31] = 0;
+}
+const GLSL_FOLD = `
+vec3 tFoldAt(vec4 a, vec4 b, vec4 c, vec4 d, vec4 e, vec4 f, vec4 g, vec4 h, vec3 n) {
+  float w[10] = float[10](1.0, n.x, n.y, n.z, n.x * n.x, n.y * n.y, n.z * n.z, n.x * n.y, n.y * n.z, n.z * n.x);
+  float v[32] = float[32](a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w,
+    e.x, e.y, e.z, e.w, f.x, f.y, f.z, f.w, g.x, g.y, g.z, g.w, h.x, h.y, h.z, h.w);
+  vec3 s = vec3(0.0);
+  for (int k = 0; k < 10; k++) s += w[k] * vec3(v[3 * k], v[3 * k + 1], v[3 * k + 2]);
+  return max(s, vec3(0.0));
+}`;
+export function torchLit(s, lights) {
   Object.assign(s.uniforms, lights);
   // (the lights in one small texture, a column each: row 0 its place in view space and its range, row 1 its colour x
-  // intensity; the object's own picks as indices, set before its draw)
-  const head = `uniform sampler2D uTLTex; uniform int uTLN; uniform vec2 uTLPix;
+  // intensity x its fade)
+  const head = `uniform sampler2D uTLTex; uniform int uTLN; uniform float uTLK; uniform float uTLLevel;
+uniform int uTPMode; uniform vec4 uTPSlot; uniform vec4 uTPGrid; uniform sampler2D uTPTex;
+uniform vec4 uTMIdx; uniform vec2 uTMIdx2; uniform vec4 uTMFold[8]; uniform vec3 uTLKs; uniform int uTLDebug;
 `;
+  s.vertexShader = head + `flat varying vec2 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
+${GLSL_FOLD}
+` + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+  vTPix = vec2(-1.0); vTVert = vec3(0.0); vTFold = vec3(0.0); vTMode = float(uTPMode);
+  if (uTLN > 0) {
+    vec3 tW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+    vec3 tG = vec3(tW.x, tW.y, -tW.z);   // (game axes)
+    // (a mesh without normals, the light look's flat-shaded blocks: lit as a face turned up, the vertex lights unturned)
+    bool tHasN = dot(objectNormal, objectNormal) > 0.25;
+    vec3 tNW = tHasN ? normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz) : vec3(0.0, 1.0, 0.0);
+    vec3 tN = vec3(tNW.x, tNW.y, -tNW.z);
+    vec4 i0 = uTMIdx; vec2 i1 = uTMIdx2;
+    vec4 f[8] = uTMFold;
+    int col = -1;
+    if (uTPMode == 1) { bool under = uTPSlot.y >= 0.0 && tG.y < uTPSlot.z; col = int(under ? uTPSlot.y : uTPSlot.x); if (under) vTMode = 3.0; }
+    else if (uTPMode == 2) {
+      ivec2 cell = ivec2(floor(tG.xz + 0.5)) - ivec2(uTPGrid.xy);
+      if (cell.x >= 0 && cell.y >= 0 && cell.x < int(uTPGrid.z) && cell.y < int(uTPGrid.z)) col = int(uTPGrid.w) + cell.y * int(uTPGrid.z) + cell.x;
+    }
+    if (uTPMode != 0) {
+      if (col < 0) { vTMode = 4.0; i0 = vec4(-1.0); i1 = vec2(-1.0); for (int k = 0; k < 8; k++) f[k] = vec4(0.0); }
+      else {
+        i0 = texelFetch(uTPTex, ivec2(col, 0), 0); i1 = texelFetch(uTPTex, ivec2(col, 1), 0).xy;
+        for (int k = 0; k < 8; k++) f[k] = texelFetch(uTPTex, ivec2(col, 2 + k), 0);
+      }
+    }
+    vTPix = i0.xy;
+    float vix[4] = float[4](i0.z, i0.w, i1.x, i1.y);
+    vec3 tNV = normalize(transformedNormal);
+    for (int k = 0; k < 4; k++) {
+      if (vix[k] < 0.0) continue;
+      vec4 vp = texelFetch(uTLTex, ivec2(int(vix[k]), 0), 0);
+      vec3 vl = vp.xyz - mvPosition.xyz;
+      float vd2 = dot(vl, vl) / (vp.w * vp.w);
+      if (vd2 >= 1.0) continue;
+      float vedge = 1.0 - smoothstep(0.64, 1.0, vd2);
+      float face = tHasN ? max(dot(tNV, normalize(vl)), 0.0) : 1.0;
+      vTVert += texelFetch(uTLTex, ivec2(int(vix[k]), 1), 0).rgb * (vedge * face / (1.0 + 25.0 * vd2));
+    }
+    vTFold = uTLLevel * tFoldAt(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], tN);
+  }`);
 
-  s.fragmentShader = head + s.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-  // (the page lights an object with its 2 pixel lights only: its vertex lights and folded rest, over the page's big ground
-  // meshes, gave more light than the desktop shows (measured: the depot 153 against 93); without them the page stays at
-  // or under the desktop's)
+  s.fragmentShader = head + `flat varying vec2 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
+` + s.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
   vec3 tLin = vec3(0.0);
   for (int ti = 0; ti < ${PIXEL_LIGHTS}; ti++) {
-    float ix = uTLPix[ti];
+    float ix = vTPix[ti];
     if (ix < 0.0 || uTLN == 0) continue;
     vec4 tp = texelFetch(uTLTex, ivec2(int(ix), 0), 0);
     vec3 tl = tp.xyz + vViewPosition;
     float td2 = dot(tl, tl) / (tp.w * tp.w);
     if (td2 >= 1.0) continue;
-    float tat = clamp((1.0 - td2) * 4.0, 0.0, 1.0) / (1.0 + 25.0 * td2);
+    float tat = (1.0 - smoothstep(0.64, 1.0, td2)) / (1.0 + 25.0 * td2);
     tLin += texelFetch(uTLTex, ivec2(int(ix), 1), 0).rgb * (tat * max(dot(normal, normalize(tl)), 0.0));
-  }`).replace("#include <opaque_fragment>", `if (uTLN > 0) outgoingLight = pow(pow(max(outgoingLight, vec3(0.0)), vec3(2.2)) + pow(diffuseColor.rgb, vec3(2.2)) * tLin * ${k.toFixed(3)}, vec3(1.0 / 2.2));
+  }
+  // (the desktop's three parts: pixel, vertex, folded; uTLKs is 1, 1, 1 but in the tests' separation runs)
+  tLin = uTLKs.x * tLin + uTLKs.y * vTVert + uTLKs.z * vTFold;`).replace("#include <opaque_fragment>", `if (uTLN > 0) outgoingLight = pow(pow(max(outgoingLight, vec3(0.0)), vec3(2.2)) + pow(diffuseColor.rgb, vec3(2.2)) * tLin * uTLK, vec3(1.0 / 2.2));
+  // (tests: each surface coloured by the piece it takes: grey its own box, red its chunk's ground, green its chunk's
+  // underground, blue its cell, magenta a cell outside the grid)
+  if (uTLDebug == 1) outgoingLight = vTMode < 0.5 ? vec3(0.6) : vTMode < 1.5 ? vec3(0.9, 0.2, 0.2) : vTMode < 2.5 ? vec3(0.2, 0.3, 0.9) : vTMode < 3.5 ? vec3(0.2, 0.8, 0.2) : vec3(0.9, 0.1, 0.9);
   #include <opaque_fragment>`);
 }
