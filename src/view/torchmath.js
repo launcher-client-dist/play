@@ -141,7 +141,8 @@ export function foldAt(f, n) {
 //      the bands);
 //   1: its cell's, from the cells' columns of the pieces' texture (uTPGrid: first cell x, z, width, first column);
 //   2 + slot: the desktop renderer it belongs to, its chunk's slot: column 2 slot (its ground), or 2 slot + 1 below the
-//      height in the ground column's last row (its underground).
+//      height in the ground column's last row (its underground); at the character's floor (uTPCellG: the cells' middle
+//      height, on) and inside the cells' grid, its cell's, as 1.
 // The pieces' texture: a column per piece, in blocks of PIECE_W columns (pieceTexel), 11 rows: [pix 0, pix 1, vert 0,
 // vert 1], [vert 2, vert 3, pix 2, pix 3], the bands as 8 texels (foldTexels), [the underground's top, -, -, -].
 export const PIECE_ROWS = 11, PIECE_W = 2048;
@@ -163,7 +164,7 @@ export function torchLit(s, lights) {
   // (the lights in one small texture, a column each: row 0 its place in view space and its range, row 1 its colour x
   // intensity x its fade)
   const head = `uniform sampler2D uTLTex; uniform int uTLN; uniform float uTLK; uniform float uTLLevel;
-uniform vec4 uTPGrid; uniform sampler2D uTPTex;
+uniform vec4 uTPGrid; uniform vec2 uTPCellG; uniform sampler2D uTPTex;
 uniform vec4 uTMIdx; uniform vec4 uTMIdx2; uniform vec4 uTMFold[8]; uniform vec3 uTLKs; uniform int uTLDebug;
 `;
   s.vertexShader = head + `flat varying vec4 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
@@ -183,12 +184,16 @@ ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) 
     vec4 i0 = uTMIdx; vec4 i1 = uTMIdx2;
     vec4 f[8] = uTMFold;
     int col = -1;
-    if (tCode >= 2) {
+    ivec2 cell = ivec2(floor(tG.xz + 0.5)) - ivec2(uTPGrid.xy);
+    bool inGrid = cell.x >= 0 && cell.y >= 0 && cell.x < int(uTPGrid.z) && cell.y < int(uTPGrid.z);
+    if (tCode >= 2 && uTPCellG.y > 0.5 && inGrid && abs(tG.y - uTPCellG.x) < 1.3) {
+      // (the ground at the character's floor: its cell's pick)
+      col = int(uTPGrid.w) + cell.y * int(uTPGrid.z) + cell.x; vTMode = 2.0;
+    } else if (tCode >= 2) {
       col = 2 * (tCode - 2);
       if (tG.y < texelFetch(uTPTex, tPT(col, ${PIECE_ROWS - 1}), 0).x) { col += 1; vTMode = 3.0; }
     } else if (tCode == 1) {
-      ivec2 cell = ivec2(floor(tG.xz + 0.5)) - ivec2(uTPGrid.xy);
-      if (cell.x >= 0 && cell.y >= 0 && cell.x < int(uTPGrid.z) && cell.y < int(uTPGrid.z)) col = int(uTPGrid.w) + cell.y * int(uTPGrid.z) + cell.x;
+      if (inGrid) col = int(uTPGrid.w) + cell.y * int(uTPGrid.z) + cell.x;
     }
     if (tCode != 0) {
       if (col < 0) { vTMode = 4.0; i0 = vec4(-1.0); i1 = vec4(-1.0); for (int k = 0; k < 8; k++) f[k] = vec4(0.0); }

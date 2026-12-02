@@ -9,7 +9,10 @@
 // itself as the desktop lights the object it is (torchmath.js lightSetBox, foldRest): the desktop's objects are a
 // chunk's whole ground (one object), its underground (another) and each prop on its own, so the page picks the lights
 // per chunk for the ground (the render file's "pieces": each chunk's two boxes and the ground's textures) and per cell
-// for the props; a mesh the file doesn't place (the water, the bodies) picks for its own box.
+// for the props; a mesh the file doesn't place (the water, the bodies) picks for its own box. The ground at the
+// character's floor takes its cell's pick instead of its chunk's: the desktop's light-only pictures show its ground lit by
+// every lamp that reaches it, including lamps its chunk's centre would rank past the 8 it draws (a street's ground by a
+// lamp just over the chunk's line), which a pick at the chunk's centre folds to nothing and draws as a step at the line.
 import * as THREE from "three";
 import { torchOn } from "./light.js";
 import { CARRY_UP, lightOf, createStages } from "./carried.js";
@@ -39,7 +42,7 @@ export function createTorches(doc, parent, k = 1) {
     uTTime: { value: 0 }, uTOn: { value: 0 }, uTTable: { value: table }, uTRows: { value: Math.max(1, rows.length) * 2 },
     uTRight: { value: new THREE.Vector3(1, 0, 0) }, uTUp: { value: new THREE.Vector3(0, 1, 0) },
     uTLight: { value: new THREE.Color(1, 1, 1) },   // (the scene's light for the lit particles: view/scene.js sets it)
-    uTCutY: { value: 1e9 },   // (a torch whose place is over it is on a level the cut hides: no flame, as no light)
+    uTCutY: { value: 1e9 },   // (a torch whose place is over it is on a level the cut hides: no flame; its light stays)
   };
   // the lights' uniforms, shared by every material of the world (torchLit)
   const lightData = new Float32Array(MAX_LIGHTS * 2 * 4);
@@ -54,13 +57,13 @@ export function createTorches(doc, parent, k = 1) {
   pieceTex.magFilter = pieceTex.minFilter = THREE.NearestFilter;
   pieceTex.needsUpdate = true;
   const lights = { uTLTex: { value: lightTex }, uTLN: { value: 0 }, uTLK: { value: k }, uTLLevel: { value: 0 },
-    uTPGrid: { value: new THREE.Vector4(0, 0, GRID, GROUND_SLOTS) },
+    uTPGrid: { value: new THREE.Vector4(0, 0, GRID, GROUND_SLOTS) }, uTPCellG: { value: new THREE.Vector2(0, 0) },
     uTPTex: { value: pieceTex }, uTMIdx: { value: new THREE.Vector4(-1, -1, -1, -1) }, uTMIdx2: { value: new THREE.Vector4(-1, -1, -1, -1) },
     uTMFold: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTLKs: { value: new THREE.Vector3(1, 1, 1) },
     uTLDebug: { value: 0 } };
   // the lit torches in the texture (world points, ranges, importance) and their version: a piece's pick is kept until
   // they change
-  let litList = [], litVer = 0, litKey = "", npix = PIXEL_LIGHTS, nvert = 4, hideCut = false, cutEps = 0;
+  let litList = [], litVer = 0, litKey = "", npix = PIXEL_LIGHTS, nvert = 4, hideCut = false, cutEps = 0, cellGround = true;
   // (ownVer: the own-box meshes' pick version, which a carried light's move changes too; litTorchKey / litHeld: the
   // torches' part of the key and the carried lights' cells, to tell a carried light's move from a new set)
   let ownVer = 0, litTorchKey = "", litHeld = [];
@@ -103,6 +106,9 @@ export function createTorches(doc, parent, k = 1) {
     }
     gx = Math.round(me.x) - GRID / 2; gz = Math.round(me.z) - GRID / 2; gy = me.y;
     lights.uTPGrid.value.set(gx, gz, GRID, GROUND_SLOTS);
+    // (the ground at the character's floor takes its cell's pick too, where the cells are picked: uTPCellG = the cells'
+    // middle height, on)
+    lights.uTPCellG.value.set(me.y + 0.8, cells && cellGround ? 1 : 0);
     // (a prop's box: its cell, from the character's floor to 2 over it; the light look draws no props)
     if (cells) {
       // (each 8 x 8 block of cells tests only the lights whose reach overlaps it)
@@ -360,6 +366,7 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     if (r.kp != null) lights.uTLKs.value.set(r.kp, r.kv ?? 1, r.kf ?? 1);
     if (r.debug != null) lights.uTLDebug.value = r.debug ? 1 : 0;
     if (r.hideCut != null) hideCut = !!r.hideCut;
+    if (r.cellGround != null) { cellGround = !!r.cellGround; piecesVer = -1; }   // (false: the ground takes only its chunk's pick)
     if (r.cutEps != null) cutEps = r.cutEps;   // (tests: a torch exactly at the cut's line left out)
   }
   return { addChunk, dropChunk, frame, lights, stats, mesh, onBefore, setPiece, setRule };
