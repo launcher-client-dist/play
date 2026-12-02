@@ -12,10 +12,11 @@
 // for the props; a mesh the file doesn't place (the water, the bodies) picks for its own box.
 import * as THREE from "three";
 import { torchOn } from "./light.js";
-import { MAX_LIGHTS, TABLE_N, NEAR, PIECE_ROWS, placePoint, emitterTable, lightLinear, lightSetBox, foldRest, foldTexels } from "./torchmath.js";
+import { MAX_LIGHTS, TABLE_N, NEAR, PIECE_ROWS, PIECE_W, placePoint, emitterTable, lightLinear, lightSetBox, foldRest, foldTexels } from "./torchmath.js";
 
-const GROUND_R = 3;            // the chunks round the character's whose ground and underground are picked for: +-3
-const GROUND_SLOTS = (2 * GROUND_R + 1) ** 2 * 2;
+const GROUND_R = 4;            // the chunks round the character's whose ground and underground are picked for: +-4
+const SLOT_W = 32;             // a chunk's slot: its x and z modulo 32 (two chunks that far apart are never both near)
+const GROUND_SLOTS = SLOT_W * SLOT_W * 2;   // (two columns a slot: its ground and its underground)
 const GRID = 48;               // the props' cells round the character: GRID x GRID
 export { torchLit, placePoint, emitterTable } from "./torchmath.js";
 
@@ -37,52 +38,64 @@ export function createTorches(doc, parent, k = 1) {
     uTTime: { value: 0 }, uTOn: { value: 0 }, uTTable: { value: table }, uTRows: { value: Math.max(1, rows.length) * 2 },
     uTRight: { value: new THREE.Vector3(1, 0, 0) }, uTUp: { value: new THREE.Vector3(0, 1, 0) },
     uTLight: { value: new THREE.Color(1, 1, 1) },   // (the scene's light for the lit particles: view/scene.js sets it)
+    uTCutY: { value: 1e9 },   // (a torch whose place is over it is on a level the cut hides: no flame, as no light)
   };
   // the lights' uniforms, shared by every material of the world (torchLit)
   const lightData = new Float32Array(MAX_LIGHTS * 2 * 4);
   const lightTex = new THREE.DataTexture(lightData, MAX_LIGHTS, 2, THREE.RGBAFormat, THREE.FloatType);
   lightTex.magFilter = lightTex.minFilter = THREE.NearestFilter;
   lightTex.needsUpdate = true;
-  // the pieces' picks: a column per piece (torchmath.js torchLit), the ground's first, then the props' cells
-  const PW = GROUND_SLOTS + GRID * GRID;
-  const pieceData = new Float32Array(PW * PIECE_ROWS * 4);
-  const pieceTex = new THREE.DataTexture(pieceData, PW, PIECE_ROWS, THREE.RGBAFormat, THREE.FloatType);
+  // the pieces' picks: a column per piece (torchmath.js torchLit), the chunks' slots first, then the props' cells, in
+  // blocks of PIECE_W columns (torchmath.js pieceTexel)
+  const PCOLS = GROUND_SLOTS + GRID * GRID, PBLOCKS = Math.ceil(PCOLS / PIECE_W);
+  const pieceData = new Float32Array(PIECE_W * PBLOCKS * PIECE_ROWS * 4);
+  const pieceTex = new THREE.DataTexture(pieceData, PIECE_W, PBLOCKS * PIECE_ROWS, THREE.RGBAFormat, THREE.FloatType);
   pieceTex.magFilter = pieceTex.minFilter = THREE.NearestFilter;
   pieceTex.needsUpdate = true;
   const lights = { uTLTex: { value: lightTex }, uTLN: { value: 0 }, uTLK: { value: k }, uTLLevel: { value: 0 },
-    uTPMode: { value: 0 }, uTPSlot: { value: new THREE.Vector4(-1, -1, 0, 0) }, uTPGrid: { value: new THREE.Vector4(0, 0, GRID, GROUND_SLOTS) },
+    uTPGrid: { value: new THREE.Vector4(0, 0, GRID, GROUND_SLOTS) },
     uTPTex: { value: pieceTex }, uTMIdx: { value: new THREE.Vector4(-1, -1, -1, -1) }, uTMIdx2: { value: new THREE.Vector2(-1, -1) },
     uTMFold: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTLKs: { value: new THREE.Vector3(1, 1, 1) },
     uTLDebug: { value: 0 } };
   // the lit torches in the texture (world points, ranges, importance) and their version: a piece's pick is kept until
   // they change
-  let litList = [], litVer = 0, litKey = "", npix = 2, nvert = 4, hideCut = true;
+  let litList = [], litVer = 0, litKey = "", npix = 2, nvert = 4, hideCut = true, cutEps = 0;
   const _box = new THREE.Box3(), _fold = new Float32Array(30), _f32 = new Float32Array(32);
+  const at4 = (col, row) => 4 * ((Math.floor(col / PIECE_W) * PIECE_ROWS + row) * PIECE_W + (col % PIECE_W));
   // a piece's pick into the pieces' texture's column col
   function writePiece(col, lo, hi, ids = null) {
     const p = lightSetBox(litList, lo, hi, npix, ids, nvert);
-    const put = (row, v) => pieceData.set(v, 4 * (row * PW + col));
+    const put = (row, v) => pieceData.set(v, at4(col, row));
     put(0, [p.pix[0], p.pix[1], p.vert[0], p.vert[1]]);
     put(1, [p.vert[2], p.vert[3], 0, 0]);
     foldTexels(foldRest(litList, p.rest, p.ctr, _fold), _f32, 0);
     for (let r = 0; r < 8; r++) put(2 + r, _f32.subarray(4 * r, 4 * r + 4));
   }
-  function clearPiece(col) { for (let r = 0; r < PIECE_ROWS; r++) pieceData.set(r < 2 ? [-1, -1, -1, -1] : [0, 0, 0, 0], 4 * (r * PW + col)); }
-  for (let c = 0; c < PW; c++) clearPiece(c);
-  // the ground's slots: the chunks round (gcx, gcz), two each (ground, underground); the props' cells from (gx, gz)
-  let gcx = Infinity, gcz = Infinity, gx = 0, gz = 0, gy = 0, piecesVer = -1, lastCells = null;
+  function clearPiece(col) { for (let r = 0; r < PIECE_ROWS; r++) pieceData.set(r < 2 ? [-1, -1, -1, -1] : [0, 0, 0, 0], at4(col, r)); }
+  for (let c = 0; c < PCOLS; c++) clearPiece(c);
+  // the chunks' slots: the chunks round (gcx, gcz), two columns each (ground, underground; the ground's row 10: the
+  // underground's top, under which a point is the underground's); the props' cells from (gx, gz)
+  let gcx = Infinity, gcz = Infinity, gx = 0, gz = 0, gy = 0, piecesVer = -1, lastCells = null, written = new Set();
   const chunkOf = (x) => Math.floor((x + 8) / 16);
+  const slotOf = (cx, cz) => (((cx % SLOT_W) + SLOT_W) % SLOT_W) * SLOT_W + (((cz % SLOT_W) + SLOT_W) % SLOT_W);
   function piecesFrame(me, cells) {
     const cx = chunkOf(me.x), cz = chunkOf(me.z);
     const moved = Math.abs(Math.round(me.x) - GRID / 2 - gx) > 8 || Math.abs(Math.round(me.z) - GRID / 2 - gz) > 8 || Math.abs(me.y - gy) > 2;
     if (piecesVer === litVer && cx === gcx && cz === gcz && !moved && cells === lastCells) return;
     piecesVer = litVer; gcx = cx; gcz = cz; lastCells = cells;
-    if (pieces) for (let dz = -GROUND_R; dz <= GROUND_R; dz++) for (let dx = -GROUND_R; dx <= GROUND_R; dx++) {
-      const slot = 2 * ((dz + GROUND_R) * (2 * GROUND_R + 1) + (dx + GROUND_R)), b = pieces.boxes[`${cx + dx}_${cz + dz}`];
-      for (let u = 0; u < 2; u++) {
-        const box = b && b[u];
-        if (box) writePiece(slot + u, box.slice(0, 3), box.slice(3, 6)); else clearPiece(slot + u);
+    if (pieces) {
+      const now = new Set();
+      for (let dz = -GROUND_R; dz <= GROUND_R; dz++) for (let dx = -GROUND_R; dx <= GROUND_R; dx++) {
+        const col = 2 * slotOf(cx + dx, cz + dz), b = pieces.boxes[`${cx + dx}_${cz + dz}`];
+        now.add(col);
+        for (let u = 0; u < 2; u++) {
+          const box = b && b[u];
+          if (box) writePiece(col + u, box.slice(0, 3), box.slice(3, 6)); else clearPiece(col + u);
+        }
+        pieceData.set([b && b[1] ? b[1][4] + 0.05 : -1e9, 0, 0, 0], at4(col, PIECE_ROWS - 1));
       }
+      for (const col of written) if (!now.has(col)) { clearPiece(col); clearPiece(col + 1); }   // (far chunks: no torch light)
+      written = now;
     }
     gx = Math.round(me.x) - GRID / 2; gz = Math.round(me.z) - GRID / 2; gy = me.y;
     lights.uTPGrid.value.set(gx, gz, GRID, GROUND_SLOTS);
@@ -103,26 +116,25 @@ export function createTorches(doc, parent, k = 1) {
     }
     pieceTex.needsUpdate = true;
   }
-  // what a mesh is: a chunk's ground (key), a prop, or its own (setPiece; the default)
+  // what a mesh is: a chunk's ground (key), a prop, or its own (the default): a vertex attribute (torchmath.js torchLit
+  // aTPiece: 0 its own, 1 its cell, 2 + slot its chunk's), so a chunk's meshes need nothing before each draw; ->
+  // whether the mesh picks for its own box (it then needs onBefore)
   function setPiece(mesh, kind, key = null, tex = null) {
-    mesh.userData.tpiece = kind === "full" ? (pieces && tex && groundTex.has(tex) ? { mode: 1, key } : pieces ? { mode: 2 } : { mode: 0 })
-      : kind === "ground" && pieces ? { mode: 1, key } : { mode: 0 };
+    let code = 0;
+    if (pieces && key && (kind === "ground" || (kind === "full" && tex && groundTex.has(tex)))) {
+      const [a, b] = key.split("_").map(Number);
+      code = 2 + slotOf(a, b);
+    } else if (pieces && kind === "full") code = 1;
+    const pos = mesh.geometry && mesh.geometry.attributes.position;
+    if (code && pos) mesh.geometry.setAttribute("aTPiece", new THREE.BufferAttribute(new Float32Array(pos.count).fill(code), 1));
+    mesh.userData.tOwn = !(code && pos);
+    return mesh.userData.tOwn;
   }
-  // a mesh's lights, as the desktop picks an object's, set before its draw (three calls a mesh's onBeforeRender with the
-  // mesh as this)
+  // an own-box mesh's lights (the water, the bodies), as the desktop picks an object's, set before its draw (three calls
+  // a mesh's onBeforeRender with the mesh as this)
   function onBefore(renderer, scene, camera, geometry, material) {
-    const ud = this.userData, tp = ud.tpiece || { mode: 0 };
-    let mode = tp.mode;
-    if (mode === 1) {
-      const [a, b] = tp.key.split("_").map(Number), dx = a - gcx, dz = b - gcz;
-      const box = pieces.boxes[tp.key];
-      if (Math.abs(dx) > GROUND_R || Math.abs(dz) > GROUND_R || !box || !box[0]) mode = 0;
-      else {
-        const slot = 2 * ((dz + GROUND_R) * (2 * GROUND_R + 1) + (dx + GROUND_R));
-        lights.uTPSlot.value.set(slot, box[1] ? slot + 1 : -1, box[1] ? box[1][4] + 0.05 : 0, 0);
-      }
-    }
-    if (mode === 0) {
+    const ud = this.userData;
+    {
       let ls = ud.tls;
       if (!ls || ls.ver !== litVer || this.isSkinnedMesh) {
         if (this.isSkinnedMesh) { _box.min.set(-0.5, 0, -0.5); _box.max.set(0.5, 2, 0.5); _box.applyMatrix4(_m.makeTranslation(_v.setFromMatrixPosition(this.matrixWorld))); }
@@ -137,7 +149,6 @@ export function createTorches(doc, parent, k = 1) {
       lights.uTMIdx2.value.set(...ls.i1);
       for (let r = 0; r < 8; r++) lights.uTMFold.value[r].fromArray(ls.f, 4 * r);
     }
-    lights.uTPMode.value = mode;
     material.uniformsNeedUpdate = true;
   }
   const _m = new THREE.Matrix4();
@@ -162,8 +173,8 @@ export function createTorches(doc, parent, k = 1) {
     // (the desktop's particle materials are opaque with an alpha clip: squares sorted by depth, no blending)
     uniforms, transparent: false, depthWrite: true,
     vertexShader: `uniform float uTTime; uniform float uTOn; uniform sampler2D uTTable; uniform float uTRows; uniform vec3 uTRight; uniform vec3 uTUp;
-uniform vec3 uTLight;
-attribute vec3 aAt; attribute vec4 aSlot; attribute vec4 aEm;   // aSlot: phase (s), period (s), seed, row; aEm: life, radius, noise, lit + 2 x clip
+uniform vec3 uTLight; uniform float uTCutY;
+attribute vec3 aAt; attribute vec4 aSlot; attribute vec4 aEm; attribute float aRoot;   // aSlot: phase (s), period (s), seed, row; aEm: life, radius, noise, lit + 2 x clip
 varying vec4 vCol; varying float vClip;
 float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
@@ -173,7 +184,7 @@ void main() {
   float row = aSlot.w;
   vec4 g = texture2D(uTTable, vec2((u * ${TABLE_N - 1}.0 + 0.5) / ${TABLE_N}.0, (2.0 * row + 0.5) / uTRows));
   vCol = texture2D(uTTable, vec2((u * ${TABLE_N - 1}.0 + 0.5) / ${TABLE_N}.0, (2.0 * row + 1.5) / uTRows));
-  float alive = age < life ? uTOn : 0.0;
+  float alive = age < life && aRoot <= uTCutY ? uTOn : 0.0;
   float lit = mod(aEm.w, 2.0); vClip = floor(aEm.w / 2.0) / 1e4;
   if (lit > 0.5) vCol.rgb *= uTLight;
   // its start in the emitter's shape (a sphere or half one of the radius), pushed out along that way by the radial speed
@@ -198,14 +209,14 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
       const p = t.light || t.emitters[0]?.at;
       if (p && Math.abs(p[0] - px) < NEAR && Math.abs(p[2] - pz) < NEAR) near.push(t);
     }
-    const A = [], SL = [], EM = [];
+    const A = [], SL = [], EM = [], RT = [];
     let seed = 0;
     for (const t of near) for (const e of t.emitters) {
       const r = rows[e.row];
       if (!r) continue;
       const tb = r.t, period = tb.slots / Math.max(1e-3, tb.rate);
       for (let i = 0; i < tb.slots + tb.burst; i++) {
-        A.push(...e.at);
+        A.push(...e.at); RT.push(t.rootY);
         // (the bursts' particles: born together at each cycle's start, spread over a few hundredths)
         const phase = i < tb.slots ? (i / Math.max(1e-3, tb.rate)) : ((i - tb.slots) * 0.01);
         SL.push(phase + (seed % 97) * 0.013, i < tb.slots ? period : tb.duration, seed++ * 1.37, e.row);
@@ -215,6 +226,7 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     quad.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(A), 3));
     quad.setAttribute("aSlot", new THREE.InstancedBufferAttribute(new Float32Array(SL), 4));
     quad.setAttribute("aEm", new THREE.InstancedBufferAttribute(new Float32Array(EM), 4));
+    quad.setAttribute("aRoot", new THREE.InstancedBufferAttribute(new Float32Array(RT), 1));
     quad.instanceCount = SL.length / 4;
     at = [px, 0, pz];
     dirty = false;
@@ -241,7 +253,8 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     // character walks: every piece picks again then)
     // the torches on a level the cut hides give no light, as on the desktop (measured there: holding its cut a level
     // higher or lower changes the floor's light); a torch's place y + 15.5 over the hidden level (tests: setRule hideCut)
-    const cutY = hideCut && me.hidden != null ? me.hidden - 15.5 : Infinity;
+    const cutY = hideCut && me.hidden != null ? me.hidden - 15.5 - cutEps : Infinity;
+    uniforms.uTCutY.value = Number.isFinite(cutY) ? cutY : 1e9;
     let lit = level > 0 ? near.filter((t) => t.light && t.rootY <= cutY).map((t) => ({ t })) : [];
     if (lit.length > MAX_LIGHTS) {
       lit = lit.map((x) => ({ t: x.t, d: (x.t.light[0] - me.x) ** 2 + (x.t.light[1] - me.y) ** 2 + (x.t.light[2] - me.z) ** 2 }))
@@ -283,6 +296,7 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     if (r.kp != null) lights.uTLKs.value.set(r.kp, r.kv ?? 1, r.kf ?? 1);
     if (r.debug != null) lights.uTLDebug.value = r.debug ? 1 : 0;
     if (r.hideCut != null) hideCut = !!r.hideCut;
+    if (r.cutEps != null) cutEps = r.cutEps;   // (tests: a torch exactly at the cut's line left out)
   }
   return { addChunk, dropChunk, frame, lights, stats, mesh, onBefore, setPiece, setRule };
 }

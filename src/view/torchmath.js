@@ -135,14 +135,14 @@ export function foldAt(f, n) {
 // to 0 at the range (rangeEdge), x the facing), its 4 vertex lights (the same, at the vertex) and its folded rest
 // (foldRest's bands, at the vertex), summed in linear light as the desktop sums them, added to the page's own lighting
 // taken to linear (its texture's own values read as the screen's curve), and the total taken back once.
-// The object's pick (its "piece") comes from one of three places, by uTPMode:
+// The object's pick (its "piece") comes from one of three places, by the vertex attribute aTPiece:
 //   0: the mesh's own, in uniforms set before its draw (uTMIdx: pixel 2 + vertex 2, uTMIdx2: vertex 2, uTMFold: the bands);
-//   1: the desktop renderer it belongs to, a row of the pieces' texture: uTPSlot.x, or uTPSlot.y below the height uTPSlot.z
-//      (a chunk's ground and its underground);
-//   2: its cell's, from the cells' block of that texture (uTPGrid: first cell x, z, width, first row).
-// The pieces' texture: a column per piece, 10 rows: [pix 0, pix 1, vert 0, vert 1], [vert 2, vert 3, -, -], then the
-// bands as 8 texels (foldTexels).
-export const PIECE_ROWS = 10;
+//   1: its cell's, from the cells' columns of the pieces' texture (uTPGrid: first cell x, z, width, first column);
+//   2 + slot: the desktop renderer it belongs to, its chunk's slot: column 2 slot (its ground), or 2 slot + 1 below the
+//      height in the ground column's last row (its underground).
+// The pieces' texture: a column per piece, in blocks of PIECE_W columns (pieceTexel), 11 rows: [pix 0, pix 1, vert 0,
+// vert 1], [vert 2, vert 3, -, -], the bands as 8 texels (foldTexels), [the underground's top, -, -, -].
+export const PIECE_ROWS = 11, PIECE_W = 2048;
 export function foldTexels(f, out, off) {   // the 30 band values as 8 texels (32 floats) at out[off]
   for (let b = 0; b < 10; b++) for (let c = 0; c < 3; c++) out[off + 3 * b + c] = f[3 * b + c];
   out[off + 30] = 0; out[off + 31] = 0;
@@ -161,13 +161,16 @@ export function torchLit(s, lights) {
   // (the lights in one small texture, a column each: row 0 its place in view space and its range, row 1 its colour x
   // intensity x its fade)
   const head = `uniform sampler2D uTLTex; uniform int uTLN; uniform float uTLK; uniform float uTLLevel;
-uniform int uTPMode; uniform vec4 uTPSlot; uniform vec4 uTPGrid; uniform sampler2D uTPTex;
+uniform vec4 uTPGrid; uniform sampler2D uTPTex;
 uniform vec4 uTMIdx; uniform vec2 uTMIdx2; uniform vec4 uTMFold[8]; uniform vec3 uTLKs; uniform int uTLDebug;
 `;
   s.vertexShader = head + `flat varying vec2 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
+attribute float aTPiece;
 ${GLSL_FOLD}
+ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) * ${PIECE_ROWS} + row); }
 ` + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
-  vTPix = vec2(-1.0); vTVert = vec3(0.0); vTFold = vec3(0.0); vTMode = float(uTPMode);
+  int tCode = int(aTPiece + 0.5);
+  vTPix = vec2(-1.0); vTVert = vec3(0.0); vTFold = vec3(0.0); vTMode = tCode == 0 ? 0.0 : tCode == 1 ? 2.0 : 1.0;
   if (uTLN > 0) {
     vec3 tW = (modelMatrix * vec4(transformed, 1.0)).xyz;
     vec3 tG = vec3(tW.x, tW.y, -tW.z);   // (game axes)
@@ -178,16 +181,18 @@ ${GLSL_FOLD}
     vec4 i0 = uTMIdx; vec2 i1 = uTMIdx2;
     vec4 f[8] = uTMFold;
     int col = -1;
-    if (uTPMode == 1) { bool under = uTPSlot.y >= 0.0 && tG.y < uTPSlot.z; col = int(under ? uTPSlot.y : uTPSlot.x); if (under) vTMode = 3.0; }
-    else if (uTPMode == 2) {
+    if (tCode >= 2) {
+      col = 2 * (tCode - 2);
+      if (tG.y < texelFetch(uTPTex, tPT(col, ${PIECE_ROWS - 1}), 0).x) { col += 1; vTMode = 3.0; }
+    } else if (tCode == 1) {
       ivec2 cell = ivec2(floor(tG.xz + 0.5)) - ivec2(uTPGrid.xy);
       if (cell.x >= 0 && cell.y >= 0 && cell.x < int(uTPGrid.z) && cell.y < int(uTPGrid.z)) col = int(uTPGrid.w) + cell.y * int(uTPGrid.z) + cell.x;
     }
-    if (uTPMode != 0) {
+    if (tCode != 0) {
       if (col < 0) { vTMode = 4.0; i0 = vec4(-1.0); i1 = vec2(-1.0); for (int k = 0; k < 8; k++) f[k] = vec4(0.0); }
       else {
-        i0 = texelFetch(uTPTex, ivec2(col, 0), 0); i1 = texelFetch(uTPTex, ivec2(col, 1), 0).xy;
-        for (int k = 0; k < 8; k++) f[k] = texelFetch(uTPTex, ivec2(col, 2 + k), 0);
+        i0 = texelFetch(uTPTex, tPT(col, 0), 0); i1 = texelFetch(uTPTex, tPT(col, 1), 0).xy;
+        for (int k = 0; k < 8; k++) f[k] = texelFetch(uTPTex, tPT(col, 2 + k), 0);
       }
     }
     vTPix = i0.xy;

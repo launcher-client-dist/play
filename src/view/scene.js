@@ -89,8 +89,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     mat.customProgramCacheKey = () => `${key ? key.call(mat) : ""}|torch`;
     return mat;
   };
-  // a mesh lit by its own torches, picked as the desktop picks an object's (torches.js onBefore: before each draw)
-  const objLit = (m) => { if (torches) m.onBeforeRender = torches.onBefore; return m; };
+  // a mesh lit by its own torches, picked as the desktop picks an object's: a chunk's ground or a prop by its piece
+  // (torches.js setPiece: nothing before its draw), any other for its own box (torches.js onBefore: before each draw)
+  const objLit = (m) => {
+    if (!torches) return m;
+    const g = m.geometry, pos = g && g.attributes.position;
+    if (pos && !g.attributes.aTPiece) g.setAttribute("aTPiece", new THREE.BufferAttribute(new Float32Array(pos.count), 1));   // (0: its own)
+    if (m.userData.tOwn !== false) m.onBeforeRender = torches.onBefore;
+    else if (m.onBeforeRender === torches.onBefore) m.onBeforeRender = THREE.Object3D.prototype.onBeforeRender;
+    return m;
+  };
   if (rdoc) {
     renderer.shadowMap.enabled = sunState.shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -395,7 +403,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       g2.setIndex(new THREE.BufferAttribute(ix, 1));
       const m = new THREE.Mesh(g2, n.material);
       m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
-      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tpiece = n.userData.tpiece;
+      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tOwn = n.userData.tOwn;
       parent.add(m);
       out.push({ mesh: m, lo: p.lo, hi: p.hi });
     }
@@ -472,16 +480,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     catch (e) { console.warn("chunk", ch.key, e); m = ch.c ? buildC(ch.c) : null; }
     if (!m) return;
     m.userData.key = ch.key;
-    // (the light look's ground: its chunk's ground and underground, as the desktop lights them; its water its own.
-    // Each chunk draws with its own copy of the shared material (the same program): three sends a material's own
-    // uniforms again only when the material changes between two draws, so meshes sharing one would all take the
-    // first one's pick)
+    // (the light look's ground: its chunk's ground and underground, as the desktop lights them; its water its own)
     if (torches) m.traverse((n) => {
       if (!n.isMesh) return;
       torches.setPiece(n, n.material === waterMat || n.material === waterC ? "own" : "ground", ch.key);
-      const c = n.material.clone();
-      c.onBeforeCompile = n.material.onBeforeCompile; c.customProgramCacheKey = n.material.customProgramCacheKey;
-      n.material = c; n.userData.ownMat = true;
+      objLit(n);
     });
     m.visible = !(look.mode === "full" && fulls.get(ch.key));
     meshes.set(ch.key, m);
@@ -493,7 +496,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); dispose(o); } fulls.delete(ch.key);
   }
-  function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.userData?.ownMat) n.material.dispose(); }); }
+  function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
   // ---- models ------------------------------------------------------------------------------------------------------
   let index = null;
