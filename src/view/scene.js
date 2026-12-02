@@ -1108,13 +1108,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     for (const it of ents.values()) {
       const s = it.shown, t = it.target;
       const jumped = Math.hypot(t.x - s.x, t.z - s.z) > 3 || Math.abs(t.y - s.y) > 2;   // (a teleport: no glide, no turn)
+      // (how far behind, and which way, before this frame's move: a slow screen's frame closes the whole gap at once,
+      // and a body that moved this frame still runs and faces its way)
+      const lag = lagOf(s, t), wayX = t.x - s.x, wayZ = t.z - s.z;
       if (jumped) Object.assign(s, t);
       else { s.x += (t.x - s.x) * k; s.y += (t.y - s.y) * k; s.z += (t.z - s.z) * k; }
       const lift = liftOf(it, s);
       it.liftShown = jumped || it.liftShown == null ? lift : it.liftShown + (lift - it.liftShown) * k;
       it.grp.position.set(s.x, s.y - STAND + it.liftShown, s.z);
       if (it.bubble) it.bubble.position.y = it.lab.position.y + 0.48 + it.bubble.userData.h / 2;   // (clear of the name plate)
-      const lag = lagOf(s, t), moving = !jumped && lag > RUN_LAG, rest = it.actor?.rest || undefined;
+      const moving = !jumped && lag > RUN_LAG, rest = it.actor?.rest || undefined;
       // (a model that came after the body faced somewhere keeps that way: its own rest differs from the stand-in's)
       if (it.facing) { it.grp.rotation.y = yawFor(it.facing[0], it.facing[1], rest); it.facing = null; it.restAt = rest; }
       else if (it.restAt !== rest) {
@@ -1130,7 +1133,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           it.pending = null;
         }
         if (it.turn) [it.grp.rotation.y, it.turn] = stepTurn(it.turn, dt);
-        else if (moving) it.grp.rotation.y = walkTurn(it.grp.rotation.y, yawFor(t.x - s.x, t.z - s.z, rest), dt);
+        else if (moving) it.grp.rotation.y = walkTurn(it.grp.rotation.y, yawFor(wayX, wayZ, rest), dt);
       }
       // the run clip while the drawn body is behind where it is, at the body's own Movespeed pace; else the idle clip.
       // (Ours walking with Shift: the walk clip at its pace; a model with no run clip runs with its walk clip.)
