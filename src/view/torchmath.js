@@ -72,7 +72,8 @@ export function emitterTable(e) {
     clip: e.render?.clip ?? 0.001 };
 }
 
-export const PIXEL_LIGHTS = 2, VERTEX_LIGHTS = 4;
+// (the game's own graphics quality, which it sets for every player: 4 lights per pixel, the next 4 per vertex)
+export const PIXEL_LIGHTS = 4, VERTEX_LIGHTS = 4;
 // a light's edge at its range (d2: the distance squared over the range squared): 1 to 0.8 of the range, then down to 0
 // at the range (Unity's smoothstep)
 export function rangeEdge(d2) {
@@ -80,11 +81,11 @@ export function rangeEdge(d2) {
   if (d2 >= 1) return 0;
   const t = (d2 - 0.64) / 0.36;
   return 1 - t * t * (3 - 2 * t);
-}   // (the desktop's default quality: 2 lights per pixel, 4 per vertex)
+}
 
 // The desktop's pick for one of its objects, whole: the lights whose sphere reaches the object's box (lo, hi: game axes)
 // ranked by their importance at the box's centre; the npix first lit per pixel, the next 4 per vertex, the rest folded
-// into the object's ambient (foldRest). -> {pix: [i, i], vert: [i x4], rest: [i...], ctr: [x, y, z]} (-1: none)
+// into the object's ambient (foldRest). -> {pix: [i x max(2, npix)], vert: [i x4], rest: [i...], ctr: [x, y, z]} (-1: none)
 export function lightSetBox(lights, lo, hi, npix = PIXEL_LIGHTS, ids = null, nvert = VERTEX_LIGHTS) {
   const ctr = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
   const ranked = [];
@@ -98,7 +99,7 @@ export function lightSetBox(lights, lo, hi, npix = PIXEL_LIGHTS, ids = null, nve
   });
   ranked.sort((a, b) => b.w - a.w);
   const at = (k) => (ranked[k] ? ranked[k].i : -1);
-  const pix = [npix > 0 ? at(0) : -1, npix > 1 ? at(1) : -1];
+  const pix = Array.from({ length: Math.max(2, npix) }, (_, k) => (k < npix ? at(k) : -1));
   const vert = [0, 1, 2, 3].map((k) => (k < nvert ? at(npix + k) : -1));
   return { pix, vert, rest: ranked.slice(npix + nvert).map((r) => r.i), ctr };
 }
@@ -136,12 +137,13 @@ export function foldAt(f, n) {
 // (foldRest's bands, at the vertex), summed in linear light as the desktop sums them, added to the page's own lighting
 // taken to linear (its texture's own values read as the screen's curve), and the total taken back once.
 // The object's pick (its "piece") comes from one of three places, by the vertex attribute aTPiece:
-//   0: the mesh's own, in uniforms set before its draw (uTMIdx: pixel 2 + vertex 2, uTMIdx2: vertex 2, uTMFold: the bands);
+//   0: the mesh's own, in uniforms set before its draw (uTMIdx: pixel 2 + vertex 2, uTMIdx2: vertex 2 + pixel 2, uTMFold:
+//      the bands);
 //   1: its cell's, from the cells' columns of the pieces' texture (uTPGrid: first cell x, z, width, first column);
 //   2 + slot: the desktop renderer it belongs to, its chunk's slot: column 2 slot (its ground), or 2 slot + 1 below the
 //      height in the ground column's last row (its underground).
 // The pieces' texture: a column per piece, in blocks of PIECE_W columns (pieceTexel), 11 rows: [pix 0, pix 1, vert 0,
-// vert 1], [vert 2, vert 3, -, -], the bands as 8 texels (foldTexels), [the underground's top, -, -, -].
+// vert 1], [vert 2, vert 3, pix 2, pix 3], the bands as 8 texels (foldTexels), [the underground's top, -, -, -].
 export const PIECE_ROWS = 11, PIECE_W = 2048;
 export function foldTexels(f, out, off) {   // the 30 band values as 8 texels (32 floats) at out[off]
   for (let b = 0; b < 10; b++) for (let c = 0; c < 3; c++) out[off + 3 * b + c] = f[3 * b + c];
@@ -162,15 +164,15 @@ export function torchLit(s, lights) {
   // intensity x its fade)
   const head = `uniform sampler2D uTLTex; uniform int uTLN; uniform float uTLK; uniform float uTLLevel;
 uniform vec4 uTPGrid; uniform sampler2D uTPTex;
-uniform vec4 uTMIdx; uniform vec2 uTMIdx2; uniform vec4 uTMFold[8]; uniform vec3 uTLKs; uniform int uTLDebug;
+uniform vec4 uTMIdx; uniform vec4 uTMIdx2; uniform vec4 uTMFold[8]; uniform vec3 uTLKs; uniform int uTLDebug;
 `;
-  s.vertexShader = head + `flat varying vec2 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
+  s.vertexShader = head + `flat varying vec4 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
 attribute float aTPiece;
 ${GLSL_FOLD}
 ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) * ${PIECE_ROWS} + row); }
 ` + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
   int tCode = int(aTPiece + 0.5);
-  vTPix = vec2(-1.0); vTVert = vec3(0.0); vTFold = vec3(0.0); vTMode = tCode == 0 ? 0.0 : tCode == 1 ? 2.0 : 1.0;
+  vTPix = vec4(-1.0); vTVert = vec3(0.0); vTFold = vec3(0.0); vTMode = tCode == 0 ? 0.0 : tCode == 1 ? 2.0 : 1.0;
   if (uTLN > 0) {
     vec3 tW = (modelMatrix * vec4(transformed, 1.0)).xyz;
     vec3 tG = vec3(tW.x, tW.y, -tW.z);   // (game axes)
@@ -178,7 +180,7 @@ ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) 
     bool tHasN = dot(objectNormal, objectNormal) > 0.25;
     vec3 tNW = tHasN ? normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz) : vec3(0.0, 1.0, 0.0);
     vec3 tN = vec3(tNW.x, tNW.y, -tNW.z);
-    vec4 i0 = uTMIdx; vec2 i1 = uTMIdx2;
+    vec4 i0 = uTMIdx; vec4 i1 = uTMIdx2;
     vec4 f[8] = uTMFold;
     int col = -1;
     if (tCode >= 2) {
@@ -189,13 +191,13 @@ ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) 
       if (cell.x >= 0 && cell.y >= 0 && cell.x < int(uTPGrid.z) && cell.y < int(uTPGrid.z)) col = int(uTPGrid.w) + cell.y * int(uTPGrid.z) + cell.x;
     }
     if (tCode != 0) {
-      if (col < 0) { vTMode = 4.0; i0 = vec4(-1.0); i1 = vec2(-1.0); for (int k = 0; k < 8; k++) f[k] = vec4(0.0); }
+      if (col < 0) { vTMode = 4.0; i0 = vec4(-1.0); i1 = vec4(-1.0); for (int k = 0; k < 8; k++) f[k] = vec4(0.0); }
       else {
-        i0 = texelFetch(uTPTex, tPT(col, 0), 0); i1 = texelFetch(uTPTex, tPT(col, 1), 0).xy;
+        i0 = texelFetch(uTPTex, tPT(col, 0), 0); i1 = texelFetch(uTPTex, tPT(col, 1), 0);
         for (int k = 0; k < 8; k++) f[k] = texelFetch(uTPTex, tPT(col, 2 + k), 0);
       }
     }
-    vTPix = i0.xy;
+    vTPix = vec4(i0.xy, i1.zw);
     float vix[4] = float[4](i0.z, i0.w, i1.x, i1.y);
     vec3 tNV = normalize(transformedNormal);
     for (int k = 0; k < 4; k++) {
@@ -211,7 +213,7 @@ ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) 
     vTFold = uTLLevel * tFoldAt(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], tN);
   }`);
 
-  s.fragmentShader = head + `flat varying vec2 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
+  s.fragmentShader = head + `flat varying vec4 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
 ` + s.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
   vec3 tLin = vec3(0.0);
   for (int ti = 0; ti < ${PIXEL_LIGHTS}; ti++) {
