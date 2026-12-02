@@ -22,6 +22,8 @@ import { toSide } from "./sidecol.js";
 import { isIconized } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { OPEN_REACH } from "../world/itemopts.js";
+import { TOUCH } from "./device.js";
+import { Movable, layoutStore, orientationOf } from "./movable.js";
 
 const PX = 2;          // a sprite pixel on the screen
 const CELL = 40;       // a slot's size in CSS pixels
@@ -29,6 +31,12 @@ const SLOT_LABEL = { necklace: ["Colar", "Necklace", "Collar"], head: ["Cabeça"
   left: ["Mão esq.", "Left hand", "Mano izq."], body: ["Corpo", "Body", "Cuerpo"], right: ["Mão dir.", "Right hand", "Mano der."], ring: ["Anel", "Ring", "Anillo"],
   legs: ["Pernas", "Legs", "Piernas"], ammo: ["Munição", "Ammo", "Munición"], feet: ["Pés", "Feet", "Botas"] };
 const LANG_IX = { pt: 0, en: 1, es: 2 };
+// the small layout (style.css: 520 px wide, or 500 px tall sideways): on a touch screen the containers float as windows a
+// finger moves (ui/movable.js); a bigger touch screen and every mouse layout keep the side column
+const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orientation: landscape)";
+const floatLayout = () => TOUCH && typeof matchMedia === "function" && matchMedia(PHONE_QUERY).matches;
+// what a new floating window keeps clear of: the equipment, the bars and buttons, the other panels
+const AVOID = [".equip-win:not([hidden])", ".hotbar", ".dock", ".stick", ".hud-me", ".hud-mapbox", ".battle-panel", ".depot-panel:not([hidden])", ".shop-panel", ".trade-panel", ".toolbar", ".spell-bar"];
 
 // The container window's scrollbar (the desktop's): a thumb in the track at the well's right edge, shown only when the
 // cells overflow their five rows. The thumb's height is the visible share of the list (never under 11 interface pixels,
@@ -128,6 +136,14 @@ export class Inventory {
     this.titlebar.append(tIcon, tTitle, tMin, tX);
     this.equip.append(this.titlebar, this.doll, this.stats);
     this.panel.append(this.equip, this.wins);
+    // a phone: the containers float in a layer of their own, each placed at the side and moved by its title bar
+    this.float = document.createElement("div");
+    this.float.className = "inv-float";
+    root.append(this.float);
+    this.movable = new Movable({ layer: this.float, store: layoutStore(), orientation: () => orientationOf(innerWidth, innerHeight),
+      avoid: () => this.avoidRects(), soft: () => this.characterRects(), side: () => (innerWidth > innerHeight ? "left" : "right") });
+    this.floatOrient = this.movable.orientation();
+    addEventListener("resize", () => { const o = this.movable.orientation(), turned = o !== this.floatOrient; this.floatOrient = o; this.movable.reclamp(turned); this.dirty = true; });
     // a desktop: the containers that no longer fit the side column, in a second column at the screen's left edge under the
     // top bar, as the desktop's (its right column full, the next windows open on the left)
     this.leftWins = document.createElement("div");
@@ -158,7 +174,7 @@ export class Inventory {
       if (hotkeys().matches(ev, "openInventory")) { this.toggle(); ev.preventDefault(); }
     });
     // drags: from a slot or a window (pointerdown on an item), or from the ground (on the canvas over an item)
-    for (const el of [this.panel, this.leftWins, this.depotPanel]) {
+    for (const el of [this.panel, this.leftWins, this.depotPanel, this.float]) {
       el.addEventListener("pointerdown", (ev) => this.down(ev));
       el.addEventListener("contextmenu", (ev) => this.rightClick(ev));
       el.addEventListener("click", (ev) => this.clickItem(ev));
@@ -216,9 +232,28 @@ export class Inventory {
   bagWindows() { return [...this.s.world.windows.values()].filter((w) => !isDepotWindow(w)).length; }
   // the column's part shown while the equipment or a container window is
   showPanel() {
-    const bags = this.bagWindows();
-    this.panel.hidden = !(this.open || bags);
-    this.panel.classList.toggle("has-bags", bags > 0);
+    const bags = this.bagWindows(), fl = floatLayout();
+    this.panel.hidden = !(this.open || (bags && !fl));
+    this.panel.classList.toggle("has-bags", bags > 0 && !fl);
+    this.root.classList.toggle("inv-floating", fl);
+  }
+  // the layer's rects of what a floating window keeps clear of, and the character's box (soft: only when nothing else fits)
+  avoidRects() {
+    const o = this.float.getBoundingClientRect(), out = [];
+    for (const sel of AVOID) for (const e of this.root.querySelectorAll(sel)) {
+      if (e.hidden || this.float.contains(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height });
+    }
+    return out;
+  }
+  characterRects() {
+    try {
+      const me = this.s.walker?.predicted?.() || this.s.world.pos, o = this.float.getBoundingClientRect(), r = this.root.getBoundingClientRect();
+      if (!me) return [];
+      const p = this.view.project(me.x, me.y, me.z);
+      return [{ x: p.x + r.left - o.left - 50, y: p.y + r.top - o.top - 70, w: 100, h: 110 }];
+    } catch { return []; }
   }
 
   // a window the server just opened is brought into the panel's visible part (the panel is short on a phone held sideways:
@@ -344,10 +379,25 @@ export class Inventory {
       }
       (isDepotWindow(win) ? depotEls : els).push(box);
     }
-    this.wins.replaceChildren(...els);
-    this.placeColumns(els);
-    this.revealOpened(els);
-    for (const g of this.wins.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));   // (a window drawn again keeps its scroll)
+    if (floatLayout()) {
+      // a phone: each container a window of its own in the float layer (placed once, then where the finger left it)
+      this.wins.replaceChildren(); this.leftWins.replaceChildren(); this.leftWins.hidden = true;
+      this.float.replaceChildren(...els);
+      const bagId = w.inventory.get(SLOT_BACKPACK)?.itemId;
+      for (const e of els) {
+        const win = w.windows.get(+e.dataset.window);
+        const kind = win && bagId != null && win.containerId === bagId ? "backpack" : win && hasLootAll(win) ? "map" : `bag:${win?.itemType}`;
+        this.movable.attach(+e.dataset.window, e, e.querySelector(".inv-head"), kind);
+      }
+      this.movable.prune(new Set(els.map((e) => +e.dataset.window)));
+      this.seenWins = new Set(els.map((e) => e.dataset.window));
+    } else {
+      this.float.replaceChildren();
+      this.wins.replaceChildren(...els);
+      this.placeColumns(els);
+      this.revealOpened(els);
+    }
+    for (const g of [...this.wins.querySelectorAll(".inv-grid"), ...this.float.querySelectorAll(".inv-grid")]) g.dispatchEvent(new Event("og-restore"));   // (a window drawn again keeps its scroll)
     // the depot first, then the inbox (the server's order of the two windows varies)
     const rank = (el) => (isDepot(w.windows.get(+el.dataset.window)) ? 0 : 1);
     depotEls.sort((a, b) => rank(a) - rank(b));
