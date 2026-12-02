@@ -409,7 +409,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       n.receiveShadow = !!rdoc && !water;
       torches?.setPiece(n, water ? "own" : "full", key, tex);
       objLit(n);
-      if (grass && shadingOf(shading, tex).kind === "grass") n.userData.grassCard = true;
+      if (grass && grass.cardTex.has(tex)) n.userData.grassCard = true;   // (a blade texture: only the cards use them, never a prop)
     });
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);

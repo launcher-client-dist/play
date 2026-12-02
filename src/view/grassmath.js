@@ -96,6 +96,12 @@ export function sway(W, m, x, z, top, t, w = 1) {
   return [dx * on, dz * on, light * W.lightScale];
 }
 
+// The desktop multiplies a blade's colour by its vertex's shade and by the wave's tint in linear light; the page works in
+// the textures' own values, so both go through the display curve: a shade s darkens the picture by s^(1/2.2), and the
+// tint is taken to linear first (uGTint: toLinear of the material's).
+export const toDisplay = (v) => Math.pow(v, 1 / 2.2);
+export const toLinear = (v) => Math.pow(v, 2.2);
+
 // the same in GLSL: the declarations, the wave (after the vertex colour is set: it tints it), the move (after the
 // vertex's position is taken). The geometry is in world cells already (x east, z north).
 export function swayGlsl(W) {
@@ -114,7 +120,7 @@ export function swayGlsl(W) {
     float gLight = dot(gs, ${v4(W.light)}) * ${Number(W.lightScale).toFixed(4)};
     gs *= gAmount * aGTop;
     if (aGTop > 0.01) gMove = vec2(dot(gs, ${v4(W.xMove)}), dot(gs, ${v4(W.zMove)})) * gAmount;
-    vColor.rgb *= mix(vec3(1.0), mix(vec3(0.5), uGTint.rgb, gLight) * 2.0, uGTint.a);
+    vColor.rgb *= pow(mix(vec3(1.0), mix(vec3(0.5), uGTint.rgb, gLight) * 2.0, uGTint.a), vec3(1.0 / 2.2));
   }`,
     move: "\n  transformed.xz -= gMove;",
   };

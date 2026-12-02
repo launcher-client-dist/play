@@ -3,7 +3,7 @@
 // full-look texture); this file adds the blade's own: lit as the ground on both faces, the vertex's shade, the sway and
 // its tint.
 import * as THREE from "three";
-import { chunkCells, cellBlades, bladeVerts, swayGlsl } from "./grassmath.js";
+import { chunkCells, cellBlades, bladeVerts, swayGlsl, toDisplay, toLinear } from "./grassmath.js";
 import { texName } from "./levels.js";
 
 // doc: the grass file (assets-cache.js loadGrass: its JSON, "cells" the records, "base" the site's root)
@@ -36,7 +36,7 @@ export function createGrass(doc, make, { thin = 1 } = {}) {
     const p = doc.groups[gi].mats[mi], map = await texture(p.tex);
     if ((m = mats.get(k))) return m;
     m = make(map, new THREE.Color(p.color[0], p.color[1], p.color[2]), p.clip, texName(p.tex));
-    const own = { uGWave: { value: new THREE.Vector3(...p.wave) }, uGTint: { value: new THREE.Vector4(...p.tint) } };
+    const own = { uGWave: { value: new THREE.Vector3(...p.wave) }, uGTint: { value: new THREE.Vector4(toLinear(p.tint[0]), toLinear(p.tint[1]), toLinear(p.tint[2]), p.tint[3]) } };
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
     m.onBeforeCompile = (s, r) => {
       if (prev) prev.call(m, s, r);
@@ -77,7 +77,7 @@ export function createGrass(doc, make, { thin = 1 } = {}) {
           const q = bi * nv + v;
           nrm[3 * q + 1] = 1;
           uv[2 * q] = mesh.uv[2 * v]; uv[2 * q + 1] = mesh.uv[2 * v + 1];
-          col[3 * q] = col[3 * q + 1] = col[3 * q + 2] = mesh.shade[v];
+          col[3 * q] = col[3 * q + 1] = col[3 * q + 2] = toDisplay(mesh.shade[v]);
           top[q] = mesh.top[v];
         }
         for (let t = 0; t < mesh.idx.length; t++) idx[bi * mesh.idx.length + t] = bi * nv + mesh.idx[t];
@@ -102,5 +102,7 @@ export function createGrass(doc, make, { thin = 1 } = {}) {
   function drop(grp) { const g = grp && grp.userData.grass; if (g) { stats.cells -= g.cells; stats.blades -= g.blades; stats.chunks--; } }
   // the wind's clock (seconds) and strength, each frame
   function tick(dt, wind = 1) { U.uGTime.value += dt; U.uGWind.value = wind; }
-  return { build, drop, tick, stats, has: (key) => !!(doc.chunks && doc.chunks[key]), uniforms: U };
+  // the blade textures' names: the full look's meshes of these are the cards the page's own blades replace
+  const cardTex = new Set(doc.groups.flatMap((g) => g.mats.map((p) => texName(p.tex))));
+  return { build, drop, tick, stats, cardTex, has: (key) => !!(doc.chunks && doc.chunks[key]), uniforms: U };
 }
