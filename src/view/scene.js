@@ -9,6 +9,7 @@ import { glbJson } from "../world/assets-cache.js";
 import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
+import { platePixels } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut } from "./levels.js";
@@ -886,16 +887,18 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const capsuleGeo = new THREE.CapsuleGeometry(0.3, 0.9, 4, 10);
   const ringGeo = new THREE.RingGeometry(0.38, 0.5, 24);
   let pixelFont = null;   // the game's font (ui/font.js) once the UI files came; until then the system font
-  // A name plate, as the desktop draws it: text on the screen, not in the world. Its size is fixed in screen pixels (a
-  // font pixel is 2 screen pixels, as on the desktop at 1600x900), the same at any zoom, and it is laid on whole pixels
-  // each frame (placePlates): a pixel font drawn smaller than its pixels, or between them, drops and doubles columns as
-  // the body moves, which shows as the name flickering.
+  // A name plate, as the desktop draws it: text on the screen, not in the world. Its size is fixed in screen pixels, the
+  // same at any zoom: a font pixel is plateSc buffer pixels (view/plates.js: the desktop's step for the window, 2 at
+  // 1600x900 and 1 on a small one, times the pixel ratio, whole), and it is laid on whole pixels each frame
+  // (placePlates): a pixel font drawn smaller than its pixels, or between them, drops and doubles columns as the body
+  // moves, which shows as the name flickering.
+  let plateSc = 2;
   function label(text, color) {
     let c;
-    if (pixelFont) c = pixelFont.text(text, { font: "ApogeaLong", scale: 2, color: rgb(color).map((v) => Math.round(v * 255)) });
+    if (pixelFont) c = pixelFont.text(text, { font: "ApogeaLong", scale: plateSc, color: rgb(color).map((v) => Math.round(v * 255)) });
     else {
       c = document.createElement("canvas");
-      const g = c.getContext("2d"), px = 22;
+      const g = c.getContext("2d"), px = 11 * plateSc;
       const font = `600 ${Math.round(px * 0.6)}px system-ui, sans-serif`;
       g.font = font;
       const w = Math.ceil(g.measureText(text).width + px * 0.6);
@@ -909,14 +912,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     tex.magFilter = tex.minFilter = THREE.NearestFilter;
     tex.generateMipmaps = false;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
-    s.userData.px = [c.width, c.height];   // (its size in screen pixels at one device pixel each: placePlates)
+    s.userData.px = [c.width, c.height];   // (its size in buffer pixels: placePlates)
     s.renderOrder = 10;
     return s;
   }
-  // Each frame, after the camera: every name plate and health bar sized in whole device pixels (a text pixel is
-  // PLATE_DEV device pixels: the screen's pixel ratio rounded) and its corner moved onto a whole device pixel by the
-  // sprite's anchor (its place in the world is not touched). The bar sits BAR_GAP_PX under the plate's centre.
-  const BAR_GAP_PX = 12;
+  // Each frame, after the camera: the plates' step settled for the window (a change redraws every plate and bar), then
+  // each one laid with its corner on a whole buffer pixel by the sprite's anchor (its place in the world is not touched).
+  // The bar sits BAR_GAP atlas pixels under the plate's centre.
+  const BAR_GAP = 8;
   const _pp = new THREE.Vector3(), _buf2 = new THREE.Vector2();
   // sp's anchor (where it hangs: `at`, the world point) projected; its size w x h text pixels; dyPx: screen pixels under it
   function snapSprite(sp, at, w, h, dyPx, dev, perPx) {
@@ -930,7 +933,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   function placePlates() {
     renderer.getDrawingBufferSize(_buf2);
-    const dev = Math.max(1, Math.round(renderer.getPixelRatio()));
+    const sc = platePixels(renderer.domElement.clientWidth || _buf2.x, renderer.domElement.clientHeight || _buf2.y, _buf2.x / (renderer.domElement.clientWidth || _buf2.x));
+    if (sc !== plateSc) { plateSc = sc; redrawPlates(); }
+    const dev = 1;
     // (a sprite whose size does not follow the distance: a scale of 1 is the screen's height times this)
     const perPx = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / (_buf2.y || 600);
     const at = new THREE.Vector3();
@@ -941,37 +946,67 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       lab.updateMatrixWorld();
       lab.getWorldPosition(at);
       if (lab.userData.px) snapSprite(lab, at, lab.userData.px[0], lab.userData.px[1], 0, dev, perPx);
-      if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * BAR_UNIT, BAR_H * BAR_UNIT, BAR_GAP_PX, dev, perPx); }
+      if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * plateSc, it.bar.userData.rows * plateSc, BAR_GAP * plateSc, dev, perPx); }
     }
   }
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
   // 25 x 4 interface pixels with a flat fill inset by one pixel (23 x 2) whose width is the shown health over the maximum
-  // (clamped 0..1), its colour by bands at 75/50/35/25/15/10/5 %. It keeps its size on the screen at any zoom (the
-  // interface pixel is BAR_UNIT screen pixels, as the HUD's), centred under the name plate. A creature at 0 health shows none.
-  const BAR_UNIT = 2, BAR_W = 25, BAR_H = 4, BAR_INNER = 23;
+  // (clamped 0..1), its colour by bands at 75/50/35/25/15/10/5 %. Our own character's carries a second, blue bar (the
+  // mana) under it in the same frame (25 x 6); an NPC shows its bar full. It keeps its size on the screen at any zoom (an
+  // interface pixel is plateSc buffer pixels, as the name's font pixel), centred under the name plate. A creature at 0
+  // health shows none.
+  const BAR_W = 25, BAR_INNER = 23, MANA_RGB = "#16a0cd";
+  const barFrac = (e) => (e.kind === "npc" ? 1 : e.maxHealth > 0 ? Math.min(1, Math.max(0, e.health / e.maxHealth)) : null);
+  // the name's colour: the creature's health band (every kind the desktop was measured with shows its name in it: green
+  // at full health); a creature with no health to show keeps its kind's colour
+  const plateColor = (e, fallback) => { const f = barFrac(e); return f == null ? fallback : healthBarColor(f * 100); };
   function setBar(it, e) {
-    const max = e.maxHealth, hp = e.health;
-    const show = e.kind !== "me" && e.kind !== "npc" && max > 0 && hp > 0;
+    const frac = barFrac(e), u = plateSc;
+    const show = frac != null && !(e.kind !== "npc" && !(e.health > 0));
     if (!show) { if (it.bar) it.bar.visible = false; return; }
-    const frac = Math.min(1, Math.max(0, hp / max)), fill = Math.max(1, Math.round(BAR_INNER * BAR_UNIT * frac)), key = `${fill}`;
+    const mana = e.kind === "me" && e.maxMana > 0 ? Math.min(1, Math.max(0, e.mana / e.maxMana)) : null;
+    const rows = mana == null ? 4 : 6;
+    const fill = Math.max(1, Math.round(BAR_INNER * u * frac)), mfill = mana == null ? 0 : Math.round(BAR_INNER * u * mana), key = `${u}:${rows}:${fill}:${mfill}`;
     if (!it.bar) {
-      const c = document.createElement("canvas"); c.width = BAR_W * BAR_UNIT; c.height = BAR_H * BAR_UNIT;
-      const tex = new THREE.CanvasTexture(c);
+      const tex = new THREE.CanvasTexture(document.createElement("canvas"));
       tex.colorSpace = THREE.LinearSRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
       sp.renderOrder = 11;
       it.grp.add(sp); it.bar = sp; it.barKey = null;
     }
     it.bar.visible = true;
+    it.barFrac = frac; it.barColor = healthBarColor(frac * 100);
     if (it.barKey === key) return;
     it.barKey = key;
-    const c = it.bar.material.map.image, g = c.getContext("2d"), u = BAR_UNIT;
+    it.bar.userData.rows = rows;
+    const c = it.bar.material.map.image, g = c.getContext("2d");
+    const resized = c.width !== BAR_W * u || c.height !== rows * u;
+    if (resized) { c.width = BAR_W * u; c.height = rows * u; }
     g.clearRect(0, 0, c.width, c.height);
     g.fillStyle = "#000000";
     g.fillRect(u, 0, c.width - 2 * u, c.height);   // the frame: a black rounded rectangle (its corner pixels left clear)
     g.fillRect(0, u, c.width, c.height - 2 * u);
-    g.fillStyle = healthBarColor(frac * 100); g.fillRect(u, u, fill, c.height - 2 * u);
+    g.fillStyle = it.barColor; g.fillRect(u, u, fill, 2 * u);
+    if (mana != null) { g.fillStyle = MANA_RGB; g.fillRect(u, 4 * u, mfill, u); }
+    if (resized) it.bar.material.map.dispose();   // (a canvas that changed size is uploaded whole)
     it.bar.material.map.needsUpdate = true;
+  }
+  // the plates as drawn now: the step in buffer pixels and each plate's and bar's size in them (for the checks)
+  function platesNow() {
+    return { step: plateSc, ratio: renderer.getPixelRatio(), plates: [...ents.values()].map((it) => ({ name: it.name, kind: it.kind, color: it.plateCol,
+      text: it.lab.userData.px, bar: it.bar?.visible ? [BAR_W * plateSc, it.bar.userData.rows * plateSc] : null })) };
+  }
+  // every name plate and bar drawn again (the step changed: the window's size or the screen's pixel ratio)
+  function redrawPlates() {
+    for (const it of ents.values()) {
+      const y = it.lab.position.y, lab = label(it.name, it.plateCol || it.col);
+      lab.position.y = y; lab.visible = it.lab.visible;
+      it.grp.remove(it.lab);
+      it.lab.material.map?.dispose(); it.lab.material.dispose();
+      it.lab = lab;
+      it.grp.add(lab);
+      it.barKey = null;
+    }
   }
   function upsert(id, e) {
     let it = ents.get(id);
@@ -983,18 +1018,28 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       body.position.y = 0.75;
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04;
-      const lab = label(e.name || "?", col);
+      const lab = label(e.name || "?", plateColor(e, col));
       lab.position.y = 2.2;
       grp.add(body, ring, lab);
       grp.userData.id = id;
       entG.add(grp);
       it = { grp, body, ring, lab, actorType: null, look: null, actor: null, shown: { ...e.pos }, target: { ...e.pos }, kind, speed: 0,
-        name: e.name || "?", col };
+        name: e.name || "?", col, plateCol: plateColor(e, col) };
       ents.set(id, it);
     }
     it.target = { ...e.pos };
     it.slow = !!e.slow;
     setBar(it, e);
+    const pc = plateColor(e, it.col);   // (the name follows the health band: drawn again when it moves to another)
+    if (pc !== it.plateCol) {
+      it.plateCol = pc;
+      const y = it.lab.position.y, lab = label(it.name, pc);
+      lab.position.y = y; lab.visible = it.lab.visible;
+      it.grp.remove(it.lab);
+      it.lab.material.map?.dispose(); it.lab.material.dispose();
+      it.lab = lab;
+      it.grp.add(lab);
+    }
     // a player's hands: the two hand bytes and the flags of its outfit, its outfit level (world/weapons.js)
     it.hands = (e.kind === "player" || e.kind === "me") && e.hands ? e.hands : null;
     it.handFlags = e.handFlags | 0;
@@ -1050,7 +1095,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function setFont(font) {
     pixelFont = font;
     for (const it of ents.values()) {
-      const y = it.lab.position.y, lab = label(it.name, it.col);
+      const y = it.lab.position.y, lab = label(it.name, it.plateCol || it.col);
       lab.position.y = y;
       it.grp.remove(it.lab);
       it.lab.material.map?.dispose(); it.lab.material.dispose();
@@ -1639,7 +1684,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
-    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
+    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
