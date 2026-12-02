@@ -12,6 +12,7 @@
 // for the props; a mesh the file doesn't place (the water, the bodies) picks for its own box.
 import * as THREE from "three";
 import { torchOn } from "./light.js";
+import { CARRY_UP, lightOf, createStages } from "./carried.js";
 import { MAX_LIGHTS, TABLE_N, NEAR, PIECE_ROWS, PIECE_W, placePoint, emitterTable, lightLinear, lightSetBox, foldRest, foldTexels } from "./torchmath.js";
 
 const GROUND_R = 4;            // the chunks round the character's whose ground and underground are picked for: +-4
@@ -233,10 +234,12 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
   }
   const _v = new THREE.Vector3();
   let level = 0, lastOn = false;
-  const stats = { torches: 0, particles: 0, lights: 0, on: false };
+  const stats = { torches: 0, particles: 0, lights: 0, on: false, carried: 0 };
+  const stages = createStages();
   // dt; me: the character (game axes); hour (null: none); cave (covered); camera; force: on / off (tests), null the rule;
-  // flames: drawn (the full look) or not (the light look: no torch models)
-  function frame(dt, me, hour, cave, camera, force = null, flames = true) {
+  // flames: drawn (the full look) or not (the light look: no torch models); carried: the lights creatures carry and the
+  // lit items on the ground ([{key, pos: feet (game axes), type, stage}], view/carried.js)
+  function frame(dt, me, hour, cave, camera, force = null, flames = true, carried = null) {
     if (dirty || Math.abs(me.x - at[0]) > 8 || Math.abs(me.z - at[2]) > 8) rebuild(me.x, me.z);
     const on = force == null ? torchOn(rule, hour, cave) : force;
     // (the activator fades its light toward its intensity, and back to off)
@@ -256,22 +259,36 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     const cutY = hideCut && me.hidden != null ? me.hidden - 15.5 - cutEps : Infinity;
     uniforms.uTCutY.value = Number.isFinite(cutY) ? cutY : 1e9;
     let lit = level > 0 ? near.filter((t) => t.light && t.rootY <= cutY).map((t) => ({ t })) : [];
+    // the carried lights: on whatever the hour (their own light, not the activator's), 1.5 over the carrier's feet;
+    // first in the list, so the nearest torches give way to them when there are too many
+    const held = [], keys = new Set();
+    for (const c of carried || []) {
+      keys.add(c.key);
+      const L = lightOf(c.type, stages.share(c.key, c.stage, dt));
+      if (!L) continue;
+      held.push({ t: { light: [c.pos.x, c.pos.y + CARRY_UP, c.pos.z], l: L, carried: true,
+        cell: `${c.key}@${Math.round(c.pos.x)},${Math.round(c.pos.y)},${Math.round(c.pos.z)}/${L.range.toFixed(2)}` } });
+    }
+    stages.keep(keys);
+    if (held.length) lit = held.concat(lit);
     if (lit.length > MAX_LIGHTS) {
       lit = lit.map((x) => ({ t: x.t, d: (x.t.light[0] - me.x) ** 2 + (x.t.light[1] - me.y) ** 2 + (x.t.light[2] - me.z) ** 2 }))
         .sort((a, b) => a.d - b.d).slice(0, MAX_LIGHTS);
-      lit.sort((a, b) => near.indexOf(a.t) - near.indexOf(b.t));
+      lit.sort((a, b) => (a.t.carried ? -1 : near.indexOf(a.t)) - (b.t.carried ? -1 : near.indexOf(b.t)));
     }
-    const key = lit.map((x) => x.t.light.join(",")).join(";");
+    // (a carried light changes the key when its carrier steps into another cell or its range changes, not every frame)
+    const key = lit.map((x) => x.t.cell || x.t.light.join(",")).join(";");
     if (key !== litKey) {   // (the lit torches changed: every object picks its lights again)
       litKey = key; litVer++;
-      litList = lit.map(({ t }) => { const col = t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity)); return { pos: t.light, range: t.l.range, col,
+      litList = lit.map(({ t }) => { const col = t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity)); return { pos: [...t.light], range: t.l.range, col,
         lum: 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2] }; });
     }
     for (let i = 0; i < lit.length; i++) {
       const t = lit[i].t;
       _v.set(t.light[0], t.light[1], -t.light[2]).applyMatrix4(camera.matrixWorldInverse);
       // (its colour x intensity in linear as the desktop takes it, the intensity faded as its activator fades it)
-      const c = 4 * (MAX_LIGHTS + i), col = level >= 1 ? (t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity))) : lightLinear(t.l.color, t.l.intensity * level);
+      // (a carried light: its own, never faded with the torches)
+      const c = 4 * (MAX_LIGHTS + i), col = t.carried || level >= 1 ? (t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity))) : lightLinear(t.l.color, t.l.intensity * level);
       lightData.set([_v.x, _v.y, _v.z, t.l.range], 4 * i);
       lightData.set([col[0], col[1], col[2], 1], c);
     }
@@ -284,7 +301,7 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
       const ms = performance.now() - t0;
       if (ms > 0.05) stats.pickMs = Math.round(ms * 100) / 100;
     }
-    stats.torches = near.length; stats.particles = quad.instanceCount; stats.lights = lit.length; stats.on = lastOn;
+    stats.torches = near.length; stats.particles = quad.instanceCount; stats.lights = lit.length; stats.on = lastOn; stats.carried = held.length;
     stats.level = level; stats.visible = mesh.visible; stats.pieces = !!pieces; stats.pix = npix; stats.k = lights.uTLK.value;
   }
   // (tests: the pixel lights an object takes, 1 or 2; the page's share of the light; each part's scale, the vertex

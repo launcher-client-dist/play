@@ -21,6 +21,10 @@ export function kindOf(id, masterId = 0) {
 
 const copy = (p) => ({ x: p.x, y: p.y, z: p.z });
 
+// a record's light, [lightType, stage] -> {type, stage}, or null (none: type 0, or no light in the record); what view/carried.js
+// draws
+export function lightPair(l) { return l && l[0] ? { type: l[0], stage: l[1] } : null; }
+
 export class World {
   constructor() {
     this.meId = null;
@@ -66,7 +70,7 @@ export class World {
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
-      level: r.skills.level, colors: r.outfit.colors, variant: r.outfit.variant, female: r.gender === 1 };
+      level: r.skills.level, colors: r.outfit.colors, variant: r.outfit.variant, female: r.gender === 1, light: lightPair(r.light) };
     this.me.faith = r.faith;
     this.spells = new Set(r.spells || []);
     // what the NPC scripts read (ui/npcscript.js): the quests held (the login's list, then each SetQuest / UnsetQuest the
@@ -148,17 +152,23 @@ export class World {
       Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, actorType: r.actorType, colors: r.colors, variant: r.variant,
         female: r.female });
       if (r.conditions != null) this.me.conditions = r.conditions;
+      this.me.light = lightPair(r.light);   // (an appear says the whole state: no light in it, none)
       return;
     }
     this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), actorType: r.actorType,
       pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(),
-      colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0 });
+      colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0, light: lightPair(r.light) });
   }
-  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count }); }
+  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, light: lightPair(r.light) }); }
   _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); }
   _EntityUpdate(r) {
-    if (r.entityId === this.meId) Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, mana: r.mana, maxMana: r.maxMana });
-    else { const c = this.creatures.get(r.entityId); if (c) Object.assign(c, { health: r.health, maxHealth: r.maxHealth }); }
+    if (r.entityId === this.meId) {
+      Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, mana: r.mana, maxMana: r.maxMana });
+      if (r.light) this.me.light = lightPair(r.light);
+    } else {
+      const c = this.creatures.get(r.entityId);
+      if (c) { Object.assign(c, { health: r.health, maxHealth: r.maxHealth }); if (r.light) c.light = lightPair(r.light); }
+    }
   }
   _moved(id, pos) {
     if (id === this.meId) { this.pos = copy(pos); return; }

@@ -808,6 +808,12 @@ async function play(cfg, ch) {
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
       female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, ...outfitWin?.preview() });
     view.syncEntities(list);
+    // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
+    const lit = [];
+    if (w.me.light) lit.push({ key: `c${w.meId}`, id: w.meId, pos: me, ...w.me.light });
+    for (const c of list) { const cr = c.kind !== "me" && w.creatures.get(c.id); if (cr && cr.light) lit.push({ key: `c${c.id}`, id: c.id, pos: cr.pos, ...cr.light }); }
+    for (const it of w.items.values()) if (it.light) lit.push({ key: `i${it.id}`, id: null, pos: it.pos, ...it.light });
+    view.setCarried?.(lit);
     // the bubbles over the heads: redrawn only when a speaker's lines change
     const t = now / 1000;
     for (const id of new Set([...bubbles.ids(), ...bubbleKeys.keys()])) {

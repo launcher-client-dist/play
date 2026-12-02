@@ -805,6 +805,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return forwardsOf(bones);
   }
   function remove(id) { const it = ents.get(id); if (it) { entG.remove(it.grp); ents.delete(id); } }
+  // the lights the creatures carry and the lit items on the ground ([{key, id (a creature's: drawn where it is drawn) |
+  // null, pos, type, stage}]; view/carried.js), lit by the torches' lights each frame
+  let carried = [];
+  function setCarried(list) { carried = list || []; }
+  const carriedNow = () => carried.map((c) => ({ key: c.key, type: c.type, stage: c.stage, pos: (c.id != null && ents.get(c.id)?.shown) || c.pos }));
   function syncEntities(list) {   // list: [{id, name, kind, actorType, pos, dir}]
     const keep = new Set();
     for (const e of list) { upsert(e.id, e); keep.add(e.id); }
@@ -994,7 +999,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.cave, camera, torchForce, look.mode === "full");
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.cave, camera, torchForce, look.mode === "full", carriedNow());
     }
     placeHole();
     hideFrame();
@@ -1284,7 +1289,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
-    S, canvas, renderer, frame, pick, pickPlane, pickEntity, mark, syncEntities, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
+    S, canvas, renderer, frame, pick, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook,
     focus(p) { S.x = p.x; S.y = p.y - STAND; S.z = p.z; },
