@@ -4,8 +4,9 @@
 import { rightClickCreature, castSelfSpell, castAimingSpell, castGridDirectSpell } from "../net/records.js";
 
 // CreatureAnimation's types (the server's attack, spell, damage and block animations) -> the clip it plays (the assets' actors: attack, spell, damaged); a block has no clip of its own
-export const ANIM = { ATTACK: 10, SPELL: 12, DAMAGE: 13, BLOCK: 19 };
-export const CLIP_OF = { [ANIM.ATTACK]: "attack", [ANIM.SPELL]: "spell", [ANIM.DAMAGE]: "damaged" };
+// (a special: a player's second casting move, one of the weapons' clips; a creature's model has none)
+export const ANIM = { ATTACK: 10, SPECIAL: 11, SPELL: 12, DAMAGE: 13, BLOCK: 19 };
+export const CLIP_OF = { [ANIM.ATTACK]: "attack", [ANIM.SPECIAL]: "special", [ANIM.SPELL]: "spell", [ANIM.DAMAGE]: "damaged" };
 
 // the damage text: the game's own (ApogeaThick, the face (236,238,244), a 2-px outline (23,23,24): measured on a real
 // frame, physical). The other elements' colours are PLACEHOLDERS (the client's per-element colours are not read yet).

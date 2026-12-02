@@ -821,9 +821,11 @@ async function play(cfg, ch) {
     const list = [...w.creatures.values()].filter((c) => c.pos.y > me.y - 2.5 && c.pos.y < me.y + 3)
       .map((c) => ({ id: c.id, name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth,
-        creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale }));   // (one of the server's own creatures: world/state.js creatureLook)
+        creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale,   // (one of the server's own creatures: world/state.js creatureLook)
+        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0 }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
-      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, ...outfitWin?.preview() });
+      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint,
+      hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, ...outfitWin?.preview() });
     view.syncEntities(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
     const lit = [];
@@ -891,7 +893,9 @@ async function worldView(cfg, root) {
   try { const saved = localStorage.getItem("og.look"); if (saved === "full" || saved === "simplified") mode = saved; } catch { /* no storage */ }
   const full = store ? store.keys() : new Set();
   if (!full.size) mode = "simplified";   // (no full look published there yet)
-  const look = { mode, store, actors, shading, render: renderDoc };
+  // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
+  const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
+  const look = { mode, store, actors, shading, render: renderDoc, weapons };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)

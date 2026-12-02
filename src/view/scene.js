@@ -15,6 +15,7 @@ import { lightTarget, sunTravel, easeColors, pageScale } from "./light.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
 import { createTorches, torchLit } from "./torches.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
+import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
 import { yawFor, turnToward, wantedFacing, smoothSpeed, TURN_RATE, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
@@ -649,6 +650,96 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top };
   }
 
+  // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
+  // clips by state, the tables). Fetched once, after the first player's model is drawn; a site without it: nothing in
+  // the hands and the model file's own clips, as before
+  let kit = null, kitWait = null;   // {doc, models, clips: Map clip name -> AnimationClip, bone: the hand bones' names}
+  function weaponKit() {
+    if (kitWait || !look.weapons) return kitWait;
+    kitWait = (async () => {
+      const store = await look.weapons();
+      const doc = store?.manifest?.weapons;
+      if (!store || !doc || doc.format !== 1 || !store.has("models") || !store.has("clips")) return null;
+      const l = await loader();
+      const parse = async (key) => {
+        const buf = await unpack(await store.chunk(key)), url = store.chunkUrl(key);
+        return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+      };
+      const [models, lib] = await Promise.all([parse("models"), parse("clips")]);
+      models.scene.traverse((n) => {
+        if (!n.isMesh) return;
+        const m = n.material;
+        if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; }
+        n.material = torchy(new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, side: THREE.DoubleSide,
+          alphaTest: m.alphaTest || 0, transparent: false }));
+      });
+      kit = { doc, models: models.scene, clips: new Map(lib.animations.map((c) => [c.name, c])),
+        bone: Object.fromEntries(Object.entries(doc.bones).map(([k, v]) => [k, THREE.PropertyBinding.sanitizeNodeName(v)])) };
+      return kit;
+    })().catch((e) => { console.warn("weapons", e); return null; });
+    return kitWait;
+  }
+  // the weapon models on a player's hands, redone when its hands, its outfit level or its sitting change (and gone
+  // once it dies)
+  function holdWeapons(it) {
+    const a = it.actor;
+    if (!kit || !a || !it.hands) return;
+    const key = `${it.actorType}|${it.variant}|${it.hands[0]}|${it.hands[1]}|${it.handFlags}|${a.dead ? 1 : 0}`;
+    if (a.heldKey === key) return;
+    a.heldKey = key;
+    for (const h of a.held || []) h.parent?.remove(h);
+    a.held = [];
+    a.shield = null;
+    if (a.dead) return;
+    const slots = heldModels(kit.doc, it.actorType, it.hands[0], it.hands[1], it.handFlags);
+    for (const s of [slots.left, slots.right]) {
+      if (!s) continue;
+      const lv = levelModel(kit.doc, s.weapon, it.variant), bone = a.root.getObjectByName(kit.bone[s.bone]);
+      const src = lv == null ? null : kit.models.getObjectByName(`w${s.weapon}_${lv}`);
+      if (!src || !bone) continue;
+      const at = kit.doc.weapons[s.weapon][s.side], hold = new THREE.Group();
+      hold.position.fromArray(at.p);
+      hold.quaternion.fromArray(at.q);
+      hold.scale.setScalar(s.scale);
+      const model = src.clone();
+      model.traverse((n) => { if (n.isMesh) { n.frustumCulled = false; n.castShadow = n.receiveShadow = !!rdoc; objLit(n); } });
+      hold.add(model);
+      hold.userData.weapon = s.weapon;
+      hold.userData.model = lv;
+      hold.userData.bone = s.bone;
+      bone.add(hold);
+      a.held.push(hold);
+      if (s.bone === "left" && kit.doc.weapons[s.weapon].hand === HAND.SHIELD) a.shield = hold;
+    }
+    poseShield(a, a.once ? a.once.name : a.state);
+  }
+  // a shield on the left arm sits by the animation played (the table's pose for its base name)
+  function poseShield(a, state) {
+    if (!a.shield || !kit) return;
+    const base = state === "idle" ? "Idle" : state === "run" || state === "walk" ? "Run" : state === "damaged" ? "Damage" : shieldBase(state);
+    const at = kit.doc.shield[base] || kit.doc.shield.Idle;
+    if (!at) return;
+    a.shield.position.fromArray(at.p);
+    a.shield.quaternion.fromArray(at.q);
+  }
+  // a player's action for one of the kit's states (made on its first use), or null: no kit, no such state
+  function stateAct(a, name) {
+    if (a.acts[name]) return a.acts[name];
+    const st = kit?.doc.states[name], clip = st && kit.clips.get(st.clip);
+    if (!clip) return null;
+    const act = a.mixer.clipAction(clip);
+    act.rate = st.speed || 1;
+    act.timeScale = act.rate;
+    return (a.acts[name] = act);
+  }
+  // the clip a standing or running player plays: the state its hands rename the stance to (the model file's own idle
+  // and run are the bare-handed states' clips)
+  function stanceOf(it, a, want) {
+    if (!kit || !it.hands || want === "walk") return want;
+    const base = want === "idle" ? "Idle" : "Run", name = stateName(base, it.hands[0], it.hands[1]);
+    return name !== base && stateAct(a, name) ? name : want;
+  }
+
   // ---- entities ----------------------------------------------------------------------------------------------------
   const ents = new Map();   // id -> {grp, body, label, target {x,y,z}, shown {x,y,z}, actorType, kind, dir, actor}
   const capsuleGeo = new THREE.CapsuleGeometry(0.3, 0.9, 4, 10);
@@ -733,6 +824,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     it.target = { ...e.pos };
     it.slow = !!e.slow;
     setBar(it, e);
+    // a player's hands: the two hand bytes and the flags of its outfit, its outfit level (world/weapons.js)
+    it.hands = (e.kind === "player" || e.kind === "me") && e.hands ? e.hands : null;
+    it.handFlags = e.handFlags | 0;
+    it.variant = Math.max(0, Math.min(2, e.variant | 0));
     // facing (world/facing.js): ours from the player's input; another's from how it is drawn moving, or, standing, from
     // the facing the server gave it (its appear, a turn record) when that changes
     if (e.kind === "me") it.input = e.dir || null;
@@ -755,6 +850,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           it.grp.add(inst.root);
           it.lab.position.y = Math.min(6, Math.max(1.6, inst.top + 0.35));
           if (it.ring) it.ring.visible = false;   // (the model shows who it is; the only ring under a creature is the target's)
+          if (it.hands) weaponKit();
         });
         return it;
       }
@@ -993,6 +1089,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const v = dt > 0 ? Math.hypot(s.x - x0, s.z - z0) / dt : 0;
       it.speed = smoothSpeed(it.speed, v, dt);
       const a = it.actor;
+      if (a && kit && it.hands) holdWeapons(it);
       if (a && a.dead) a.mixer.update(dt);   // (its death clip runs out and holds its last frame)
       else if (a) {
         const busy = a.once && performance.now() < a.once.until;   // an attack, damaged or spell clip still playing
@@ -1001,14 +1098,17 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         // walking: Shift held past a second; another body slower than WALK_PACE); a model without a run clip walks
         const moving = it.speed > 0.4;
         const walking = it.kind === "me" ? it.slow : it.speed < WALK_PACE;
-        const want = !moving ? "idle" : a.acts.run && !walking ? "run" : a.acts.walk ? "walk" : "idle";
+        const want = stanceOf(it, a, !moving ? "idle" : a.acts.run && !walking ? "run" : a.acts.walk ? "walk" : "idle");
         if (!busy && want !== a.state && a.acts[want]) {
           const from = a.acts[a.state], to = a.acts[want];
           to.reset().play();
           if (from) from.crossFadeTo(to, 0.18, false);
           a.state = want;
+          poseShield(a, want);
         }
         if (a.acts.run) a.acts.run.timeScale = Math.min(2.2, Math.max(0.6, it.speed / RUN_PACE));
+        // (a run with a weapon in hand keeps the run's pace)
+        if (a.state.startsWith("Run") && a.acts[a.state]) a.acts[a.state].timeScale = Math.min(2.2, Math.max(0.6, it.speed / RUN_PACE)) * (a.acts[a.state].rate || 1);
         if (a.acts.walk) a.acts.walk.timeScale = Math.min(2.2, Math.max(0.6, it.speed / (a.acts.run ? WALK_CLIP_PACE : 2.6)));
         a.mixer.update(dt);
       }
@@ -1155,16 +1255,26 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // ---- the fight's pictures ----------------------------------------------------------------------------------------
   // a one-shot clip on a creature (CreatureAnimation: attack 10, spell 12, damaged 13): played once, then back to
   // walk / idle; a creature whose model has no such clip shows nothing (as a model with no clip at all)
+  // A player's attack, spell or special is the state its hands make of it (world/weapons.js: a sword swing, a bow shot,
+  // a shield bash by the game's own odds), from the weapons' clips; no such state: nothing new plays, as on the desktop.
+  const ONCE_BASE = { attack: "Attack", spell: "Spell", special: "Special" };
   function playOnce(id, name) {
-    const a = ents.get(id)?.actor;
-    if (!a || a.dead || !a.acts[name]) return false;
+    const it = ents.get(id), a = it?.actor;
+    if (!a || a.dead) return false;
+    if (kit && it.hands && ONCE_BASE[name]) {
+      name = stateName(ONCE_BASE[name], it.hands[0], it.hands[1]);
+      if (!stateAct(a, name)) return false;
+    }
+    if (!a.acts[name]) return false;
     const to = a.acts[name], from = a.acts[a.once ? a.once.name : a.state];
     to.reset();
     to.setLoop(THREE.LoopOnce, 1);
     to.clampWhenFinished = false;
+    to.timeScale = to.rate || 1;
     to.play();
     if (from && from !== to) from.crossFadeTo(to, 0.08, false);
-    a.once = { name, until: performance.now() + to.getClip().duration * 1000 * 0.95 };
+    a.once = { name, until: performance.now() + (to.getClip().duration / (to.rate || 1)) * 1000 * 0.95 };
+    poseShield(a, name);
     return true;
   }
   // a death at 0 health: its death clip, held on the last frame until the server removes it; no clip: the model
@@ -1419,6 +1529,32 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
         timeScale: a?.acts?.walk ? a.acts.walk.timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+    },
+    // (tests) what a player holds: the kit there or not, its hand bytes, each model (weapon, its level's model, the bone it
+    // hangs on, where it is in the world), the state's clip
+    heldOf(id) {
+      const it = ents.get(id), a = it?.actor;
+      if (!it) return null;
+      const v = new THREE.Vector3();
+      return { kit: !!kit, hands: it.hands, flags: it.handFlags, state: a ? (a.once ? a.once.name : a.state) : null,
+        held: (a?.held || []).map((h) => ({ weapon: h.userData.weapon, model: h.userData.model, bone: h.userData.bone, on: h.parent?.name || null,
+          at: h.getWorldPosition(v).toArray().map((n) => +n.toFixed(3)), meshes: (() => { let n = 0; h.traverse((m) => { if (m.isMesh) n++; }); return n; })(),
+          p: h.position.toArray(), q: h.quaternion.toArray(), scale: h.scale.x })) };
+    },
+    // (tests) a player held on one frame of a state (a part 0..1 of its clip), until `null` lets it go
+    holdState(id, state, part = 0.5) {
+      const a = ents.get(id)?.actor;
+      if (!a) return false;
+      if (state == null) { if (a.once) a.once.until = 0; return true; }
+      const to = stateAct(a, state) || a.acts[state];
+      if (!to) return false;
+      for (const act of Object.values(a.acts)) if (act !== to) act.stop();
+      to.reset().play();
+      to.time = to.getClip().duration * part;
+      to.timeScale = 0;
+      a.once = { name: state, until: Infinity };
+      poseShield(a, state);
+      return true;
     },
     stats() { return { chunks: meshes.size, entities: ents.size, models: [...models.values()].filter((m) => m && !(m instanceof Promise)).length,
       actors: [...ents.values()].filter((it) => it.actor).length, bubbles: [...ents.values()].filter((it) => it.bubble).length,

@@ -151,7 +151,7 @@ export class World {
   _CreatureOutfit(r) {
     const o = r.outfit, c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
     if (!c) return;
-    Object.assign(c, { ...creatureLook(this.creatureDefs, o.actorType), variant: o.variant, leftHand: o.leftHand, rightHand: o.rightHand });
+    Object.assign(c, { ...creatureLook(this.creatureDefs, o.actorType), variant: o.variant, leftHand: o.leftHand, rightHand: o.rightHand, outfitFlags: o.flags });
     if (o.colors && o.colors.length === 5) c.colors = o.colors;
     if (c === this.me) this.me.outfit = o;
   }
