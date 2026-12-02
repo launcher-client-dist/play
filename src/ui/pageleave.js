@@ -5,7 +5,8 @@
 // - out of battle: the same Logout as the Leave button, as the page goes away (the character leaves at once instead
 //   of standing there alone);
 // - in battle (the battle icon on): nothing is sent (the server would refuse it), and a computer's browser asks
-//   "Leave site?" first. A phone's browser gives no reliable last moment, so a phone does neither.
+//   "Leave site?" first. A phone's browser gives no reliable last moment: a phone shows a discreet line instead, while
+//   in battle, that closing now leaves the character in the game.
 
 // in battle: the battle timer the server sends (the condition row's battle icon)
 export const inBattle = (world) => (world?.timers?.battle ?? 0) > 0;
@@ -30,4 +31,17 @@ export function watchPageLeave(session, { touch = false, win = globalThis } = {}
     const cur = s();
     if (goingAway(cur, touch) === "logout") cur.leave();
   });
+}
+
+// a phone's line while in battle (no browser question to lean on there): shown with the battle icon, gone with it
+export const CLOSE_WORDS = { pt: "Se fechar agora, o personagem fica no jogo", en: "If you close now, your character stays in the game",
+  es: "Si cierras ahora, tu personaje se queda en el juego" };
+export function closeWarning(root, lang = "pt") {
+  const el = document.createElement("div");
+  el.className = "close-warn og-outline";
+  el.setAttribute("role", "status");
+  el.textContent = CLOSE_WORDS[lang] || CLOSE_WORDS.en;
+  el.hidden = true;
+  root.append(el);
+  return { el, update(world) { const on = inBattle(world); if (el.hidden === on) el.hidden = !on; } };
 }

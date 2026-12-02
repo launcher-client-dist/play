@@ -40,7 +40,7 @@ import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
 const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
 import { wireSound, wireLoginMusic } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
-import { watchPageLeave } from "./ui/pageleave.js";
+import { watchPageLeave, closeWarning } from "./ui/pageleave.js";
 import { walkHint } from "./ui/walkhint.js";
 import { Stick } from "./ui/stick.js";
 import { TouchWalk } from "./ui/touchwalk.js";
@@ -557,6 +557,8 @@ async function play(cfg, ch) {
   // the finger does (the route, the chase and the hint end)
   const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart() }) : null;
   window.__og.stick = stick;
+  // (a phone in battle: a discreet line that closing now leaves the character in the game: ui/pageleave.js)
+  const closeWarn = TOUCH ? closeWarning(root, L) : null;
   // the depot (ui/depotuse.js): a click or a tap on a depot chest walks to its spot and opens it; the Depot button
   const depotUse = window.__og.depot = new DepotUse({ view, s, routeTo, follower, root,
     say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); }, lang: L });
@@ -778,6 +780,7 @@ async function play(cfg, ch) {
     last = now;
     if (ended) { root.hidden = true; screens.ended(ended); return; }
     if (!loading.done) loading.update(view.stats(), grid.chunks.size);
+    closeWarn?.update(s.world);
     const d = keyDir() || stick?.dir() || (touchWalk ? touchWalk.dir(s.walker.predicted()) : null);
     if (d) s.walker.setDir(d[0], d[1]);
     else if (!follower.active) s.walker.setDir(0, 0);
