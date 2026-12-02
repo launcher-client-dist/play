@@ -243,6 +243,10 @@ export class BigMap {
   // a chunk on the cube map: 0 not drawn (not found), 1 the cells above its light cut, 2 every cell
   _state(a, b) {
     if (!B.inMap(a, b) || !this.disc.has(a, b)) return 0;
+    if (this.me) {   // (the far corner's rule: world/map2.js)
+      const [pa, pb] = B.chunkOfCell(this.me.x, this.me.z);
+      if (!M.drawnFrom(pa, pb, this.map2?.store.chunk(a, b)?.region ?? B.regionAt(a, b))) return 0;
+    }
     return M.showsAll(this.disc.fully(a, b), this._cut(a, b)) ? 2 : 1;
   }
   _cut(a, b) { const ch = this.map2?.store.chunk(a, b); return ch ? ch.cut : B.lightCut(a, b); }

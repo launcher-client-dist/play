@@ -73,6 +73,12 @@ export const underCut = (c, n) => c !== -32 && Math.round(n) <= c;
 // the player's height up to half a cell over it. -> [low, high]
 export const highlightBand = (y) => [y - 2.2, y + 0.5];
 
+// While the player stands in the map's far corner (their chunk past 19 east and past 19 south: x > 19, z < -19), only
+// the chunks of that corner's own region (25) are drawn, as the desktop's.
+export const CORNER_REGION = 25;
+export const inCorner = (a, b) => a > 19 && b < -19;
+export const drawnFrom = (pa, pb, region) => !inCorner(pa, pb) || region === CORNER_REGION;
+
 // ---- the packs
 export const PACK_MAGIC = 0x324d474f;   // "OGM2"
 // a pack's bytes (inflated) -> [{cx, cz, region, cut, n, cells: Uint8Array of n x (tile lo, tile hi, x, layer, z)}]
