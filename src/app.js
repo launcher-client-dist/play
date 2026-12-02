@@ -14,6 +14,7 @@ import { createView, STAND } from "./view/scene.js";
 import { configUrl } from "./config.js";
 import { AssetStore, loadShading, loadRender, loadGrass } from "./world/assets-cache.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
+import { gridBetween } from "./view/seethrough.js";
 import { loadUi } from "./ui/font.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
@@ -700,6 +701,7 @@ async function play(cfg, ch) {
 
   // ---- the map around us
   let lastStream = 0;
+  const seeThrough = { at: -1e9, between: false };   // (the open sky's see-through test, its last answer)
   stream(entered.pos);
 
   // ---- the frame
@@ -857,7 +859,11 @@ async function play(cfg, ch) {
     const shownMe = view.shown(w.meId) || me;
     view.focus(shownMe);
     view.setCut(cutAt(me));
-    view.setLevels(me.y, coveredAt(roofCubes(grid, me.x, me.z), me.y));   // (the desktop's levels: view/levels.js, when the assets site has its table)
+    const covered = coveredAt(roofCubes(grid, me.x, me.z), me.y);
+    // under the open sky, every 0.1 s as the desktop: does something stand between the camera and us (the see-through)?
+    if (covered) seeThrough.between = false;
+    else if (now - seeThrough.at > 100) { seeThrough.at = now; seeThrough.between = gridBetween(me, view.eye(), (x, z) => roofCubes(grid, x, z)); }
+    view.setLevels(me.y, covered, seeThrough.between);   // (the desktop's levels: view/levels.js, when the assets site has its table)
     view.setHour(hourOf(gameClock.read()));
     if (now - lastStream > 500) { lastStream = now; stream(me); }
     if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }

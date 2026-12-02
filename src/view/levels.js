@@ -24,9 +24,11 @@ export function roundToInt(v) {
   return f % 2 === 0 ? f : f + 1;
 }
 
-// the targets for a character standing at y (the server's height: the floor + 0.8), a cube over it or not
-export function levelsFor(standY, covered) {
-  if (!covered || !Number.isFinite(standY)) return { hidden: OPEN, block: OPEN };
+// the targets for a character standing at y (the server's height: the floor + 0.8), a cube over it or not; under the
+// open sky the see-through from y + 3 up while something stands between the camera and the character (view/seethrough.js)
+export function levelsFor(standY, covered, between = false) {
+  if (!Number.isFinite(standY)) return { hidden: OPEN, block: OPEN };
+  if (!covered) return { hidden: OPEN, block: between ? roundToInt(standY + 19) - 0.1 : OPEN };
   const hidden = roundToInt(standY + 17);
   return { hidden, block: hidden + 1 };
 }

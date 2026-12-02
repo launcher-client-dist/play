@@ -54,3 +54,20 @@ export function standsBetween(me, cam, places) {
 export function openBlock(standY, between) {
   return between ? roundToInt(standY + 19) - 0.1 : OPEN;
 }
+
+// The map's half of the test: the grid walk from the character toward the camera over the map's cubes. columnAt(x, z)
+// -> that cell's cubes ([{y}], the grid's own and the map edits' records: levels.js roofCubes) or null. (The props' solid
+// boxes, the sphere's half, are not on the page yet.)
+export function gridBetween(me, cam, columnAt) {
+  const cols = new Map();
+  const cubesAt = (x, y, z) => {
+    const k = `${x},${z}`;
+    let c = cols.get(k);
+    if (c === undefined) { c = columnAt(x, z) || null; cols.set(k, c); }
+    if (!c) return null;
+    const out = [];
+    for (const q of c) if (q.y === y) out.push({ x, y, z });
+    return out.length ? out : null;
+  };
+  return standsBetween(me, cam, voxelCast(me, cam, cubesAt));
+}

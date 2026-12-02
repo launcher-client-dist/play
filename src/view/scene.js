@@ -1550,7 +1550,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     cutNow: () => (shading ? lvU.uLvHidden.value : cut.constant),   // (tests) the cut now: the desktop's hidden level, or the plane's height
     setCut(y) { cut.constant = y; },   // (no shading table) everything above y hidden (a roof over us); 1000: nothing hidden
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
-    setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); },   // (the light: the cave count, frame())
+    setLevels(standY, covered, between = false) { Object.assign(lvTarget, levelsFor(standY, covered, between)); },   // (the light: the cave count, frame())
+    eye: () => ({ x: camera.position.x, y: camera.position.y, z: -camera.position.z }),   // the camera's place, game axes
     setSolid(cellAt) { solid.cellAt = cellAt; },   // the map's cells (x, z) -> {cubes}: the water's foam reads its solid cubes
     // (tests: the desktop's grass on, or the cards the full look came with: the before picture and the cost)
     setGrass(on) {
