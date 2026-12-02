@@ -863,6 +863,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // {seq, dir}, a new seq each) turns it in place; a new body faces the way its appear gave it at once
     if (it.facing == null && e.kind !== "me" && e.dir && (e.dir[0] || e.dir[1])) it.facing = [e.dir[0], e.dir[1]];
     if (e.kind !== "me" && e.dir && (e.dir[0] || e.dir[1])) it.faced = e.dir;   // (asked again when its model comes: below)
+    it.input = e.kind === "me" ? e.dir || null : null;   // (our keys' way: a wall that slides our body keeps it facing the keys, as the desktop does)
     if (e.turn && e.turn.seq !== it.turnSeq) {
       if (it.turnSeq != null || e.kind === "me") it.pending = e.turn.dir;
       if (e.kind !== "me") it.faced = e.turn.dir;
@@ -1133,7 +1134,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           it.pending = null;
         }
         if (it.turn) [it.grp.rotation.y, it.turn] = stepTurn(it.turn, dt);
-        else if (moving) it.grp.rotation.y = walkTurn(it.grp.rotation.y, yawFor(wayX, wayZ, rest), dt);
+        else if (moving) it.grp.rotation.y = walkTurn(it.grp.rotation.y, it.input ? yawFor(it.input[0], it.input[1], rest) : yawFor(wayX, wayZ, rest), dt);
       }
       // the run clip while the drawn body is behind where it is, at the body's own Movespeed pace; else the idle clip.
       // (Ours walking with Shift: the walk clip at its pace; a model with no run clip runs with its walk clip.)
