@@ -7,6 +7,7 @@ import { conditionRow, conditionState } from "../world/conditions.js";
 import { toSide } from "./sidecol.js";
 import { BIGMAP } from "../world/bigmap.data.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { MiniMap } from "./minimap.js";
 
 const PX = 2;   // one sprite pixel on screen (the game's UI is drawn at whole multiples)
 
@@ -193,6 +194,8 @@ export class Hud {
   }
 
   setTarget(id) { this.targetId = id; }
+  // the cube map's renderer (view/map2gl.js): the minimap draws the desktop's cubes with it (ui/minimap.js)
+  setMap2(r) { this.mini = r ? new MiniMap(this, r) : null; }
   // the character's map notes ({id, title, pos: [x, y, z], symbol}: ui/talk.js keeps them): as the desktop's minimap,
   // each one's symbol where it lies inside the minimap's square, only while the big map's "Tracks:" is on; the quests'
   // tracks ("q<id>") only on the big map
@@ -219,7 +222,7 @@ export class Hud {
   }
 
   // each frame: the world (state.js), where the character is shown, whether something is over its head
-  update(world, me, { covered = false, others = [] } = {}) {
+  update(world, me, { covered = false, others = [], ...cam } = {}) {
     const m = world.me, white = [255, 255, 255];
     this.tx.set(this.name, m.name || "", { font: "ApogeaLong", scale: 2, color: white });
     this.tx.set(this.level, `${this.T.level || "Lv"} ${m.level ?? "?"}`, { font: "ApogeaLong", scale: 2, color: [255, 210, 74] });
@@ -246,6 +249,7 @@ export class Hud {
     const sig = `${floor}|${me.x.toFixed(1)}|${me.z.toFixed(1)}|${others.length}|${this.notes?.length || 0}|${this.notesShown !== false}|${!!SYMBOLS?.complete}`;
     this.tx.set(this.floorEl, floor === "s" ? (this.T.surface || "Superfície") : `${this.T.floor || "Andar"} ${floor}`,
       { font: "ApogeaLong", scale: 2, color: white });
+    if (this.mini?.draw(me, { covered, others, ...cam })) return;
     if (sig === this._lastMap) return;
     this._lastMap = sig;
     const c = this.mapCanvas, g = c.getContext("2d"), N = c.width, half = N / 2;
