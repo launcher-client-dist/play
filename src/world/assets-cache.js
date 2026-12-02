@@ -160,7 +160,7 @@ export async function loadRender(base, fetchImpl = (...a) => globalThis.fetch(..
 }
 
 // The grass file (the desktop's grass: view/grass.js), when the site's latest.json names one ("grass":
-// "<V>/grass/manifest.json"): its JSON with "cells" (the cell records, 4 bytes each) and "base" (the site's root: its
+// "<V>/grass/manifest.json"): its JSON with "cells" (the cell records, 4 bytes each; the file gzipped or not) and "base" (the site's root: its
 // textures are named from there), or null (an older site: the page keeps the grass its full look came with).
 export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
   const root = new URL(base.endsWith("/") ? base : base + "/");
@@ -175,7 +175,10 @@ export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...
   if (!doc || doc.format !== 1 || !doc.mesh || !doc.groups || !doc.chunks || !doc.blade || !doc.wave) return null;
   const c = await fetchImpl(new URL(doc.cells, url).href);
   if (!c.ok) return null;
-  doc.cells = new Uint8Array(await c.arrayBuffer());
+  // (gzipped as the chunks are, a server unpacking it on the way or not: the first two bytes say)
+  let raw = new Uint8Array(await c.arrayBuffer());
+  if (raw.length > 2 && raw[0] === 0x1f && raw[1] === 0x8b) raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  doc.cells = raw;
   doc.base = root.href;
   return doc;
 }
