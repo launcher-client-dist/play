@@ -2045,3 +2045,28 @@ html.touch .stick.on { opacity: 1; }
 .inv-float > * { pointer-events: auto; }
 .inv-float .inv-window { width: calc(101 * var(--px)); }
 .float-handle { touch-action: none; cursor: grab; }
+
+/* ---- the layout edit (ui/panellayout.js): an overlay on each panel to move it, a grip at its corner to resize it */
+.pl-layer { position: absolute; inset: 0; z-index: 70; pointer-events: none; }
+.pl-layer[hidden] { display: none; }
+.pl-box { position: absolute; box-sizing: border-box; border: 2px dashed #ffd24a; background: rgba(255, 210, 74, 0.10); pointer-events: auto; touch-action: none; cursor: move; }
+.pl-grip { position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; background: rgba(255, 210, 74, 0.55); border-top-left-radius: 8px; touch-action: none; cursor: nwse-resize; }
+.pl-grip::after { content: ""; position: absolute; right: 7px; bottom: 7px; width: 14px; height: 14px; border-right: 3px solid #1b1b1b; border-bottom: 3px solid #1b1b1b; }
+.pl-bar { position: absolute; z-index: 1; left: 6px; top: 6px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; pointer-events: auto; font: var(--fs)/1.2 var(--font-long); }
+.pl-bar .og-btn { min-height: 36px; }
+
+/* ---- a touch phone's NPC dialog (the chat and its keyword buttons): a most-of-the-screen cap, the lines and the buttons
+   scroll inside it past that, each button a thumb's size (44 px) with room between them so a thumb cannot hit two */
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  html.touch .chat { display: flex; flex-direction: column; max-height: calc(100% - 60px); }
+  html.touch .chat > * { flex: none; }
+  html.touch .chat .chat-log { flex: 0 1 170px; min-height: 56px; }
+  html.touch .chat .chat-words { flex: 0 1 auto; min-height: 0; gap: 10px 8px; padding: 2px 0; overflow-y: auto; overscroll-behavior: contain; max-height: 154px; }
+  html.touch .chat .chat-word { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 4px 12px; }
+}
+@media (max-height: 500px) and (orientation: landscape) { html.touch .chat .chat-words { max-height: 108px; } }
+
+/* ---- a touch phone's panels are opaque: the hint line and the character's name do not show through the equipment or a container */
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  html.touch .equip-win, html.touch .inv-panel .inv-window, html.touch .inv-float .inv-window { background: rgba(14, 14, 16, 0.97); }
+}

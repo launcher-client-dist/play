@@ -25,6 +25,7 @@ import { BubbleStack, composeBubble } from "./ui/bubbles.js";
 import { NpcTalk } from "./ui/talk.js";
 import { Fight } from "./ui/fight.js";
 import { Inventory } from "./ui/inventory.js";
+import { PanelLayout } from "./ui/panellayout.js";
 import { Tooltips } from "./ui/tooltip.js";
 import "./net/lookrecs.js";   // (the look answers join the table)
 import { MELEE_REACH, leftClickOnCreature } from "./world/fight.js";
@@ -513,10 +514,14 @@ async function play(cfg, ch) {
     window.__og.itemMenu = new ItemMenu(root, view, s, inventory, window.__og.loot, { lang: itemLang, touch: TOUCH, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners }, words: () => bannedWords });
     // the Options window (ui/options.js): the gear and its key, Escape; the rows the page honours, the hotkeys
     window.__og.keys = keys();
+    // a touch phone's screen layout: every panel moved and resized, kept per orientation (ui/panellayout.js)
+    const layout = window.__og.layout = new PanelLayout({ root, store: inventory.layoutStore, movable: inventory.movable, lang: L, on: () => inventory.floating(),
+      onEdit: () => { inventory.dirty = true; } });
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
       has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
+      layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset() },
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
     window.__og.menuIcons = menuIcons(root, ui, L);

@@ -23,7 +23,7 @@ import { isIconized } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { OPEN_REACH } from "../world/itemopts.js";
 import { TOUCH } from "./device.js";
-import { Movable, layoutStore, orientationOf } from "./movable.js";
+import { Movable, layoutStore, orientationOf } from "./movable.js";   // (the layout edit: ui/panellayout.js)
 
 const PX = 2;          // a sprite pixel on the screen
 const CELL = 40;       // a slot's size in CSS pixels
@@ -140,7 +140,8 @@ export class Inventory {
     this.float = document.createElement("div");
     this.float.className = "inv-float";
     root.append(this.float);
-    this.movable = new Movable({ layer: this.float, store: layoutStore(), orientation: () => orientationOf(innerWidth, innerHeight),
+    this.layoutStore = layoutStore();
+    this.movable = new Movable({ layer: this.float, store: this.layoutStore, orientation: () => orientationOf(innerWidth, innerHeight),
       avoid: () => this.avoidRects(), soft: () => this.characterRects(), side: () => (innerWidth > innerHeight ? "left" : "right") });
     this.floatOrient = this.movable.orientation();
     addEventListener("resize", () => { const o = this.movable.orientation(), turned = o !== this.floatOrient; this.floatOrient = o; this.movable.reclamp(turned); this.dirty = true; });
@@ -237,6 +238,8 @@ export class Inventory {
     this.panel.classList.toggle("has-bags", bags > 0);   // (a depot or a trade open with a bag open: the doll folds away, as before)
     this.root.classList.toggle("inv-floating", fl);
   }
+  // a touch phone: the containers float and the panels can be arranged (ui/panellayout.js)
+  floating() { return floatLayout(); }
   // the layer's rects of what a floating window keeps clear of, and the character's box (soft: only when nothing else fits)
   avoidRects() {
     const o = this.float.getBoundingClientRect(), out = [];

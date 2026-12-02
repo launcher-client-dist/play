@@ -45,12 +45,13 @@ export class OptionsWindow {
     this.nav = mk("div", "opt-nav");
     const navRows = [
       ["general", this.W.UIGeneralOptions], ["hotkeys", this.W.UISetHotkeys], ["tips", this.W.UIShowTips],
-      ["muted", this.W.UIMuteList], ["loot", this.W.UILootList], ["feedback", this.W.UIGiveFeedback], ["logout", this.W.UILogout],
+      ["muted", this.W.UIMuteList], ["loot", this.W.UILootList], ["feedback", this.W.UIGiveFeedback], ["layout", ({ pt: "Layout da tela", es: "Diseño de pantalla", en: "Screen layout" })[lang] || "Screen layout"], ["logout", this.W.UILogout],
     ];
     this.navB = new Map();
     for (const [k, label] of navRows) {
       if (k === "hotkeys" && touch) continue;   // (a touch screen has no keys to set)
       if (k === "loot" && !hooks.loot) continue;
+      if (k === "layout" && !hooks.layout?.available()) continue;   // (a touch phone's screen layout: this page's own, not the desktop's)
       const b = mk("button", `og-btn opt-nav-${k}`, label);
       b.type = "button";
       b.onclick = () => this.navTo(k);
@@ -122,6 +123,17 @@ export class OptionsWindow {
       const t = mk("div", "opt-tips-text");
       richText(t, W.UIGeneralTips);
       p.append(t);
+      parts.push(p);
+    } else if (this.pane === "layout") {
+      // (this page's own: a phone's panels moved and resized; kept on the device per orientation)
+      const L = this.hooks.layout, w = L.words;
+      const p = mk("div", "opt-pane opt-layout");
+      p.append(mk("div", "opt-title og-outline", ({ pt: "Layout da tela", es: "Diseño de pantalla", en: "Screen layout" })[this.lang] || "Screen layout"));
+      const edit = mk("button", "og-btn opt-layout-edit", w.edit); edit.type = "button";
+      edit.onclick = () => { this.show(false); L.edit(true); };
+      const reset = mk("button", "og-btn opt-layout-reset", w.reset); reset.type = "button";
+      reset.onclick = () => { L.reset(); };
+      p.append(edit, reset, mk("div", "opt-info og-outline", w.hint));
       parts.push(p);
     } else if (this.pane === "muted") {
       const p = mk("div", "opt-pane opt-muted");

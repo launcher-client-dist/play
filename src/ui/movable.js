@@ -12,6 +12,9 @@ export function clampRect(r, b, margin = 0) {
   return { x: Math.max(margin, Math.min(r.x, b.w - margin - w)), y: Math.max(margin, Math.min(r.y, b.h - margin - h)), w, h };
 }
 
+// a window's rect as it lies on the screen: its natural w, h times its scale s (the layout edit's resize)
+export const shown = (r) => ({ x: r.x, y: r.y, w: r.w * (r.s || 1), h: r.h * (r.s || 1) });
+
 export const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export const orientationOf = (w, h) => (w > h ? "landscape" : "portrait");
@@ -74,10 +77,14 @@ export class Movable {
     this.live = new Map();   // id -> the rect now (kept while the window's element is drawn again)
     this.els = new Map();    // id -> its element now
     this.drag = null;
+    this.z = new Map();      // id -> its stacking order (a window pressed, or just opened, comes to the front)
+    this.zTop = 0;
     this.onMove = (ev) => this.move(ev);
     this.onUp = (ev) => this.end(ev);
   }
   bounds() { return { w: this.layer.clientWidth, h: this.layer.clientHeight }; }
+  // r kept inside the layer by what it shows on the screen (its x, y change; its natural size and scale do not)
+  fit(r) { const q = clampRect(shown(r), this.bounds(), this.margin); return { ...r, x: q.x, y: q.y }; }
   // a window's element in the layer: placed (its kept rect, or the default one) and its title bar made the handle
   attach(id, el, handle, kind) {
     this.els.set(id, el);
@@ -87,14 +94,18 @@ export class Movable {
     if (!rect) {
       const size = { w: el.offsetWidth, h: el.offsetHeight };
       const kept = this.store.get(keyFor(kind, this.orientation()));
-      const taken = [...this.live.entries()].filter(([k]) => k !== id && this.els.has(k)).map(([, r]) => r);
+      const taken = [...this.live.entries()].filter(([k]) => k !== id && this.els.has(k)).map(([, r]) => shown(r));
       if (kept) {
-        rect = clampRect({ x: kept.x, y: kept.y, w: size.w, h: size.h }, view, this.margin);
+        rect = this.fit({ x: kept.x, y: kept.y, w: size.w, h: size.h, s: kept.s || 1 });
         // a second window of the same kind on the very place of the first: a cascade step away
         let n = 0;
-        while (taken.some((t) => Math.abs(t.x - rect.x) < 12 && Math.abs(t.y - rect.y) < 12) && n++ < 12) rect = clampRect({ ...rect, x: rect.x + 24, y: rect.y + 30 }, view, this.margin);
-      } else rect = placeAtSide({ view, size, avoid: this.avoid(), soft: this.soft(), taken, side: this.sideOf() });
+        while (taken.some((t) => Math.abs(t.x - rect.x) < 12 && Math.abs(t.y - rect.y) < 12) && n++ < 12) rect = this.fit({ ...rect, x: rect.x + 24, y: rect.y + 30 });
+      } else {
+        const p = placeAtSide({ view, size, avoid: this.avoid(), soft: this.soft(), taken, side: this.sideOf() });
+        rect = { ...p, w: size.w, h: size.h, s: 1 };
+      }
       this.live.set(id, rect);
+      this.z.set(id, ++this.zTop);
     }
     this.apply(id);
     handle.classList.add("float-handle");
@@ -103,43 +114,54 @@ export class Movable {
   apply(id) {
     const el = this.els.get(id), r = this.live.get(id);
     if (!el || !r) return;
-    Object.assign(el.style, { position: "absolute", left: `${r.x}px`, top: `${r.y}px`, margin: "0" });
+    Object.assign(el.style, { position: "absolute", left: `${r.x}px`, top: `${r.y}px`, margin: "0", transform: (r.s || 1) !== 1 ? `scale(${r.s})` : "", transformOrigin: "0 0", zIndex: String(this.z.get(id) || "") });
   }
+  // the layout edit: a window's place and scale set, kept for its kind when `final`
+  setRect(id, r, final = false) {
+    const cur = this.live.get(id), el = this.els.get(id);
+    if (!cur) return;
+    this.live.set(id, this.fit({ ...cur, w: el?.offsetWidth || cur.w, h: el?.offsetHeight || cur.h, x: r.x, y: r.y, s: r.s ?? cur.s }));
+    this.apply(id);
+    if (final) { const n = this.live.get(id); this.store.set(keyFor(el?.dataset.floatKind || "bag", this.orientation()), { x: n.x, y: n.y, s: n.s || 1 }); }
+  }
+  // every window forgets its place: the next draw places them again (the store is cleared by the caller)
+  reset() { this.live.clear(); this.z.clear(); }
   // a panel opened (the equipment, the depot, a shop): a window lying over it moves to the nearest clear place, for now
   // (the kept place of its kind is not changed)
   dodge() {
     const avoid = this.avoid(), view = this.bounds();
     for (const [id, r] of [...this.live]) {
-      if (this.drag?.id === id || !avoid.some((b) => overlaps(r, b))) continue;
-      const taken = [...this.live.entries()].filter(([k]) => k !== id).map(([, o]) => o);
-      this.live.set(id, placeAtSide({ view, size: r, avoid, soft: [], taken, side: this.sideOf(), margin: this.margin }));
+      if (this.drag?.id === id || !avoid.some((b) => overlaps(shown(r), b))) continue;
+      const taken = [...this.live.entries()].filter(([k]) => k !== id).map(([, o]) => shown(o));
+      const p = placeAtSide({ view, size: shown(r), avoid, soft: [], taken, side: this.sideOf(), margin: this.margin });
+      this.live.set(id, { ...r, x: p.x, y: p.y });
       this.apply(id);
     }
   }
   // a window gone (closed): its place is forgotten (the kind's kept place stays)
   prune(ids) {
-    for (const id of [...this.live.keys()]) if (!ids.has(id)) { this.live.delete(id); this.els.delete(id); }
+    for (const id of [...this.live.keys()]) if (!ids.has(id)) { this.live.delete(id); this.els.delete(id); this.z.delete(id); }
   }
   // the layer's size or the orientation changed: every window kept inside again (a turn: each takes its kind's place
   // for the new orientation when one is kept, else stays clamped where it was)
   reclamp(turned = false) {
-    const view = this.bounds();
     for (const [id, r] of this.live) {
       const el = this.els.get(id), kind = el?.dataset.floatKind;
       const kept = turned && kind ? this.store.get(keyFor(kind, this.orientation())) : null;
-      const size = { w: el?.offsetWidth || r.w, h: el?.offsetHeight || r.h };
-      this.live.set(id, clampRect({ x: kept ? kept.x : r.x, y: kept ? kept.y : r.y, ...size }, view, this.margin));
+      this.live.set(id, this.fit({ x: kept ? kept.x : r.x, y: kept ? kept.y : r.y, w: el?.offsetWidth || r.w, h: el?.offsetHeight || r.h, s: kept ? kept.s || 1 : r.s || 1 }));
       this.apply(id);
     }
   }
+  // a press on the title bar: the window follows the finger once it moved past a few pixels (a plain tap is left alone)
   start(ev, id, kind) {
+    if (this.locked) return;
+    if (this.live.has(id) && this.z.get(id) !== this.zTop) { this.z.set(id, ++this.zTop); this.apply(id); }   // (a press anywhere on the title bar brings the window to the front)
     if (ev.button !== undefined && ev.button !== 0) return;
     if (ev.target.closest?.("button, a, input")) return;   // (minimize, close, up: their own presses)
     const r = this.live.get(id);
     if (!r) return;
-    ev.preventDefault();
     this.end();
-    this.drag = { id, kind, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, r0: { ...r } };
+    this.drag = { id, kind, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, r0: { ...r }, moved: false };
     addEventListener("pointermove", this.onMove);
     addEventListener("pointerup", this.onUp);
     addEventListener("pointercancel", this.onUp);
@@ -147,9 +169,10 @@ export class Movable {
   move(ev) {
     const d = this.drag;
     if (!d || ev.pointerId !== d.pid) return;
+    if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return;
+    d.moved = true;
     const el = this.els.get(d.id);
-    const size = { w: el?.offsetWidth || d.r0.w, h: el?.offsetHeight || d.r0.h };
-    this.live.set(d.id, clampRect({ x: d.r0.x + ev.clientX - d.x0, y: d.r0.y + ev.clientY - d.y0, ...size }, this.bounds(), this.margin));
+    this.live.set(d.id, this.fit({ ...d.r0, x: d.r0.x + ev.clientX - d.x0, y: d.r0.y + ev.clientY - d.y0, w: el?.offsetWidth || d.r0.w, h: el?.offsetHeight || d.r0.h }));
     this.apply(d.id);
   }
   end(ev) {
@@ -160,6 +183,6 @@ export class Movable {
     removeEventListener("pointerup", this.onUp);
     removeEventListener("pointercancel", this.onUp);
     const r = this.live.get(d.id);
-    if (r && (r.x !== d.r0.x || r.y !== d.r0.y)) this.store.set(keyFor(d.kind, this.orientation()), { x: r.x, y: r.y });
+    if (d.moved && r) this.store.set(keyFor(d.kind, this.orientation()), { x: r.x, y: r.y, s: r.s || 1 });
   }
 }
