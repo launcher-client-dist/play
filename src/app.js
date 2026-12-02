@@ -727,7 +727,9 @@ async function play(cfg, ch) {
   let connKey = "", connTap = 0;
   connIcon.addEventListener("click", () => {
     clearTimeout(connTap);
-    if (connIcon.classList.toggle("tapped")) connTap = setTimeout(() => { connIcon.classList.remove("tapped"); connKey = ""; }, 3000);
+    const on = connIcon.classList.toggle("tapped");
+    if (on) connTap = setTimeout(() => { connIcon.classList.remove("tapped"); connKey = ""; }, 3000);
+    connIcon.classList.toggle("open", on || connIcon.dataset.state === "unstable");   // (at once: a slow frame must not delay a tap)
     connKey = "";
   });
   const drawUnstable = (now) => {

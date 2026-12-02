@@ -328,7 +328,7 @@ img, canvas { image-rendering: pixelated; }
    words under the bar's left end) */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
   .conn { position: static; align-self: center; }
-  .conn-tip { top: calc(100% + 4px); max-width: calc(100vw - 20px); white-space: normal; }
+  .conn-tip { top: calc(100% + 4px); width: max-content; max-width: calc(100vw - 20px); white-space: normal; }
 }
 
 /* the inventory (ui/inventory.js): the HUD's bag button, the paper doll, the stats line, the bag windows, a drag */
