@@ -298,6 +298,11 @@ export class Inventory {
       const sig = `${innerHeight}|${[...(col?.children || [])].filter((c) => c !== this.panel).map((c) => (c.hidden ? 0 : c.offsetHeight)).join(",")}|${this.equip.hidden ? 0 : this.equip.offsetHeight}`;
       if (sig !== this.roomSig) { this.roomSig = sig; this.dirty = true; }
     }
+    // a phone: a panel that opens (the equipment, the depot, a shop, a trade) takes the floating windows off its place
+    if (this.float.firstChild) {
+      const sig = [".equip-win", ".depot-panel", ".shop-panel", ".trade-panel"].map((s) => (this.root.querySelector(`${s}:not([hidden])`) ? 1 : 0)).join("");
+      if (sig !== this.panelSig) { const grew = this.panelSig != null && [...sig].some((c, i) => c === "1" && this.panelSig[i] === "0"); this.panelSig = sig; if (grew) this.movable.dodge(); }
+    }
     if (!this.dirty) return;
     this.dirty = false;
     this.showPanel();

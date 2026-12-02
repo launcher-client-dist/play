@@ -37,10 +37,17 @@ export function placeAtSide({ view, size, avoid = [], soft = [], taken = [], sid
   };
   const hit = scan([...avoid, ...soft, ...taken]) || scan([...avoid, ...taken]);
   if (hit) return hit;
-  // a cascade from the edge, by how many windows are already there
-  const n = taken.length, dir = side === "right" ? -1 : 1;
-  const x0 = side === "right" ? view.w - margin - w : margin;
-  return clampRect({ x: x0 + dir * 24 * n, y: margin + 30 * n, w, h }, view, margin);
+  // no room for it whole: it may lie over the other windows (never over `avoid`), a cascade step from each, so their
+  // title bars stay in view
+  const steps = taken.map((t) => ({ x: t.x + 24, y: t.y + 30, w, h }));
+  for (const c of steps) {
+    const r = clampRect(c, view, margin);
+    if (!avoid.some((b) => overlaps(r, b)) && !taken.some((t) => Math.abs(t.x - r.x) < 12 && Math.abs(t.y - r.y) < 12)) return r;
+  }
+  const apart = (r) => !taken.some((t) => Math.abs(t.x - r.x) < 12 && Math.abs(t.y - r.y) < 12);
+  for (const x of xs) for (const y of ys) { const r = { x, y, w, h }; if (!avoid.some((b) => overlaps(r, b)) && apart(r)) return r; }
+  // (nothing at all clear: the edge itself)
+  return clampRect({ x: side === "right" ? view.w : 0, y: margin + 30 * taken.length, w, h }, view, margin);
 }
 
 // the kept positions: a Map in memory, written through to localStorage when it works (every access in try/catch)
@@ -97,6 +104,17 @@ export class Movable {
     const el = this.els.get(id), r = this.live.get(id);
     if (!el || !r) return;
     Object.assign(el.style, { position: "absolute", left: `${r.x}px`, top: `${r.y}px`, margin: "0" });
+  }
+  // a panel opened (the equipment, the depot, a shop): a window lying over it moves to the nearest clear place, for now
+  // (the kept place of its kind is not changed)
+  dodge() {
+    const avoid = this.avoid(), view = this.bounds();
+    for (const [id, r] of [...this.live]) {
+      if (this.drag?.id === id || !avoid.some((b) => overlaps(r, b))) continue;
+      const taken = [...this.live.entries()].filter(([k]) => k !== id).map(([, o]) => o);
+      this.live.set(id, placeAtSide({ view, size: r, avoid, soft: [], taken, side: this.sideOf(), margin: this.margin }));
+      this.apply(id);
+    }
   }
   // a window gone (closed): its place is forgotten (the kind's kept place stays)
   prune(ids) {
