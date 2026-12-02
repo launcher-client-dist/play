@@ -1,22 +1,33 @@
 // The fight on the page: the server's fight records shown (the damage numbers over heads, the swing / damaged / spell /
 // death clips, the effects and projectiles, the attack ring, the death screen), and the player's fight input sent
-// (a click attacks, Esc stops, keys 1-9 cast the hotbar's spells). world/fight.js holds the rules; this file the DOM.
+// (a click attacks, Esc stops, keys 1-9 cast the hotbar's spells; a line spell's key aims it first: the strip on the
+// ground, world/aim.js's rule). world/fight.js holds the rules; this file the DOM.
 // The hotbar's nine slots are the player's own (world/spells.js's SpellBar, kept per character); ui/spells.js's window
 // fills them (it sets onSlot / onSlotHover and `assigning` while it is open).
 import { ANIM, CLIP_OF, DAMAGE_OUTLINE, HEAL_RGB, QUIET_EFFECTS, attackRequest, castRequest, healOf, hitView,
   ATTACK_ANSWER_MS, MSG_NOT_IN_PZ, CORPSE_MS, CORPSE_CELLS, Cooldowns } from "../world/fight.js";
 import { LONG_MS } from "./touchwalk.js";
 import { nineSlice } from "./hud.js";
-import { SPELLS, SpellBar, SLOTS } from "../world/spells.js";
+import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, FLASH_S, PLANE_DOWN, TAP_CASTS } from "../world/aim.js";
+import { castAimingSpell } from "../net/records.js";
+import { AimStrip } from "./aim.js";
 
 const MSG_NOT_ENOUGH_MANA = 60;   // (the client has no text for it: the page's own line)
 
 export class Fight {
   // view: view/scene.js; s: the GameSession; ui: loadUi()'s (fonts, sprites, messages, spells); hud: ui/hud.js's
   // touch: a finger is the pointer: the hotbar is made of big buttons (a tap casts, a long press names the spell)
-  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, touch = false } = {}) {
-    Object.assign(this, { view, s, ui, hud, T, lang, cursor, touch });
+  // options: world/options.js's (Smartcast)
+  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, touch = false, options = null } = {}) {
+    Object.assign(this, { view, s, ui, hud, T, lang, cursor, touch, options });
+    this.aim = new Aim();      // a line spell being aimed (world/aim.js)
+    this.aimStrip = new AimStrip(view);
+    this.aimXY = null;         // the pointer (CSS pixels) the strip follows
+    this.aimAt = null;         // the ground point it aims at now
+    this.buttons = 0;          // the mouse buttons held
+    this.swallowClick = false; // the click that ends a cast's button release is the cast's
     this.cd = new Cooldowns();
     this.picked = null;        // the creature attacked: asked (white ring) until the server's SetTarget answers (red)
     this.pickedAt = 0;
@@ -57,13 +68,51 @@ export class Fight {
     s.world.on((rec) => this.hear(rec));
     addEventListener("keydown", (ev) => {
       if (ev.target instanceof HTMLInputElement) return;
+      // while a line spell is aimed: Escape (after a window's own) and the Cancel Attack key end the aim, and nothing else
+      if (this.aim.on && ((ev.key === "Escape" && !ev.defaultPrevented) || hotkeys().matches(ev, "cancelAttack"))) { this.cancelAim(); ev.preventDefault(); return; }
       // Escape (the desktop's fixed key) and the Cancel Attack key: the attack off; Escape only when there is one (else it
       // is the next one's: a window's close, the Options)
       const attacking = this.s.world.target != null || this.picked != null;
       if ((ev.key === "Escape" && attacking) || hotkeys().matches(ev, "cancelAttack")) { this.stop(); ev.preventDefault(); return; }
       // the Skill 1..9 keys: the bar's slots
-      for (let n = 1; n <= 9; n++) if (hotkeys().matches(ev, `castSpell${n}`)) { this.castKey(n); ev.preventDefault(); return; }
+      for (let n = 1; n <= 9; n++) {
+        if (!hotkeys().matches(ev, `castSpell${n}`)) continue;
+        ev.preventDefault();
+        if (!(ev.repeat && this.aim.on && this.aim.key === n)) this.castKey(n);   // (a held key: one press)
+        return;
+      }
     });
+    // Smartcast (the Options): letting go of the aim's key casts, unless the left button is held
+    addEventListener("keyup", (ev) => {
+      if (!this.aim.on) return;
+      for (let n = 1; n <= 9; n++) {
+        if (!hotkeys().matches(ev, `castSpell${n}`)) continue;
+        const sp = this.aim.keyUp(n, { smartcast: !!this.options?.get?.("smartcast"), buttonHeld: (this.buttons & 1) === 1 });
+        if (sp) this.fireAim(sp, this.aimAt);
+        return;
+      }
+    });
+    // the pointer while aiming: the strip follows it; the left button's release on the world casts there (the click
+    // after it is the cast's, not a walk or a pick); a press on the world starts nothing else
+    const onWorld = (ev) => ev.target === view?.canvas;
+    addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse" || this.aim.on) this.aimXY = [ev.clientX, ev.clientY]; }, true);
+    addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType === "mouse") this.buttons = ev.buttons;
+      if (this.aim.on && ev.button === 0 && onWorld(ev)) { this.aimXY = [ev.clientX, ev.clientY]; ev.stopImmediatePropagation(); }
+    }, true);
+    addEventListener("pointerup", (ev) => {
+      if (ev.pointerType === "mouse") this.buttons = ev.buttons;
+      if (!this.aim.on || ev.button !== 0 || !onWorld(ev)) return;
+      this.aimXY = [ev.clientX, ev.clientY];
+      this.followAim();
+      const sp = this.aim.release();
+      if (sp) { this.fireAim(sp, this.aimAt); this.swallowClick = true; ev.stopImmediatePropagation(); }
+    }, true);
+    addEventListener("click", (ev) => {
+      if (!this.swallowClick) return;
+      this.swallowClick = false;
+      if (onWorld(ev)) { ev.stopImmediatePropagation(); ev.preventDefault(); }
+    }, true);
   }
 
   // ---- input
@@ -91,9 +140,14 @@ export class Fight {
     if (c) this.s.conn.send([attackRequest(c)]);
     else { this.view.setTarget(null); if (this.hud) this.hud.setTarget(null); }
   }
-  castKey(n) {
+  // a Skill key (or a phone's tap, `tap`): a line spell's key starts its aim (the strip; nothing sent yet), any other
+  // spell is cast at once as before; a phone's tap on a line spell casts it at once toward the target, else ahead
+  castKey(n, { tap = false } = {}) {
     const sp = this.bar.find((b) => b.key === n);
+    this.cancelAim();
     if (!sp || this.s.world.dead) return null;
+    if (stripOf(sp) && !(tap && TAP_CASTS)) return this.startAim(sp, n) ? "aim" : null;
+    if (stripOf(sp)) return this.tapCast(sp);
     const w = this.s.world, t = w.target != null ? w.creatures.get(w.target) : null;
     const req = castRequest(sp, { target: t && t.pos, cursor: this.cursor(), me: this.s.walker.predicted() });
     if (!req) return null;
@@ -102,6 +156,73 @@ export class Fight {
     this.cd.start(sp);
     this.cooling();
     return req;
+  }
+  // ---- aiming a line spell (world/aim.js)
+  // the desktop's own refusals before a line spell's strip: the mana (or health) it costs, its cooldown (the page's
+  // cooldown hint: the global one and the spell's group) -> true when it may go on; else its line shown
+  mayCast(sp) {
+    const no = payRefusal(sp.type, sp, this.s.world) || (this.cd.of(sp) ? "YouAreExhausted" : null);
+    if (no) this.toast(textsFor(this.lang)[no] || no);
+    return !no;
+  }
+  startAim(sp, key) {
+    if (!this.mayCast(sp)) return false;
+    if (!this.aim.start(sp, key)) return false;
+    this.aimAt = null;
+    this.followAim();
+    const step = () => {
+      if (!this.aim.on) return;
+      if (this.s.world.dead) { this.cancelAim(); return; }
+      this.followAim();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return true;
+  }
+  // the strip from the character toward the pointer's point on the plane under it (the last point kept while the pointer
+  // is off the world)
+  followAim() {
+    const me = this.s.walker.predicted();
+    if (!me || !this.aim.on) return;
+    const p = this.aimXY && this.view?.pickPlane ? this.view.pickPlane(this.aimXY[0], this.aimXY[1], me.y - PLANE_DOWN) : null;
+    if (p) this.aimAt = p;
+    if (this.aimAt) this.aimStrip.show(me, this.aimAt, this.aim.strip, me.y);
+  }
+  cancelAim() {
+    const was = this.aim.cancel();
+    this.aimStrip.hide();
+    this.aimAt = null;
+    return was;
+  }
+  // the aimed spell cast at a ground point: its record (CastAimingSpell), the cooldown hint
+  fireAim(sp, at) {
+    this.aimStrip.hide();
+    const me = this.s.walker.predicted();
+    if (!me || !at || this.s.world.dead) return null;
+    const pos = castPoint(at, me), req = castAimingSpell(sp.type, pos);
+    this.s.conn.send([req]);
+    this.lastCast = { type: sp.type, at: Date.now(), pos };
+    this.cd.start(sp);
+    this.cooling();
+    return req;
+  }
+  // a phone's tap on a line spell: cast at once toward the target, else straight ahead; the strip shown there briefly
+  tapCast(sp) {
+    const w = this.s.world, me = this.s.walker.predicted();
+    if (!me) return null;
+    if (!this.mayCast(sp)) return null;
+    const t = w.target != null ? w.creatures.get(w.target) : null;
+    const at = tapPoint(me, { target: t && t.pos, facing: facingFrom(this.view?.actorOf?.(w.meId)), strip: stripOf(sp) });
+    const req = this.fireAim(sp, at);
+    if (req) this.flash(sp, at);
+    return req;
+  }
+  flash(sp, at) {
+    const me = this.s.walker.predicted();
+    if (!me) return;
+    this.aimStrip.show(me, at, stripOf(sp), me.y);
+    clearTimeout(this._flashT);
+    this._flashT = setTimeout(() => { if (!this.aim.on) this.aimStrip.hide(); }, FLASH_S * 1000);
   }
   // the touch bar's cooldown shading, redrawn each frame while any button has one running
   cooling() {
@@ -201,6 +322,7 @@ export class Fight {
         if (rec.kind === MSG_NOT_ENOUGH_MANA) this.toast(this.T.noMana || "Mana insuficiente.");
         break;
       case "EnterGame":
+        this.cancelAim();
         this.barModel.load(rec.name || w.me.name || "?", w.spells);
         this.drawBar();
         break;

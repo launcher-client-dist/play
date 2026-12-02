@@ -17,6 +17,7 @@ export const OPTION_DEFAULTS = {
   neverAttackMoving: false,   // swings held while walking (told to the server)
   dontFollowOnAttack: false,  // an attack does not walk to its target
   autoPressLoot: false,       // a corpse's window takes its loot as it opens
+  smartcast: false,           // a line spell is cast when its key is let go (else by the left button)
   moveUpDrop: false,          // Move Up from the top bag drops the item at the feet (told to the server)
   invertScroll: false,        // the camera's drag turns the other way
   cameraSensitivity: 50,      // the camera's turn speed (0: the drag does not turn it)
@@ -132,12 +133,12 @@ export const ROWS = {
   ],
   game: [
     { id: "hideTips", text: "UIHideTips", skip: "the page shows none of the desktop's beginner tips" },
-    { id: "smartcast", text: "UIToggleSmartcast", skip: "the page has no spell aiming" },
+    toggle("smartcast", "UIToggleSmartcast", "smartcast", { needs: "mouse" }),   // (a line spell's key let go casts it; a phone has no keys)
     toggle("neverAttackMoving", "UINeverAttackMoving", "neverAttackMoving"),
     toggle("dontFollowOnAttack", "UINeverAttackFollow", "dontFollowOnAttack"),
     toggle("autoPressLoot", "UIAutoLootPress", "autoPressLoot", { needs: "loot" }),
     toggle("moveUpDrop", "UIMoveUpDrop", "moveUpDrop", { needs: "mouse" }),   // (Move Up is a mouse's Alt + click)
-    { id: "spellAim", text: "UIDisableSpellAim", skip: "the page has no spell aiming" },
+    { id: "spellAim", text: "UIDisableSpellAim", skip: "the page's spells aimed at a cell cast at once (no aiming of those yet); a line spell has no assist" },
   ],
   other: [
     toggle("invertScroll", "UIInvertCamera", "invertScroll", { needs: "mouse" }),

@@ -425,7 +425,7 @@ async function play(cfg, ch) {
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());
     bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners, grid, cellAt: planCellAt } });
-    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH });
+    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH, options });
     window.__og.fight = fight;
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
     // the Battle List (ui/battle.js): the creatures in reach, a click attacks; B opens it, Space attacks the next one
