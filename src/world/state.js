@@ -171,7 +171,8 @@ export class World {
     this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), ...creatureLook(this.creatureDefs, r.actorType),
       pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(), moveSpeed: r.moveSpeed,
       colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0, light: lightPair(r.light),
-      leftHand: r.leftHand | 0, rightHand: r.rightHand | 0, outfitFlags: r.outfitFlags | 0 });
+      leftHand: r.leftHand | 0, rightHand: r.rightHand | 0, outfitFlags: r.outfitFlags | 0,
+      template: this.npcDefs?.get(r.actorType)?.template });
   }
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, light: lightPair(r.light) }); }
   _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); }
@@ -206,7 +207,12 @@ export class World {
     const c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
     if (c) { c.dir = [r.dx, r.dz]; c.turn = { seq: (c.turn?.seq || 0) + 1, dir: [r.dx, r.dz] }; }   // (a turn in place: view/motion.js)
   }
-  _NpcDef(r) { (this.npcDefs ||= new Map()).set(r.actorType, r); }   // an NPC's suggestions and nodes, by actor type
+  // an NPC's suggestions and nodes, by actor type; its body is its template actor's (an NPC of the server's own, a type
+  // the game has no model for), on the creatures already here too
+  _NpcDef(r) {
+    (this.npcDefs ||= new Map()).set(r.actorType, r);
+    for (const c of this.creatures.values()) if (c.actorType === r.actorType) c.template = r.template;
+  }
   // one of the server's own creatures (creatureLook above); a creature already shown in that type takes it at once
   _CreatureDef(r) {
     (this.creatureDefs ||= new Map()).set(r.actorType, r);

@@ -574,7 +574,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // one of the server's own creatures (world/state.js creatureLook): its own file (its whole look, as the desktop builds it),
     // else its body actor's (its model child set to the creature's scale: creatureScale), else its rows actor's, as before
     for (const k of creatureKeys(e)) if (store.has(k)) return k;
-    return store.has(String(e.actorType)) ? String(e.actorType) : null;
+    // an NPC on a player's body (the server's own Bram: the Knight's, 11) has only the players' files: the male first
+    // outfit level, the type's own model on the desktop; one whose NpcDef names a template actor (a type the game has no
+    // model for) takes the template's body the same way, as the desktop builds it; both wear the NPC's own colours
+    for (const t of [e.actorType, e.template]) {
+      if (t == null) continue;
+      for (const k of [String(t), `${t}_0`]) if (store.has(k)) return k;
+    }
+    return null;
   }
   // a creature drawn from its body actor's file: the model child (the first node of that name, depth first, as the desktop
   // finds it) at the creature's own local scale; its own file has it already
@@ -668,7 +675,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     root.updateMatrixWorld(true);
     const bones = {}, v = new THREE.Vector3();
     root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
-    const rest = modelRest(bones, e.kind === "player" || e.kind === "me");
+    const rest = modelRest(bones, e.kind === "player" || e.kind === "me" || /_\d$/.test(key || ""));   // (a player body)
     // where the feet hang at rest, from the lowest foot, toe or root bone (world/lift.js: the exported creatures hang 0.75 low)
     let feet = Infinity;
     root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
