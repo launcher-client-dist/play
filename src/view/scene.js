@@ -357,27 +357,27 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // ---- the desktop's grass (view/grass.js), with the grass file: each chunk's blades grown on the page, in place of the
   // grass cards its full look came with (the full look's own material for their textures: the cut, the lights)
-  const grass = look.grass && shading ? createGrass(look.grass, (map, color, clip, tex) => {
-    const m = new THREE.MeshLambertMaterial({ map, color, vertexColors: true, side: THREE.DoubleSide, alphaTest: clip, clippingPlanes: clip });
+  const grass = look.grass && shading ? createGrass(look.grass, (map, color, alpha, tex) => {
+    const m = new THREE.MeshLambertMaterial({ map, color, vertexColors: true, side: THREE.DoubleSide, alphaTest: alpha, clippingPlanes: clip });
     return leveled(m, shadingOf(shading, tex), true);
   }, { thin: look.grassThin || 1 }) : null;
   let grassOn = true;   // (setGrass(false): the cards the full look came with, the before picture)
-  function growGrass(key, root) {
+  async function growGrass(key, root) {
     const cards = [];
     root.traverse((n) => { if (n.isMesh && n.userData.grassCard) cards.push(n); });
-    const g = grass.build(key);
+    const g = await grass.build(key).catch((e) => { console.warn("grass", key, e); return false; });   // (false: its textures did not come: the cards stay)
     if (g) {
       g.traverse((n) => {
         if (!n.isMesh) return;
         n.castShadow = false;   // (the desktop's blades cast none and take the shadows)
         n.receiveShadow = !!rdoc;
-        torches?.setPiece(n, "full", key, null);
+        torches?.setPiece(n, "full", key, n.userData.tex || null);
         objLit(n);
       });
       root.add(g);
     }
-    root.userData.grass = { blades: g, cards };
-    for (const n of cards) n.visible = !grassOn;
+    root.userData.grass = { blades: g || null, cards: g === false ? [] : cards };
+    if (g !== false) for (const n of cards) n.visible = !grassOn;
     if (g) g.visible = grassOn;
   }
   async function loadFull(key) {
@@ -411,7 +411,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       objLit(n);
       if (grass && shadingOf(shading, tex).kind === "grass") n.userData.grassCard = true;
     });
-    if (grass) growGrass(key, g.scene);
+    if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
@@ -1536,6 +1536,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setGrass(on) {
       grassOn = !!on;
       for (const o of fulls.values()) { const u = o && o.userData.grass; if (u) { if (u.blades) u.blades.visible = grassOn; for (const n of u.cards) n.visible = !grassOn; } }
+    },
+    grassShown() {   // (tests: the blade meshes and the replaced cards drawn now)
+      let blades = 0, cards = 0;
+      for (const o of fulls.values()) { const u = o && o.visible && o.userData.grass; if (u) { if (u.blades && u.blades.visible) blades += u.blades.children.length; cards += u.cards.filter((n) => n.visible).length; } }
+      return { blades, cards };
     },
     grassNow: () => (grass ? { on: grassOn, ...grass.stats, time: grass.uniforms.uGTime.value, wind: grass.uniforms.uGWind.value } : null),   // (tests)
     setWaterLook(on) {   // (tests: the desktop's water on, or the earlier still sheet: its cost and the before picture)

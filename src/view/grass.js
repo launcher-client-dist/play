@@ -7,30 +7,35 @@ import { chunkCells, cellBlades, bladeVerts, swayGlsl } from "./grassmath.js";
 import { texName } from "./levels.js";
 
 // doc: the grass file (assets-cache.js loadGrass: its JSON, "cells" the records, "base" the site's root)
-// make(map, color, clip, tex): the scene's material for a texture of the full look
+// make(map, color, alpha cut, tex): the scene's material for a texture of the full look
 // thin: 1 the desktop's 9 blades a cell; n: about one in n kept (a lighter device)
 export function createGrass(doc, make, { thin = 1 } = {}) {
   const U = { uGTime: { value: 0 }, uGWind: { value: 1 } };
   const glsl = swayGlsl(doc.wave), loader = new THREE.TextureLoader();
   const texs = new Map(), mats = new Map(), stats = { cells: 0, blades: 0, chunks: 0, thin };
+  // a texture of the site (nearest, as it is), loaded before its material is made (the level cut reads its size)
   function texture(path) {
     let t = texs.get(path);
     if (!t) {
-      t = loader.load(new URL(path, doc.base).href);
-      t.colorSpace = THREE.NoColorSpace;
-      t.magFilter = t.minFilter = THREE.NearestFilter;
-      t.generateMipmaps = false;
-      t.flipY = true;   // (the mesh's v = 0 is the image's bottom)
+      t = loader.loadAsync(new URL(path, doc.base).href).then((x) => {
+        x.colorSpace = THREE.NoColorSpace;
+        x.magFilter = x.minFilter = THREE.NearestFilter;
+        x.generateMipmaps = false;
+        x.flipY = true;   // (the mesh's v = 0 is the image's bottom)
+        x.needsUpdate = true;
+        return x;
+      });
       texs.set(path, t);
     }
     return t;
   }
-  function material(gi, mi) {
+  async function material(gi, mi) {
     const k = gi + "." + mi;
     let m = mats.get(k);
     if (m) return m;
-    const p = doc.groups[gi].mats[mi];
-    m = make(texture(p.tex), new THREE.Color(p.color[0], p.color[1], p.color[2]), p.clip, texName(p.tex));
+    const p = doc.groups[gi].mats[mi], map = await texture(p.tex);
+    if ((m = mats.get(k))) return m;
+    m = make(map, new THREE.Color(p.color[0], p.color[1], p.color[2]), p.clip, texName(p.tex));
     const own = { uGWave: { value: new THREE.Vector3(...p.wave) }, uGTint: { value: new THREE.Vector4(...p.tint) } };
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
     m.onBeforeCompile = (s, r) => {
@@ -47,7 +52,7 @@ export function createGrass(doc, make, { thin = 1 } = {}) {
     return m;
   }
   // one chunk's blades -> a group of meshes (one a material), or null when no grass grows there
-  function build(key) {
+  async function build(key) {
     const cells = chunkCells(doc, key);
     if (!cells.length) return null;
     const mesh = doc.mesh, nv = mesh.pos.length / 3, by = new Map();
@@ -84,9 +89,10 @@ export function createGrass(doc, make, { thin = 1 } = {}) {
       geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
       geo.setAttribute("aGTop", new THREE.BufferAttribute(top, 1));
       geo.setIndex(new THREE.BufferAttribute(idx, 1));
-      const m = new THREE.Mesh(geo, material(l.g, l.m));
+      const m = new THREE.Mesh(geo, await material(l.g, l.m));
       m.name = "grass";
       m.userData.grass = { blades: n };
+      m.userData.tex = texName(doc.groups[l.g].mats[l.m].tex);
       grp.add(m);
     }
     grp.userData.grass = { cells: cells.length, blades };
