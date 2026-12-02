@@ -860,8 +860,9 @@ async function play(cfg, ch) {
     view.focus(shownMe);
     view.setCut(cutAt(me));
     // (a roof marker over us decides the cut, as on the desktop: its level, or the open sky; none: a map cube over us)
-    const mark = view.roofCut ? view.roofCut(me) : null;
-    const covered = mark ? !mark.open : coveredAt(roofCubes(grid, me.x, me.z), me.y);
+    const overMe = roofCubes(grid, me.x, me.z);
+    const mark = view.roofCut ? view.roofCut(me, overMe) : null;
+    const covered = mark ? !mark.open : coveredAt(overMe, me.y);
     // under the open sky, every 0.1 s as the desktop: does something stand between the camera and us (the see-through)?
     if (covered) seeThrough.between = false;
     else if (now - seeThrough.at > 100) { seeThrough.at = now; seeThrough.between = gridBetween(me, view.eye(), (x, z) => roofCubes(grid, x, z)); }
@@ -1007,8 +1008,8 @@ async function viewer(cfg, q) {
   const tick = (now) => {
     view.focus(p);
     view.setCut(q.get("cut") === "off" ? 1000 : cutAt(p));
-    const mark = view.roofCut ? view.roofCut(p) : null;
-    view.setLevels(p.y, q.get("cut") !== "off" && (mark ? !mark.open : coveredAt(roofCubes(grid, p.x, p.z), p.y)), false, mark && !mark.open ? mark.hidden : null);
+    const overP = roofCubes(grid, p.x, p.z), mark = view.roofCut ? view.roofCut(p, overP) : null;
+    view.setLevels(p.y, q.get("cut") !== "off" && (mark ? !mark.open : coveredAt(overP, p.y)), false, mark && !mark.open ? mark.hidden : null);
     view.frame(Math.min(0.1, (now - last) / 1000));
     last = now;
     requestAnimationFrame(tick);

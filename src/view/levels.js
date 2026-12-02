@@ -53,17 +53,20 @@ export function cutColumns(cut) {
   return out;
 }
 // The level the desktop hides from, by the first roof marker straight over the character (its own cell up to `up` cells
-// over it): kind 0 hides from the marker's y + add[0] (rounded down), kind 1 from its y + add[1], kind 2 is passed (the
+// over it, nearer than any map cube): kind 0 hides from the marker's y + add[0] (rounded down), kind 1 from its y + add[1], kind 2 is passed (the
 // look goes on from `pass` over it), kind 3 leaves the sky open. -> {hidden} | {open: true} | null (no marker: the map
 // cube's own rule, levelsFor). So a high hall, its markers under its ceiling, keeps its tall walls drawn, where the
 // character's height + 17 would cut them.
-export function roofCut(pos, columns, rule = CUT_RULE) {
+// cubes: the column's map cubes ([{y}], or none known): a cube between the character and the marker is met first, and
+// the marker then decides nothing (the cube's own rule).
+export function roofCut(pos, columns, rule = CUT_RULE, cubes = null) {
   const col = columns && columns.get(`${roundToInt(pos.x)},${roundToInt(pos.z)}`);
   if (!col || !Number.isFinite(pos.y)) return null;
   let y = pos.y;
   for (let pass = 0; pass < 8; pass++) {
     const lo = roundToInt(y), m = col.find(([h]) => h >= lo && h <= lo + rule.up);
     if (!m) return null;
+    if (cubes && cubes.some((c) => c.y > pos.y + 0.5 && c.y < m[0])) return null;
     if (m[1] === 2) { y = m[0] + rule.pass; continue; }
     if (m[1] === 3) return { open: true };
     return { hidden: Math.floor(m[0] + rule.add[m[1]]) };

@@ -1554,7 +1554,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
     setLevels(standY, covered, between = false, markHidden = null) { Object.assign(lvTarget, levelsFor(standY, covered, between, markHidden)); },
     // the roof marker over a place (view/levels.js roofCut; null: none, or a render file without the markers)
-    roofCut: (pos) => (cutCols ? roofCut(pos, cutCols, rdoc.cut.rule) : null),   // (the light: the cave count, frame())
+    roofCut: (pos, cubes = null) => (cutCols ? roofCut(pos, cutCols, rdoc.cut.rule, cubes) : null),   // (the light: the cave count, frame())
     eye: () => ({ x: camera.position.x, y: camera.position.y, z: -camera.position.z }),   // the camera's place, game axes
     setSolid(cellAt) { solid.cellAt = cellAt; },   // the map's cells (x, z) -> {cubes}: the water's foam reads its solid cubes
     // (tests: the desktop's grass on, or the cards the full look came with: the before picture and the cost)
