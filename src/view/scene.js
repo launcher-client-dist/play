@@ -6,6 +6,7 @@ import { parseGlb } from "../vendor/glb.js";
 import { KINDS, K } from "../vendor/cdata.js";
 import { unpack } from "../world/grid.js";
 import { glbJson } from "../world/assets-cache.js";
+import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
 import { creatureKeys } from "../world/state.js";
@@ -316,6 +317,101 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const src = ti != null ? j.textures?.[ti]?.source : null;
     return src != null ? texName(j.images?.[src]?.uri) : null;
   }
+  // ---- the chests' lids (world/lids.js): a chunk's merged mesh has its props without their lids; each lid is its own model
+  // (the assets site's lids file), set on its prop's place in the chunk and swung about its pivot when the chest opens
+  const lidDoc = look.lids || null;
+  const lidRows = lidDoc ? lidsByChunk(lidDoc) : new Map();
+  const lidProtos = new Map();      // prefab index -> Promise of {meshes: [{geo, mat, tex}]} or null
+  const lidDrawn = new Map();       // row index -> {group, info, key}: the lids drawn now
+  const lidSwing = new Map();       // row index -> seconds since its chest's effect
+  const lidStay = new Set();        // the rows whose lid stays open after this swing (a quest chest's first open)
+  let lidTick = 0;                  // (counts the frames a lid moved: the tests' proof)
+  async function lidProto(i) {
+    if (!lidProtos.has(i)) lidProtos.set(i, (async () => {
+      const info = Object.values(lidDoc.prefabs)[i];
+      if (!info) return null;
+      const url = new URL(`${info.glb}.glb.gz`, lidDoc.base).href;
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      const g = await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+      const meshes = [];
+      g.scene.updateMatrixWorld(true);
+      // (the file's positions are quantized: each mesh node carries the scale and offset that undo it)
+      g.scene.traverse((n) => { if (n.isMesh) meshes.push({ geo: n.geometry, src: n.material, tex: texOf(g, n.material), matrix: n.matrixWorld.clone() }); });
+      return { meshes, info };
+    })().catch((e) => { console.warn("lid", i, e); return null; }));
+    return lidProtos.get(i);
+  }
+  async function addLids(key, root) {
+    const rows = lidRows.get(key);
+    const baked = [];   // (the chunk file's own shut lids: dropped when the lids file's models are drawn in their place)
+    root.traverse((n) => { if (n.isMesh && n.material?.userData?.lid) baked.push(n); });
+    if (!rows || !baked.length) return;
+    // (every model first: one that does not come leaves the chunk's own shut lids as they are)
+    const protos = await Promise.all(rows.map((i) => lidProto(lidDoc.instances[i][0])));
+    if (protos.some((p) => !p)) return;
+    for (const n of baked) { n.parent.remove(n); n.geometry.dispose(); }
+    rows.forEach((i, k) => {
+      const row = lidDoc.instances[i], proto = protos[k];
+      const holder = new THREE.Group();
+      holder.position.set(row[1], row[2], row[3]);
+      holder.rotation.set((row[4] * Math.PI) / 180, (row[5] * Math.PI) / 180, (row[6] * Math.PI) / 180, "YXZ");
+      const lid = new THREE.Group();
+      lid.matrixAutoUpdate = false;
+      for (const m of proto.meshes) {
+        const n = new THREE.Mesh(m.geo.clone(), fullMaterial(m.src, !!m.geo.attributes.color, m.tex));
+        n.matrixAutoUpdate = false;
+        n.matrix.copy(m.matrix);
+        n.userData.tex = m.tex;
+        n.castShadow = !!rdoc && !noCast.has(m.tex);
+        n.receiveShadow = !!rdoc;
+        torches?.setPiece(n, "full", key, m.tex);
+        objLit(n);
+        lid.add(n);
+      }
+      holder.add(lid);
+      root.add(holder);
+      lidDrawn.set(i, { group: lid, holder, info: proto.info, key });
+    });
+  }
+  function dropLids(key) {
+    for (const [i, d] of lidDrawn) if (d.key === key) { lidDrawn.delete(i); lidSwing.delete(i); lidStay.delete(i); }
+  }
+  // the row of the lid at an effect's place
+  function lidRowAt2(pos) {
+    if (!lidDoc || !pos) return -1;
+    return lidRowAt(lidDoc, lidRows.get(lidChunkKey(pos.x, pos.z)), pos);
+  }
+  function lidNow(i) {   // a lid at its pose now: its swing's angle, or shut
+    const d = lidDrawn.get(i);
+    if (!d) return;
+    const t = lidSwing.get(i);
+    const a = t == null ? { angle: 0, done: true } : lidAngle(d.info.deg, t, lidStay.has(i));
+    d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle));
+    d.group.matrixWorldNeedsUpdate = true;
+    d.angle = a.angle;
+    if (a.done) lidSwing.delete(i);
+  }
+  function openLid(pos, o = {}) {   // the server said the chest at `pos` opened (o.stay: it stays open)
+    const i = lidRowAt2(pos);
+    if (i < 0 || !lidDrawn.has(i)) return false;
+    if (o.stay) lidStay.add(i); else lidStay.delete(i);
+    lidSwing.set(i, 0);
+    lidNow(i);
+    return true;
+  }
+  function tickLids(dt) {
+    for (const i of [...lidSwing.keys()]) { lidSwing.set(i, lidSwing.get(i) + dt); lidNow(i); lidTick++; }
+  }
+  // the lid at an effect's place for the sound's side: {open, close} sound ids (a lid of an older chunk file counts too)
+  function lidInfoAt(pos) {
+    const i = lidRowAt2(pos);
+    if (i < 0) return null;
+    const info = Object.values(lidDoc.prefabs)[lidDoc.instances[i][0]];
+    return info ? { open: info.open, close: info.close, row: i } : null;
+  }
   // The game's hole through a tree crown in front of its character (MeshHider; ogsdk.render's HOLE_R): a crown's pixels
   // nearer the camera than the character, within the radius of the character's point on the screen, are not drawn
   // (the outer 15% dithered). One set of uniforms for every crown, set each frame.
@@ -406,7 +502,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         n.material = torchy(waterMaterial(wp, plain.map, rdoc.base, wU));
         n.userData.water = { look: n.material, plain };
         if (!waterLook) n.material = plain;
-      } else n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex);
+      } else { const lidPart = n.material.name === "lid"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; }
       if (crown) crowns.push(n);
       // (the desktop's casters: every texture whose shader has a caster pass and whose renderers cast; the water never;
       // the grass cards are the page's stand-ins for the desktop's grass, which it grows itself: they cast none)
@@ -418,6 +514,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       objLit(n);
       if (grass && grass.cardTex.has(tex)) n.userData.grassCard = true;   // (a blade texture: only the cards use them, never a prop)
     });
+    if (lidDoc) await addLids(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
     lookStats.loaded++;
@@ -532,6 +629,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   function dropChunk(ch) {
     torches?.dropChunk(ch.key);
+    dropLids(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
   }
@@ -1145,6 +1243,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function frame(dt) {
     lightNow.dt = dt;
     grass?.tick(dt);
+    if (lidSwing.size) tickLids(dt);
     if ((caveClock -= dt) <= 0) {
       caveClock = 0.1;
       sunState.count = caveCount(S, darkCols, undefined, caveRule);
@@ -1542,7 +1641,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   return {
     S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    // (the tests' look at the lids: how many are drawn, which swing now and how far)
+    // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
+    lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },
+    lidState: () => ({ drawn: lidDrawn.size, ticks: lidTick, open: [...lidDrawn].filter(([, d]) => d.angle > 0).map(([i, d]) => ({ row: i, angle: d.angle })), swinging: [...lidSwing].map(([i, t]) => ({ row: i, t, angle: lidDrawn.get(i)?.angle ?? 0, deg: lidDrawn.get(i)?.info.deg ?? 0 })) }),
     // (a drawn body's own place, view.shown(id): the camera keeps on it as each frame moves it)
     focus(p) { S.x = p.x; S.y = p.y - STAND; S.z = p.z; followed = [...ents.values()].some((it) => it.shown === p) ? p : null; },
     // an object of the page's own in the world, in game axes (x east, y up, z north): fishing's rings, line and bobber

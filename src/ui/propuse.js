@@ -111,7 +111,11 @@ export class PropUse {
     const w = this.s.world.windows;
     switch (prop.kind) {
       case "door": return doorRequest(prop.door, prop.cell, me, w);
-      case "chest": return chestRequest(prop.chest, w);
+      case "chest": {   // (the chest pressed last: whether it was a quest chest the player did not hold yet, for its lid: world/lids.js stayOpen)
+        const [x, y, z, , tag] = prop.chest, world = this.s.world;
+        world.lastChest = { x, y: y - 0.5, z, tag: tag || 0, held: !!tag && !!world.quests?.has(tag) };
+        return chestRequest(prop.chest, w);
+      }
       case "link": return linkRequest(prop.link, w);
       default: return ladderRequest(prop.ladder, prop.end, w);
     }

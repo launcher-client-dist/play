@@ -4,6 +4,7 @@
 // ground, world/aim.js's rule). world/fight.js holds the rules; this file the DOM.
 // The hotbar's nine slots are the player's own (world/spells.js's SpellBar, kept per character); ui/spells.js's window
 // fills them (it sets onSlot / onSlotHover and `assigning` while it is open).
+import { stayOpen } from "../world/lids.js";
 import { ANIM, CLIP_OF, DAMAGE_OUTLINE, HEAL_RGB, QUIET_EFFECTS, attackRequest, castRequest, healOf, hitView,
   ATTACK_ANSWER_MS, MSG_NOT_IN_PZ, CORPSE_MS, CORPSE_CELLS, Cooldowns } from "../world/fight.js";
 import { LONG_MS } from "./touchwalk.js";
@@ -281,6 +282,7 @@ export class Fight {
           const at = rec.actorId && (w.creatures.get(rec.actorId)?.pos || (rec.actorId === w.meId ? w.pos : null));
           v.flash(at || rec.pos, effectColor(rec.effectType), rec.actorId ? 1.2 : 0.9);
         }
+        if (rec.effectType === 102 && !rec.actorId) v.openLid?.(rec.pos, { stay: stayOpen(w.lastChest, rec.pos) });   // a chest opens: its lid swings (world/lids.js)
         if (rec.effectType === 151 && rec.actorId === w.meId) this.cd.clear();   // a refused cast's refund: nothing is cooling
         break;
       case "CreatureThrowProjectile": {

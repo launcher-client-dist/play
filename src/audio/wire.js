@@ -23,7 +23,7 @@ export function wireSound(world, options, o = {}) {
     const clips = new ClipCache(table.base, { decode: (ab) => ctx.decodeAudioData(ab), fxBase: table.fxBase });
     st.clips = clips;
     st.player = new SoundPlayer(ctx, table, clips, { listener: o.listener, volume, underground: () => !!st.underground });
-    st.triggers = new SoundTriggers(world, table);
+    st.triggers = new SoundTriggers(world, table, { lidAt: (p) => o.lidAt?.(p) || null });
     st.triggers.sight = st.sight || null;
     if (table.music) { st.music = wireMusic(st, world, options, { phone: o.phone }); if (st.hooks) st.music.attach(st.hooks); }
     for (const r of st.queued.splice(0)) onRecord(r);   // (the records that came before the table: their state only)

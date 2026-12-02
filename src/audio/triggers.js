@@ -25,6 +25,7 @@
 // - Message: the message's own sound, not placed (world/messages.data.js: a found chest, a refusal, a locked door).
 
 import { MSG_SHOW } from "../world/messages.data.js";
+import { stayOpen, STAY_SOUND } from "../world/lids.js";
 export const ANIM_NAMES = { 10: "Attack", 11: "Special", 12: "Special", 13: "Damage", 14: "Attack", 19: "Block", 21: "Dash" };
 // the animation each record sets (its own name: a spell is "Spell", a dig "Dig")
 export const ANIM_SET = { 10: "Attack", 11: "Special", 12: "Spell", 13: "Damage", 14: "Dig", 15: "Run", 19: "Block", 20: "Action", 21: "Dash" };
@@ -62,6 +63,7 @@ export class SoundTriggers {
   constructor(world, manifest, o = {}) {
     Object.assign(this, { world, manifest });
     this.random = o.random || Math.random;
+    this.lidAt = o.lidAt || null;     // (pos) -> the lid there ({close: its sound id}) or null: its close sound comes when it lands
     this.now = o.now || (() => performance.now());
     this.state = new Map();           // id -> {anim, holdEnd, busyEnd, walkEnd (ms)}: the animation it is in
     this.died = new Set();            // ids whose death was heard
@@ -117,6 +119,11 @@ export class SoundTriggers {
           if (w && (this.hidden(w) || rec.effectType === EXPIRE_EFFECT)) break;
         } else if (this.effectHidden(rec.pos)) break;
         at(M.effects?.[rec.effectType], rec.pos);
+        if (rec.effectType === 102 && this.lidAt) {   // a chest's lid swings shut again and its prop's close sound plays as it lands
+          const lid = this.lidAt(rec.pos);
+          if (lid && stayOpen(this.world?.lastChest, rec.pos)) at(STAY_SOUND, rec.pos, { delay: 0.5 });   // a first open of a quest chest: it stays open
+          else if (lid?.close) at(lid.close, rec.pos, { delay: 0.7 });
+        }
         break;
       }
       case "CreatureAnimation": {

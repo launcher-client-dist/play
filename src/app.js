@@ -12,7 +12,7 @@ import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
 import { createView, STAND } from "./view/scene.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender, loadGrass } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender, loadGrass, loadLids } from "./world/assets-cache.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { loadUi } from "./ui/font.js";
@@ -359,8 +359,9 @@ async function play(cfg, ch) {
   s.world.on((rec) => market.onRecord(rec));
   // the sound effects (audio/wire.js): from the first record too (the creatures in view come right after the login)
   window.__og_sound?.close?.();   // (a second try at entering: one audio per page)
+  let lidView = null;   // (the view, once it is made: a chest's lid and its close sound)
   window.__og_sound = wireSound(s.world, options, { assetsBase: cfg.assetsBase, listener: () => s.walker?.predicted?.() ?? s.world.pos,
-    muted: (id) => mutes.speaker(s.world, id), phone: PHONE });
+    muted: (id) => mutes.speaker(s.world, id), phone: PHONE, lidAt: (p) => lidView?.lidAt?.(p) });
   s.onUpdate = updateBanner;
   const entered = await s.enter(ch);
   window.__og_login_music?.close();   // (the world's music from here)
@@ -372,6 +373,7 @@ async function play(cfg, ch) {
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
   const { view, grid, stream, cutAt, store, assetsBase, look } = await worldView(cfg, root);
+  lidView = view;
   portrait(root, view);
   // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
   // gate opened, a wall raised: world/livewalls.js)
@@ -904,15 +906,16 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, actors, shading, renderDoc, grassDoc] = await Promise.all([open("full"), open("actors"),
+  const [store, actors, shading, renderDoc, grassDoc, lidsDoc] = await Promise.all([open("full"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
-    loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; })]);
+    loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; }),
+    loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; })]);
   const grid = await new Grid(mapBase.href).init();
   try { localStorage.removeItem("og.look"); } catch { /* no storage */ }   // (the old look switch's saved choice)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
-  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, grass: grassDoc };
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, grass: grassDoc, lids: lidsDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
