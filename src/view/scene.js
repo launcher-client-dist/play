@@ -14,6 +14,7 @@ import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } 
 import { lightTarget, sunTravel, easeColors, pageScale } from "./light.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
 import { createTorches, torchLit } from "./torches.js";
+import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
 import { yawFor, turnToward, wantedFacing, smoothSpeed, TURN_RATE, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
@@ -608,6 +609,17 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         out.aoMap = m.aoMap;
         const saved = m.userData?.tint || [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]];
         tints.push(tinted(out, saved.map((c, i) => (e.colors && e.colors.length === 5 ? e.colors[i] : c))));
+      }
+      // its glow (view/glow.js): the file's glow map and tint, added whatever the light
+      const glow = glowOf(m);
+      if (glow) {
+        glow.map.colorSpace = THREE.NoColorSpace; glow.map.magFilter = glow.map.minFilter = THREE.NearestFilter; glow.map.generateMipmaps = false;
+        out.emissiveMap = glow.map;
+        out.emissive.setRGB(0, 0, 0);
+        const uGlow = { value: new THREE.Vector3(...glow.tint) }, prev = out.onBeforeCompile, key = out.customProgramCacheKey;
+        out.onBeforeCompile = (sh, r) => { if (prev) prev.call(out, sh, r); glowShader(sh, uGlow); };
+        out.customProgramCacheKey = () => `${key ? key.call(out) : ""}|${GLOW_KEY}`;
+        out.userData.glow = glow.tint;
       }
       n.material = torchy(out);
       n.castShadow = n.receiveShadow = !!rdoc;   // (the desktop's bodies cast and take shadows)
