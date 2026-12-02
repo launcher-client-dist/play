@@ -306,11 +306,30 @@ img, canvas { image-rendering: pixelated; }
 .banner .og-btn { min-height: calc(12 * var(--px)); }
 
 .banner.net { background: rgba(22, 34, 50, 0.92); border-color: var(--link); top: 64px; }   /* (the reconnect's banner: blue, not the reload's red) */
-/* "Conexão instável" (net/unstable.js): the desktop's banner, one line on a dark amber box (a lighter cousin of the
-   reconnect's); it covers nothing and takes no click */
-.banner.unstable { top: 64px; padding: 4px 14px; gap: 0; pointer-events: none; background: rgba(31, 20, 5, 0.8); border: 0;
-  box-shadow: none; color: rgb(255, 224, 153); }
-@media (max-width: 520px) { .banner.unstable { left: 8px; transform: none; max-width: calc(100% - 150px); } }   /* (a phone upright: the minimap holds the top right) */
+/* the connection's icon (net/unstable.js connState), under the top bar's left end: three bars, by state: good 3 green,
+   slow 2 amber, unstable 1 red, none yet grey. Its words (the round trip and "Conexão estável / lenta / instável") show on
+   hover, on keyboard focus, on a tap (3 s), and by themselves while the connection is unstable (the desktop's line, with
+   "seguro" on the server's protected hold). */
+.conn { position: absolute; left: 0; top: calc(100% + 6px); order: 99; width: 22px; height: 18px; padding: 2px; border: 0; background: none;
+  cursor: default; -webkit-tap-highlight-color: transparent; }
+.conn-bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; filter: drop-shadow(0 0 1px var(--outline)) drop-shadow(0 1px 0 var(--outline)); }
+.conn-bars i { display: block; width: 4px; background: var(--ink-faint); }
+.conn-bars i:nth-child(1) { height: 6px; } .conn-bars i:nth-child(2) { height: 10px; } .conn-bars i:nth-child(3) { height: 14px; }
+.conn[data-state="good"] .conn-bars i { background: var(--ok); }
+.conn[data-state="slow"] .conn-bars i:nth-child(-n+2) { background: var(--gold); }
+.conn[data-state="unstable"] .conn-bars i:nth-child(1) { background: var(--danger); }
+.conn-tip { display: none; position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; white-space: nowrap; pointer-events: none;
+  padding: 3px 7px; font: var(--fs)/1 var(--font-long); color: var(--ink); background: rgba(20, 19, 18, 0.92);
+  border: 1px solid var(--edge-dark); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.conn[data-state="unstable"] .conn-tip { color: rgb(255, 224, 153); }
+.conn.open .conn-tip, .conn:focus-visible .conn-tip { display: block; }
+@media (hover: hover) { .conn:hover .conn-tip { display: block; } }
+/* (a phone: the picked creature's box or the open chat sits under the top bar: the icon ends the bar's last row, its
+   words under the bar's left end) */
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  .conn { position: static; align-self: center; }
+  .conn-tip { top: calc(100% + 4px); max-width: calc(100vw - 20px); white-space: normal; }
+}
 
 /* the inventory (ui/inventory.js): the HUD's bag button, the paper doll, the stats line, the bag windows, a drag */
 .inv-button { width: 44px; height: 44px; padding: 0; background-color: transparent; display: grid; place-items: center; }

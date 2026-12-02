@@ -1,7 +1,7 @@
 // The page: the runtime config, the login, the world. Goal 1: show the world, walk and see.
 import { GameSession, gameLang } from "./client.js";
 import { Reconnector } from "./net/reconnect.js";
-import { unstableWords } from "./net/unstable.js";
+import { connState, connWords } from "./net/unstable.js";
 import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
 import { checkSignup } from "./net/signup.js";
@@ -94,7 +94,7 @@ const T = {
     connecting: "Conectando…", entering: "Entrando no mundo…", noConfig: "Em breve no navegador.",
     choose: "Escolha o personagem", leave: "Sair",
     ended: "Desconectado", again: "Entrar de novo", reconnecting: "Conexão perdida. Reconectando…", nextIn: "próxima tentativa em",
-    unstable: "Conexão instável", safe: "seguro",
+    unstable: "Conexão instável", safe: "seguro", connGood: "Conexão estável", connSlow: "Conexão lenta", connNone: "Medindo a conexão…",
     back: "Reconectado.", gaveUp: "Não foi possível reconectar.", tryAgain: "Tentar de novo", lookLight: "Visual leve", lookFull: "Visual completo", loading: "Carregando o mapa…", noRoute: "Sem caminho até lá",
     level: "Nv", floor: "Andar", surface: "Superfície", chatHint: "Enter: falar · #y gritar · *nome* privado",
     noMana: "Mana insuficiente.", notInPz: "Não é possível atacar aqui.",
@@ -107,7 +107,7 @@ const T = {
     connecting: "Connecting…", entering: "Entering the world…", noConfig: "Coming soon to the browser.",
     choose: "Choose a character", leave: "Leave",
     ended: "Disconnected", again: "Enter again", reconnecting: "Connection lost. Reconnecting…", nextIn: "next try in",
-    unstable: "Unstable connection", safe: "safe",
+    unstable: "Unstable connection", safe: "safe", connGood: "Stable connection", connSlow: "Slow connection", connNone: "Measuring the connection…",
     back: "Reconnected.", gaveUp: "Could not reconnect.", tryAgain: "Try again", lookLight: "Light look", lookFull: "Full look", loading: "Loading the map…", noRoute: "No way there",
     level: "Lv", floor: "Floor", surface: "Surface", chatHint: "Enter: say · #y yell · *name* private",
     noMana: "Not enough mana.", notInPz: "You cannot attack here.",
@@ -120,7 +120,7 @@ const T = {
     connecting: "Conectando…", entering: "Entrando al mundo…", noConfig: "Pronto en el navegador.",
     choose: "Elige el personaje", leave: "Salir",
     ended: "Desconectado", again: "Entrar de nuevo", reconnecting: "Conexión perdida. Reconectando…", nextIn: "próximo intento en",
-    unstable: "Conexión inestable", safe: "seguro",
+    unstable: "Conexión inestable", safe: "seguro", connGood: "Conexión estable", connSlow: "Conexión lenta", connNone: "Midiendo la conexión…",
     back: "Reconectado.", gaveUp: "No se pudo reconectar.", tryAgain: "Intentar de nuevo", lookLight: "Aspecto ligero", lookFull: "Aspecto completo", loading: "Cargando el mapa…", noRoute: "No hay camino hasta allí",
     level: "Nv.", floor: "Piso", surface: "Superficie", chatHint: "Enter: hablar · #y gritar · *nombre* privado",
     noMana: "Maná insuficiente.", notInPz: "No puedes atacar aquí.",
@@ -718,21 +718,35 @@ async function play(cfg, ch) {
     };
   };
   watchEnd();
-  // "Conexão instável" (net/unstable.js): the server's hold notice or the page's own signs (late step answers, unsent
-  // bytes piling up); a light banner that covers nothing and takes no click. "seguro" only on the server's protected
-  // hold. The reconnect's banner, while it shows, says more: this one waits.
-  const unstableBanner = $("#unstable");
-  let unstableKey = "";
+  // The connection's icon under the top bar (net/unstable.js connState): green, amber or red bars by the link's state
+  // (the round trip; the server's hold notice or the page's own signs: late step answers, unsent bytes piling up). Its
+  // words show on hover, focus or a tap, and by themselves while unstable ("Conexão instável", with "seguro" only on the
+  // server's protected hold); players read plain words, which sign it was only in a debug look. While the reconnect's
+  // banner shows, that one says more: the icon goes grey.
+  const connIcon = $("#conn"), connTip = connIcon.querySelector(".conn-tip");
+  let connKey = "", connTap = 0;
+  connIcon.addEventListener("click", () => {
+    clearTimeout(connTap);
+    if (connIcon.classList.toggle("tapped")) connTap = setTimeout(() => { connIcon.classList.remove("tapped"); connKey = ""; }, 3000);
+    connKey = "";
+  });
   const drawUnstable = (now) => {
-    const v = s.unstableView(now);
-    const w = back.state === "up" ? unstableWords(v, T) : null;
-    const key = w || "";
-    window.__og_unstable = { ...v, shown: !!w };
-    if (key === unstableKey) return;
-    unstableKey = key;
-    if (w) unstableBanner.replaceChildren(h("span", {}, w));
-    unstableBanner.hidden = !w;
-    console.log(w ? `unstable banner: ${key} (${v.source})` : "unstable banner: gone");
+    const v = s.unstableView(now), up = back.state === "up";
+    const rtt = s.conn && !s.conn.closed ? s.conn.rtt : null;
+    const state = connState(v, rtt, up);
+    const words = up ? connWords(state, v, rtt, T) : T.reconnecting;
+    const dbgWords = debug && v.show ? ` · ${v.source}${s.unstable.why && v.source === "page" ? `: ${s.unstable.why}` : ""}` : "";
+    const open = state === "unstable" || connIcon.classList.contains("tapped");
+    window.__og_unstable = { ...v, shown: state === "unstable" };
+    window.__og_conn = { state, rtt, words, open };
+    const key = `${state}|${words}${dbgWords}|${open}`;
+    if (key === connKey) return;
+    if (state !== connIcon.dataset.state) console.log(state === "unstable" ? `unstable banner: ${words} (${v.source})` : connIcon.dataset.state === "unstable" ? "unstable banner: gone" : `connection: ${state}`);
+    connKey = key;
+    connIcon.dataset.state = state;
+    connIcon.classList.toggle("open", open);
+    connIcon.setAttribute("aria-label", words);
+    connTip.textContent = words + dbgWords;
   };
   // back into view, or online again: check the link at once (a hidden or frozen tab may have lost it silently)
   const checkLink = (why) => {

@@ -70,3 +70,24 @@ export class UnstableWatch {
 // the banner's line, as the desktop writes it: "Conexão instável", or "Conexão instável - seguro" on the server's protected
 // hold; words: {unstable, safe}. null: nothing shown
 export const unstableWords = (v, words) => (v.show ? (v.safe ? `${words.unstable} - ${words.safe}` : words.unstable) : null);
+
+// The connection's icon (under the top bar): its state from the banner's view and the last round trip (ms; null: none
+// measured yet). The link down (a reconnect running): "none", as before the first measure.
+//   "unstable": the banner's view shows (the server's hold or the page's own signs); "slow": a round trip of SLOW_MS or
+//   more; "good": under it; "none": nothing measured yet
+export const SLOW_MS = 250;
+export function connState(v, rtt, up = true) {
+  if (!up) return "none";
+  if (v && v.show) return "unstable";
+  if (rtt == null || !Number.isFinite(rtt)) return "none";
+  return rtt >= SLOW_MS ? "slow" : "good";
+}
+// the icon's words, plain: "<N> ms · Conexão estável" (no number before the first measure); unstable: the desktop's
+// line (unstableWords), after the number when there is one; words: {unstable, safe, connGood, connSlow, connNone}
+export function connWords(state, v, rtt, words) {
+  const ms = rtt != null && Number.isFinite(rtt) ? `${Math.round(rtt)} ms · ` : "";
+  if (state === "unstable") return ms + unstableWords(v, words);
+  if (state === "slow") return ms + words.connSlow;
+  if (state === "good") return ms + words.connGood;
+  return words.connNone;
+}
