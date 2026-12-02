@@ -47,6 +47,7 @@ import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { DeskCam } from "./ui/deskcam.js";
 import { BigMap } from "./ui/bigmap.js";
+import { openMap2 } from "./view/map2gl.js";
 import { openPlayerMenu, hasPlayerMenu, onPlayerMenu } from "./ui/playermenu.js";
 import { DepotUse } from "./ui/depotuse.js";
 import { MarketWindow } from "./ui/market.js";
@@ -443,7 +444,10 @@ async function play(cfg, ch) {
     chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk });
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());
-    bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners, grid, cellAt: planCellAt } });
+    bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners, grid, cellAt: planCellAt },
+      cam: { S: view.S, desk: () => window.__og.deskCam } });
+    // the map's cubes (the assets site's cells; none there or no WebGL: the flat map stays), for the big map and the minimap
+    openMap2(assetsBase, { slow: slowDevice() }).then((r) => { if (r) { window.__og.map2 = r; bigMap.setMap2(r); gameHud.setMap2?.(r); } });
     fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH, options });
     window.__og.fight = fight;
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
@@ -862,7 +866,7 @@ async function play(cfg, ch) {
     if (!bigMap?.open && (!optUi || optUi.frame(now))) { view.frame(Math.min(0.25, frameDt)); frameDt = 0; }   // (the big map open: the world is not drawn under it, as the desktop's cameras stop)
     const where = `${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)}${s.conn.rtt != null ? `  ·  ${Math.round(s.conn.rtt)} ms` : ""}`;
     if (gameHud) {
-      gameHud.update(w, me, { covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me") });
+      gameHud.update(w, me, { covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, face: bigMap?.face ?? 0, bigOpen: !!bigMap?.open });
       if (gameHud.targetId == null && (!fight || fight.picked == null)) view.setTarget(null);
       if (debug) dbg.textContent = where;
     } else {

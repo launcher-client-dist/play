@@ -2025,3 +2025,7 @@ html.touch .stick.on { opacity: 1; }
 .close-warn[hidden] { display: none; }
 @media (min-width: 521px) and (max-width: 1000px) and (min-height: 501px) { .close-warn { top: 270px; } }   /* (a tablet: under the minimap and the menu rows) */
 @media (max-width: 520px) { .close-warn { left: 14px; top: auto; bottom: calc(240px + var(--conds-h)); transform: none; max-width: calc(100vw - 28px - var(--side-r, 94px)); text-align: left; } }
+/* the big map's settings the cube map adds (Sync Rotation, Map Icon Scale) */
+.bigmap-opt-scale { cursor: default; }
+.bigmap-scale-text { flex: 1; }
+.bigmap-scale-btn { min-width: 26px; padding: 0 6px; }

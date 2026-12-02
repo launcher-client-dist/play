@@ -1,6 +1,7 @@
 // The big map (the desktop's Overworld map): the top bar's Overworld button and M open and close it, Escape closes it.
-// As the desktop's, it fills the window: the map site's tiles (the game's minimap colours) of the chunks this browser has
-// discovered, black elsewhere; the region's name over it, the compass, the level ("Level:" and its bar; Ctrl or Shift and
+// As the desktop's, it fills the window: the map's cells as coloured cubes (world/map2.js, drawn by view/map2gl.js; the
+// camera turns with the game's and tilts with the zoom; right-drag turns it, two fingers twist it) of the chunks this
+// browser has discovered, black elsewhere (an assets site without the cells, or no WebGL: the map site's flat tiles); the region's name over it, the compass, the level ("Level:" and its bar; Ctrl or Shift and
 // the wheel step it), the cell under the pointer ("World Position:"), the player's arrow turned to where they face, the
 // creatures around as the minimap shows them, and the character's map notes (each symbol with its title). The wheel
 // zooms, a drag pans (Ctrl and the arrows too; Space centres it again), a click walks there (world/bigmap.js's long
@@ -10,6 +11,8 @@
 
 import * as B from "../world/bigmap.js";
 import { BIGMAP } from "../world/bigmap.data.js";
+import * as M from "../world/map2.js";
+import { portraitRect } from "./portrait.js";
 import { tileOf } from "./hud.js";
 import { layerNear } from "../world/path.js";
 import { chunkOf, chunkKey } from "../vendor/cdata.js";
@@ -22,6 +25,10 @@ const LONG_PRESS_MS = 550;
 const DRAG_PX = 4;
 const LABEL_MAX = 14;   // a note's label past this many letters ends in "..." until the pointer is over it
 const OPTS_KEY = "og.bigmap.opts";
+const TWIST_DEG = 8, PINCH_PART = 0.06;   // two fingers: a twist under this many degrees or a spread change under this share does nothing yet
+// the desktop's own texts for the two settings the cube map adds
+const WORDS2 = { en: { sync: "Sync Rotation:", scale: "Map Icon Scale: {0}" }, pt: { sync: "Sincronizar Rotação:", scale: "Escala de Ícone do Mapa: {0}" },
+  es: { sync: "Sincronizar Giro:", scale: "Escala de Íconos: {0}" } };
 const sheet = (url) => { const i = new Image(); i.src = url; return i; };
 const ATLAS_W = Math.max(...BIGMAP.symbols.rects.map((r) => r[0] + r[2]));
 // a symbol's picture at 2x as a DOM element (the list's rows, the New Notation window's grid)
@@ -35,9 +42,13 @@ function symIcon(i) {
 export class BigMap {
   // root: the game's element; ui: loadUi()'s; hud: ui/hud.js (its tiles and their floors); talk: ui/talk.js (the
   // character's notes); walk: {routeTo, follower, corners, grid, cellAt} (the page's click route, its follower, the map's
-  // grid and the cells the routes plan on: world/bigmap.js's MapWalk); toast(text): the central message; lang
-  constructor(root, ui, { hud, talk, walk, toast = () => {}, lang = "en", storage, discovery } = {}) {
+  // grid and the cells the routes plan on: world/bigmap.js's MapWalk); toast(text): the central message; lang;
+  // map2: view/map2gl.js's renderer (or null: the flat map; it may come later, see setMap2); cam: {S: the game view's
+  // state (its yaw), desk(): ui/deskcam.js (the right-drag's turn)}
+  constructor(root, ui, { hud, talk, walk, toast = () => {}, lang = "en", storage, discovery, map2 = null, cam = null } = {}) {
     this.root = root; this.ui = ui; this.hud = hud; this.talk = talk; this.toast = toast; this.lang = lang;
+    this.map2 = map2; this.cam = cam;
+    this.iconSheet = ui?.icons && ui.dir ? Object.assign(new Image(), { crossOrigin: "anonymous", src: new URL("icons.png", ui.dir).href }) : null;
     this.disc = discovery || new B.Discovery(storage);
     this.tracker = new B.DiscoveryTracker(this.disc);
     this.walk = walk ? new B.MapWalk({ routeTo: walk.routeTo, follower: walk.follower, corners: walk.corners, me: () => this.me,
@@ -55,7 +66,7 @@ export class BigMap {
     this.lastClick = 0;
     let o = null;
     try { o = JSON.parse(globalThis.localStorage?.getItem(OPTS_KEY) || "null"); } catch { o = null; }
-    this.opts = { tracks: o?.tracks !== false, quests: o?.quests !== false, lockNorth: !!o?.lockNorth };
+    this.opts = { tracks: o?.tracks !== false, quests: o?.quests !== false, lockNorth: !!o?.lockNorth, sync: !!o?.sync, iconScale: Math.max(1, Math.min(6, Math.round(o?.iconScale) || 2)) };
     const w = (k, ...a) => B.word(k, lang, ...a);
     this.w = w;
 
@@ -75,7 +86,17 @@ export class BigMap {
     // the settings' list: the north lock, and the map's own help
     this.northBox = Object.assign(document.createElement("input"), { type: "checkbox", checked: this.opts.lockNorth });
     this.northBox.onchange = () => { this.opts.lockNorth = this.northBox.checked; this._saveOpts(); };
+    // (as the desktop's: "Sync Rotation" keeps the map's turn for the game when the map closes; the icons' size 1..6)
+    const w2 = WORDS2[lang] || WORDS2.en;
+    this.syncBox = Object.assign(document.createElement("input"), { type: "checkbox", checked: this.opts.sync });
+    this.syncBox.onchange = () => { this.opts.sync = this.syncBox.checked; this._saveOpts(); };
+    this.scaleText = el("span", "bigmap-scale-text");
+    const scaleBtn = (d, t) => { const b = el("button", "bigmap-scale-btn og-btn og-btn-small og-outline", t); b.type = "button"; b.onclick = () => this.setIconScale(this.opts.iconScale + d); return b; };
+    this.setIconScale = (n) => { this.opts.iconScale = Math.max(1, Math.min(6, n)); this.scaleText.textContent = w2.scale.replace("{0}", this.opts.iconScale); this._saveOpts(); this.dirty = true; };
+    this.scaleText.textContent = w2.scale.replace("{0}", this.opts.iconScale);
     this.optsPanel = el("div", "bigmap-opts og-panel", el("label", "bigmap-opt", el("span", "", w("UILockNorth")), this.northBox),
+      el("label", "bigmap-opt bigmap-opt-sync", el("span", "", w2.sync), this.syncBox),
+      el("div", "bigmap-opt bigmap-opt-scale", this.scaleText, scaleBtn(-1, "-"), scaleBtn(1, "+")),
       el("div", "bigmap-info", w("UIMapInfo")));
     this.optsPanel.hidden = true;
     // the tracked notes' side
@@ -137,7 +158,14 @@ export class BigMap {
     this.button.classList.toggle("on", this.open);
     this.root.classList?.toggle("bigmap-open", this.open);
     this.optsPanel.hidden = true;
-    if (!on) { this._closeNote(false); this.hover = null; return; }
+    if (!on) {
+      this._closeNote(false); this.hover = null;
+      // (without "Sync Rotation" the game's camera gets back the turn it had when the map opened)
+      if (!this.opts.sync && this.yaw0 != null && this.cam?.S) { this.cam.S.yaw = this.yaw0; const d = this.cam.desk?.(); if (d) d.vel = 0; }
+      this.yaw0 = null;
+      return;
+    }
+    this.yaw0 = this.cam?.S?.yaw ?? null;
     this.pan = null;
     this.manualLevel = false;
     if (this.me) this._follow(true);
@@ -201,9 +229,30 @@ export class BigMap {
     const [a, b] = this.me ? B.chunkOfCell(this.me.x, this.me.z) : [0, 0];
     this.title.textContent = B.regionName(B.regionAt(a, b), this.lang);
   }
+  // the cube map is on (its renderer ready): else the flat tiles, seen straight down
+  get cubes() { return !!this.map2?.ready; }
+  setMap2(r) { this.map2 = r; this.dirty = true; }
+  // the view (world/map2.js's): the cubes' camera looks at a point over the player and tilts with the zoom
   view() {
-    const r = this.canvas.getBoundingClientRect();
-    return { w: r.width || innerWidth, h: r.height || innerHeight, cx: this.cx, cz: this.cz, zoom: this.zoom, yaw: this.yaw, left: r.left, top: r.top };
+    const r = this.canvas.getBoundingClientRect(), w = r.width || innerWidth, h = r.height || innerHeight, cubes = this.cubes;
+    return { w, h, cx: this.cx, cz: this.cz, cy: cubes ? (this.me?.y ?? 0) + M.EYE_Y : 0, zoom: this.zoom, yaw: this.yaw, left: r.left, top: r.top,
+      cell: cubes ? M.cellPx(h, this.zoom) : B.cellPx(h, this.zoom), pitch: cubes ? M.pitchOf(this.zoom) : 90 };
+  }
+  // the height of the level's plane (the pointer's cell lies on it)
+  planeY() { return this.top ? this.level - 20 : this.level - 19; }
+  // a chunk on the cube map: 0 not drawn (not found), 1 the cells above its light cut, 2 every cell
+  _state(a, b) {
+    if (!B.inMap(a, b) || !this.disc.has(a, b)) return 0;
+    return M.showsAll(this.disc.fully(a, b), this._cut(a, b)) ? 2 : 1;
+  }
+  _cut(a, b) { const ch = this.map2?.store.chunk(a, b); return ch ? ch.cut : B.lightCut(a, b); }
+  // a creature or a note at a place on the cube map: its chunk found, and the level's test (world/map2.js)
+  _shows(x, y, z) {
+    const [a, b] = B.chunkOfCell(x, z);
+    if (!this.disc.has(a, b)) return false;
+    if (!this.cubes) return true;
+    const c = this._cut(a, b);
+    return M.showsAt(c, y, this.level) && !(!this.disc.fully(a, b) && M.underCut(c, y));
   }
   slice() { return B.sliceFor(this.level, this.top, this.hud?.floors); }
 
@@ -216,12 +265,19 @@ export class BigMap {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.imageSmoothingEnabled = false;
     g.fillStyle = "#160d0d"; g.fillRect(0, 0, v.w, v.h);
-    const s = B.cellPx(v.h, v.zoom), rot = (-v.yaw * Math.PI) / 180, slice = this.slice(), hud = this.hud;
+    const s = v.cell, rot = (-v.yaw * Math.PI) / 180, slice = this.slice(), hud = this.hud, cubes = this.cubes;
+    if (cubes) {
+      const whole = this.map2.draw({ ...v, w: W, h: H, cell: v.cell * dpr }, { level: this.level, all: this.top, state: (a, b) => this._state(a, b),
+        band: this.me ? M.highlightBand(this.me.y) : null, key: `big|${this.disc.version}` });
+      g.drawImage(this.map2.canvas, 0, 0, v.w, v.h);
+      if (!whole) this.dirty = true;
+      this.cubesWhole = whole;
+    }
     // the chunks in view (a circle round the centre: any turn)
     const reach = Math.hypot(v.w, v.h) / 2 / s + B.CHUNK, [ca, cb] = B.chunkOfCell(v.cx, v.cz), rc = Math.ceil(reach / B.CHUNK);
     g.save();
     g.translate(v.w / 2, v.h / 2); g.rotate(rot); g.scale(s, s); g.translate(-v.cx, v.cz);   // (pixel space: x right, -z down)
-    if (hud?.version && hud.floors) {
+    if (!cubes && hud?.version && hud.floors) {
       for (let b = cb - rc; b <= cb + rc; b++) for (let a = ca - rc; a <= ca + rc; a++) {
         if (!B.inMap(a, b) || !B.drawsAt(this.disc, a, b, slice)) continue;
         const x0 = a * B.CHUNK - 8, z1 = b * B.CHUNK + 7, py0 = -z1;   // the chunk's pixels: x0 .. x0 + 15, py0 .. py0 + 15
@@ -235,16 +291,26 @@ export class BigMap {
       }
     }
     // the cell under the pointer (the desktop's cube over it)
-    if (this.hover && !this.dragging) {
+    if (this.hover && !this.dragging && !cubes) {
       g.lineWidth = 2 / s; g.strokeStyle = "rgba(255,255,255,0.9)";
       g.strokeRect(this.hover.x - 0.5, -this.hover.z - 0.5, 1, 1);
     }
     g.restore();
+    if (this.hover && !this.dragging && cubes) {   // (the cell's square on the level's plane, as the camera sees it)
+      const { x: hx, z: hz } = this.hover, py = this.planeY();
+      g.lineWidth = 2; g.strokeStyle = "rgba(255,255,255,0.9)"; g.beginPath();
+      [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].forEach(([ox, oz], i) => { const [x, y] = M.project(v, hx + ox, py, hz + oz); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.closePath(); g.stroke();
+    }
     const found = (x, z) => { const [a, b] = B.chunkOfCell(x, z); return this.disc.has(a, b); };
-    // the creatures around (the minimap's), on found chunks only
+    // the creatures around (the minimap's), on found chunks only: on the cube map each one's own small picture (the
+    // desktop's map icons, never hidden behind a cube), at the level's test; on the flat map a dot
+    const ic = this.ui?.icons, k = this.opts.iconScale;
     for (const e of this.others) {
-      if (!e?.pos || !found(e.pos.x, e.pos.z)) continue;
-      const [x, y] = B.toScreen(v, e.pos.x, e.pos.z);
+      if (!e?.pos || !this._shows(e.pos.x, e.pos.y, e.pos.z)) continue;
+      const [x, y] = M.project(v, e.pos.x, e.pos.y, e.pos.z);
+      const r = cubes && this.iconSheet?.complete && this.iconSheet.naturalWidth ? portraitRect(ic, e) : null;
+      if (r) { g.drawImage(this.iconSheet, r[0], r[1], r[2], r[3], Math.round(x - (r[2] * k) / 2), Math.round(y - (r[3] * k) / 2), r[2] * k, r[3] * k); continue; }
       g.fillStyle = "#000"; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
       g.fillStyle = DOT[e.kind] || DOT.monster; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
     }
@@ -254,8 +320,8 @@ export class BigMap {
     const now = performance.now();
     for (const n of this.notes()) {
       if (B.isQuestNote(n.id) ? !this.opts.quests : false) continue;
-      if (!found(n.pos[0], n.pos[2])) continue;
-      const [x, y] = B.toScreen(v, n.pos[0], n.pos[2]);
+      if (!this._shows(n.pos[0], n.pos[1], n.pos[2])) continue;
+      const [x, y] = M.project(v, n.pos[0], n.pos[1], n.pos[2]);
       if (x < -40 || y < -40 || x > v.w + 40 || y > v.h + 40) continue;
       if (this.blink?.id === n.id && now < this.blink.until && Math.floor((now - this.blink.at) / 250) % 2) continue;
       const r = BIGMAP.symbols.rects[n.symbol] || BIGMAP.symbols.rects[0], sw = r[2] * 2, sh = r[3] * 2;
@@ -270,7 +336,7 @@ export class BigMap {
     }
     // the player: the arrow, turned to where they face (on a found chunk only, as the desktop's)
     if (this.me && found(this.me.x, this.me.z)) {
-      const [x, y] = B.toScreen(v, this.me.x, this.me.z), r = BIGMAP.me.rects[1], sw = r[2] * 2, sh = r[3] * 2;
+      const [x, y] = M.project(v, this.me.x, this.me.y, this.me.z), r = BIGMAP.me.rects[1], sw = r[2] * 2, sh = r[3] * 2;
       g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(this.face + rot);
       g.drawImage(this.arrow, r[0], r[1], r[2], r[3], -sw / 2, -sh / 2, sw, sh);
       g.restore();
@@ -289,7 +355,9 @@ export class BigMap {
   // ---- the pointer: the wheel zooms (Ctrl or Shift: the level), a drag pans, a click walks, a right click adds a note
   _pointer() {
     const c = this.canvas;
-    const cellAt = (ev) => { const v = this.view(); const [x, z] = B.toCell(v, ev.clientX - v.left, ev.clientY - v.top); return { x: Math.round(x), z: Math.round(z) }; };
+    const cellAt = (ev) => { const v = this.view(); const [x, z] = M.unproject(v, ev.clientX - v.left, ev.clientY - v.top, this.planeY()); return { x: Math.round(x), z: Math.round(z) }; };
+    const setZoom = (px) => { this.zoom = B.clampZoom(this.cubes ? M.zoomFor(100, px) : (1 - 100 / 72 / px) / 0.792); };
+    const pxAt = (zoom) => (this.cubes ? M.cellPx(100, zoom) : B.cellPx(100, zoom));
     c.addEventListener("wheel", (ev) => {
       ev.preventDefault();
       const dy = ev.deltaY || ev.deltaX;   // (Shift and the wheel: a browser may turn it sideways)
@@ -306,9 +374,11 @@ export class BigMap {
       pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (pts.size === 2) {
         const [p, q] = [...pts.values()];
-        pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), zoom: this.zoom };
+        pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), zoom: this.zoom, a: Math.atan2(q.y - p.y, q.x - p.x), yaw: this.cam?.S?.yaw ?? 0, turning: false, zooming: false };
         down = null; clearTimeout(press); return;
       }
+      // the right button held and moved turns the map with the game's camera (a still right click: a new note)
+      if (ev.button === 2 && ev.pointerType === "mouse" && this.cubes && !this.opts.lockNorth) this.cam?.desk?.()?.pointerDown(ev.clientX, ev.clientY);
       if (ev.button !== 0 && ev.pointerType === "mouse") { down = null; return; }
       down = { x: ev.clientX, y: ev.clientY, cx: this.cx, cz: this.cz, moved: false, touch: ev.pointerType !== "mouse" };
       if (down.touch) { clearTimeout(press); const e0 = { clientX: ev.clientX, clientY: ev.clientY }; press = setTimeout(() => { if (down && !down.moved) { down.long = true; this._noteAt(cellAt(e0)); } }, LONG_PRESS_MS); }
@@ -317,9 +387,16 @@ export class BigMap {
       if (pts.has(ev.pointerId)) pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (pinch && pts.size === 2) {
         const [p, q] = [...pts.values()], d = Math.hypot(p.x - q.x, p.y - q.y);
-        // (a pinch apart zooms in: the zoom's level of a cell's size follows the fingers' spread)
-        const want = B.cellPx(100, pinch.zoom) * (d / Math.max(1, pinch.d));
-        this.zoom = B.clampZoom((1 - 100 / 72 / want) / 0.792);
+        // (a pinch apart zooms in: the zoom's level of a cell's size follows the fingers' spread; on the cube map the
+        // tilt follows the zoom, and a twist turns the map with the game's camera, each past a small dead zone so one
+        // does not wobble the other)
+        const ratio = d / Math.max(1, pinch.d);
+        if (!this.cubes || pinch.zooming || Math.abs(ratio - 1) > PINCH_PART) { pinch.zooming = true; setZoom(pxAt(pinch.zoom) * ratio); }
+        if (this.cubes && this.cam?.S && !this.opts.lockNorth) {
+          let turn = ((Math.atan2(q.y - p.y, q.x - p.x) - pinch.a) * 180) / Math.PI;
+          turn = ((turn + 540) % 360) - 180;
+          if (pinch.turning || Math.abs(turn) > TWIST_DEG) { pinch.turning = true; this.cam.S.yaw = (((pinch.yaw - turn) % 360) + 360) % 360; }
+        }
         this.dirty = true; return;
       }
       if (ev.pointerType === "mouse") { const h = cellAt(ev); this.hover = h; this._posUi(h); this._hoverNote(ev); }
@@ -328,13 +405,14 @@ export class BigMap {
       if (!down.moved && Math.hypot(dx, dy) < DRAG_PX) return;
       if (!down.moved) { down.moved = true; clearTimeout(press); this._closeNote(true); }
       this.dragging = true;
-      const v = this.view(), s = B.cellPx(v.h, v.zoom), r = (v.yaw * Math.PI) / 180;
-      const ex = -dx / s, ez = dy / s;
-      const [x, z] = B.clampCentre(down.cx + ex * Math.cos(r) + ez * Math.sin(r), down.cz - ex * Math.sin(r) + ez * Math.cos(r));
+      const [mx, mz] = M.panBy(this.view(), dx, dy);
+      const [x, z] = B.clampCentre(down.cx + mx, down.cz + mz);
       this.pan = { x, z }; this.cx = x; this.cz = z; this.dirty = true;
     });
     const up = (ev) => {
       pts.delete(ev.pointerId);
+      // (two fingers lifted after a twist: the turn settles on the nearest 45 degrees, as the game's touch camera)
+      if (pts.size < 2 && pinch?.turning && this.cam?.S) this.cam.S.yaw = ((Math.round(this.cam.S.yaw / 45) * 45) % 360 + 360) % 360;
       if (pts.size < 2) pinch = null;
       clearTimeout(press);
       const d = down; down = null; this.dragging = false;
@@ -346,7 +424,11 @@ export class BigMap {
     c.addEventListener("pointerup", up);
     c.addEventListener("pointercancel", up);
     c.addEventListener("pointerleave", () => { this.hover = null; this.hoverNote = null; });
-    c.addEventListener("contextmenu", (ev) => { ev.preventDefault(); if (!this.dragging) this._noteAt(cellAt(ev)); });
+    c.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      if (this.cam?.desk?.()?.takeSwallow()) return;   // (the right button turned the map: no note)
+      if (!this.dragging) this._noteAt(cellAt(ev));
+    });
   }
   _posUi(h) {
     if (!h) { this.posText.textContent = ""; return; }
@@ -402,7 +484,7 @@ export class BigMap {
       if (k === "d" || k === "arrowright") r++; if (k === "a" || k === "arrowleft") r--;
     }
     if (!f && !r) return;
-    const step = 60 / 60 / Math.max(0.5, B.cellPx(this.view().h, this.zoom) / 12.5), yr = (this.yaw * Math.PI) / 180;
+    const step = 60 / 60 / Math.max(0.5, this.view().cell / 12.5), yr = (this.yaw * Math.PI) / 180;
     const ex = r * step, ez = f * step;
     const [x, z] = B.clampCentre(this.cx + ex * Math.cos(yr) + ez * Math.sin(yr), this.cz - ex * Math.sin(yr) + ez * Math.cos(yr));
     this.pan = { x, z }; this.cx = x; this.cz = z;
