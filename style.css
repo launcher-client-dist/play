@@ -2058,7 +2058,7 @@ html.touch .stick.on { opacity: 1; }
 /* ---- a touch phone's NPC dialog (the chat and its keyword buttons): a most-of-the-screen cap, the lines and the buttons
    scroll inside it past that, each button a thumb's size (44 px) with room between them so a thumb cannot hit two */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
-  html.touch .chat { display: flex; flex-direction: column; max-height: calc(100% - 60px); }
+  html.touch .chat:not(.folded) { display: flex; flex-direction: column; max-height: calc(100% - 60px); }   /* (a collapsed chat stays hidden: .chat.folded) */
   html.touch .chat > * { flex: none; }
   html.touch .chat .chat-log { flex: 0 1 170px; min-height: 56px; }
   html.touch .chat .chat-words { flex: 0 1 auto; min-height: 0; gap: 10px 8px; padding: 2px 0; overflow-y: auto; overscroll-behavior: contain; max-height: 154px; }
@@ -2070,3 +2070,6 @@ html.touch .stick.on { opacity: 1; }
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
   html.touch .equip-win, html.touch .inv-panel .inv-window, html.touch .inv-float .inv-window { background: rgba(14, 14, 16, 0.97); }
 }
+
+/* the chat's button in the phone's column carries its count of missed lines at its corner (the column's buttons are static) */
+.dock > .chat-toggle { position: relative; }

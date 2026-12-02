@@ -1,6 +1,7 @@
 // The phone's side column and its menu (style.css, "the phone's HUD"). On a small screen (520 px wide, or 500 px tall in
-// landscape) the bag, the menu button and the depot's button (shown only beside a depot) stand in one `.dock` at the
-// screen's right, clear of the chat; every other menu button (friends, quests, professions, stats, traits, the Market, chat, the
+// landscape) the bag, the chat button (with the count of lines missed while it is folded), the menu button and the depot's button
+// (shown only beside a depot) stand in one `.dock` at the
+// screen's right, clear of the chat; every other menu button (friends, quests, professions, stats, traits, the Market, the
 // look, full screen, feedback, leave) - made by its own window, in the toolbar or straight in the world - folds into the menu's list,
 // closed at the start. A tap on the menu button opens the list (each button with its icon and its name); a tap on one of
 // its buttons does what that button does and closes the list, as do a tap outside it and Escape. The menu button carries
@@ -10,9 +11,9 @@ import { menuName, setBadge } from "./menu.js";
 
 export const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orientation: landscape)";
 // the column's order, top to bottom (the classes the windows give their buttons)
-export const SIDE = ["inv-button", "bag-button", "near-button", "battle-button", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only; bag-button: the backpack in one tap, ui/inventory.js)
+export const SIDE = ["inv-button", "bag-button", "near-button", "battle-button", "chat-toggle", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only; bag-button: the backpack in one tap, ui/inventory.js)
 // the menu's list, top to bottom
-export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "market-button", "chat-toggle", "look", "fs-button", "feedback-button", "leave"];
+export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "market-button", "look", "fs-button", "feedback-button", "leave"];
 // the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the
 // Minimap's, as a phone folds its minimap with a tap on it and opens it with its own "Mapa" button (ui/hud.js)
 export const PUT_AWAY = ["minimap-button"];
@@ -49,10 +50,10 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
     document.addEventListener("pointerdown", (ev) => { if (isOpen() && !dock.contains(ev.target)) open(false); }, true);
     document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && isOpen()) { open(false); button.focus?.(); ev.preventDefault?.(); } });
   }
-  // the menu button's mark: the chat's missed lines (a number), else a "+" while there are points to spend
+  // the menu button's mark: a "+" while there are points to spend (the chat's missed lines are a number on its own column button)
   const mark = () => {
     const on = !!small?.matches;
-    const missed = on ? +(list.querySelector(".chat-toggle")?.dataset?.missed || 0) : 0;
+    const missed = 0;   // (the chat's missed lines show on the chat's own button in the column)
     const points = on && !![".stats-button", ".traits-button"].some((c) => list.querySelector(c)?.dataset?.badge);
     setBadge(button, missed ? String(Math.min(missed, 99)) : points ? "+" : "");
     button.classList?.toggle("news", !!(missed || points));
