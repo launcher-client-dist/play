@@ -40,6 +40,7 @@ import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
 const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
 import { wireSound, wireLoginMusic } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
+import { watchPageLeave } from "./ui/pageleave.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { DeskCam } from "./ui/deskcam.js";
@@ -84,6 +85,9 @@ import { hourOf } from "./view/light.js";
 
 markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
 watchInstall();   // (the browser's install offer, kept for the login card's "Install app": ui/install.js)
+// the tab closed in the world: out of battle the Logout goes as the page goes, in battle a computer's browser asks first
+// (ui/pageleave.js; the session: window.__og, set when a character enters)
+watchPageLeave(() => window.__og?.session, { touch: TOUCH });
 
 // the page's language: ?lang=pt-BR|es|en (as the game's below), else the browser's
 const L = pageLang();
