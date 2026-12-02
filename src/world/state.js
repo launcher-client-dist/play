@@ -75,6 +75,7 @@ export class World {
     this.quests = new Set(r.quests || []);
     Object.assign(this.me, { classType: r.classType, premium: BigInt(r.premiumUntil ?? 0) !== 0n, conditions: r.conditions ?? 0 });
     this.pvpEnforced = !!((r.flags ?? 0) & PVP_ENFORCED);
+    this.enterFlags = r.flags ?? 0;   // (all of EnterGame's flags: a developer 1, a gamemaster 2 has every outfit level)
     // the trait points and the traits held (ui/traits.js, built after the login, reads them here), the account's items
     this.me.traits = r.traits;
     this.me.accountItems = r.accountItems || [];
