@@ -10,7 +10,7 @@ import { menuName, setBadge } from "./menu.js";
 
 export const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orientation: landscape)";
 // the column's order, top to bottom (the classes the windows give their buttons)
-export const SIDE = ["inv-button", "near-button", "battle-button", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only)
+export const SIDE = ["inv-button", "bag-button", "near-button", "battle-button", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only; bag-button: the backpack in one tap, ui/inventory.js)
 // the menu's list, top to bottom
 export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "market-button", "chat-toggle", "look", "fs-button", "feedback-button", "leave"];
 // the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the

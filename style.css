@@ -1246,6 +1246,12 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
    level with the menu button's (the bag's square and a gap above), over the world and the chat only; two columns sideways,
    where the screen is short */
 .menu-button { display: none; }
+/* a phone's bag button (ui/inventory.js): the backpack's window in one tap, in the side column under the equipment's; none elsewhere */
+.bag-button { display: none; }
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  .dock > .bag-button:not([hidden]) { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background-color: transparent; }
+  .dock > .bag-button.on { filter: brightness(0.75); }
+}
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
   .dock > .menu-button { display: inline-flex; min-width: 44px; min-height: 44px; }
   .dock > .menu-button.menu-icon, .dock > .depot-go.menu-icon { width: 44px; height: 44px; justify-content: center; }

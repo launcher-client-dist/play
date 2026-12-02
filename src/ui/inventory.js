@@ -88,6 +88,15 @@ export class Inventory {
     this.button.title = T.inventory || "Inventário (I)";
     this.button.addEventListener("click", () => this.toggle());
     (root.querySelector?.(".toolbar") || root).append(this.button);
+    // a phone's bag button (the side column, ui/dock.js; a bigger screen has none): the backpack's window opened or closed
+    // in one tap (the equipment's button opens the paper doll, where the backpack slot needs a use of its own)
+    this.bagButton = document.createElement("button");
+    this.bagButton.className = "bag-button og-slot";
+    this.bagButton.type = "button";
+    this.bagButton.title = SLOT_LABEL.backpack[{ pt: 0, en: 1, es: 2 }[lang] ?? 1];
+    this.bagButton.setAttribute?.("aria-label", this.bagButton.title);
+    this.bagButton.addEventListener("click", () => this.toggleBackpack());
+    root.append(this.bagButton);
     // the panel: the Inventory window (the doll, Faith and Cap) and the container windows under it, in the side column
     // (a desktop: no box of its own, its two parts take their places among the column's windows; a phone: one box)
     this.panel = document.createElement("div");
@@ -192,6 +201,17 @@ export class Inventory {
     const bag = this.s.world.inventory.get(SLOT_BACKPACK);
     if (bag && ![...this.s.world.windows.values()].some((w) => w.containerId === bag.itemId)) this.use({ kind: "slot", slot: SLOT_BACKPACK }, bag);
   }
+  // the bag button's tap: the backpack's window closed when open, else opened (the server opens it, as the slot's use)
+  backpackWindow() {
+    const bag = this.s.world.inventory.get(SLOT_BACKPACK);
+    return bag ? [...this.s.world.windows].find(([, w]) => w.containerId === bag.itemId)?.[0] ?? null : null;
+  }
+  toggleBackpack() {
+    const index = this.backpackWindow();
+    if (index == null) { this.openBackpack(); return; }
+    this.send(closeContainerRequest(index));
+    this.s.world.windows.delete(index); this.scrolls.delete(index); this.folded.delete(index); this.dirty = true;   // (as its window's X: the server answers nothing)
+  }
   // how many container windows are open (the depot's two are in their own panel)
   bagWindows() { return [...this.s.world.windows.values()].filter((w) => !isDepotWindow(w)).length; }
   // the column's part shown while the equipment or a container window is
@@ -229,6 +249,10 @@ export class Inventory {
       const t = String(bag ? bag.itemType : 9);
       if (this.button.dataset.bagType !== t) { this.button.dataset.bagType = t; this.button.replaceChildren(this.iconEl(+t, 1, false)); }
     }
+    // the bag button: the equipped backpack's own icon, lit while its window is open; none without a backpack
+    const bt = bag ? String(bag.itemType) : "";
+    if (this.bagButton.dataset.bagType !== bt) { this.bagButton.dataset.bagType = bt; this.bagButton.replaceChildren(...(bag ? [this.iconEl(+bt, 1, false)] : [])); this.bagButton.hidden = !bag; }
+    this.bagButton.classList.toggle("on", this.backpackWindow() != null);
     const depotOpen = [...w.windows.values()].some(isDepotWindow);
     if (!depotOpen && !this.depotPanel.hidden) this.depotPanel.hidden = true;
     this.root.classList.toggle("depot-open", depotOpen);   // (a phone shows the bag alone beside the depot: style.css)
