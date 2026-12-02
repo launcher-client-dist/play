@@ -158,7 +158,7 @@ export class GameSession {
   unstableView(now) {
     const w = this.walker, c = this.conn;
     if (!c || c.closed) return this.unstable.view();
-    return this.unstable.tick(now, { waiting: w ? w.inFlight.length : 0, lastAnswer: w ? w.lastAnswer : null, buffered: c.buffered });
+    return this.unstable.tick(now, { waiting: w ? w.inFlight.length : 0, lastAnswer: w ? w.lastAnswer : null, buffered: c.buffered, unsentMs: c.unsentMs ? c.unsentMs() : null });
   }
 
   // One server record. Tolerant where the protocol allows it, loud where it does not:

@@ -106,8 +106,19 @@ export class Connection {
     this.lastHeard = performance.now();   // the last message from the server (anything)
   }
 
-  // the socket's bytes not sent yet (net/unstable.js: not drained for a while = the uplink is slow)
+  // the socket's bytes not sent yet
   get buffered() { try { return !this.closed && this.ws ? this.ws.bufferedAmount || 0 : 0; } catch { return 0; } }
+  // how long the oldest byte still unsent has waited, ms (0: everything sent). net/unstable.js: a slow uplink. (Not "some
+  // bytes unsent": a step goes out nearly every frame while walking, and the bytes of this frame's step are always still
+  // unsent when the frame looks, which on a screen drawing 50 frames a second or fewer, or in a browser that counts the
+  // bytes out late, read as a link that never drains.)
+  unsentMs(now = performance.now()) {
+    const left = this.buffered, log = this._outLog;
+    if (!left || !log) { if (log) log.length = 0; return 0; }
+    const out = this._outBytes - left;   // (every byte up to here has left)
+    while (log.length && log[0][1] <= out) log.shift();
+    return log.length ? Math.max(0, now - log[0][0]) : 0;
+  }
 
   // nothing heard for `ms` (a link to check: the tab came back into view)
   stale(ms = SILENT_MS) { return !this.closed && performance.now() - this.lastHeard > ms; }
@@ -217,8 +228,13 @@ export class Connection {
       if (this.closed) return;
       const ct = await C.encrypt(this.key, this.iv, plain);
       if (this.closed || this.ws.readyState !== 1) return;
-      this.ws.send(wireFrame(ct));
+      const frame = wireFrame(ct);
+      this.ws.send(frame);
       this.sentFrames++;
+      // (when each frame went, and the bytes sent up to its end: unsentMs)
+      this._outBytes = (this._outBytes || 0) + (frame.byteLength ?? frame.length ?? 0);
+      (this._outLog ||= []).push([performance.now(), this._outBytes]);
+      if (this._outLog.length > 4000) this._outLog.splice(0, 2000);
     }).catch((e) => this._finish(`send: ${e.message}`));
   }
   _ping() {

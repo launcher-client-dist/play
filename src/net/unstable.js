@@ -10,11 +10,16 @@
 //
 // The page's own signs, the same banner at once and never "safe" (only the server knows its hold):
 //   - the oldest step still waiting for its answer for more than STEP_LATE_MS;
-//   - the socket's unsent bytes (WebSocket.bufferedAmount) not drained for BUFFER_MS.
+//   - a byte the socket has not sent yet waiting for BUFFER_MS or more (`unsentMs`, the age of the oldest unsent byte),
+//     with at least STUCK_BYTES unsent (a page without `unsentMs`: `buffered`, the unsent bytes, above 0 that long).
+//     (Firefox keeps the count of the last frame or so above 0 long after it left, even standing still: a few bytes
+//     "unsent" for seconds are no sign. A link that really does not drain piles up a kilobyte in well under a second
+//     while walking: a step is about 50 bytes, 50 a second.)
 // Gone once neither has held for CLEAR_AFTER_MS (answers on time again).
 export const STEP_LATE_MS = 1500;
 export const BUFFER_MS = 1000;
 export const CLEAR_AFTER_MS = 1000;
+export const STUCK_BYTES = 1024;
 
 export class UnstableWatch {
   constructor() { this.reset(); }
@@ -41,10 +46,14 @@ export class UnstableWatch {
 
   // one frame: `waiting` steps sent and not answered, `lastAnswer` when the oldest of them started to wait (the walker's
   // lastAnswer: the last answer, or the first send after none waited), `buffered` the socket's bufferedAmount
-  tick(now, { waiting = 0, lastAnswer = null, buffered = 0 } = {}) {
+  tick(now, { waiting = 0, lastAnswer = null, buffered = 0, unsentMs = null } = {}) {
     const late = waiting > 0 && lastAnswer != null && now - lastAnswer > STEP_LATE_MS;
-    if (buffered > 0) { if (this.bufSince == null) this.bufSince = now; } else this.bufSince = null;
-    const stuck = this.bufSince != null && now - this.bufSince >= BUFFER_MS;
+    let stuck;
+    if (unsentMs != null) { stuck = unsentMs >= BUFFER_MS && buffered >= STUCK_BYTES; this.bufSince = null; }
+    else {
+      if (buffered > 0) { if (this.bufSince == null) this.bufSince = now; } else this.bufSince = null;
+      stuck = this.bufSince != null && now - this.bufSince >= BUFFER_MS;
+    }
     if (late || stuck) { if (this.lateSince == null) this.lateSince = now; this.badAt = now; this.why = late ? "step" : "buffer"; }
     else if (this.lateSince != null && now - this.badAt >= CLEAR_AFTER_MS) this.lateSince = null;
     return this.view();
