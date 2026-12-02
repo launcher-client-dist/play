@@ -22,8 +22,9 @@ export const WORDS = {
 
 export class PropUse {
   // view: view/scene.js; s: the GameSession; routeTo(from, {x, z, y}) -> {path, x, z, y} | null; follower: the PathFollower
-  constructor({ view, s, routeTo, follower, say = () => {}, lang = "pt", busy = () => false, warnings = new OneWayWarnings(), onLink = () => {} }) {
-    Object.assign(this, { view, s, routeTo, follower, say, busy, warnings, onLink });
+  // signAt(x, y): a house's sign takes the right click there (ui/housesign.js), so the house's door beside it does not
+  constructor({ view, s, routeTo, follower, say = () => {}, lang = "pt", busy = () => false, warnings = new OneWayWarnings(), onLink = () => {}, signAt = () => false }) {
+    Object.assign(this, { view, s, routeTo, follower, say, busy, warnings, onLink, signAt });
     this.W = wordsFor(WORDS, lang);
     this.pending = null;   // {prop, at}: walking to use it
     this.sent = [];        // (the tests read the requests sent)
@@ -31,6 +32,7 @@ export class PropUse {
       if (this.busy(ev)) return;
       const prop = this.propUnder(ev.clientX, ev.clientY, PROP_PX);
       if (!prop) return;
+      if (prop.kind === "door" && prop.door.house && this.signAt(ev.clientX, ev.clientY)) return;
       ev.preventDefault();
       this.use(prop);
     });

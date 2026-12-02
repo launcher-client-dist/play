@@ -558,7 +558,8 @@ async function play(cfg, ch) {
   // creature or an item on the ground under the pointer keeps its own right click (the attack, the item's use)
   window.__og.links = linksPack;
   const propUse = window.__og.props = new PropUse({ view, s, routeTo, follower, lang: L, onLink: () => linksPack.refresh(),
-    busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return (id != null && s.world.creatures.get(id)?.health !== 0) || view.pickItem(ev.clientX, ev.clientY) != null || !!houseSign.signUnder(ev.clientX, ev.clientY); },   // (a house's sign under the pointer: its look, not the door beside it)
+    busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return (id != null && s.world.creatures.get(id)?.health !== 0) || view.pickItem(ev.clientX, ev.clientY) != null; },
+    signAt: (x, y) => !!houseSign.signUnder(x, y),   // (a house's sign under the pointer: its look, not its door's use)
     say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
   window.__og.touchWalk = touchWalk;
   const follow = window.__og.follow = new Follow({ world: s.world, me: () => s.walker.predicted(), halt: () => follower.stop("follow"), useLink: (p) => propUse.use(p), walkTo: (t) => { const r = routeTo(s.walker.predicted(), t); if (r?.path.length) follower.go(corners(r.path)); return !!r?.path.length; } });
