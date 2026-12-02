@@ -11,6 +11,7 @@
 //   centre in screen heights, x scaled by the screen's aspect x 0.75);
 // so the level just under the hidden ones shows a checkerboard hole around the character, and only on the objects whose
 // material asks for it.
+import { COVERS } from "../world/covers.data.js";
 
 export const OPEN = 32;   // H and B under the open sky
 export const EASE = 10;   // H moves toward its target by min(1, dt x EASE) a frame
@@ -110,6 +111,14 @@ export function glslTest(uv) {
 // Is a map cube over a character standing at y in this column (the desktop's test: a cube over the one it stands on)?
 // cubes: the column's [{y}] (a cube at y fills y - 1 .. y; a body standing on it is at y + 0.8). The cube stood on is the
 // highest one starting at most half a level over the body's height (a body inside a stair cube stands on that cube).
+// the cubes of the cell at (x, z) for the roof test: the map grid's, plus the map edits' decor records it lacks (the
+// desktop's map holds them as cubes of their cells: world/covers.data.js); -> [{y}] or undefined (not loaded)
+export function roofCubes(grid, x, z, covers = COVERS) {
+  const cx = Math.round(x), cz = Math.round(z), cubes = grid.cellAt(cx, cz)?.cubes, more = covers[`${cx},${cz}`];
+  if (!more) return cubes;
+  return [...(cubes || []), ...more.map((y) => ({ y }))];
+}
+
 export function coveredAt(cubes, standY) {
   if (!cubes || !cubes.length || !Number.isFinite(standY)) return false;
   let feet = -Infinity;

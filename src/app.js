@@ -13,7 +13,7 @@ import { LiveWalls } from "./world/livewalls.js";
 import { createView, STAND } from "./view/scene.js";
 import { configUrl } from "./config.js";
 import { AssetStore, loadShading, loadRender, loadGrass } from "./world/assets-cache.js";
-import { coveredAt } from "./view/levels.js";
+import { coveredAt, roofCubes } from "./view/levels.js";
 import { loadUi } from "./ui/font.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
@@ -857,7 +857,7 @@ async function play(cfg, ch) {
     const shownMe = view.shown(w.meId) || me;
     view.focus(shownMe);
     view.setCut(cutAt(me));
-    view.setLevels(me.y, coveredAt(grid.cellAt(Math.round(me.x), Math.round(me.z))?.cubes, me.y));   // (the desktop's levels: view/levels.js, when the assets site has its table)
+    view.setLevels(me.y, coveredAt(roofCubes(grid, me.x, me.z), me.y));   // (the desktop's levels: view/levels.js, when the assets site has its table)
     view.setHour(hourOf(gameClock.read()));
     if (now - lastStream > 500) { lastStream = now; stream(me); }
     if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
@@ -999,7 +999,7 @@ async function viewer(cfg, q) {
   const tick = (now) => {
     view.focus(p);
     view.setCut(q.get("cut") === "off" ? 1000 : cutAt(p));
-    view.setLevels(p.y, q.get("cut") !== "off" && coveredAt(grid.cellAt(Math.round(p.x), Math.round(p.z))?.cubes, p.y));
+    view.setLevels(p.y, q.get("cut") !== "off" && coveredAt(roofCubes(grid, p.x, p.z), p.y));
     view.frame(Math.min(0.1, (now - last) / 1000));
     last = now;
     requestAnimationFrame(tick);
