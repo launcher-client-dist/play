@@ -293,8 +293,11 @@ img, canvas { image-rendering: pixelated; }
 .toast.on { opacity: 1; }
 /* (as the desktop's, it stands at one height whatever the conditions: over the bars' box with one row of condition icons
    (its 10 px margin, the name line, the row, the bars: 124 px) and 4 px apart) */
-.hotbar { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: flex; gap: 3px; }
-.hot { position: relative; width: 48px; height: 48px; display: grid; place-items: center; }
+/* (the desktop's bar: slots of 22x23 sprite pixels (the empty slot's picture, a spell's icon in its place) 5 apart, the
+   bar 5 wider than the row on each side: here 2 px a sprite pixel, so 44x46 slots 10 px apart; the panel's own side
+   edge is 3 of those 5) */
+.hotbar { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: flex; gap: 10px; padding: 0 4px; }
+.hot { position: relative; width: 44px; height: 46px; display: grid; place-items: center; }
 .hot.empty { opacity: 0.5; }
 .hot-key { position: absolute; left: 3px; top: 2px; z-index: 1; }
 .hot-name { max-width: 44px; overflow: hidden; }
@@ -401,7 +404,7 @@ img, canvas { image-rendering: pixelated; }
   .hud-mapbox { padding: 2px 4px 4px; } .hud-map-canvas { width: 112px; height: 112px; } .hud-map-title { display: none; }
   .chat-log { height: 96px; } .chat { width: calc(100vw - 20px); bottom: calc(66px + var(--conds-h)); }
   .hud-me { left: 50%; bottom: 6px; } .hud-title { display: none; } .hud-me::before, .hud-me::after { top: 0; }
-  .hotbar { bottom: 236px; } .hot { width: 34px; height: 34px; } .hot-name { display: none; }
+  .hotbar { bottom: 236px; gap: 5px; padding: 0 2px; } .hot { width: 22px; height: 23px; } .hot-name { display: none; }   /* (1 px a sprite pixel) */
 }
 
 /* the title screens on a landscape phone (500 px tall at most): a smaller logo and tighter gaps, so the form and its button fit
@@ -444,16 +447,16 @@ img, canvas { image-rendering: pixelated; }
   .hud-target { top: 8px; width: 200px; }
   .inv-button { top: 182px; right: 8px; } .inv-panel { top: 8px; right: 60px; max-height: calc(100% - 16px); }
   .chat { left: 10px; bottom: calc(60px + var(--conds-h)); width: min(340px, 42vw); } .chat-log { height: 96px; }   /* (above the bars: never over the HUD) */
-  .hotbar { bottom: 60px; } .hot { width: 34px; height: 34px; } .hot-name { display: none; }
+  .hotbar { bottom: 60px; gap: 5px; padding: 0 2px; } .hot { width: 22px; height: 23px; } .hot-name { display: none; }   /* (1 px a sprite pixel) */
   .toast { top: 56px; }
 }
 
 /* ---- phones: the touch spell bar (ui/fight.js, drawTouchBar) ------------------------------------------------------
    A finger's hotbar: the known spells only, each a button at least 44 px square (a tap casts, a long press names it), a shade
    over it while it cools down. It sits on top of the health and mana bars, inside the room the chat and the side column leave. */
-.hotbar.touch { gap: 4px; align-items: flex-end; max-width: calc(100vw - 16px); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; }
+.hotbar.touch { gap: 10px; align-items: flex-end; max-width: calc(100vw - 16px); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; }
 .hotbar.touch::-webkit-scrollbar { display: none; }
-.hot-btn { position: relative; flex: 0 0 auto; width: 48px; height: 48px; min-width: 44px; min-height: 44px; padding: 0; border: 0; color: inherit;
+.hot-btn { position: relative; flex: 0 0 auto; width: 44px; height: 46px; min-width: 44px; min-height: 44px; padding: 0; border: 0; color: inherit;
   display: grid; place-items: center; background-color: transparent; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; overflow: hidden; }
 .hot-btn .hot-name { max-width: 44px; display: block; }
 .hot-btn:active { filter: brightness(1.3); }
@@ -463,7 +466,7 @@ img, canvas { image-rendering: pixelated; }
   color: var(--ink); font: var(--fs)/1.2 var(--font-long); background: var(--panel); border: 2px solid var(--edge); pointer-events: none;
   text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
 .hot-tip[hidden] { display: none; }
-@media (max-width: 520px) { .hotbar.touch { bottom: calc(64px + var(--conds-h)); } .hot-btn { width: 46px; height: 46px; } }
+@media (max-width: 520px) { .hotbar.touch { bottom: calc(64px + var(--conds-h)); } }
 /* (a tablet, or any wider touch screen: right of the open chat, above the bars) */
 @media (min-width: 521px) { .hotbar.touch { left: 480px; transform: none; bottom: calc(96px + var(--conds-h)); max-width: calc(100vw - 488px); } }
 /* (sideways: between the open chat (its width + its 10 px margin) and the side column; more spells than fit scroll along) */
@@ -911,7 +914,10 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   background-position: calc(var(--ix) * var(--icon-k) * -1px) calc(var(--iy) * var(--icon-k) * -1px); }
 .hot-icon { pointer-events: none; }
 .hot-btn .hot-icon, .hot .hot-icon { position: relative; }
-@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .hot .hot-icon { --icon-k: 1; } }   /* (the 34 px slots) */
+/* (an icon is the slot, as the desktop's: no frame, its corner on the slot's corner, edge to edge (ui/fight.js dressSlot)) */
+.hot.iconed, .hot-btn.iconed { border: 0; }
+.hot.iconed .hot-icon, .hot-btn.iconed .hot-icon { position: absolute; left: 0; top: 0; }
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .hot .hot-icon { --icon-k: 1; } }   /* (the 22x23 slots) */
 .inv-slot .og-icon-slots { opacity: 0.4; pointer-events: none; }
 .inv-panel .inv-doll .inv-slot { border-width: 1px; }
 

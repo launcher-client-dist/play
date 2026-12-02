@@ -371,14 +371,16 @@ export class Fight {
     const slots = [];
     for (let n = 1; n <= SLOTS; n++) {
       const sp = this.bar.find((b) => b.key === n);
-      const slot = nineSlice(document.createElement("div"), this.ui, "slot");
+      const slot = document.createElement("div");
       slot.className = `hot${sp ? "" : " empty"}`;
+      const face = sp ? this.spellFace(sp) : null;
+      this.dressSlot(slot, face);
       slot.dataset.slot = String(n - 1);
       const k = document.createElement("span");
       k.className = "hot-key";
       k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
       slot.append(k);
-      if (sp) slot.append(this.spellFace(sp));
+      if (face) slot.append(face);
       // a click: the spell window for this slot (or the picked spell put here); a right click takes its spell off
       slot.addEventListener("click", () => this.onSlot?.(n - 1, "click"));
       slot.addEventListener("contextmenu", (e) => { e.preventDefault(); this.onSlot?.(n - 1, "remove"); });
@@ -390,6 +392,15 @@ export class Fight {
     this.barEl.hidden = !this.knowsAny() && !this.assigning;
   }
 }
+
+// A slot as the desktop draws it: 22x23 (its empty-slot picture), and a spell's icon (22x23 too) in that picture's place,
+// edge to edge, nothing around it. The page has the empty slot's frame (the 9-slice "slot"), not its picture: an empty
+// slot and a spell with no icon wear the frame; an icon is the slot ("iconed": no frame, style.css).
+Fight.prototype.dressSlot = function (el, face) {
+  if (face?.classList.contains("hot-icon")) el.classList.add("iconed");
+  else nineSlice(el, this.ui, "slot");
+  return el;
+};
 
 // a spell's face on a slot: its own icon from the atlas (the game's), the short name only where the atlas has none
 Fight.prototype.spellFace = function (sp) {
@@ -408,16 +419,18 @@ Fight.prototype.drawTouchBar = function () {
     const all = [];
     for (let n = 1; n <= SLOTS; n++) {
       const sp = this.bar.find((b) => b.key === n);
-      const b = nineSlice(document.createElement("button"), this.ui, "slot");
+      const b = document.createElement("button");
       b.type = "button";
       b.className = `hot-btn${sp ? "" : " empty"}`;
+      const face = sp ? this.spellFace(sp) : null;
+      this.dressSlot(b, face);
       b.dataset.slot = String(n - 1);
       b.setAttribute("aria-label", sp ? `${n}: ${sp.name}` : String(n));
       const k = document.createElement("span");
       k.className = "hot-key";
       k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
       b.append(k);
-      if (sp) b.append(this.spellFace(sp));
+      if (face) b.append(face);
       b.addEventListener("click", () => this.onSlot?.(n - 1, "click"));
       b.addEventListener("contextmenu", (e) => e.preventDefault());
       all.push(b);
@@ -427,13 +440,14 @@ Fight.prototype.drawTouchBar = function () {
     return;
   }
   const buttons = this.bar.map((sp) => {
-    const b = nineSlice(document.createElement("button"), this.ui, "slot");
+    const b = document.createElement("button");
     b.type = "button";
     b.className = "hot-btn";
     b.setAttribute("aria-label", `${sp.name} (${sp.mana})`);
     const shade = document.createElement("span");   // the cooldown: a shade that shrinks from the top as it runs out
     shade.className = "hot-cd";
     const nm = this.spellFace(sp);
+    this.dressSlot(b, nm);
     const k = document.createElement("span");
     k.className = "hot-key";
     k.append(this.ui.font.text(String(sp.key), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
