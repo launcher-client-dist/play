@@ -76,8 +76,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const rdoc = look.render || null;
   const noCast = new Set((rdoc && rdoc.shadows && rdoc.shadows.noCast) || []);
   const sunState = { hour: null, cave: 0, shadows: !!(rdoc && shadows), travel: [0, -1, 0], strength: 0.8 };
+  // the night's and the covers' light come with the torches' light the desktop's nights and covers have, which needs the
+  // render file's pieces (the desktop's objects); without them the noon light at every hour and the earlier cover light
+  const NIGHT = !!(rdoc && rdoc.torches && rdoc.pieces && rdoc.pieces.boxes);
   // the torches' lights and flames (view/torches.js), with the render file
-  const torches = rdoc && rdoc.torches ? createTorches(rdoc, scene, TORCH_PAGE) : null;
+  const torches = NIGHT ? createTorches(rdoc, scene, TORCH_PAGE) : null;
   // a world material lit by the torches too (its own shader changes kept)
   const torchy = (mat) => {
     if (!torches) return mat;
@@ -1008,7 +1011,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const _lx = new THREE.Vector3(), _ly = new THREE.Vector3(), _lz = new THREE.Vector3(), _ctr = new THREE.Vector3();
   function placeSun() {
     if (!rdoc) return;
-    const t = lightTarget(rdoc.light, sunState.hour, sunState.cave);
+    const covered = !NIGHT && !!sunState.cave;   // (without the night: under a cover the earlier light, no shadow)
+    const t = NIGHT ? lightTarget(rdoc.light, sunState.hour, sunState.cave) : lightTarget(rdoc.light, 12, 0);
     const d = sunTravel(t.euler[0], t.euler[1]);
     sunState.travel = d;
     sunState.strength = t.shadow;
@@ -1021,7 +1025,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     _ctr.copy(_lx).multiplyScalar(a).addScaledVector(_ly, b).addScaledVector(_lz, c);
     sun.target.position.copy(_ctr);
     sun.position.copy(_ctr).addScaledVector(_lz, -SHADOW_BACK);
-    sun.shadow.intensity = Math.min(1, SHADOW_PAGE * t.shadow / rdoc.light.shadow.outdoor);
+    sun.shadow.intensity = covered ? 0 : Math.min(1, SHADOW_PAGE * t.shadow / rdoc.light.shadow.outdoor);
+    renderer.shadowMap.autoUpdate = sunState.shadows && !covered;   // (no shadow map drawn there: it costs nothing)
     // the colours eased toward the hour's (and the cover's) as the desktop's lighting step does
     lightNow.colors = easeColors(lightNow.colors, t.colors, lightNow.dt, rdoc.light.speed);
     const day = rdoc.light.day, lc = lightNow.colors;
@@ -1030,7 +1035,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     hemi.groundColor.setRGB(PAGE_SKY[0] * PAGE_GROUND_K[0] * eq[0], PAGE_SKY[1] * PAGE_GROUND_K[1] * eq[1], PAGE_SKY[2] * PAGE_GROUND_K[2] * eq[2]);
     sun.color.setRGB(PAGE_SUN[0] * sn[0], PAGE_SUN[1] * sn[1], PAGE_SUN[2] * sn[2]);
     // (without the shadows, a cover's ceiling cannot darken what is under it: its sun is taken away instead)
-    if (!sunState.shadows && sunState.cave) sun.color.setRGB(0, 0, 0);
+    if (NIGHT && !sunState.shadows && sunState.cave) sun.color.setRGB(0, 0, 0);
+    hemi.intensity = Math.PI; sun.intensity = Math.PI;
+    if (covered) {   // (the earlier light: the page's own sky, ground and sun, from its own side)
+      hemi.color.set(0xffffff); hemi.groundColor.set(0x8a929c); hemi.intensity = 0.62 * Math.PI;
+      sun.color.set(0xffffff); sun.intensity = 0.5 * Math.PI;
+      sun.position.copy(_ctr).addScaledVector(_lx.set(0.35, 0.9, 0.5).normalize(), SHADOW_BACK);
+    }
   }
   const lightNow = { colors: null, dt: 0 };
   let torchForce = null, waterLook = true;
