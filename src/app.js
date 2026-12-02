@@ -42,6 +42,7 @@ import { wireSound, wireLoginMusic } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
 import { watchPageLeave } from "./ui/pageleave.js";
 import { walkHint } from "./ui/walkhint.js";
+import { Stick } from "./ui/stick.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { DeskCam } from "./ui/deskcam.js";
@@ -552,6 +553,10 @@ async function play(cfg, ch) {
       tips?.lookCard(id, x, y);
       navigator.vibrate?.(15);
     } }) : null;
+  // a phone's on-screen stick (ui/stick.js): a second way to walk, beside the finger held on the ground; it starts a walk as
+  // the finger does (the route, the chase and the hint end)
+  const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart() }) : null;
+  window.__og.stick = stick;
   // the depot (ui/depotuse.js): a click or a tap on a depot chest walks to its spot and opens it; the Depot button
   const depotUse = window.__og.depot = new DepotUse({ view, s, routeTo, follower, root,
     say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); }, lang: L });
@@ -773,7 +778,7 @@ async function play(cfg, ch) {
     last = now;
     if (ended) { root.hidden = true; screens.ended(ended); return; }
     if (!loading.done) loading.update(view.stats(), grid.chunks.size);
-    const d = keyDir() || (touchWalk ? touchWalk.dir(s.walker.predicted()) : null);
+    const d = keyDir() || stick?.dir() || (touchWalk ? touchWalk.dir(s.walker.predicted()) : null);
     if (d) s.walker.setDir(d[0], d[1]);
     else if (!follower.active) s.walker.setDir(0, 0);
     // chase: the attacked creature out of a swing's reach -> a route to it, again every 0.7 s while it moves

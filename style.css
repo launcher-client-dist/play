@@ -2000,3 +2000,19 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   animation: walk-hint-in 0.8s ease-out both; }
 @keyframes walk-hint-in { from { opacity: 0; } to { opacity: 0.8; } }
 @media (prefers-reduced-motion: reduce) { .walk-hint { animation: none; } }
+
+/* a phone's stick (ui/stick.js): a ring at its resting spot, faint until a thumb holds it, solid while held; clear of the
+   bars, the spell bar and the chat (a phone held upright: over the spell bar; sideways: the bottom-left corner, put away
+   while the chat is open there; a tablet: over the chat) */
+.stick { display: none; }
+html.touch .stick { display: block; position: absolute; z-index: 3; left: 16px; bottom: calc(330px + var(--conds-h)); width: 116px; height: 116px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.55); background: radial-gradient(circle, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.38) 100%); opacity: 0.35;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: opacity 0.15s; }
+html.touch .stick.on { opacity: 1; }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: rgba(235, 235, 235, 0.75); border: 2px solid rgba(0, 0, 0, 0.5); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); pointer-events: none; }
+@media (max-width: 520px) { html.touch .stick { left: 14px; bottom: calc(124px + var(--conds-h)); width: 108px; height: 108px; } }
+@media (max-height: 500px) and (orientation: landscape) {
+  html.touch .stick { left: 14px; bottom: 12px; width: 104px; height: 104px; }
+  html.touch:has(.chat:not(.folded)) .stick { display: none; }   /* (the open chat stands there: a finger on the ground still walks) */
+}

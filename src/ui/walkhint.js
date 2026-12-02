@@ -1,8 +1,9 @@
-// A phone's first steps: walking is a finger held on the ground (ui/touchwalk.js), and nothing on the screen says so. The
-// first time a touch device enters the world, a faint line says it; the first walk takes it away for good (this browser
+// A phone's first steps: walking is the stick (ui/stick.js) or a finger held on the ground (ui/touchwalk.js). The
+// first time a touch device enters the world, a faint line says so; the first walk takes it away for good (this browser
 // keeps that it was seen). Storage refused or full: the line shows each time until the first walk of that visit.
 export const WALK_HINT = "og.walkHint";
-export const WALK_WORDS = { pt: "Segure o dedo no chão para andar", en: "Hold your finger on the ground to walk", es: "Mantén el dedo en el suelo para caminar" };
+export const WALK_WORDS = { pt: "Use o joystick ou segure o dedo no chão para andar", en: "Use the stick or hold your finger on the ground to walk",
+  es: "Usa el joystick o mantén el dedo en el suelo para caminar" };
 
 const storage = (s) => { try { return s === undefined ? globalThis.localStorage : s; } catch { return null; } };
 export function hintSeen(store) {
