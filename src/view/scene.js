@@ -1541,6 +1541,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           at: h.getWorldPosition(v).toArray().map((n) => +n.toFixed(3)), meshes: (() => { let n = 0; h.traverse((m) => { if (m.isMesh) n++; }); return n; })(),
           p: h.position.toArray(), q: h.quaternion.toArray(), scale: h.scale.x })) };
     },
+    // (tests) the weapons' tables once their files came; a player's held models shown or hidden
+    weaponsDoc: () => kit?.doc || null,
+    showHeld(id, on) { for (const h of ents.get(id)?.actor?.held || []) h.visible = !!on; },
     // (tests) a player held on one frame of a state (a part 0..1 of its clip), until `null` lets it go
     holdState(id, state, part = 0.5) {
       const a = ents.get(id)?.actor;
