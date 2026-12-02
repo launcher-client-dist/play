@@ -595,7 +595,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const { clone } = await SkeletonUtils();
     const root = clone(file.scene);
     creatureScale(root, e, key);
-    const tints = [];
+    const tints = [], glows = [];
     root.traverse((n) => {
       if (!n.isMesh) return;
       n.frustumCulled = false;   // (a skinned mesh's bind-pose bounds lag its animated pose)
@@ -619,7 +619,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         const uGlow = { value: new THREE.Vector3(...glow.tint) }, prev = out.onBeforeCompile, key = out.customProgramCacheKey;
         out.onBeforeCompile = (sh, r) => { if (prev) prev.call(out, sh, r); glowShader(sh, uGlow); };
         out.customProgramCacheKey = () => `${key ? key.call(out) : ""}|${GLOW_KEY}`;
-        out.userData.glow = glow.tint;
+        glows.push(glow.tint);
       }
       n.material = torchy(out);
       n.castShadow = n.receiveShadow = !!rdoc;   // (the desktop's bodies cast and take shadows)
@@ -646,7 +646,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const lift = liftFor(hung);
     root.position.y = lift;
     const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + lift;
-    return { root, mixer, acts, tints, rest, lift, state: first === acts.walk ? "walk" : "idle", top };
+    return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top };
   }
 
   // ---- entities ----------------------------------------------------------------------------------------------------
@@ -1416,7 +1416,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     actorOf(id) {
       const it = ents.get(id), a = it?.actor;
       return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: it.speed,
-        clips: a ? Object.keys(a.acts) : [], dying: !!it.dying,
+        clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
         timeScale: a?.acts?.walk ? a.acts.walk.timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
     },
