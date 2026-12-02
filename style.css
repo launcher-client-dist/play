@@ -1236,6 +1236,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
   .dock > .menu-list { display: grid; grid-template-columns: auto auto; grid-auto-rows: 36px; column-gap: 8px; max-height: calc(100vh - 130px); }
   #world:has(.hud-cond) .dock > .menu-list { max-height: calc(100vh - 130px - 30px); grid-auto-rows: 30px; }   /* (the condition row over the bars: 24 px icons, 6 px gaps; seven rows of 30 px, Leave across both columns, still fit) */
   #world:has(.hud-cond) .dock .menu-list > *, #world:has(.hud-cond) .dock .menu-list > .menu-icon { min-height: 0; }
+  .dock > .menu-list:has(> :nth-child(14)) { grid-template-columns: auto auto auto; }   /* (more than two columns hold: three) */
 }
 /* an upright phone: the list ends above the health and mana bars (its top 50 px under the column's, which is 180 px down;
    the bars 62 px tall with their gap), and when its rows do not fit at 36 px each one shrinks (to 28 px at the least),
@@ -1923,3 +1924,28 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .of-buttons .og-btn { min-width: 138px; min-height: 28px; }
 .of-cancel { color: #f5a097; }
 .of-veil { z-index: 2; pointer-events: auto; }
+/* a touch screen: bigger swatches to tap */
+.outfit-win.touch .of-sw { width: 24px; height: 24px; }
+.outfit-win.touch .of-row { min-height: 32px; }
+/* a phone upright: the title over the character, Done and Cancel side by side under it, the colours under them */
+@media (max-width: 520px) {
+  .of-head { top: 160px; }   /* (under the minimap) */
+  .of-title-row { grid-template-columns: 34px minmax(150px, 1fr) 34px; gap: 6px; }
+  .of-title { font-size: var(--fs); }
+  .of-buttons { top: calc(50% + 40px); grid-auto-flow: column; gap: 10px; }
+  .of-buttons .og-btn { min-width: 110px; }
+  .of-colors { left: 8px; right: 8px; width: auto; top: calc(50% + 90px); padding: 2px 4px 6px; }
+  .outfit-win.touch .of-sw { width: 19px; height: 26px; }
+  .outfit-win .of-row-name { font-size: 13px; }
+}
+/* a phone on its side: the colours at the left, Done and Cancel under the character */
+@media (max-height: 500px) and (orientation: landscape) {
+  .of-head { top: 8px; }
+  .of-title { font-size: var(--fs); }
+  .of-colors { left: 8px; top: 110px; width: min(360px, calc(50% - 90px)); padding: 0 6px 4px; }   /* (the left: the minimap and the menu's column hold the right) */
+  .outfit-win.touch .of-row { min-height: 26px; }
+  .outfit-win.touch .of-sw { width: 18px; height: 20px; }
+  .outfit-win .of-row-name { font-size: 13px; }
+  .of-buttons { top: auto; bottom: 70px; gap: 6px; }
+  .of-buttons .og-btn { min-width: 110px; min-height: 30px; }
+}
