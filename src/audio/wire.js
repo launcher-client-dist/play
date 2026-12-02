@@ -3,9 +3,12 @@
 // (audio/triggers.js), the Audio Volume bar. window.__og_sound is its state for the tests and the console.
 import { SoundPlayer, ClipCache, loadSoundTable, DEFAULT_VOLUME } from "./sound.js";
 import { SoundTriggers } from "./triggers.js";
+import { wireMusic, loginMusic } from "./musicwire.js";
 
 // world: world/state.js's World; options: world/options.js's Options;
-// o: {assetsBase, listener(): the player's {x, y, z}, muted(id): a muted speaker, AudioContext (a stand-in for tests)}
+// o: {assetsBase, listener(): the player's {x, y, z}, muted(id): a muted speaker, phone (a phone: the music off at
+// first), AudioContext (a stand-in for tests)}. The music and ambience (audio/musicwire.js) come with the table when it has
+// them; attach(hooks) gives them the player's state once the map is in.
 export function wireSound(world, options, o = {}) {
   const st = { table: null, player: null, triggers: null, queued: [], error: null, unlocked: false };
   const base = new URL(o.assetsBase || "https://assets.opengea.tech/", globalThis.location?.href).href;
@@ -18,8 +21,9 @@ export function wireSound(world, options, o = {}) {
     const ctx = new AC();
     const clips = new ClipCache(table.base, { decode: (ab) => ctx.decodeAudioData(ab) });
     st.clips = clips;
-    st.player = new SoundPlayer(ctx, table, clips, { listener: o.listener, volume });
+    st.player = new SoundPlayer(ctx, table, clips, { listener: o.listener, volume, underground: () => !!st.underground });
     st.triggers = new SoundTriggers(world, table);
+    if (table.music) { st.music = wireMusic(st, world, options, { phone: o.phone }); if (st.hooks) st.music.attach(st.hooks); }
     for (const r of st.queued.splice(0)) onRecord(r);   // (the records that came before the table: their state only)
   }).catch((e) => { st.error = e.message; console.warn("sound:", e.message); });
 
@@ -43,7 +47,8 @@ export function wireSound(world, options, o = {}) {
     if (st.closed) return;
     st.unlocked = true;
     st.player?.unlock();
-    if (!st.player) st.ready.then(() => st.player?.unlock());
+    st.music?.unlock();
+    if (!st.player) st.ready.then(() => { st.player?.unlock(); st.music?.unlock(); });
   };
   const GESTURES = ["pointerdown", "keydown", "touchend"];
   for (const ev of GESTURES) globalThis.addEventListener?.(ev, unlock, { capture: true, passive: true });
@@ -55,12 +60,26 @@ export function wireSound(world, options, o = {}) {
     if (st.table.ui?.volume != null) st.player.play(st.table.ui.volume);
   });
   st.play = (id, p = {}) => (st.closed ? false : st.player?.play(id, p));
+  // the player's state for the music and the ambience: {me(), pz(p), covered(p), hour()}
+  st.attach = (hooks) => { st.hooks = hooks; st.music?.attach(hooks); };
   // done with this session's sound (another try at entering wires a new one): no listeners, the audio closed
   st.close = () => {
     st.closed = true;
     offWorld?.();
+    st.music?.close();
     for (const ev of GESTURES) globalThis.removeEventListener?.(ev, unlock, { capture: true });
-    st.ready.then(() => st.player?.ctx?.close?.()).catch(() => {});
+    st.ready.then(() => { st.music?.close(); st.player?.ctx?.close?.(); }).catch(() => {});
   };
   return st;
+}
+
+// The login screen's song (the table's music block's "login"), until close(). o: {assetsBase, phone}
+export function wireLoginMusic(options, o = {}) {
+  const lm = { closed: false, song: null };
+  const base = new URL(o.assetsBase || "https://assets.opengea.tech/", globalThis.location?.href).href;
+  lm.ready = loadSoundTable(base).then((table) => {
+    if (!lm.closed && table?.music) lm.song = loginMusic(table, options, { phone: o.phone });
+  }).catch((e) => console.warn("login music:", e.message));
+  lm.close = () => { lm.closed = true; lm.song?.close(); };
+  return lm;
 }

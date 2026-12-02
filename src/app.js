@@ -38,7 +38,7 @@ import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
 // a slow device (at most 2 GB or 2 cores, as the browser says): the only one that starts in the light look with no shadows;
 // every other device, phones too, starts as the desktop's best setting (the player's own choice still wins)
 const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
-import { wireSound } from "./audio/wire.js";
+import { wireSound, wireLoginMusic } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen } from "./ui/install.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
@@ -61,7 +61,7 @@ import { StatsSheet } from "./ui/stats.js";
 import { TraitWindow } from "./ui/traits.js";
 import { OutfitWindow } from "./ui/outfit.js";   // (the Outfit window: the top bar's button, Minus)
 import { SpellWindow } from "./ui/spells.js";
-import { Social } from "./world/social.js";
+import { Social, inPz } from "./world/social.js";
 import { SocialMenu } from "./ui/socialmenu.js";
 import { TradeWindow } from "./ui/tradewin.js";
 import { FriendsPanel } from "./ui/friends.js";
@@ -249,6 +249,7 @@ async function main() {
   // the start-up gate, as the desktop client passes it before its main screen: our version to the login service
   const outdatedScreen = () => screens.outdated();
   if (await outdated(cfg)) { outdatedScreen(); return; }
+  window.__og_login_music ||= wireLoginMusic(settings(), { assetsBase: cfg.assetsBase, phone: PHONE });   // (the login screen's song: audio/wire.js)
   const go = async (creds, err) => {
     try {
       screens.status(W.connecting);
@@ -348,9 +349,10 @@ async function play(cfg, ch) {
   // the sound effects (audio/wire.js): from the first record too (the creatures in view come right after the login)
   window.__og_sound?.close?.();   // (a second try at entering: one audio per page)
   window.__og_sound = wireSound(s.world, options, { assetsBase: cfg.assetsBase, listener: () => s.walker?.predicted?.() ?? s.world.pos,
-    muted: (id) => mutes.speaker(s.world, id) });
+    muted: (id) => mutes.speaker(s.world, id), phone: PHONE });
   s.onUpdate = updateBanner;
   const entered = await s.enter(ch);
+  window.__og_login_music?.close();   // (the world's music from here)
   $("#screen").hidden = true;
   const root = $("#world");
   root.hidden = false;
@@ -379,6 +381,9 @@ async function play(cfg, ch) {
     setTimeout(() => { if (s.leaving && !s.conn.closed) s.close(); }, 3000);   // (no answer at all: close it ourselves)
   };
   window.__og = { session: s, view, grid, store, cutAt, liveWalls, me: () => s.walker.predicted() };   // (for the tests' pictures and the console)
+  // the music and the ambience read where we are (audio/musicwire.js)
+  window.__og_sound.attach({ me: () => s.walker.predicted() || s.world.pos, pz: (p) => inPz(grid, p), covered: (p) => cutAt(p) < 1000,
+    hour: () => hourOf(gameClock.read()) });
   // a touch device: the fullscreen button in the toolbar, the screen kept on while in the world (ui/install.js)
   if (TOUCH) {
     const fsb = fullscreenButton(T.fullscreen);

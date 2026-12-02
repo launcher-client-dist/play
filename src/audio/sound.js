@@ -84,8 +84,9 @@ export function stackCount(playing, id, pos, now) {
 
 // The clips: fetched and decoded the first time each one is asked for, one fetch per file, kept in the Cache API.
 export class ClipCache {
-  constructor(base, { fetchImpl = (...a) => globalThis.fetch(...a), caches = globalThis.caches, decode, cacheName = "og-assets" } = {}) {
-    this.base = base;              // the sound folder's URL (".../v17/sound/")
+  constructor(base, { fetchImpl = (...a) => globalThis.fetch(...a), caches = globalThis.caches, decode, cacheName = "og-assets", fxBase } = {}) {
+    this.base = base;              // the sound folder's URL (".../v18/sound/")
+    this.fxBase = fxBase || new URL("fx/", base).href;   // where a bare clip name is (the table's "fx": an earlier version's folder)
     this.fetch = fetchImpl;
     this.caches = caches;
     this.cacheName = cacheName;
@@ -93,7 +94,8 @@ export class ClipCache {
     this.buffers = new Map();      // file -> Promise<buffer>
     this.stats = { fetched: 0, cached: 0, errors: [] };
   }
-  url(file) { return new URL(`fx/${file}.m4a`, this.base).href; }
+  // a bare name is in the effects' folder; a name with a folder ("fx/<hash>") is next to the table
+  url(file) { return new URL(`${file}.m4a`, file.includes("/") ? this.base : this.fxBase).href; }
   get(file) {
     let p = this.buffers.get(file);
     if (!p) {
@@ -195,5 +197,6 @@ export async function loadSoundTable(base, fetchImpl = (...a) => globalThis.fetc
   const doc = await r.json();
   if (!doc || doc.format !== 1 || !doc.sounds) return null;
   doc.base = new URL("./", url).href;
+  doc.fxBase = new URL(doc.fx || "fx/", doc.base).href;
   return doc;
 }
