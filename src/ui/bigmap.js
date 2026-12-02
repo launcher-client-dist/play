@@ -246,13 +246,14 @@ export class BigMap {
     return M.showsAll(this.disc.fully(a, b), this._cut(a, b)) ? 2 : 1;
   }
   _cut(a, b) { const ch = this.map2?.store.chunk(a, b); return ch ? ch.cut : B.lightCut(a, b); }
-  // a creature or a note at a place on the cube map: its chunk found, and the level's test (world/map2.js)
-  _shows(x, y, z) {
+  // a creature or a note at a place on the cube map: its chunk found, and the level's test (world/map2.js); a creature
+  // at or under the light cut of a chunk found from the surface only stays hidden
+  _shows(x, y, z, creature = false) {
     const [a, b] = B.chunkOfCell(x, z);
     if (!this.disc.has(a, b)) return false;
     if (!this.cubes) return true;
     const c = this._cut(a, b);
-    return M.showsAt(c, y, this.level) && !(!this.disc.fully(a, b) && M.underCut(c, y));
+    return M.showsAt(c, y, this.level) && !(creature && !this.disc.fully(a, b) && M.underCut(c, y));
   }
   slice() { return B.sliceFor(this.level, this.top, this.hud?.floors); }
 
@@ -307,7 +308,7 @@ export class BigMap {
     // desktop's map icons, never hidden behind a cube), at the level's test; on the flat map a dot
     const ic = this.ui?.icons, k = this.opts.iconScale;
     for (const e of this.others) {
-      if (!e?.pos || !this._shows(e.pos.x, e.pos.y, e.pos.z)) continue;
+      if (!e?.pos || !this._shows(e.pos.x, e.pos.y, e.pos.z, true)) continue;
       const [x, y] = M.project(v, e.pos.x, e.pos.y, e.pos.z);
       const r = cubes && this.iconSheet?.complete && this.iconSheet.naturalWidth ? portraitRect(ic, e) : null;
       if (r) { g.drawImage(this.iconSheet, r[0], r[1], r[2], r[3], Math.round(x - (r[2] * k) / 2), Math.round(y - (r[3] * k) / 2), r[2] * k, r[3] * k); continue; }
