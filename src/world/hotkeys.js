@@ -23,8 +23,8 @@ export const TABS = [
 ];
 
 // The desktop's list, in its order: [id, its words' key, tab, default key (the desktop's name), default modifier]. Only
-// the actions the page performs are here; the desktop's others (Auto Walk, Toggle Loot Bags, Open Outfit, Open Rank,
-// Open Shop, Open Trade, Refresh Language, Small Skill 1-9) have no page counterpart. Open Options (O) is not in the
+// the actions the page performs are here; the desktop's others (Auto Walk, Toggle Loot Bags, Open Rank, Open Shop, Open
+// Trade, Refresh Language, Small Skill 1-9) have no page counterpart. Open Options (O) is not in the
 // desktop's list (it cannot be rebound there) but holds its key all the same: `listed: false`.
 export const ACTIONS = [
   ["moveLeft", "HotkeyMoveLeft", "gameplay", "A"],
@@ -44,6 +44,7 @@ export const ACTIONS = [
   ["openMap", "HotkeyOpenMap", "interface", "M"],
   ["openAbilities", "HotkeyOpenAbilities", "interface", "J"],
   ["openSkills", "HotkeyOpenSkills", "interface", "N"],
+  ["openOutfit", "HotkeyOpenOutfit", "interface", "Minus"],
   ["logout", "HotkeyLogout", "interface", "L", "ctrl"],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`castSpell${n}`, `HotkeyCastSpell${n}`, "spells", `Alpha${n}`]),
   ["openOptions", "HotkeyOpenOptions", null, "O"],

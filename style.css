@@ -1892,3 +1892,25 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .book-copy { justify-self: start; width: 30px; min-height: 26px; padding: 0; }
 .book-copy::before { content: "\2398"; font: 16px/1 system-ui, sans-serif; }
 @media (pointer: coarse) { .book-head .og-x { width: 32px; height: 32px; } .book-copy { width: 40px; min-height: 36px; } }
+
+/* ---- the Outfit window (ui/outfit.js): the controls round the character, the desktop's places at 1600x900 measured
+   from the screen's middle (the character): the shirt and the title over it, the colour rows to its right, Done and
+   Cancel under it. The world under it takes no click (a drag turns the character). */
+.outfit-win { position: absolute; inset: 0; z-index: 5; pointer-events: none; font: var(--fs)/1.2 var(--font-long); color: var(--ink); }
+.outfit-win .of-shield { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
+.of-sprite { display: inline-block; background-repeat: no-repeat; image-rendering: pixelated; flex: none; }
+.of-head { position: absolute; left: 50%; top: calc(50% - 214px); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; pointer-events: none; }
+.of-title-row { display: grid; grid-template-columns: 34px 220px 34px; align-items: center; justify-items: center; gap: 12px; }
+.of-title { font: calc(var(--fs-thick) / 2)/1 var(--font-thick); color: #fff; white-space: nowrap; text-align: center; }
+.of-arrow { pointer-events: auto; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.of-arrow:hover .of-sprite { filter: brightness(1.25); }
+.of-arrow:focus-visible { outline: 2px solid var(--gold); }
+.of-boxes { display: flex; gap: 5px; min-height: 26px; }
+.of-box { pointer-events: auto; width: 26px; height: 26px; padding: 0; position: relative; cursor: pointer; background: #1f1d1b;
+  border: calc(2 * var(--px)) solid #4a4744; border-image: var(--sp-checkbox, none) 4 fill / calc(2 * var(--px)); image-rendering: pixelated; }
+.of-box[hidden] { display: none; }
+.of-box.on::after { content: ""; position: absolute; inset: 5px; background: #d9d9d9; box-shadow: inset 0 0 0 2px #9b9b9b; }
+.of-buttons { position: absolute; left: 50%; top: calc(50% + 146px); transform: translateX(-50%); display: grid; gap: 12px; pointer-events: auto; }
+.of-buttons .og-btn { min-width: 138px; min-height: 28px; }
+.of-cancel { color: #f5a097; }
+.of-veil { z-index: 2; pointer-events: auto; }

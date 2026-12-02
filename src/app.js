@@ -54,6 +54,7 @@ import { HouseWindow } from "./ui/housewin.js";
 import { ShopWindow } from "./ui/shop.js";
 import { StatsSheet } from "./ui/stats.js";
 import { TraitWindow } from "./ui/traits.js";
+import { OutfitWindow } from "./ui/outfit.js";   // (the Outfit window: the top bar's button, Minus)
 import { SpellWindow } from "./ui/spells.js";
 import { Social } from "./world/social.js";
 import { SocialMenu } from "./ui/socialmenu.js";
@@ -446,6 +447,7 @@ async function play(cfg, ch) {
     // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here)
     window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
+    outfitWin = window.__og.outfit = new OutfitWindow(root, s, view, { lang: L, touch: TOUCH, toolbar: root.querySelector(".toolbar"), toast: (t) => fight?.toast(t) });
     // another player's menu, the trade window, the friends list (world/social.js's state)
     trade = window.__og.trade = new TradeWindow(root, s, social, inventory, { lang: itemLang, touch: TOUCH,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
@@ -482,7 +484,7 @@ async function play(cfg, ch) {
   }).catch((e) => console.warn("ui:", e.message));
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
-  let battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
+  let outfitWin = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
   view.canvas.addEventListener("mousemove", (ev) => { mouse = [ev.clientX, ev.clientY]; });
