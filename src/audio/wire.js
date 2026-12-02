@@ -1,0 +1,66 @@
+// The sound effects wired into the page: the sound table from the assets site, an AudioContext opened on the first
+// click, key or touch (browsers hold audio until then), every server record turned into its sounds
+// (audio/triggers.js), the Audio Volume bar. window.__og_sound is its state for the tests and the console.
+import { SoundPlayer, ClipCache, loadSoundTable, DEFAULT_VOLUME } from "./sound.js";
+import { SoundTriggers } from "./triggers.js";
+
+// world: world/state.js's World; options: world/options.js's Options;
+// o: {assetsBase, listener(): the player's {x, y, z}, muted(id): a muted speaker, AudioContext (a stand-in for tests)}
+export function wireSound(world, options, o = {}) {
+  const st = { table: null, player: null, triggers: null, queued: [], error: null, unlocked: false };
+  const base = new URL(o.assetsBase || "https://assets.opengea.tech/", globalThis.location?.href).href;
+  const AC = o.AudioContext || globalThis.AudioContext || globalThis.webkitAudioContext;
+  const volume = () => options.get("soundVolume") ?? DEFAULT_VOLUME;
+
+  st.ready = loadSoundTable(base).then((table) => {
+    st.table = table;
+    if (!table || !AC) return;
+    const ctx = new AC();
+    const clips = new ClipCache(table.base, { decode: (ab) => ctx.decodeAudioData(ab) });
+    st.clips = clips;
+    st.player = new SoundPlayer(ctx, table, clips, { listener: o.listener, volume });
+    st.triggers = new SoundTriggers(world, table);
+    for (const r of st.queued.splice(0)) onRecord(r);   // (the records that came before the table: their state only)
+  }).catch((e) => { st.error = e.message; console.warn("sound:", e.message); });
+
+  function playAll(list) {
+    for (const p of list) {
+      const go = () => st.player.play(p.id, p);
+      if (p.delay) setTimeout(go, p.delay * 1000); else go();
+    }
+  }
+  function onRecord(rec) {
+    if (st.closed) return;
+    if (!st.triggers) { if (st.queued.length < 2000) st.queued.push({ ...rec, late: true }); return; }
+    if (rec.type === "CreatureSpeak" && !rec.channel && o.muted?.(rec.speakerId)) return;
+    const list = st.triggers.plays(rec);
+    if (!rec.late) playAll(list);
+  }
+  const offWorld = world.on(onRecord);
+
+  // the first gesture opens the audio
+  const unlock = () => {
+    if (st.closed) return;
+    st.unlocked = true;
+    st.player?.unlock();
+    if (!st.player) st.ready.then(() => st.player?.unlock());
+  };
+  const GESTURES = ["pointerdown", "keydown", "touchend"];
+  for (const ev of GESTURES) globalThis.addEventListener?.(ev, unlock, { capture: true, passive: true });
+
+  // the Audio Volume bar: its level, and its own sound at the new level (as the desktop's bar plays it)
+  options.on((k, v) => {
+    if (k !== "soundVolume" || !st.player || st.closed) return;
+    st.player.setVolume(v);
+    if (st.table.ui?.volume != null) st.player.play(st.table.ui.volume);
+  });
+  st.play = (id, p = {}) => (st.closed ? false : st.player?.play(id, p));
+  // done with this session's sound (another try at entering wires a new one): no listeners, the audio closed
+  st.close = () => {
+    st.closed = true;
+    offWorld?.();
+    for (const ev of GESTURES) globalThis.removeEventListener?.(ev, unlock, { capture: true });
+    st.ready.then(() => st.player?.ctx?.close?.()).catch(() => {});
+  };
+  return st;
+}

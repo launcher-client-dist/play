@@ -35,6 +35,7 @@ import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES } 
 import { checkName } from "./net/charname.js";
 import { Loading } from "./ui/loading.js";
 import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
+import { wireSound } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen } from "./ui/install.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
@@ -342,6 +343,10 @@ async function play(cfg, ch) {
   // the Market (net/marketrecs.js): its hello comes with the login, so the link listens from the first record
   const market = new MarketLink({ send: (recs) => s.conn?.send(recs) });
   s.world.on((rec) => market.onRecord(rec));
+  // the sound effects (audio/wire.js): from the first record too (the creatures in view come right after the login)
+  window.__og_sound?.close?.();   // (a second try at entering: one audio per page)
+  window.__og_sound = wireSound(s.world, options, { assetsBase: cfg.assetsBase, listener: () => s.walker?.predicted?.() ?? s.world.pos,
+    muted: (id) => mutes.speaker(s.world, id) });
   s.onUpdate = updateBanner;
   const entered = await s.enter(ch);
   $("#screen").hidden = true;
@@ -480,7 +485,7 @@ async function play(cfg, ch) {
     window.__og.keys = keys();
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
       has: (n) => (n === "look" ? hasFull : n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
-      look: () => look.mode, setLook, shadowsOff: () => options.get("shadowsOff") ?? TOUCH, setShadowsOff: (off) => view.setShadows?.(!off),
+      phone: () => PHONE, look: () => look.mode, setLook, shadowsOff: () => options.get("shadowsOff") ?? TOUCH, setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)

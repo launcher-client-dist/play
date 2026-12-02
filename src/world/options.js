@@ -22,10 +22,14 @@ export const OPTION_DEFAULTS = {
   invertScroll: false,        // the camera's drag turns the other way
   cameraSensitivity: 50,      // the camera's turn speed (0: the drag does not turn it)
   showFpsPing: false,         // the FPS and ping line on the screen
+  soundVolume: 50,            // Audio Volume, the effects' bar (the desktop's 0.5 at first)
+  musicVolume: null,          // Music Volume (null: the page's choice for this device: 30, the desktop's 0.3; 0 on a phone)
 };
 export const RANGES = {
   fpsLimit: { min: 0, max: 240, step: 5 },   // (0: off; else 20..240, as the desktop's bar)
   cameraSensitivity: { min: 0, max: 100, step: 1 },
+  soundVolume: { min: 0, max: 100, step: 1 },
+  musicVolume: { min: 0, max: 100, step: 1 },
 };
 
 const KEY = "og.options";
@@ -45,6 +49,7 @@ export class Options {
         if (typeof d === "boolean" && typeof x === "boolean") this.v[k] = x;
         else if (typeof d === "number" && Number.isFinite(x)) this.v[k] = clamp(k, x);
         else if (d === null && (x === null || typeof x === "string" || typeof x === "boolean")) this.v[k] = x;
+        else if (d === null && RANGES[k] && Number.isFinite(x)) this.v[k] = clamp(k, x);
       }
     } catch { /* (a private window, a blocked storage, a broken value: the defaults) */ }
   }
@@ -52,7 +57,7 @@ export class Options {
   // -> true when it changed
   set(k, x) {
     if (!(k in OPTION_DEFAULTS)) throw new Error(`no option ${k}`);
-    if (typeof OPTION_DEFAULTS[k] === "number") x = clamp(k, +x);
+    if (typeof OPTION_DEFAULTS[k] === "number" || (RANGES[k] && x !== null)) x = clamp(k, +x);
     if (this.v[k] === x) return false;
     this.v[k] = x;
     this.save();
@@ -106,8 +111,14 @@ export const ROWS = {
       read: (o, h) => h.look?.() ?? "full", write: (o, v, h) => h.setLook?.(v),
       toBar: (look) => Math.max(0, QUALITY_STEPS.findIndex((q) => q.look === look)), fromBar: (i) => QUALITY_STEPS[i].look,
       label: (W, look) => fill(W.OptionsQuality, W[(QUALITY_STEPS.find((q) => q.look === look) || QUALITY_STEPS[0]).word]) },
-    { id: "music", text: "OptionsMusicVolume", skip: "the page plays no sound yet (the sound round)" },
-    { id: "audio", text: "OptionsAudioVolume", skip: "the page plays no sound yet (the sound round)" },
+    // the two volume bars, as the desktop's (0..100, its words "Music Volume: 30"); a change of the Audio bar plays
+    // the bar's own sound at the new volume, as the desktop does. The music itself comes with the music round.
+    { id: "music", kind: "bar", text: "OptionsMusicVolume", min: 0, max: 100, step: 1, needs: "sound",
+      read: (o, h) => musicVolume(o, h), write: (o, v, h) => { o.set("musicVolume", v); h.setMusic?.(v); },
+      label: (W, v) => fill(W.OptionsMusicVolume, Math.round(v)) },
+    { id: "audio", kind: "bar", text: "OptionsAudioVolume", min: 0, max: 100, step: 1, needs: "sound",
+      read: (o) => o.get("soundVolume"), write: (o, v, h) => { if (o.set("soundVolume", v)) h.setSound?.(v); },
+      label: (W, v) => fill(W.OptionsAudioVolume, Math.round(v)) },
   ],
   quality: [
     { id: "resolution", text: "UIForceRender", skip: "the browser draws at the screen's own resolution" },
@@ -153,6 +164,12 @@ export const ROWS = {
   ],
 };
 // the rows a pane shows now: not skipped, and their switch there (hooks.has(need))
+// the Music Volume: the one set, else the device's (a phone starts with the music off)
+export function musicVolume(o, h = {}) {
+  const v = o.get("musicVolume");
+  return v ?? (h.phone?.() ? 0 : 30);
+}
+
 export function rowsOf(pane, hooks = {}) {
   return (ROWS[pane] || []).filter((r) => !r.skip && (!r.needs || (hooks.has ? hooks.has(r.needs) : true)));
 }
