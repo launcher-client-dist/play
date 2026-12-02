@@ -13,7 +13,8 @@
 //   a block or an action is refused, with no sound.
 // - CreatureDamage: at 0 health the creature's death sound (once, by its chance), a moment after a swing that killed
 //   it; a physical hit of 1 or more the hit sound of the creature hit (its blood, bone, rock...) at it, after
-//   2 / the attacker's attack speed seconds when the hit came with a swing.
+//   2 / the attacker's attack speed seconds when the hit came with a swing. Neither for a creature the desktop does
+//   not show as the record comes (it shows no damage on one: no number, no hit effect).
 // - CreatureSpeak from a monster in view (players and NPCs have no voice): its voice (by its chance); none from one
 //   the desktop does not show, and a yell only from the player's own floor.
 // Whether the desktop shows a creature or an effect: audio/hearing.js (sight, once the page has the map); before that,
@@ -30,6 +31,7 @@ export const HOLD_EXTRA_S = 0.15;     // each animation holds the creature for i
 export const FLOOR = 2;               // under this far up or down: the player's own floor
 export const DEEP = 14.5;             // an effect this far under the player's floor may be out of sight: not heard
 export const EXPIRE_EFFECT = 33;      // the expiry ping: silent on a creature or the player
+export const HIT_SHOWN_ONLY = true;   // a hit sounds only on a creature the desktop shows
 const PHYSICAL = 0, ANIM_ATTACK = 10, SAY_YELL = 3;
 export const MONSTER_KINDS = new Set(["monster", "boss", "summon"]);
 const NOT_BUSY = new Set(["Idle", "Run", "Sit", "Death", "Damage"]);   // the animations that do not keep it from standing
@@ -157,7 +159,7 @@ export class SoundTriggers {
             at(id, t.pos, delay ? { delay } : {});
           }
         }
-        if (rec.damage >= 1 && rec.element === PHYSICAL) {
+        if (rec.damage >= 1 && rec.element === PHYSICAL && !this.hidden(t)) {
           const a = rec.anim === ANIM_ATTACK ? this.who(rec.attackerId) : null;
           const delay = a && a.attackSpeed > 0 ? 2 / a.attackSpeed : 0;
           at(M.hit?.[t.actorType], t.pos, delay ? { delay } : {});
