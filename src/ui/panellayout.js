@@ -86,9 +86,12 @@ export class PanelLayout {
     const o = this.orientation(), view = this.bounds();
     for (const e of this.entries()) {
       if (!force && this.applied.get(e.el) === o) continue;
-      this.applied.set(e.el, o);
       const shape = validShape(this.store.get(panelKey(e.key, o)), e.mode, view, e.min);
-      if (shape) this.put(e, shape, view); else this.unput(e.el);
+      // (a fixed-grid panel that is hidden now: its width is known only once it shows; it is put on then, the next tick)
+      if (shape && e.mode === "scale" && e.el.offsetWidth === 0) { this.applied.delete(e.el); continue; }
+      this.applied.set(e.el, o);
+      this.unput(e.el);   // (the shape of the other orientation, or the stylesheet's own, measured afresh)
+      if (shape) this.put(e, shape, view);
     }
     if (this.editing) this.draw();
   }
@@ -97,9 +100,11 @@ export class PanelLayout {
   put(e, shape, view = this.bounds()) {
     const el = e.el, parent = el.offsetParent || this.root, pr = parent.getBoundingClientRect();
     const st = el.style;
+    // (a panel whose width the stylesheet gives by its left and right keeps that width: measured before they are set aside)
+    if (e.mode === "scale" && el.dataset.plEdited !== "1") el.dataset.plW = String(el.offsetWidth);
     st.position = "absolute"; st.right = "auto"; st.bottom = "auto"; st.margin = "0"; st.maxHeight = "none"; st.maxWidth = "none";
     st.left = `${shape.x + view.x - pr.left}px`; st.top = `${shape.y + view.y - pr.top}px`;
-    if (e.mode === "scale") { st.transform = shape.s !== 1 ? `scale(${shape.s})` : "none"; st.transformOrigin = "0 0"; st.width = ""; st.height = ""; }
+    if (e.mode === "scale") { st.transform = shape.s !== 1 ? `scale(${shape.s})` : "none"; st.transformOrigin = "0 0"; st.width = el.dataset.plW ? `${el.dataset.plW}px` : ""; st.height = ""; }
     else { st.width = `${shape.w}px`; st.height = `${shape.h}px`; st.transform = "none"; st.overflowY = "auto"; }
     el.dataset.plEdited = "1";
     // a scale's shown size is known only once it is drawn: moved in so the whole panel is on the screen
@@ -115,7 +120,7 @@ export class PanelLayout {
   unput(el) {
     if (el.dataset.plEdited !== "1") return;
     for (const k of ["position", "left", "top", "right", "bottom", "margin", "maxHeight", "maxWidth", "width", "height", "transform", "transformOrigin", "overflowY"]) el.style[k] = "";
-    delete el.dataset.plEdited;
+    delete el.dataset.plEdited; delete el.dataset.plW;
   }
   clearInline() { for (const el of this.applied.keys()) this.unput(el); this.applied.clear(); }
   // where a panel is now, in the root's pixels (what it shows on the screen)
