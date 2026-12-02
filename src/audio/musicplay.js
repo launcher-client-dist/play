@@ -1,6 +1,6 @@
 // The music and ambience played (audio/music.js decides what): a song streams from its file through an <audio> element
-// (it plays while it downloads), its fade and the night's pitch applied; the ambience and noise loops stream the same way,
-// looped. Nothing downloads while its bar is at 0 (a phone's music is off at first).
+// (it plays while it downloads), its fade and the night's pitch applied; the ambience and noise loops are looped (a short
+// one decoded, a long one streamed). Nothing downloads while its bar is at 0 (a phone's music is off at first).
 const musicUrl = (base, file) => new URL(`music/${file}.m4a`, base).href;
 
 // One song at a time. bus: the Music Volume's gain node. follow(want, tracks) each tick.
@@ -56,12 +56,14 @@ export class SongDeck {
   get time() { const c = this.cur; return c && c.ready && !c.failed ? c.el.currentTime : null; }
 }
 
-// The loops: each streamed from its file through a looping <audio> element (a loop runs one to three minutes: decoded
-// whole, a few would hold hundreds of MB on a phone); apply() the mixer's changes. bus: the Audio Volume's gain node.
+// The loops. A short one (under DECODE_UNDER s) is decoded and looped seamlessly, its buffer let go when it stops; a
+// long one (one to three minutes: decoded, a few would hold hundreds of MB on a phone) streams through a looping <audio>
+// element. apply() the mixer's changes. bus: the Audio Volume's gain node.
+export const DECODE_UNDER = 45;
 export class LoopDeck {
-  constructor(ctx, base, bus, { Audio = globalThis.Audio } = {}) {
-    Object.assign(this, { ctx, base, bus, Audio });
-    this.live = new Map();        // track -> {el, gain, node, held, failed}
+  constructor(ctx, base, bus, { Audio = globalThis.Audio, fetch: fetchImpl = (...a) => globalThis.fetch(...a) } = {}) {
+    Object.assign(this, { ctx, base, bus, Audio, fetchImpl });
+    this.live = new Map();        // track -> {gain, el | src, node, held, failed}
     this.stats = { started: 0, errors: [] };
   }
   apply(changes, tracks, on = true) {
@@ -70,11 +72,32 @@ export class LoopDeck {
       if (ch.stop || !on) { if (l) this.end(ch.track); continue; }
       if (!l && (ch.play || ch.volume > 0)) {
         const row = tracks[ch.track];
-        if (!row || !this.Audio) continue;
-        l = this.open(ch.track, row);
+        if (!row) continue;
+        l = row[1] < DECODE_UNDER ? this.openBuffer(ch.track, row) : this.Audio ? this.open(ch.track, row) : null;
       }
       if (l) l.gain.gain.value = ch.volume;
     }
+  }
+  gainNode() {
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(this.bus);
+    return gain;
+  }
+  openBuffer(track, row) {
+    const l = { gain: this.gainNode(), src: null, held: false, failed: false };
+    this.live.set(track, l);
+    this.stats.started++;
+    this.fetchImpl(musicUrl(this.base, row[0])).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+      .then((ab) => this.ctx.decodeAudioData(ab))
+      .then((buf) => {
+        if (this.live.get(track) !== l) return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        src.connect(l.gain); src.start();
+        l.src = src;
+      }, (e) => { l.failed = true; this.stats.errors.push(`${row[0]}: ${e.message}`); });
+    return l;
   }
   open(track, row) {
     const el = new this.Audio();
@@ -82,11 +105,9 @@ export class LoopDeck {
     el.preload = "auto";
     el.loop = true;
     el.src = musicUrl(this.base, row[0]);
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
+    const gain = this.gainNode();
     let node = null;
     try { node = this.ctx.createMediaElementSource(el); node.connect(gain); } catch (e) { this.stats.errors.push(e.message); }
-    gain.connect(this.bus);
     const l = { el, gain, node, held: false, failed: false };
     el.addEventListener("error", () => { l.failed = true; this.stats.errors.push(`${row[0]}: ${el.error?.code ?? "error"}`); });
     this.play(l);
@@ -98,13 +119,16 @@ export class LoopDeck {
     l.held = false;
     el_play(l.el, (e) => { if (e?.name === "NotAllowedError") l.held = true; else this.stats.errors.push(e.message); });
   }
-  // after the first gesture: the loops the browser held back start
-  resume() { for (const l of this.live.values()) if (l.held || (l.el.paused && !l.failed)) this.play(l); }
+  // a loop sounding now (a streamed one playing, a decoded one started)
+  playing(l) { return !l.failed && (l.el ? !l.el.paused : !!l.src); }
+  // after the first gesture: the streamed loops the browser held back start (a decoded one waits for the audio itself)
+  resume() { for (const l of this.live.values()) if (l.el && (l.held || (l.el.paused && !l.failed))) this.play(l); }
   end(track) {
     const l = this.live.get(track);
     if (!l) return;
     this.live.delete(track);
-    try { l.el.pause(); l.el.removeAttribute("src"); l.el.load?.(); } catch { /* */ }
+    if (l.el) { try { l.el.pause(); l.el.removeAttribute("src"); l.el.load?.(); } catch { /* */ } }
+    try { l.src?.stop(); l.src?.disconnect(); } catch { /* */ }
     try { l.node?.disconnect(); l.gain.disconnect(); } catch { /* */ }
   }
   stopAll() { for (const t of [...this.live.keys()]) this.end(t); }

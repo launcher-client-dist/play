@@ -29,7 +29,7 @@ export function wireMusic(sound, world, options, o = {}) {
   const songs = new SongDirector(music, { random: o.random });
   const deck = new SongDeck(ctx, sound.table.base, mb.bus, { Audio: o.Audio });
   const mixer = new LoopMixer(music.ambient);
-  const loops = new LoopDeck(ctx, sound.table.base, sound.player.master, { Audio: o.Audio });
+  const loops = new LoopDeck(ctx, sound.table.base, sound.player.master, { Audio: o.Audio, fetch: o.fetch });
   const m = { songs, deck, mixer, loops, hooks: null, env: null, noises: null, dead: null, closed: false, stingers: [] };
   const fetchImpl = o.fetch || ((...a) => globalThis.fetch(...a));
   let noisesAsked = false;

@@ -15,7 +15,8 @@
 //   when the 15 cells over it are open, else unless the lines from the player, from the camera and straight up from it
 //   (all 1.5 over it) each cross a cube.
 // The lines walk the map's cells from one end to the other (a 3D Bresenham line, positions rounded halves to even, the
-// far end not counted); a ramp or an invisible wall does not stop them, any other cube does.
+// far end not counted); a ramp does not stop them, any other cube does (the desktop also lets an invisible wall through;
+// the page's map counts those with its buried blocks, which stop a line, so they stop it here too).
 // Not followed: the desktop's distance cut on its lowest quality settings (the page has none), and its rules for NPCs.
 import { levelsFor, coveredAt } from "../view/levels.js";
 import { eyeAt, tOf } from "../view/deskzoom.js";
@@ -34,8 +35,8 @@ export function roundEven(v) {
   return f % 2 === 0 ? f : f + 1;
 }
 
-// the cube kinds (vendor/cdata.js KINDS) a line of sight passes: the ramps (slopeN..slopeW) and the invisible walls
-export const SEE_THROUGH = new Set([10, 11, 12, 13, 16]);
+// the cube kinds (vendor/cdata.js KINDS) a line of sight passes: the ramps (slopeN..slopeW)
+export const SEE_THROUGH = new Set([10, 11, 12, 13]);
 
 // the camera's eye in game axes, from the view's state (x, y: the feet, z, yaw, zoom), as view/scene.js places it
 export function eyeOf(S) {
