@@ -76,6 +76,7 @@ import { FriendsPanel } from "./ui/friends.js";
 import { Skills } from "./world/skills.js";
 import { SkillPanel } from "./ui/skillpanel.js";
 import { Fishing } from "./world/fishing.js";
+import { ActionAnims } from "./world/actionanim.js";
 import { FishUi } from "./ui/fishing.js";
 import { QuestLog } from "./world/questlog.js";
 import { QuestPanel } from "./ui/questpanel.js";
@@ -354,6 +355,8 @@ async function play(cfg, ch) {
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
   // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
   const fishing = new Fishing(s.world, { lang: L });
+  const actionAnims = new ActionAnims(s.world);   // (world/actionanim.js: the clips of the searches and fishers in view, from ActorAction)
+  const actionKeys = new Map();   // actor id -> the state shown, so the view is told only of a change
   let fishUi = null, fishItems = null;   // (its window comes with the view; the items' names and pictures with the assets site's ui)
   // the Market (net/marketrecs.js): its hello comes with the login, so the link listens from the first record
   const market = new MarketLink({ send: (recs) => s.conn?.send(recs) });
@@ -888,6 +891,12 @@ async function play(cfg, ch) {
     if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
     bigMap?.tick(me, { cut: cutAt(me), covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, dir: s.walker.dir });
     frameDt += dt;   // (the Options' FPS limit: a frame not drawn passes its time to the next drawn one)
+    const acting = actionAnims.tick(now, (id) => view.shown(id), (id) => (id === w.meId ? w.me.health === 0 : w.creatures.get(id)?.health === 0));
+    for (const [id, st] of acting) {
+      const k = `${st.state}|${st.seq}`;
+      if (actionKeys.get(id) !== k && view.setAction(id, st)) actionKeys.set(id, k);
+    }
+    for (const id of [...actionKeys.keys()]) if (!acting.has(id)) { actionKeys.delete(id); view.setAction(id, null); }
     if (!bigMap?.open && (!optUi || optUi.frame(now))) { view.frame(Math.min(0.25, frameDt)); frameDt = 0; }   // (the big map open: the world is not drawn under it, as the desktop's cameras stop)
     const where = `${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)}${s.conn.rtt != null ? `  ·  ${Math.round(s.conn.rtt)} ms` : ""}`;
     if (gameHud) {
@@ -920,7 +929,8 @@ async function worldView(cfg, root) {
   try { localStorage.removeItem("og.look"); } catch { /* no storage */ }   // (the old look switch's saved choice)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
-  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, grass: grassDoc, lids: lidsDoc };
+  const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)

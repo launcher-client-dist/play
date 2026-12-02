@@ -882,6 +882,40 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return name !== base && stateAct(a, name) ? name : want;
   }
 
+  // ---- the skill actions' clips (world/actionanim.js; the assets site's kind "actions": the search and fishing clips on the
+  // players' bones). Fetched when the first action is held; a site without it: nothing new plays, as before
+  let actionKit = null, actionWait = null;   // {doc, clips: Map clip name -> AnimationClip}
+  function loadActions() {
+    if (actionWait || !look.actions) return actionWait;
+    actionWait = (async () => {
+      const store = await look.actions();
+      const doc = store?.manifest?.actions;
+      if (!store || !doc || doc.format !== 1 || !store.has("clips")) return null;
+      const l = await loader();
+      const buf = await unpack(await store.chunk("clips")), url = store.chunkUrl("clips");
+      const lib = await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+      actionKit = { doc, clips: new Map(lib.animations.map((c) => [c.name, c])) };
+      return actionKit;
+    })().catch((e) => { console.warn("actions", e); return null; });
+    return actionWait;
+  }
+  // the key of the action a body holds now in its actions, made on first use, or null (no kit yet, no such state)
+  function actionAct(it, a) {
+    const sp = it.action;
+    if (!sp || !actionKit) return null;
+    const name = sp.state === "OGSearch" && it.actorType === 27 ? "OGSearchBandit" : sp.state;   // (the Bandit's own body has its own search)
+    const key = "action:" + name;
+    if (a.acts[key]) return key;
+    const st = actionKit.doc.states[name], clip = st && actionKit.clips.get(st.clip);
+    if (!clip) return null;
+    const act = a.mixer.clipAction(clip);
+    act.rate = st.speed || 1;
+    act.timeScale = act.rate;
+    if (!st.loop) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; }
+    a.acts[key] = act;
+    return key;
+  }
+
   // ---- entities ----------------------------------------------------------------------------------------------------
   const ents = new Map();   // id -> {grp, body, label, target {x,y,z}, shown {x,y,z}, actorType, kind, dir, actor}
   const capsuleGeo = new THREE.CapsuleGeometry(0.3, 0.9, 4, 10);
@@ -1339,14 +1373,20 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         // (a weapon in hand: its own idle and run states, world/weapons.js; the pace and the blend are the plain clip's)
         const walking = it.kind === "me" && it.slow;
         const plain = !moving ? "idle" : walking && a.acts.walk ? "walk" : a.acts.run ? "run" : a.acts.walk ? "walk" : "idle";
-        const want = stanceOf(it, a, plain);
+        // (a skill action's clip while the body stands: searching, fishing; a running body runs, and the clip is back when it stands)
+        const held = !busy && !moving && it.action ? actionAct(it, a) : null;
+        const want = held || stanceOf(it, a, plain);
         const pace = plain === "idle" ? 1 : walking ? WALK_CLIP_PACE : runPace(it.moveSpeed);
-        if (!busy && want !== a.state && a.acts[want]) {
+        if (!busy && (want !== a.state || (held && a.actSeq !== it.action.seq)) && a.acts[want]) {
           const from = a.acts[a.state], to = a.acts[want];
           to.reset().play();
-          if (from) from.crossFadeTo(to, fadeSeconds(pace, plain, from.getClip().duration), false);
+          if (held) {
+            a.actSeq = it.action.seq;
+            if (it.action.phase != null) to.time = to.getClip().duration * it.action.phase;   // (a viewer who walked in mid-action joins the loop where it is)
+          }
+          if (from && from !== to) from.crossFadeTo(to, held ? 0.15 : fadeSeconds(pace, plain, from.getClip().duration), false);
           a.state = want;
-          poseShield(a, want);
+          poseShield(a, held ? "idle" : want);
         }
         if (plain !== "idle" && a.acts[want]) a.acts[want].timeScale = pace * (want !== plain ? a.acts[want].rate || 1 : 1);
         a.mixer.update(dt);
@@ -1518,6 +1558,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function playOnce(id, name) {
     const it = ents.get(id), a = it?.actor;
     if (!a || a.dead) return false;
+    it.action = null;   // (any other move of the body ends a skill action for the look, as on the desktop)
     if (kit && it.hands && ONCE_BASE[name]) {
       name = stateName(ONCE_BASE[name], it.hands[0], it.hands[1]);
       if (!stateAct(a, name)) return false;
@@ -1542,6 +1583,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const it = ents.get(id), a = it?.actor;
     if (!it || it.dying) return;
     it.dying = true;
+    it.action = null;
     if (a && a.acts.death) {
       const to = a.acts.death, from = a.acts[a.once ? a.once.name : a.state];
       to.reset(); to.setLoop(THREE.LoopOnce, 1); to.clampWhenFinished = true; to.play();
@@ -1822,6 +1864,17 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // (tests) the weapons' tables once their files came; a player's held models shown or hidden
     weaponsDoc: () => kit?.doc || null,
     showHeld(id, on) { for (const h of ents.get(id)?.actor?.held || []) h.visible = !!on; },
+    // a character's skill action (world/actionanim.js stateOf: {state, seq, phase}) or null: the clip it holds while it stands
+    setAction(id, spec) {
+      const it = ents.get(id);
+      if (!it) return false;
+      it.action = spec || null;
+      if (spec) loadActions();
+      return true;
+    },
+    // (tests) the skill actions' clips there or not, and what an entity holds
+    actionsDoc: () => actionKit?.doc || null,
+    actionOf(id) { const it = ents.get(id); return it ? { held: it.action || null, state: it.actor ? it.actor.state : null } : null; },
     // (tests) a player held on one frame of a state (a part 0..1 of its clip), until `null` lets it go
     holdState(id, state, part = 0.5) {
       const a = ents.get(id)?.actor;
