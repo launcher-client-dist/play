@@ -170,7 +170,8 @@ export class World {
     }
     this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), ...creatureLook(this.creatureDefs, r.actorType),
       pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(),
-      colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0, light: lightPair(r.light) });
+      colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0, light: lightPair(r.light),
+      leftHand: r.leftHand | 0, rightHand: r.rightHand | 0, outfitFlags: r.outfitFlags | 0 });
   }
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, light: lightPair(r.light) }); }
   _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); }

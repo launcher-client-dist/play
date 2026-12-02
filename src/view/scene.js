@@ -1264,6 +1264,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (kit && it.hands && ONCE_BASE[name]) {
       name = stateName(ONCE_BASE[name], it.hands[0], it.hands[1]);
       if (!stateAct(a, name)) return false;
+    } else if (kit && it.hands && name === "damaged" && stateName("Damage", it.hands[0], it.hands[1]) !== "Damage") {
+      return false;   // (the game has a hurt move for bare hands only: with a weapon in hand none plays)
     }
     if (!a.acts[name]) return false;
     const to = a.acts[name], from = a.acts[a.once ? a.once.name : a.state];
