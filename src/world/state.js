@@ -169,7 +169,7 @@ export class World {
       return;
     }
     this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), ...creatureLook(this.creatureDefs, r.actorType),
-      pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(),
+      pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(), moveSpeed: r.moveSpeed,
       colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0, light: lightPair(r.light),
       leftHand: r.leftHand | 0, rightHand: r.rightHand | 0, outfitFlags: r.outfitFlags | 0 });
   }
@@ -204,7 +204,7 @@ export class World {
   }
   _CreatureTurn(r) {
     const c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
-    if (c) c.dir = [r.dx, r.dz];
+    if (c) { c.dir = [r.dx, r.dz]; c.turn = { seq: (c.turn?.seq || 0) + 1, dir: [r.dx, r.dz] }; }   // (a turn in place: view/motion.js)
   }
   _NpcDef(r) { (this.npcDefs ||= new Map()).set(r.actorType, r); }   // an NPC's suggestions and nodes, by actor type
   // one of the server's own creatures (creatureLook above); a creature already shown in that type takes it at once

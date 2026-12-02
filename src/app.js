@@ -824,12 +824,12 @@ async function play(cfg, ch) {
     // the creatures on our floor (one deck down or a cave under us stays out of the picture, as in the game)
     const list = [...w.creatures.values()].filter((c) => c.pos.y > me.y - 2.5 && c.pos.y < me.y + 3)
       .map((c) => ({ id: c.id, name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
-        variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth,
+        variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale,   // (one of the server's own creatures: world/state.js creatureLook)
         hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0 }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
-      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint,
-      hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, ...outfitWin?.preview() });
+      female: w.me.female, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,
+      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, ...outfitWin?.preview() });
     view.syncEntities(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
     const lit = [];

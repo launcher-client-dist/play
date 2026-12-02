@@ -16,7 +16,8 @@ import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./wa
 import { createTorches, torchLit } from "./torches.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
-import { yawFor, turnToward, wantedFacing, smoothSpeed, TURN_RATE, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
+import { yawFor, facingOf, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
+import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
@@ -745,33 +746,63 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const capsuleGeo = new THREE.CapsuleGeometry(0.3, 0.9, 4, 10);
   const ringGeo = new THREE.RingGeometry(0.38, 0.5, 24);
   let pixelFont = null;   // the game's font (ui/font.js) once the UI files came; until then the system font
+  // A name plate, as the desktop draws it: text on the screen, not in the world. Its size is fixed in screen pixels (a
+  // font pixel is 2 screen pixels, as on the desktop at 1600x900), the same at any zoom, and it is laid on whole pixels
+  // each frame (placePlates): a pixel font drawn smaller than its pixels, or between them, drops and doubles columns as
+  // the body moves, which shows as the name flickering.
   function label(text, color) {
-    if (pixelFont) {
-      const c = pixelFont.text(text, { font: "ApogeaLong", scale: 2, color: rgb(color).map((v) => Math.round(v * 255)) });
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.LinearSRGBColorSpace;
-      tex.magFilter = tex.minFilter = THREE.NearestFilter;
-      tex.generateMipmaps = false;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-      const k = 0.4 / 30;   // world units per text pixel (a name 0.4 high, as before)
-      s.scale.set(c.width * k, c.height * k, 1);
-      s.renderOrder = 10;
-      return s;
+    let c;
+    if (pixelFont) c = pixelFont.text(text, { font: "ApogeaLong", scale: 2, color: rgb(color).map((v) => Math.round(v * 255)) });
+    else {
+      c = document.createElement("canvas");
+      const g = c.getContext("2d"), px = 22;
+      const font = `600 ${Math.round(px * 0.6)}px system-ui, sans-serif`;
+      g.font = font;
+      const w = Math.ceil(g.measureText(text).width + px * 0.6);
+      c.width = w; c.height = px;
+      g.font = font; g.textBaseline = "middle"; g.textAlign = "center";
+      g.lineWidth = 3; g.strokeStyle = "#000000cc"; g.strokeText(text, w / 2, px / 2);
+      g.fillStyle = color; g.fillText(text, w / 2, px / 2);
     }
-    const c = document.createElement("canvas"), g = c.getContext("2d"), px = 48;
-    const font = `600 ${px * 0.6}px system-ui, sans-serif`;
-    g.font = font;
-    const w = Math.ceil(g.measureText(text).width + px * 0.6);
-    c.width = w; c.height = px;
-    g.font = font; g.textBaseline = "middle"; g.textAlign = "center";
-    g.lineWidth = 6; g.strokeStyle = "#000000cc"; g.strokeText(text, w / 2, px / 2);
-    g.fillStyle = color; g.fillText(text, w / 2, px / 2);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.LinearSRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-    s.scale.set((w / px) * 0.42, 0.42, 1);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
+    s.userData.px = [c.width, c.height];   // (its size in screen pixels at one device pixel each: placePlates)
     s.renderOrder = 10;
     return s;
+  }
+  // Each frame, after the camera: every name plate and health bar sized in whole device pixels (a text pixel is
+  // PLATE_DEV device pixels: the screen's pixel ratio rounded) and its corner moved onto a whole device pixel by the
+  // sprite's anchor (its place in the world is not touched). The bar sits BAR_GAP_PX under the plate's centre.
+  const BAR_GAP_PX = 12;
+  const _pp = new THREE.Vector3(), _buf2 = new THREE.Vector2();
+  // sp's anchor (where it hangs: `at`, the world point) projected; its size w x h text pixels; dyPx: screen pixels under it
+  function snapSprite(sp, at, w, h, dyPx, dev, perPx) {
+    _pp.copy(at).project(camera);
+    if (_pp.z > 1) return;
+    const W = _buf2.x, H = _buf2.y, wd = w * dev, hd = h * dev;
+    const x = ((_pp.x + 1) / 2) * W, y = ((_pp.y + 1) / 2) * H - dyPx * dev;   // (device pixels, y up)
+    const left = Math.round(x - wd / 2), bottom = Math.round(y - hd / 2);
+    sp.scale.set(wd * perPx, hd * perPx, 1);
+    sp.center.set((x - left) / wd, (y + dyPx * dev - bottom) / hd);
+  }
+  function placePlates() {
+    renderer.getDrawingBufferSize(_buf2);
+    const dev = Math.max(1, Math.round(renderer.getPixelRatio()));
+    // (a sprite whose size does not follow the distance: a scale of 1 is the screen's height times this)
+    const perPx = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / (_buf2.y || 600);
+    const at = new THREE.Vector3();
+    for (const it of ents.values()) {
+      if (!it.grp.visible) continue;
+      const lab = it.lab;
+      it.grp.updateWorldMatrix(true, false);
+      lab.updateMatrixWorld();
+      lab.getWorldPosition(at);
+      if (lab.userData.px) snapSprite(lab, at, lab.userData.px[0], lab.userData.px[1], 0, dev, perPx);
+      if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * BAR_UNIT, BAR_H * BAR_UNIT, BAR_GAP_PX, dev, perPx); }
+    }
   }
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
   // 25 x 4 interface pixels with a flat fill inset by one pixel (23 x 2) whose width is the shown health over the maximum
@@ -828,13 +859,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     it.hands = (e.kind === "player" || e.kind === "me") && e.hands ? e.hands : null;
     it.handFlags = e.handFlags | 0;
     it.variant = Math.max(0, Math.min(2, e.variant | 0));
-    // facing (world/facing.js): ours from the player's input; another's from how it is drawn moving, or, standing, from
-    // the facing the server gave it (its appear, a turn record) when that changes
-    if (e.kind === "me") it.input = e.dir || null;
-    else if (e.dir && (e.dir[0] || e.dir[1])) {
-      const k = `${e.dir[0].toFixed(3)},${e.dir[1].toFixed(3)}`;
-      if (k !== it.dirKey) { it.dirKey = k; it.pending = it.faced = e.dir; }
+    // facing (view/motion.js): every body, ours too, turns toward the way it is drawn moving; a turn record (e.turn:
+    // {seq, dir}, a new seq each) turns it in place; a new body faces the way its appear gave it at once
+    if (it.facing == null && e.kind !== "me" && e.dir && (e.dir[0] || e.dir[1])) it.facing = [e.dir[0], e.dir[1]];
+    if (e.kind !== "me" && e.dir && (e.dir[0] || e.dir[1])) it.faced = e.dir;   // (asked again when its model comes: below)
+    if (e.turn && e.turn.seq !== it.turnSeq) {
+      if (it.turnSeq != null || e.kind === "me") it.pending = e.turn.dir;
+      if (e.kind !== "me") it.faced = e.turn.dir;
+      it.turnSeq = e.turn.seq;
     }
+    it.moveSpeed = e.moveSpeed || 0;
     const key = actorKey(e);
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
     if (look !== it.look) {
@@ -976,9 +1010,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the server's y -4.2 on both). The page has no tile ids, so it reads that offset off the client's own ground mesh at
   // the cell's centre: the top found from 0.25 over the floor's height down to it (the tiles' offsets are 0 .. 0.2).
   const FLOOR_BAND = 0.25;
-  // the clips' paces (cells a second at timeScale 1): a running body (the desktop's 3.5 at Movespeed 35) and a walking
-  // one (its Shift walk: 0.02 a step, 1.0); a body slower than WALK_PACE is drawn walking
-  const RUN_PACE = 3.5, WALK_CLIP_PACE = 1.0, WALK_PACE = 1.8;
+  // the walk clip's pace (ours walking with Shift: 0.02 a step, 1 cell a second); the run clip's is the body's Movespeed's
+  // (view/motion.js runPace)
+  const WALK_CLIP_PACE = 1.0;
+  let followed = null;   // the drawn place the camera keeps on (ours: focus)
   // The heights of the ground at each cell's centre, per chunk object (its full look, or its light look's mesh): every
   // triangle's height at the cell centres it covers, filled a slice at a time (FLOOR_SLICE_MS a frame) after the chunk
   // comes in; a lookup is then a read. (A ray against a chunk's mesh tested its every triangle: ~2 ms a lookup.)
@@ -1066,59 +1101,70 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
   function frame(dt) {
     lightNow.dt = dt;
-    const k = 1 - Math.exp(-dt * 14);
-    const barK = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / (host.clientHeight || 600);   // (a bar's screen pixels -> its sprite scale)
     floorBudget = 2;
     floorSlices();
+    // (view/motion.js: the desktop's glide, turns and run clip, the same for every body, ours included)
+    const k = glideK(dt);
     for (const it of ents.values()) {
-      const s = it.shown, t = it.target, x0 = s.x, z0 = s.z;
-      if (Math.hypot(t.x - s.x, t.z - s.z) > 3 || Math.abs(t.y - s.y) > 2) Object.assign(s, t);
+      const s = it.shown, t = it.target;
+      const jumped = Math.hypot(t.x - s.x, t.z - s.z) > 3 || Math.abs(t.y - s.y) > 2;   // (a teleport: no glide, no turn)
+      if (jumped) Object.assign(s, t);
       else { s.x += (t.x - s.x) * k; s.y += (t.y - s.y) * k; s.z += (t.z - s.z) * k; }
-      it.grp.position.set(s.x, s.y - STAND + liftOf(it, s), s.z);
-      if (it.bar) { it.bar.position.y = it.lab.position.y - 0.34; it.bar.scale.set(BAR_W * BAR_UNIT * barK, BAR_H * BAR_UNIT * barK, 1); }   // (just under the name plate; the same size on the screen at any zoom)
+      const lift = liftOf(it, s);
+      it.liftShown = jumped || it.liftShown == null ? lift : it.liftShown + (lift - it.liftShown) * k;
+      it.grp.position.set(s.x, s.y - STAND + it.liftShown, s.z);
       if (it.bubble) it.bubble.position.y = it.lab.position.y + 0.48 + it.bubble.userData.h / 2;   // (clear of the name plate)
+      const lag = lagOf(s, t), moving = !jumped && lag > RUN_LAG, rest = it.actor?.rest || undefined;
+      // (a model that came after the body faced somewhere keeps that way: its own rest differs from the stand-in's)
+      if (it.facing) { it.grp.rotation.y = yawFor(it.facing[0], it.facing[1], rest); it.facing = null; it.restAt = rest; }
+      else if (it.restAt !== rest) {
+        const f = facingOf(it.grp.rotation.y, it.restAt);
+        it.grp.rotation.y = yawFor(f[0], f[1], rest); it.restAt = rest;
+        if (it.turn) it.turn = null;
+      }
       if (it.heldYaw != null) it.grp.rotation.y = it.heldYaw;
       else {
-        const snapped = Math.hypot(s.x - x0, s.z - z0) > 2;   // (a teleport's jump is no walk: it turns nobody)
-        const moving = wantedFacing({ own: it.kind === "me", input: it.input, moved: snapped ? null : [s.x - x0, s.z - z0], dt });
-        const face = moving || it.pending;
-        if (moving) it.pending = null;
-        if (face) { it.yaw = yawFor(face[0], face[1], it.actor?.rest || undefined); it.pending = null; }
-        if (it.yaw != null) it.grp.rotation.y = turnToward(it.grp.rotation.y, it.yaw, TURN_RATE * dt);
+        if (it.pending) {   // a turn in place (a turn record): over 0.1 .. 0.2 s; asked for while one runs, not taken
+          const want = yawFor(it.pending[0], it.pending[1], rest);
+          if (!it.turn) it.turn = startTurn(it.grp.rotation.y, want);
+          it.pending = null;
+        }
+        if (it.turn) [it.grp.rotation.y, it.turn] = stepTurn(it.turn, dt);
+        else if (moving) it.grp.rotation.y = walkTurn(it.grp.rotation.y, yawFor(t.x - s.x, t.z - s.z, rest), dt);
       }
-      // the walk clip while it moves (its pace follows the speed), the idle clip while it stands
-      const v = dt > 0 ? Math.hypot(s.x - x0, s.z - z0) / dt : 0;
-      it.speed = smoothSpeed(it.speed, v, dt);
+      // the run clip while the drawn body is behind where it is, at the body's own Movespeed pace; else the idle clip.
+      // (Ours walking with Shift: the walk clip at its pace; a model with no run clip runs with its walk clip.)
       const a = it.actor;
       if (a && kit && it.hands) holdWeapons(it);
       if (a && a.dead) a.mixer.update(dt);   // (its death clip runs out and holds its last frame)
       else if (a) {
         const busy = a.once && performance.now() < a.once.until;   // an attack, damaged or spell clip still playing
         if (!busy && a.once) { a.state = a.once.name; a.once = null; }
-        // moving: the run clip (the desktop's body plays Run while it moves), the walk clip while walking (our steps
-        // walking: Shift held past a second; another body slower than WALK_PACE); a model without a run clip walks
-        const moving = it.speed > 0.4;
-        const walking = it.kind === "me" ? it.slow : it.speed < WALK_PACE;
-        const want = stanceOf(it, a, !moving ? "idle" : a.acts.run && !walking ? "run" : a.acts.walk ? "walk" : "idle");
+        // (a weapon in hand: its own idle and run states, world/weapons.js; the pace and the blend are the plain clip's)
+        const walking = it.kind === "me" && it.slow;
+        const plain = !moving ? "idle" : walking && a.acts.walk ? "walk" : a.acts.run ? "run" : a.acts.walk ? "walk" : "idle";
+        const want = stanceOf(it, a, plain);
+        const pace = plain === "idle" ? 1 : walking ? WALK_CLIP_PACE : runPace(it.moveSpeed);
         if (!busy && want !== a.state && a.acts[want]) {
           const from = a.acts[a.state], to = a.acts[want];
           to.reset().play();
-          if (from) from.crossFadeTo(to, 0.18, false);
+          if (from) from.crossFadeTo(to, fadeSeconds(pace, plain, from.getClip().duration), false);
           a.state = want;
           poseShield(a, want);
         }
-        if (a.acts.run) a.acts.run.timeScale = Math.min(2.2, Math.max(0.6, it.speed / RUN_PACE));
-        // (a run with a weapon in hand keeps the run's pace)
-        if (a.state.startsWith("Run") && a.acts[a.state]) a.acts[a.state].timeScale = Math.min(2.2, Math.max(0.6, it.speed / RUN_PACE)) * (a.acts[a.state].rate || 1);
-        if (a.acts.walk) a.acts.walk.timeScale = Math.min(2.2, Math.max(0.6, it.speed / (a.acts.run ? WALK_CLIP_PACE : 2.6)));
+        if (plain !== "idle" && a.acts[want]) a.acts[want].timeScale = pace * (want !== plain ? a.acts[want].rate || 1 : 1);
         a.mixer.update(dt);
       }
     }
+    // the camera on our body where this frame draws it (not where the frame before did: the body would shake on the
+    // screen by each frame's step)
+    if (followed) { S.x = followed.x; S.y = followed.y - STAND; S.z = followed.z; }
     const tg = targetId != null && ents.get(targetId);
     targetMesh.visible = !!tg;
     if (tg) targetMesh.position.set(tg.shown.x, tg.shown.y - STAND + 0.05, tg.shown.z);
     fxFrame(dt);
     placeCamera();
+    placePlates();
     placeSun();
     waterFrame();
     // (the light look draws no torch models: their flames are left out there, their light kept, or a cave on a phone
@@ -1431,7 +1477,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     S, canvas, renderer, frame, pick, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: (it.barKey || 0) / (BAR_INNER * BAR_UNIT), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(BAR_UNIT, BAR_UNIT, 1, 1).data.slice(0, 3).join(",") } : null; }, setFont, setBubble,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook,
-    focus(p) { S.x = p.x; S.y = p.y - STAND; S.z = p.z; },
+    // (a drawn body's own place, view.shown(id): the camera keeps on it as each frame moves it)
+    focus(p) { S.x = p.x; S.y = p.y - STAND; S.z = p.z; followed = [...ents.values()].some((it) => it.shown === p) ? p : null; },
     // an object of the page's own in the world, in game axes (x east, y up, z north): fishing's rings, line and bobber
     addWorld(obj) { markG.add(obj); }, removeWorld(obj) { obj.parent?.remove(obj); },
     meshesAt(x, z) {   // (tests) every mesh whose box holds the column x, z: its names up to the chunk, its box in game axes, its extras
@@ -1528,10 +1575,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     holdYaw(id, yaw) { const it = ents.get(id); if (it) it.heldYaw = yaw; return !!it; },
     actorOf(id) {
       const it = ents.get(id), a = it?.actor;
-      return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: it.speed,
+      return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: lagOf(it.shown, it.target) * GLIDE_RATE,
         clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
-        timeScale: a?.acts?.walk ? a.acts.walk.timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+        timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
     },
     // (tests) what a player holds: the kit there or not, its hand bytes, each model (weapon, its level's model, the bone it
     // hangs on, where it is in the world), the state's clip
