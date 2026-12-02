@@ -59,16 +59,18 @@ export function sunEuler(light, s) {
 const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 // The colours' target ([sky, equator, ground, sun, clouds, water], each [r, g, b(, a)]) and the shadow strength at an
-// hour, under a cover (cave: 0..1, the desktop's cave count / 100) or not
+// hour, in a cave or not (cave: 0..1, the cave count / 100: view/cave.js): the ambient colours and the shadow's
+// strength lerped toward the cave's by it
 export function lightTarget(light, hour, cave = 0, rain = 0) {
   const { s, n } = dayShare(light, hour, rain);
   const out = light.day.map((d, i) => {
     const o = lerp3(d, light.night[i], n);
-    return cave > 0 ? lerp3(o, light.cave[i], cave) : o;
+    // (only the three ambient colours go toward the cave's; the sun, the clouds and the water keep the hour's: the
+    // ceiling's own shadow darkens what is under it)
+    return cave > 0 && i < 3 && light.cave[i] ? lerp3(o, light.cave[i], Math.min(1, cave)) : o;
   });
-  // (under a cover the desktop keeps the sun's colour: the cover's own shadow darkens what is under it)
-  if (cave > 0) out[3] = lerp3(light.day[3], light.night[3], n);
-  const shadow = cave > 0 ? light.shadow.cave : light.shadow.outdoor;
+  const c = Math.min(1, Math.max(0, cave));
+  const shadow = light.shadow.outdoor + (light.shadow.cave - light.shadow.outdoor) * c;
   return { colors: out, shadow, s, n, euler: sunEuler(light, s) };
 }
 

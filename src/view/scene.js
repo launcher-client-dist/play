@@ -12,6 +12,7 @@ import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } from "./levels.js";
 import { lightTarget, sunTravel, easeColors, pageScale } from "./light.js";
+import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
 import { createTorches, torchLit } from "./torches.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
@@ -80,7 +81,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // ---- the desktop's sun and shadows (view/light.js), when the assets site has the render file ---------------------
   const rdoc = look.render || null;
   const noCast = new Set((rdoc && rdoc.shadows && rdoc.shadows.noCast) || []);
-  const sunState = { hour: null, cave: 0, shadows: !!(rdoc && shadows), travel: [0, -1, 0], strength: 0.8 };
+  const sunState = { hour: null, cave: 0, count: 0, sunK: 1, shadows: !!(rdoc && shadows), travel: [0, -1, 0], strength: 0.8 };
+  // the cave count (view/cave.js) from the render file's dark markers (none: the chunks' light cut alone), every 0.1 s as
+  // the desktop recounts it
+  const darkCols = darkColumns(rdoc && rdoc.dark), caveRule = (rdoc && rdoc.dark && rdoc.dark.rule) || CAVE_RULE;
+  let caveClock = 0;
   // the night's and the covers' light come with the torches' light the desktop's nights and covers have, which needs the
   // render file's pieces (the desktop's objects); without them the noon light at every hour and the earlier cover light
   const NIGHT = !!(rdoc && rdoc.torches && rdoc.pieces && rdoc.pieces.boxes);
@@ -1138,6 +1143,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function frame(dt) {
     lightNow.dt = dt;
     grass?.tick(dt);
+    if ((caveClock -= dt) <= 0) {
+      caveClock = 0.1;
+      sunState.count = caveCount(S, darkCols, undefined, caveRule);
+      sunState.cave = sunState.count / 100;
+    }
     floorBudget = 2;
     floorSlices();
     // (view/motion.js: the desktop's glide, turns and run clip, the same for every body, ours included)
@@ -1212,7 +1222,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.cave, camera, torchForce, look.mode === "full", carriedNow());
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow());
     }
     placeHole();
     hideFrame();
@@ -1246,19 +1256,22 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     _ctr.copy(_lx).multiplyScalar(a).addScaledVector(_ly, b).addScaledVector(_lz, c);
     sun.target.position.copy(_ctr);
     sun.position.copy(_ctr).addScaledVector(_lz, -SHADOW_BACK);
-    // (under a cover no shadow map is drawn, which costs about 2 ms a frame: the ceiling's shadow over the floor is the
-    // sun taken away, below)
-    sun.shadow.intensity = sunState.cave ? 0 : Math.min(1, SHADOW_PAGE * t.shadow / rdoc.light.shadow.outdoor);
-    renderer.shadowMap.autoUpdate = sunState.shadows && !sunState.cave;
-    // the colours eased toward the hour's (and the cover's) as the desktop's lighting step does
+    // In a cave the page takes the sun away (the ceiling's shadow over the floor), eased at the colours' pace, so walking
+    // in or out never jumps; the shadow map (about 2 ms a frame) is drawn until the sun is all but gone.
+    const sunTo = NIGHT ? 1 - Math.min(1, sunState.cave) : 1;   // (a cave's mouth keeps part of it)
+    sunState.sunK += (sunTo - sunState.sunK) * Math.min(1, Math.max(0, lightNow.dt * rdoc.light.speed));
+    if (Math.abs(sunTo - sunState.sunK) < 0.002) sunState.sunK = sunTo;
+    const sunGone = sunState.sunK < 0.01;
+    sun.shadow.intensity = sunGone ? 0 : Math.min(1, SHADOW_PAGE * t.shadow / rdoc.light.shadow.outdoor);
+    renderer.shadowMap.autoUpdate = sunState.shadows && !sunGone;
+    // the colours eased toward the hour's (and the cave's) as the desktop's lighting step does
     lightNow.colors = easeColors(lightNow.colors, t.colors, lightNow.dt, rdoc.light.speed);
     const day = rdoc.light.day, lc = lightNow.colors;
     const sky = pageScale(lc[0], day[0]), eq = pageScale(lc[1], day[1]), sn = pageScale(lc[3], day[3]);
     hemi.color.setRGB(PAGE_SKY[0] * sky[0], PAGE_SKY[1] * sky[1], PAGE_SKY[2] * sky[2]);
     hemi.groundColor.setRGB(PAGE_SKY[0] * PAGE_GROUND_K[0] * eq[0], PAGE_SKY[1] * PAGE_GROUND_K[1] * eq[1], PAGE_SKY[2] * PAGE_GROUND_K[2] * eq[2]);
     sun.color.setRGB(PAGE_SUN[0] * sn[0], PAGE_SUN[1] * sn[1], PAGE_SUN[2] * sn[2]);
-    // (under a cover the ceiling's shadow darkens the floor: its sun is taken away)
-    if (NIGHT && sunState.cave) sun.color.setRGB(0, 0, 0);
+    sun.color.multiplyScalar(sunState.sunK);
     hemi.intensity = Math.PI; sun.intensity = Math.PI;
     if (covered) {   // (the earlier light: the page's own sky, ground and sun, from its own side)
       hemi.color.set(0xffffff); hemi.groundColor.set(0x8a929c); hemi.intensity = 0.62 * Math.PI;
@@ -1537,7 +1550,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     cutNow: () => (shading ? lvU.uLvHidden.value : cut.constant),   // (tests) the cut now: the desktop's hidden level, or the plane's height
     setCut(y) { cut.constant = y; },   // (no shading table) everything above y hidden (a roof over us); 1000: nothing hidden
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
-    setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); sunState.cave = covered ? 1 : 0; },
+    setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); },   // (the light: the cave count, frame())
     setSolid(cellAt) { solid.cellAt = cellAt; },   // the map's cells (x, z) -> {cubes}: the water's foam reads its solid cubes
     // (tests: the desktop's grass on, or the cards the full look came with: the before picture and the cost)
     setGrass(on) {
@@ -1564,7 +1577,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setHour(h) { sunState.hour = h == null || !Number.isFinite(h) ? null : h; },
     // the sun's shadows on or off (a phone's default: off); only with the render file
     setShadows(on) { sunState.shadows = !!(rdoc && on); renderer.shadowMap.enabled = sunState.shadows; sun.castShadow = sunState.shadows; },
-    sunNow: () => ({ on: !!rdoc, shadows: sunState.shadows, hour: sunState.hour, cave: sunState.cave, travel: [...sunState.travel], strength: sunState.strength,
+    sunNow: () => ({ on: !!rdoc, shadows: sunState.shadows, hour: sunState.hour, cave: sunState.cave, count: sunState.count, sunK: sunState.sunK, travel: [...sunState.travel], strength: sunState.strength,
       mapSize: rdoc ? sun.shadow.mapSize.x : 0, shadowIntensity: sun.shadow.intensity ?? null, rev: THREE.REVISION }),   // (tests)
     levels: () => ({ on: !!shading, hidden: lvU.uLvHidden.value, block: lvU.uLvBlock.value, target: { ...lvTarget } }),
     shadingOfMesh(n) { return n?.material?.userData?.shading || null; },
