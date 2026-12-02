@@ -39,9 +39,11 @@ const ASKS_IDLE = new Set(["Block", "Drink", "Action", "Point"]);      // a play
 const LETS = new Set(["Block", "Drink", "Action"]);                    // ...or from one of these
 const MY_HOLDS = new Set([10, 11, 13, 14, 15]);                        // the player's own records that hold
 
-// the sound id of an actor's animation, or null. who: {actorType, female}
+// the sound id of an actor's animation, or null. who: {actorType, female, creatureType}. One of the server's own
+// creatures (world/state.js creatureLook) has none, as on the desktop: its animation, death and voice sounds go by the
+// type it appears in, which has no sounds of its own (its rows actor gives it only the hit sound)
 export function animSound(manifest, who, anim) {
-  if (!who || who.actorType == null) return null;
+  if (!who || who.actorType == null || who.creatureType != null) return null;
   const row = manifest?.anims?.[`${who.actorType}${who.female ? "f" : ""}`];
   return row?.[anim] ?? null;
 }
@@ -66,9 +68,9 @@ export class SoundTriggers {
   }
   who(id) {
     const w = this.world;
-    if (id === w.meId) return { id, me: true, kind: "player", actorType: w.me.actorType, female: !!w.me.female, pos: w.pos, attackSpeed: w.me.skills?.attackSpeed };
+    if (id === w.meId) return { id, me: true, kind: "player", actorType: w.me.actorType, creatureType: w.me.creatureType ?? null, female: !!w.me.female, pos: w.pos, attackSpeed: w.me.skills?.attackSpeed };
     const c = w.creatures.get(id);
-    return c ? { id, kind: c.kind, actorType: c.actorType, female: !!c.female, pos: c.pos, attackSpeed: this.speeds.get(id) ?? c.attackSpeed } : null;
+    return c ? { id, kind: c.kind, actorType: c.actorType, creatureType: c.creatureType ?? null, female: !!c.female, pos: c.pos, attackSpeed: this.speeds.get(id) ?? c.attackSpeed } : null;
   }
   // a creature the desktop does not show (audio/hearing.js's Sight); without the map yet: one above the player's floor
   hidden(w) {
