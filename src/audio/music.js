@@ -19,7 +19,7 @@
 //   night loops play (by the hour, as the music's night), underground only the underground ones.
 // - noises: each source within its radius, on the player's side of its chunk's light cut, adds its volume / its distance
 //   (held to 1..99); the sum is divided by 1 + 0.1 for each source past the first. A torch's noise only while it burns
-//   (at night, under a roof). Every loop's volume slides to its target at 10 a second; it stops at 0.005 or less.
+//   (from 19:00 to 04:59, under a roof: as its flame). Every loop's volume slides to its target at 10 a second; it stops at 0.005 or less.
 // - death: the song and every loop fade out over a second; the song's clock starts again.
 // - the Music Volume bar (0..100, 30 at first, 0 on a phone) is a gain of (v/100 - 0.5) x 25 dB, silent at 1 or less;
 //   the ambience and the noises go with the Audio Volume bar.
@@ -32,7 +32,7 @@ const slide = (from, to, dt, speed) => from + (to - from) * clampS(dt * speed);
 const H = (hour) => Math.floor(hour);
 export function isNight(hour, night) { const h = H(hour); return h >= night.from || h < night.to; }
 export function stingerPitch(hour, s) { const h = H(hour); return h < s.highTo ? (h < s.highFrom ? s.low : 1) : s.low; }
-export function torchBurns(rule, hour, covered) { return hour < rule.before || hour > rule.after || !!covered; }
+export function torchBurns(rule, hour, covered) { const h = H(hour); return h < rule.before || h > rule.after || !!covered; }   // (the flames' own rule)
 
 // the song for a region: [main, alt] of its surface or underground pair; the alternate half the time; -1: none
 export function songFor(music, region, underground, random = Math.random) {

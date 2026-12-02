@@ -1,8 +1,6 @@
 // The music and ambience played (audio/music.js decides what): a song streams from its file through an <audio> element
-// (it plays while it downloads), its fade and the night's pitch applied; the ambience and noise loops are decoded once and
+// (it plays while it downloads), its fade and the night's pitch applied; the ambience and noise loops stream the same way,
 // looped. Nothing downloads while its bar is at 0 (a phone's music is off at first).
-import { ClipCache } from "./sound.js";
-
 const musicUrl = (base, file) => new URL(`music/${file}.m4a`, base).href;
 
 // One song at a time. bus: the Music Volume's gain node. follow(want, tracks) each tick.
@@ -58,12 +56,13 @@ export class SongDeck {
   get time() { const c = this.cur; return c && c.ready && !c.failed ? c.el.currentTime : null; }
 }
 
-// The loops: a decoded buffer each, looped; apply() the mixer's changes. bus: the Audio Volume's gain node.
+// The loops: each streamed from its file through a looping <audio> element (a loop runs one to three minutes: decoded
+// whole, a few would hold hundreds of MB on a phone); apply() the mixer's changes. bus: the Audio Volume's gain node.
 export class LoopDeck {
-  constructor(ctx, base, bus, { clips } = {}) {
-    Object.assign(this, { ctx, bus });
-    this.clips = clips || new ClipCache(base, { decode: (ab) => ctx.decodeAudioData(ab), fxBase: new URL("music/", base).href });
-    this.live = new Map();        // track -> {src, gain, wanted}
+  constructor(ctx, base, bus, { Audio = globalThis.Audio } = {}) {
+    Object.assign(this, { ctx, base, bus, Audio });
+    this.live = new Map();        // track -> {el, gain, node, held, failed}
+    this.stats = { started: 0, errors: [] };
   }
   apply(changes, tracks, on = true) {
     for (const ch of changes) {
@@ -71,28 +70,44 @@ export class LoopDeck {
       if (ch.stop || !on) { if (l) this.end(ch.track); continue; }
       if (!l && (ch.play || ch.volume > 0)) {
         const row = tracks[ch.track];
-        if (!row) continue;
-        const gain = this.ctx.createGain();
-        gain.gain.value = ch.volume;
-        gain.connect(this.bus);
-        l = { gain, src: null };
-        this.live.set(ch.track, l);
-        this.clips.get(row[0]).then((buf) => {
-          if (this.live.get(ch.track) !== l) return;
-          const src = this.ctx.createBufferSource();
-          src.buffer = buf; src.loop = true;
-          src.connect(gain); src.start();
-          l.src = src;
-        }, () => {});
+        if (!row || !this.Audio) continue;
+        l = this.open(ch.track, row);
       }
       if (l) l.gain.gain.value = ch.volume;
     }
   }
+  open(track, row) {
+    const el = new this.Audio();
+    el.crossOrigin = "anonymous";
+    el.preload = "auto";
+    el.loop = true;
+    el.src = musicUrl(this.base, row[0]);
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    let node = null;
+    try { node = this.ctx.createMediaElementSource(el); node.connect(gain); } catch (e) { this.stats.errors.push(e.message); }
+    gain.connect(this.bus);
+    const l = { el, gain, node, held: false, failed: false };
+    el.addEventListener("error", () => { l.failed = true; this.stats.errors.push(`${row[0]}: ${el.error?.code ?? "error"}`); });
+    this.play(l);
+    this.live.set(track, l);
+    this.stats.started++;
+    return l;
+  }
+  play(l) {
+    l.held = false;
+    el_play(l.el, (e) => { if (e?.name === "NotAllowedError") l.held = true; else this.stats.errors.push(e.message); });
+  }
+  // after the first gesture: the loops the browser held back start
+  resume() { for (const l of this.live.values()) if (l.held || (l.el.paused && !l.failed)) this.play(l); }
   end(track) {
     const l = this.live.get(track);
     if (!l) return;
     this.live.delete(track);
-    try { l.src?.stop(); l.src?.disconnect(); l.gain.disconnect(); } catch { /* */ }
+    try { l.el.pause(); l.el.removeAttribute("src"); l.el.load?.(); } catch { /* */ }
+    try { l.node?.disconnect(); l.gain.disconnect(); } catch { /* */ }
   }
   stopAll() { for (const t of [...this.live.keys()]) this.end(t); }
 }
+
+const el_play = (el, onError) => { try { el.play?.()?.catch?.(onError); } catch (e) { onError(e); } };
