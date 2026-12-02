@@ -39,7 +39,8 @@ export class SongDeck {
     el.addEventListener("error", () => { c.failed = true; this.stats.errors.push(`${row[0]}: ${el.error?.code ?? "error"}`); });
     el.addEventListener("playing", () => { c.ready = true; }, { once: true });
     if (want.at > 0.5) el.addEventListener("loadedmetadata", () => { try { el.currentTime = want.at; } catch { /* */ } }, { once: true });
-    el.play?.()?.catch?.((e) => this.stats.errors.push(e.message));
+    // (a browser holding audio until a gesture refuses play(): held, not an error; resume() starts it)
+    el.play?.()?.catch?.((e) => { if (e?.name !== "NotAllowedError") this.stats.errors.push(e.message); });
     this.stats.started.push(want.track);
     this.cur = c;
   }
