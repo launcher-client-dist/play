@@ -46,9 +46,9 @@ export const ICONS = {
 // "{0} de {1}" -> the values in their places
 export const fill = (s, ...v) => String(s).replace(/\{(\d)\}/g, (m, i) => (v[i] ?? m));
 
-// the classes' pictures, next to this file's folder: a figure in the class's own outfit (a render of the game's male
-// model) and the game's class icon. A class the page does not know: none; a female character: the icon only (no
-// female render yet, never the male one in her place)
+// the classes' pictures, next to this file's folder: a figure in the class's own outfit, in the character's sex (a
+// render of the game's own male or female model, the same way for both) and the game's class icon. A class the page
+// does not know: none
 export const CLASSES = ["Squire", "Knight", "Mage", "Rogue"];
 const pic = (f) => new URL(`../pregame/${f}`, import.meta.url).href;
 
@@ -72,7 +72,8 @@ export function classArt(cls, gender = 0) {
   const k = CLASSES.find((c) => c.toLowerCase() === String(cls ?? "").toLowerCase());
   if (!k) return { name: cls ? String(cls) : "", figure: null, icon: null };
   const low = k.toLowerCase();
-  return { name: k, figure: Number(gender) === 1 ? null : pic(`outfit-${low}.webp`), icon: pic(`class-${low}.png`) };
+  const female = Number(gender) === 1;
+  return { name: k, figure: pic(`outfit-${low}${female ? "-female" : ""}.webp`), icon: pic(`class-${low}.png`) };
 }
 
 const SVG = "http://www.w3.org/2000/svg";
