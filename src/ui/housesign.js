@@ -1,7 +1,8 @@
 // Looking at a house's sign from the world (world/houses.js has the rules): a click, a right-click or a tap on a sign looks
 // at it from where we stand when it is within reach, else walks toward it first (the page's own route) and looks when the
 // walk ends beside it, as the desktop's right-click does from its spot. The server decides: out of reach it answers a line
-// (shown in the chat) and no sign window opens.
+// (shown in the chat) and no sign window opens. A sign hangs beside its house's door: a click on the sign's own cube is the
+// sign's; one that only falls near it leaves a door under the pointer its own click (`yields`).
 import { signAt, signsNear, inReach, REACH, SIGN_PX } from "../world/houses.js";
 import { lookHouseSign } from "../net/houserecs.js";
 import { freeWindow } from "../world/items.js";
@@ -18,8 +19,9 @@ export const WORDS = {
 
 export class HouseSign {
   // view: view/scene.js; s: the GameSession; routeTo(from, {x, z, y}) -> {path, x, z, y} | null; follower: the PathFollower
-  constructor({ view, s, routeTo, follower, say = () => {}, lang = "pt" }) {
-    Object.assign(this, { view, s, routeTo, follower, say });
+  // yields(x, y): something else under the point takes a click that is only near a sign (a house's door)
+  constructor({ view, s, routeTo, follower, say = () => {}, lang = "pt", yields = () => false }) {
+    Object.assign(this, { view, s, routeTo, follower, say, yields });
     this.W = wordsFor(WORDS, lang);
     this.pending = null;   // {sign, at}: walking to look at that sign
     this.sent = [];        // (the tests read the requests sent)
@@ -34,6 +36,7 @@ export class HouseSign {
     const hit = this.view.pick(x, y);
     const c = hit && signAt(hit);
     if (c) return c;
+    if (this.yields(x, y)) return null;
     let best = null, bestD = SIGN_PX;
     for (const sg of signsNear(me, 14)) {
       const p = this.view.project(sg[1], sg[2] - 0.5, sg[3]);

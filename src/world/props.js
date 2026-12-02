@@ -7,8 +7,11 @@
 // - A chest (a barrel, a box, a pot, a sack) is a RightClickItem of the prop too: item id 0, its item type, a free
 //   window, its quest tag (none: 0xFFFF), the cube's centre (x, y - 0.5, z). The server opens its window, gives a quest
 //   chest's reward once ("The chest is empty." after), or answers why not ("The chest is locked.", "... sealed").
+// - A house's door is the same click with the house's id as its tag, the same from both sides (no + 1: the next id is the
+//   next house). The server takes the house's renter and guests across; anyone else gets its "locked" line.
 // The server takes the click from up to 3 cells away (on either axis) and 3 in height.
 import { DOORS, CHESTS } from "./props.data.js";
+import * as HOUSES from "./houses.data.js";
 import { rightClickItem, QUEST_NONE } from "../net/itemrecs.js";
 import { freeWindow } from "./items.js";
 
@@ -20,8 +23,10 @@ export const MSG = { chestFound: 70, chestEmpty: 71, chestSealed: 73, chestLocke
 
 // ---- doors: {tag, axis, y, cells: [[x, z], ...]}
 export const doorList = (rows = DOORS) => rows.map(([tag, axis, y, cells]) => ({ tag, axis, y, cells }));
+// a house's door: {tag: the house's id, axis, y, cells: [[x, z]], house: true}
+export const houseDoorList = (rows = HOUSES.HOUSE_DOORS || []) => rows.map(([tag, axis, y, x, z]) => ({ tag, axis, y, cells: [[x, z]], house: true }));
 let DOOR_LIST = null;
-const doors = () => (DOOR_LIST ||= doorList());
+const doors = () => (DOOR_LIST ||= doorList().concat(houseDoorList()));
 
 // the door a game point lies in (a click's hit): one of its cells, from its floor up two cubes; {door, cell} or null
 export function doorAt(p, list = doors()) {
@@ -51,9 +56,10 @@ export function doorFront(door, cell, me) {
   const step = doorSide(door, cell, me) ? -1 : 1;
   return door.axis === "x" ? { x: cell[0] + step, z: cell[1], y: door.y } : { x: cell[0], z: cell[1] + step, y: door.y };
 }
-// the right click on a door from where the player stands (the leaf's middle, a cube above its floor)
+// the right click on a door from where the player stands (the leaf's middle, a cube above its floor); a house's door
+// names the house's id from either side
 export const doorRequest = (door, cell, me, windows) =>
-  rightClickItem(0, DOOR_TYPE, freeWindow(windows), door.tag + doorSide(door, cell, me), { x: cell[0], y: door.y + 0.7, z: cell[1] });
+  rightClickItem(0, DOOR_TYPE, freeWindow(windows), door.tag + (door.house ? 0 : doorSide(door, cell, me)), { x: cell[0], y: door.y + 0.7, z: cell[1] });
 export const doorInReach = (door, me, reach = REACH) =>
   Math.abs(door.y - me.y) < HEIGHT && door.cells.some(([x, z]) => Math.max(Math.abs(x - me.x), Math.abs(z - me.z)) <= reach);
 

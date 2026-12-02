@@ -77,6 +77,12 @@ export class PropUse {
     }
     return best;
   }
+  // a house's door under a screen point (a hit in its cell, else its centre within `px`), or null: it keeps its own click
+  // where a house's sign hangs beside it (ui/housesign.js asks)
+  houseDoorUnder(x, y, px = TAP_PX) {
+    const prop = this.propUnder(x, y, px);
+    return prop && prop.kind === "door" && prop.door.house ? prop : null;
+  }
   // a tap on the world (a finger): a door, a quest chest or a world link -> use it (true), walking there first when far; a plain
   // container (a barrel, a sack, a box, a chest with no quest) only when already within reach; else false (the page's
   // own tap goes on: a plain walk)
