@@ -73,7 +73,10 @@ export class GameSession {
       notice: noticeWanted(this.config), onNotice: (n) => this._notice(n),
     });
     // (one walker for the session's life: the page's path follower holds it; it sends on whatever link is current)
-    if (!this.walker) this.walker = new Walker(this.world, (recs) => this.conn.send(recs));
+    if (!this.walker) {
+      this.walker = new Walker(this.world, (recs) => this.conn.send(recs));
+      this.walker.rtt = () => this.conn?.rtt ?? null;   // (a full step queue waits the round trip's double: world/walker.js)
+    }
     const entered = new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`no EnterGame reply in ${timeoutMs / 1000} s`)), timeoutMs);
       const off = this.world.on((rec) => {
