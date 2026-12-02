@@ -1028,8 +1028,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     _ctr.copy(_lx).multiplyScalar(a).addScaledVector(_ly, b).addScaledVector(_lz, c);
     sun.target.position.copy(_ctr);
     sun.position.copy(_ctr).addScaledVector(_lz, -SHADOW_BACK);
-    sun.shadow.intensity = covered ? 0 : Math.min(1, SHADOW_PAGE * t.shadow / rdoc.light.shadow.outdoor);
-    renderer.shadowMap.autoUpdate = sunState.shadows && !covered;   // (no shadow map drawn there: it costs nothing)
+    // (under a cover no shadow map is drawn, which costs about 2 ms a frame: the ceiling's shadow over the floor is the
+    // sun taken away, below)
+    sun.shadow.intensity = sunState.cave ? 0 : Math.min(1, SHADOW_PAGE * t.shadow / rdoc.light.shadow.outdoor);
+    renderer.shadowMap.autoUpdate = sunState.shadows && !sunState.cave;
     // the colours eased toward the hour's (and the cover's) as the desktop's lighting step does
     lightNow.colors = easeColors(lightNow.colors, t.colors, lightNow.dt, rdoc.light.speed);
     const day = rdoc.light.day, lc = lightNow.colors;
@@ -1037,8 +1039,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     hemi.color.setRGB(PAGE_SKY[0] * sky[0], PAGE_SKY[1] * sky[1], PAGE_SKY[2] * sky[2]);
     hemi.groundColor.setRGB(PAGE_SKY[0] * PAGE_GROUND_K[0] * eq[0], PAGE_SKY[1] * PAGE_GROUND_K[1] * eq[1], PAGE_SKY[2] * PAGE_GROUND_K[2] * eq[2]);
     sun.color.setRGB(PAGE_SUN[0] * sn[0], PAGE_SUN[1] * sn[1], PAGE_SUN[2] * sn[2]);
-    // (without the shadows, a cover's ceiling cannot darken what is under it: its sun is taken away instead)
-    if (NIGHT && !sunState.shadows && sunState.cave) sun.color.setRGB(0, 0, 0);
+    // (under a cover the ceiling's shadow darkens the floor: its sun is taken away)
+    if (NIGHT && sunState.cave) sun.color.setRGB(0, 0, 0);
     hemi.intensity = Math.PI; sun.intensity = Math.PI;
     if (covered) {   // (the earlier light: the page's own sky, ground and sun, from its own side)
       hemi.color.set(0xffffff); hemi.groundColor.set(0x8a929c); hemi.intensity = 0.62 * Math.PI;
