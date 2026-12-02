@@ -24,6 +24,19 @@ const copy = (p) => ({ x: p.x, y: p.y, z: p.z });
 // a record's light, [lightType, stage] -> {type, stage}, or null (none: type 0, or no light in the record); what view/carried.js
 // draws
 export function lightPair(l) { return l && l[0] ? { type: l[0], stage: l[1] } : null; }
+// One of the server's own creatures (its CreatureDef, net/dialogrecs.js) by the type it appears in: as on the desktop, which
+// copies the rows actor's data into the new type, the rows actor stands for it everywhere (behaviour, sounds, portrait, the
+// boss bar's row); its own type, body actor, model child and scale are kept for its model (view/scene.js). Any other type:
+// itself, nothing more.
+export function creatureLook(defs, actorType) {
+  const d = defs?.get(actorType);
+  if (!d) return { actorType, creatureType: null, body: null, model: null, scale: null };
+  return { actorType: d.rows, creatureType: d.actorType, body: d.body, model: d.model, scale: d.scale };
+}
+// the actors files a creature of the server's own may be drawn from, in order: its own (its whole look, as the desktop builds
+// it), then its body actor's (view/scene.js sets its model child to the creature's scale); none for any other type (its
+// actor type's file, as before)
+export const creatureKeys = (e) => (e.creatureType != null ? [e.creatureType, e.body].filter((k) => k != null).map(String) : []);
 
 export class World {
   constructor() {
@@ -138,7 +151,7 @@ export class World {
   _CreatureOutfit(r) {
     const o = r.outfit, c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
     if (!c) return;
-    Object.assign(c, { actorType: o.actorType, variant: o.variant, leftHand: o.leftHand, rightHand: o.rightHand });
+    Object.assign(c, { ...creatureLook(this.creatureDefs, o.actorType), variant: o.variant, leftHand: o.leftHand, rightHand: o.rightHand });
     if (o.colors && o.colors.length === 5) c.colors = o.colors;
     if (c === this.me) this.me.outfit = o;
   }
@@ -149,13 +162,13 @@ export class World {
   _CreatureAppear(r) {
     if (r.entityId === this.meId) {
       this.pos = copy(r.pos);
-      Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, actorType: r.actorType, colors: r.colors, variant: r.variant,
+      Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, ...creatureLook(this.creatureDefs, r.actorType), colors: r.colors, variant: r.variant,
         female: r.female });
       if (r.conditions != null) this.me.conditions = r.conditions;
       this.me.light = lightPair(r.light);   // (an appear says the whole state: no light in it, none)
       return;
     }
-    this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), actorType: r.actorType,
+    this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), ...creatureLook(this.creatureDefs, r.actorType),
       pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(),
       colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0, light: lightPair(r.light) });
   }
@@ -193,6 +206,13 @@ export class World {
     if (c) c.dir = [r.dx, r.dz];
   }
   _NpcDef(r) { (this.npcDefs ||= new Map()).set(r.actorType, r); }   // an NPC's suggestions and nodes, by actor type
+  // one of the server's own creatures (creatureLook above); a creature already shown in that type takes it at once
+  _CreatureDef(r) {
+    (this.creatureDefs ||= new Map()).set(r.actorType, r);
+    for (const c of [this.me, ...this.creatures.values()]) {
+      if (c.creatureType === r.actorType || (c.creatureType == null && c.actorType === r.actorType)) Object.assign(c, creatureLook(this.creatureDefs, r.actorType));
+    }
+  }
   _Message(r) {
     this.messages = [...this.messages.slice(-49), r];
     if (r.kind === MSG_YOU_ARE_DEAD) {   // YouAreDead (255): the exp lost, the levels lost, the stats mask, then items

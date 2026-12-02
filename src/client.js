@@ -25,6 +25,9 @@ export const MSG_SERVICE_DISABLED = 246, MSG_CANT_LOGOUT = 11;
 // Our own channel's speak type (the desktop's hello is said there too) and the word that marks a session as the web page: the
 // server then sends stock NPCs' trees (opengea-client docs/NPC-DIALOGS-WEB.md section 4)
 export const OWN_CHANNEL = 202, WEB_WORD = "web";
+// The line that asks for the server's own creatures (the desktop says it on the same channel right after its hello): the
+// server answers with each one's CreatureDef (net/dialogrecs.js) and from then on shows them in their own types
+export const CREATURES_LINE = "creatures 1";
 // the language code EnterGame tells the server (the NpcDef's language): pt-BR, es, else en
 export const gameLang = (l) => { const x = String(l || "").toLowerCase(); return x.startsWith("pt") ? "pt-BR" : x.startsWith("es") ? "es" : "en"; };
 // EnterGame's options byte: the desktop's default (bit 0, "look towards the target", on; every other bit off)
@@ -98,9 +101,10 @@ export class GameSession {
     this.conn.send([enterGameRequest({ account: ch.login, password: ch.password, name: ch.name, id: ch.id, ...tail })]);
     const rec = await entered;
     this.onEnd = null;
-    // once, right after EnterGame: the web mark, then the professions' hello (net/skillrecs.js: the panel's level, as the
+    // once, right after EnterGame: the web mark, the creatures' line, then the professions' hello (net/skillrecs.js: the panel's level, as the
     // desktop says its own on speak 204; the server answers with the professions' list only while they are on)
-    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), skillsHello()]);
+    // the creatures' line right after the web mark, as the desktop says it right after its hello (each login and reconnect)
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), skillsHello()]);
     this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }

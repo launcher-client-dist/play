@@ -56,6 +56,15 @@ function npcDef(r) {
   return { type: "NpcDef", actorType, template, talkRange, name, suggestions, nodes, icon: [w, h] };
 }
 
+// CreatureDef (0x4F12, ours): u16 actorType, u16 rowsActor, u16 bodyActor, T8 modelChild, f32 scale, T8 name: one of the
+// server's own creatures (the Wild Wolf, the custom bosses), sent to a client that said "creatures 1". The desktop builds it as
+// one more actor type: the rows actor's behaviour, sounds and stats on a copy of the body actor's model with its model child
+// at that local scale; from then on the creature appears in its own type
+function creatureDef(r) {
+  const actorType = r.u16(), rows = r.u16(), body = r.u16(), model = text8(r), scale = r.f32();
+  return { type: "CreatureDef", actorType, rows, body, model, scale, name: text8(r) };
+}
+
 // NpcScript (0x4F14, ours): u16 actorType, T16 json {nodes: {"<node index>": {steps, has_quest, has_items}}, notes, ui,
 // direct_travel}: the NPC's scripts (opengea-client docs/NPC-DIALOGS-WEB.md section 8), sent right after its NpcDef. A json
 // that does not parse is kept as script null (the talk then plays as with no scripts), never an error
@@ -89,6 +98,7 @@ const tabOf = (r) => ({ type: "OpenChatTab", name: r.pstr() });
 
 registerServer(TAG.NPC_DIALOG, npcDialogReply);
 registerServer(TAG.NPC_DEF, npcDef);
+registerServer(TAG.CREATURE_DEF, creatureDef);
 registerServer(TAG.NPC_SCRIPT, npcScript);
 registerServer(TAG.QUEST_TRACK, questTrack);
 registerServer(TAG.OPEN_CHANNEL, channelOf("OpenChannel"));

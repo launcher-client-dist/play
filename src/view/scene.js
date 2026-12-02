@@ -8,6 +8,7 @@ import { unpack } from "../world/grid.js";
 import { glbJson } from "../world/assets-cache.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
+import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN } from "./levels.js";
 import { lightTarget, sunTravel, easeColors, pageScale } from "./light.js";
@@ -539,7 +540,19 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const lv = Math.max(0, Math.min(2, e.variant | 0)), f = e.female ? "f" : "";
       for (const k of [`${e.actorType}${f}_${lv}`, `${e.actorType}${f}_0`, `${e.actorType}_0`]) if (store.has(k)) return k;
     }
+    // one of the server's own creatures (world/state.js creatureLook): its own file (its whole look, as the desktop builds it),
+    // else its body actor's (its model child set to the creature's scale: creatureScale), else its rows actor's, as before
+    for (const k of creatureKeys(e)) if (store.has(k)) return k;
     return store.has(String(e.actorType)) ? String(e.actorType) : null;
+  }
+  // a creature drawn from its body actor's file: the model child (the first node of that name, depth first, as the desktop
+  // finds it) at the creature's own local scale; its own file has it already
+  function creatureScale(root, e, key) {
+    if (e.creatureType == null || !e.model || !(e.scale > 0) || key !== String(e.body) || key === String(e.creatureType)) return false;
+    const m = root.getObjectByName(e.model);
+    if (!m) return false;
+    m.scale.setScalar(e.scale);
+    return true;
   }
   function actorFile(key) {
     if (!actorFiles.has(key)) {
@@ -577,9 +590,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return tint;
   }
   // a model of the file for one entity: its own skeleton, materials and mixer
-  async function actorInstance(file, e) {
+  async function actorInstance(file, e, key = null) {
     const { clone } = await SkeletonUtils();
     const root = clone(file.scene);
+    creatureScale(root, e, key);
     const tints = [];
     root.traverse((n) => {
       if (!n.isMesh) return;
@@ -721,7 +735,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.actorType = e.actorType;
       const want = look;
       if (key) {
-        actorFile(key).then((file) => (file ? actorInstance(file, e) : null)).then((inst) => {
+        actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null)).then((inst) => {
           if (!inst || it.look !== want || !ents.has(id)) return;
           it.grp.remove(it.body);
           it.body = inst.root;

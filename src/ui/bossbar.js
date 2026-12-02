@@ -8,6 +8,11 @@ import { portraitEl } from "./portrait.js";
 import { healthBarColor } from "../world/fight.js";
 
 export const BOSS_REACH = 10;
+// The server's own creatures (world/state.js creatureLook) are bosses by their rows actor's row, as any monster; these three have
+// rows that are no boss's, and the desktop makes them bosses for the bar itself: the Conquest Oracle, the Cold Baron, the
+// Minotaur Chief
+export const CREATURE_BOSSES = new Set([446, 449, 450]);
+const isBoss = (c) => BOSSES.has(c.actorType) || CREATURE_BOSSES.has(c.creatureType);
 const LANG_IX = { en: 0, pt: 1, es: 2 };
 
 // the boss to show (or null): the nearest of `creatures` whose actor type is a boss's, under BOSS_REACH from `me`
@@ -15,13 +20,14 @@ export function nearestBoss(creatures, me) {
   if (!me) return null;
   let best = null, bestD = Infinity;
   for (const c of creatures) {
-    if (!c || !c.pos || c.hidden || !BOSSES.has(c.actorType)) continue;
+    if (!c || !c.pos || c.hidden || !isBoss(c)) continue;
     const d = Math.hypot(c.pos.x - me.x, c.pos.y - me.y, c.pos.z - me.z);
     if (d < BOSS_REACH && d < bestD) { best = c; bestD = d; }
   }
   return best;
 }
-export const bossName = (c, lang = "en") => BOSSES.get(c.actorType)?.[LANG_IX[lang] ?? 0] || c.name || "";
+// (a creature of the server's own: its own name as the server sent it, in the page's language, never its rows actor's)
+export const bossName = (c, lang = "en") => (c.creatureType != null ? c.name : BOSSES.get(c.actorType)?.[LANG_IX[lang] ?? 0]) || c.name || "";
 export const bossFill = (c) => (c.maxHealth > 0 ? Math.max(0, Math.min(1, c.health / c.maxHealth)) : 0);
 
 export class BossBar {
