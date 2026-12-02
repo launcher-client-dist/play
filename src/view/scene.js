@@ -1572,7 +1572,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFoam(on) { solid.off = !on; if (solid.tex) wU.uWOn.value = on ? 1 : 0; },   // (tests: the foam's ray walk off, its cost)
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)
-    setTorchRule(r) { torches?.setRule(r); },   // (tests: {pix, nvert, k, kp, kv, kf, debug, hideCut})
+    setTorchRule(r) { torches?.setRule(r); },   // (tests: {pix, nvert, k, kp, kv, kf, debug, hideCut, lightUp, cellGround, cutEps})
     waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
     setHour(h) { sunState.hour = h == null || !Number.isFinite(h) ? null : h; },

@@ -72,6 +72,17 @@ export function emitterTable(e) {
     clip: e.render?.clip ?? 0.001 };
 }
 
+// A torch over the level the cut hides: its flame shows only up to 15.5 over the hidden level; its light reaches one level
+// higher (a torch there still lights the walls under it, as the desktop's do: a gate's torches over a bridge), and above
+// that it gives no light either (the floor above a hall would light the hall). hidden null: nothing hidden.
+// rule: {hideCut (false: no torch loses its light), lightUp (the light's extra height), cutEps (both lines lowered)}
+export const FLAME_CUT = 15.5, LIGHT_UP = 1;
+export function cutLines(hidden, { hideCut = true, lightUp = LIGHT_UP, cutEps = 0 } = {}) {
+  if (hidden == null) return { flameY: Infinity, lightY: Infinity };
+  const flameY = hidden - FLAME_CUT - cutEps;
+  return { flameY, lightY: hideCut ? flameY + lightUp : Infinity };
+}
+
 // (the game's own graphics quality, which it sets for every player: 4 lights per pixel, the next 4 per vertex)
 export const PIXEL_LIGHTS = 4, VERTEX_LIGHTS = 4;
 // a light's edge at its range (d2: the distance squared over the range squared): 1 to 0.8 of the range, then down to 0

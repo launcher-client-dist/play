@@ -16,7 +16,7 @@
 import * as THREE from "three";
 import { torchOn } from "./light.js";
 import { CARRY_UP, lightOf, createStages } from "./carried.js";
-import { MAX_LIGHTS, TABLE_N, NEAR, PIXEL_LIGHTS, PIECE_ROWS, PIECE_W, placePoint, emitterTable, lightLinear, lightSetBox, foldRest, foldTexels } from "./torchmath.js";
+import { MAX_LIGHTS, TABLE_N, NEAR, PIXEL_LIGHTS, PIECE_ROWS, PIECE_W, LIGHT_UP, cutLines, placePoint, emitterTable, lightLinear, lightSetBox, foldRest, foldTexels } from "./torchmath.js";
 
 const GROUND_R = 4;            // the chunks round the character's whose ground and underground are picked for: +-4
 const SLOT_W = 32;             // a chunk's slot: its x and z modulo 32 (two chunks that far apart are never both near)
@@ -63,7 +63,7 @@ export function createTorches(doc, parent, k = 1) {
     uTLDebug: { value: 0 } };
   // the lit torches in the texture (world points, ranges, importance) and their version: a piece's pick is kept until
   // they change
-  let litList = [], litVer = 0, litKey = "", npix = PIXEL_LIGHTS, nvert = 4, hideCut = false, cutEps = 0, cellGround = true;
+  let litList = [], litVer = 0, litKey = "", npix = PIXEL_LIGHTS, nvert = 4, hideCut = true, lightUp = LIGHT_UP, cutEps = 0, cellGround = true;
   // (ownVer: the own-box meshes' pick version, which a carried light's move changes too; litTorchKey / litHeld: the
   // torches' part of the key and the carried lights' cells, to tell a carried light's move from a new set)
   let ownVer = 0, litTorchKey = "", litHeld = [];
@@ -293,11 +293,8 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     // below for an object its range reaches, as any other), in view space (three's lights are in view space)
     // (in the near list's own order, so the set and its key change only when a torch comes or goes, not as the
     // character walks: every piece picks again then)
-    // a torch on a level the cut hides shows no flame, its place y + 15.5 over the hidden level; its light stays, as the
-    // desktop's (measured there: the walls a hidden torch lights keep their light at every cut) (tests: setRule hideCut
-    // takes the light away too)
-    const flameY = me.hidden != null ? me.hidden - 15.5 - cutEps : Infinity;
-    const cutY = hideCut ? flameY : Infinity;
+    // a torch on a level the cut hides shows no flame; its light reaches one level higher (cutLines)
+    const { flameY, lightY: cutY } = cutLines(me.hidden, { hideCut, lightUp, cutEps });
     uniforms.uTCutY.value = Number.isFinite(flameY) ? flameY : 1e9;
     let lit = level > 0 ? near.filter((t) => t.light && t.rootY <= cutY).map((t) => ({ t })) : [];
     // the carried lights: on whatever the hour (their own light, not the activator's), 1.5 over the carrier's feet;
@@ -365,7 +362,8 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     if (r.k != null) lights.uTLK.value = r.k;
     if (r.kp != null) lights.uTLKs.value.set(r.kp, r.kv ?? 1, r.kf ?? 1);
     if (r.debug != null) lights.uTLDebug.value = r.debug ? 1 : 0;
-    if (r.hideCut != null) hideCut = !!r.hideCut;
+    if (r.hideCut != null) hideCut = !!r.hideCut;   // (false: no torch loses its light to the cut)
+    if (r.lightUp != null) lightUp = r.lightUp;   // (0: the light hides with the flame)
     if (r.cellGround != null) { cellGround = !!r.cellGround; piecesVer = -1; }   // (false: the ground takes only its chunk's pick)
     if (r.cutEps != null) cutEps = r.cutEps;   // (tests: a torch exactly at the cut's line left out)
   }
