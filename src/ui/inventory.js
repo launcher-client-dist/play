@@ -234,7 +234,7 @@ export class Inventory {
   showPanel() {
     const bags = this.bagWindows(), fl = floatLayout();
     this.panel.hidden = !(this.open || (bags && !fl));
-    this.panel.classList.toggle("has-bags", bags > 0 && !fl);
+    this.panel.classList.toggle("has-bags", bags > 0);   // (a depot or a trade open with a bag open: the doll folds away, as before)
     this.root.classList.toggle("inv-floating", fl);
   }
   // the layer's rects of what a floating window keeps clear of, and the character's box (soft: only when nothing else fits)
@@ -301,7 +301,7 @@ export class Inventory {
     // a phone: a panel that opens (the equipment, the depot, a shop, a trade) takes the floating windows off its place
     if (this.float.firstChild) {
       const sig = [".equip-win", ".depot-panel", ".shop-panel", ".trade-panel"].map((s) => (this.root.querySelector(`${s}:not([hidden])`) ? 1 : 0)).join("");
-      if (sig !== this.panelSig) { const grew = this.panelSig != null && [...sig].some((c, i) => c === "1" && this.panelSig[i] === "0"); this.panelSig = sig; if (grew) this.movable.dodge(); }
+      if (sig !== this.panelSig) { const grew = this.panelSig != null && [...sig].some((c, i) => c === "1" && this.panelSig[i] === "0"); this.panelSig = sig; if (grew) { this.dirty = true; this.dodgePending = true; } }
     }
     if (!this.dirty) return;
     this.dirty = false;
@@ -395,6 +395,7 @@ export class Inventory {
         this.movable.attach(+e.dataset.window, e, e.querySelector(".inv-head"), kind);
       }
       this.movable.prune(new Set(els.map((e) => +e.dataset.window)));
+      if (this.dodgePending) { this.dodgePending = false; this.movable.dodge(); }   // (after the panels took their new shape)
       this.seenWins = new Set(els.map((e) => e.dataset.window));
     } else {
       this.float.replaceChildren();
