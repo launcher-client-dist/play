@@ -21,9 +21,9 @@ const BUILD_MS = 5;       // mesh building a frame
 const KEEP = 1400;        // meshes kept (the widest view shows 841 chunks)
 
 export class Map2Renderer {
-  // store: world/map2.js's Map2Store (ready); slow: a weak device (fewer chunks, tops only far away)
-  constructor(store, { slow = false, canvas = document.createElement("canvas") } = {}) {
-    this.store = store; this.slow = slow; this.canvas = canvas;
+  // store: world/map2.js's Map2Store (ready); phone: tops only past 5 chunks; slow: a weak device, 9 chunks around at most
+  constructor(store, { slow = false, phone = false, canvas = document.createElement("canvas") } = {}) {
+    this.store = store; this.slow = slow; this.phone = phone || slow; this.canvas = canvas;
     this.meshes = new Map();   // "a,b" -> {surface, vbo, tops, sides, topAt, sideAt, x0, z0, used} | {empty}
     this.frame = 0; this.sig = ""; this.pending = false;
     const gl = this.gl = canvas.getContext("webgl", { antialias: false, alpha: false, depth: true, preserveDrawingBuffer: true, powerPreference: "low-power" });
@@ -50,12 +50,12 @@ export class Map2Renderer {
   _mesh(a, b, surface) {
     const k = `${a},${b}`;
     let m = this.meshes.get(k);
-    if (m && (m.empty || m.surface === surface)) { m.used = this.frame; return m; }
+    if (m && (m.none || m.surface === surface)) { m.used = this.frame; return m; }
     const ch = this.store.chunk(a, b);
     if (ch === undefined) { this.pending = true; return null; }
     if (ch && ch.n && performance.now() - this.t0 > BUILD_MS && this.built) { this.pending = true; return null; }
     if (m) this._free(m);
-    if (!ch || !ch.n) { m = { empty: true, used: this.frame }; this.meshes.set(k, m); return m; }
+    if (!ch || !ch.n) { m = { empty: true, none: true, used: this.frame }; this.meshes.set(k, m); return m; }   // (no cells there at all)
     const gl = this.gl, g = M.buildMesh(ch, this.store.tiles, { surfaceOnly: surface });
     this.built++;
     const mk = (target, data) => { const o = gl.createBuffer(); gl.bindBuffer(target, o); gl.bufferData(target, data, gl.STATIC_DRAW); return o; };
@@ -92,7 +92,7 @@ export class Map2Renderer {
     gl.uniform2f(this.u.uBand, band[0] * M.UNIT, band[1] * M.UNIT);
     for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
     const ca = Math.floor((Math.round(v.cx) + 8) / M.CHUNK), cb = Math.floor((Math.round(v.cz) + 8) / M.CHUNK);
-    const sideReach = this.slow ? 5 : 99;
+    const sideReach = this.phone ? 5 : 99;
     for (let b = cb - reach; b <= cb + reach; b++) for (let a = ca - reach; a <= ca + reach; a++) {
       const st = o.state(a, b);
       if (!st) continue;
@@ -117,6 +117,7 @@ export class Map2Renderer {
 // the page's one renderer over the assets site's cells, or null (an older site, no WebGL): the flat map stays
 export async function openMap2(assetsBase, opts = {}) {
   try {
+    if (typeof DecompressionStream !== "function") return null;   // (the packs are stored gzipped)
     const store = await new M.Map2Store(assetsBase).init();
     const r = new Map2Renderer(store, opts);
     return r.gl && r.prog ? r : null;

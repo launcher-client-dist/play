@@ -447,7 +447,7 @@ async function play(cfg, ch) {
     bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners, grid, cellAt: planCellAt },
       cam: { S: view.S, desk: () => window.__og.deskCam } });
     // the map's cubes (the assets site's cells; none there or no WebGL: the flat map stays), for the big map and the minimap
-    openMap2(assetsBase, { slow: slowDevice() }).then((r) => { if (r) { window.__og.map2 = r; bigMap.setMap2(r); gameHud.setMap2?.(r); } });
+    openMap2(assetsBase, { slow: slowDevice(), phone: PHONE }).then((r) => { if (r) { window.__og.map2 = r; bigMap.setMap2(r); gameHud.setMap2?.(r); } });
     fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH, options });
     window.__og.fight = fight;
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)

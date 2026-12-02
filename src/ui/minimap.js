@@ -32,9 +32,11 @@ export class MiniMap {
   draw(me, { covered = false, others = [], yaw = 0, face = 0, bigOpen = false } = {}) {
     if (!this.map2?.ready || !me) return false;
     if (bigOpen) return true;   // (the big map covers the window and uses the renderer)
-    const hud = this.hud, c = hud.mapCanvas, css = c.clientWidth || 168, dpr = Math.min(2, globalThis.devicePixelRatio || 1), px = Math.round(css * dpr);
+    const hud = this.hud, c = hud.mapCanvas;
+    if (hud.mapBox?.hidden || !c.clientWidth) return true;   // (closed, minimized or folded away: nothing to draw)
+    const css = c.clientWidth, dpr = Math.min(2, globalThis.devicePixelRatio || 1), px = Math.round(css * dpr);
     const notes = hud.notesShown === false ? [] : hud.notes || [];
-    const sig = [px, me.x.toFixed(2), me.y.toFixed(1), me.z.toFixed(2), yaw.toFixed(1), face.toFixed(2), covered, others.map((e) => `${e.id}:${e.pos.x.toFixed(1)},${e.pos.z.toFixed(1)}`).join(";"),
+    const sig = [px, me.x.toFixed(1), me.y.toFixed(1), me.z.toFixed(1), yaw.toFixed(1), face.toFixed(1), covered, others.map((e) => `${e.id}:${e.pos.x.toFixed(1)},${e.pos.z.toFixed(1)}`).join(";"),
       notes.length, this.map2.store.version, usable(this.icons), usable(this.symbols)].join("|");
     if (sig === this.sig && this.whole) return true;
     this.sig = sig;
