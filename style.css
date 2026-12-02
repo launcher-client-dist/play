@@ -291,7 +291,9 @@ img, canvas { image-rendering: pixelated; }
   background: var(--panel); border: 2px solid var(--edge); opacity: 0; transition: opacity 0.2s; pointer-events: none;
   text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
 .toast.on { opacity: 1; }
-.hotbar { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; gap: 3px; }
+/* (as the desktop's, it stands at one height whatever the conditions: over the bars' box with one row of condition icons
+   (its 10 px margin, the name line, the row, the bars: 124 px) and 4 px apart) */
+.hotbar { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: flex; gap: 3px; }
 .hot { position: relative; width: 48px; height: 48px; display: grid; place-items: center; }
 .hot.empty { opacity: 0.5; }
 .hot-key { position: absolute; left: 3px; top: 2px; z-index: 1; }
