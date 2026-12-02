@@ -4,6 +4,7 @@
 import { SoundPlayer, ClipCache, loadSoundTable, DEFAULT_VOLUME } from "./sound.js";
 import { SoundTriggers } from "./triggers.js";
 import { wireMusic, loginMusic } from "./musicwire.js";
+import { Sight, eyeOf } from "./hearing.js";
 
 // world: world/state.js's World; options: world/options.js's Options;
 // o: {assetsBase, listener(): the player's {x, y, z}, muted(id): a muted speaker, phone (a phone: the music off at
@@ -23,6 +24,7 @@ export function wireSound(world, options, o = {}) {
     st.clips = clips;
     st.player = new SoundPlayer(ctx, table, clips, { listener: o.listener, volume, underground: () => !!st.underground });
     st.triggers = new SoundTriggers(world, table);
+    st.triggers.sight = st.sight || null;
     if (table.music) { st.music = wireMusic(st, world, options, { phone: o.phone }); if (st.hooks) st.music.attach(st.hooks); }
     for (const r of st.queued.splice(0)) onRecord(r);   // (the records that came before the table: their state only)
   }).catch((e) => { st.error = e.message; console.warn("sound:", e.message); });
@@ -60,8 +62,14 @@ export function wireSound(world, options, o = {}) {
     if (st.table.ui?.volume != null) st.player.play(st.table.ui.volume);
   });
   st.play = (id, p = {}) => (st.closed ? false : st.player?.play(id, p));
-  // the player's state for the music and the ambience: {me(), pz(p), covered(p), hour()}
-  st.attach = (hooks) => { st.hooks = hooks; st.music?.attach(hooks); };
+  // the player's state for the music and the ambience, and the map for what the player can see (audio/hearing.js):
+  // {me(), pz(p), covered(p), hour(), cellAt(x, z), viewState() (the view's S: the camera)}
+  st.attach = (hooks) => {
+    st.hooks = hooks;
+    st.music?.attach(hooks);
+    if (hooks.cellAt) st.sight = new Sight({ cellAt: hooks.cellAt, me: hooks.me, eye: () => eyeOf(hooks.viewState?.()), target: () => world.target });
+    if (st.triggers) st.triggers.sight = st.sight || null;
+  };
   // done with this session's sound (another try at entering wires a new one): no listeners, the audio closed
   st.close = () => {
     st.closed = true;

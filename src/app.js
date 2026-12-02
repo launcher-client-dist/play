@@ -381,9 +381,9 @@ async function play(cfg, ch) {
     setTimeout(() => { if (s.leaving && !s.conn.closed) s.close(); }, 3000);   // (no answer at all: close it ourselves)
   };
   window.__og = { session: s, view, grid, store, cutAt, liveWalls, me: () => s.walker.predicted() };   // (for the tests' pictures and the console)
-  // the music and the ambience read where we are (audio/musicwire.js)
+  // the music and the ambience read where we are (audio/musicwire.js); the sounds, what we can see (audio/hearing.js)
   window.__og_sound.attach({ me: () => s.walker.predicted() || s.world.pos, pz: (p) => inPz(grid, p), covered: (p) => cutAt(p) < 1000,
-    hour: () => hourOf(gameClock.read()) });
+    hour: () => hourOf(gameClock.read()), cellAt: (x, z) => grid.cellAt(x, z), viewState: () => view.S });
   // a touch device: the fullscreen button in the toolbar, the screen kept on while in the world (ui/install.js)
   if (TOUCH) {
     const fsb = fullscreenButton(T.fullscreen);

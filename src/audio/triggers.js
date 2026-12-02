@@ -2,11 +2,11 @@
 // audio/sound.js's player then plays). The server sends no sound ids of its own: each sound comes from the record and
 // the sound table (the assets' manifest: effects, creature sounds, hit sounds, interface sounds).
 //
-// - Effect: the effect's own sound where it lands; none on a creature hidden above the player's floor, none for the
-//   expiry ping on a creature or the player, none for an effect deep under the player's floor.
+// - Effect: the effect's own sound where it lands; none on a creature the desktop does not show (audio/hearing.js), none
+//   for the expiry ping on a creature or the player, none for an effect on the ground it would not show.
 // - CreatureAnimation: the creature's sound for that animation (attack, special: a spell's too, damage, block, dash;
 //   dig plays its attack sound), at the creature, by the sound's chance; walking and the action animation have none;
-//   none for a creature hidden above the player's floor. Each animation holds the creature in it for the record's
+//   none for a creature the desktop does not show. Each animation holds the creature in it for the record's
 //   stagger + 0.15 s (adding up); after that a monster stands or walks again at once, a player or NPC once half a
 //   second has passed since its last action (at once when it walks). An attack while the creature is still in an
 //   attack restarts it with no sound; a player's or NPC's block (or action) while it is in anything but standing,
@@ -15,7 +15,9 @@
 //   it; a physical hit of 1 or more the hit sound of the creature hit (its blood, bone, rock...) at it, after
 //   2 / the attacker's attack speed seconds when the hit came with a swing.
 // - CreatureSpeak from a monster in view (players and NPCs have no voice): its voice (by its chance); none from one
-//   hidden above the player's floor, and a yell only from the player's own floor.
+//   the desktop does not show, and a yell only from the player's own floor.
+// Whether the desktop shows a creature or an effect: audio/hearing.js (sight, once the page has the map); before that,
+// a creature at least a floor above the player and an effect deep under its floor count as not shown.
 // - CreatureTurn while pointing: a ping and the pointer's voice at it.
 // - SetTarget: the target sound (2D), or the untarget sound when the target is gone.
 // - OpenContainer (a new window): the open sound; CloseContainer: the close sound.
@@ -62,15 +64,23 @@ export class SoundTriggers {
   }
   who(id) {
     const w = this.world;
-    if (id === w.meId) return { me: true, kind: "player", actorType: w.me.actorType, female: !!w.me.female, pos: w.pos, attackSpeed: w.me.skills?.attackSpeed };
+    if (id === w.meId) return { id, me: true, kind: "player", actorType: w.me.actorType, female: !!w.me.female, pos: w.pos, attackSpeed: w.me.skills?.attackSpeed };
     const c = w.creatures.get(id);
-    return c ? { kind: c.kind, actorType: c.actorType, female: !!c.female, pos: c.pos, attackSpeed: this.speeds.get(id) ?? c.attackSpeed } : null;
+    return c ? { id, kind: c.kind, actorType: c.actorType, female: !!c.female, pos: c.pos, attackSpeed: this.speeds.get(id) ?? c.attackSpeed } : null;
   }
-  // a creature above the player's floor: the desktop hides it under the player's roof (this may keep quiet what the
-  // desktop plays out in the open, never the other way round)
+  // a creature the desktop does not show (audio/hearing.js's Sight); without the map yet: one above the player's floor
   hidden(w) {
+    if (!w || w.me || !w.pos) return false;
+    if (this.sight) return this.sight.actorHidden(w.id, w.pos);
     const me = this.world.pos;
-    return !!(w && !w.me && w.pos && me && w.pos.y - me.y >= FLOOR);
+    return !!(me && w.pos.y - me.y >= FLOOR);
+  }
+  // an effect on the ground the desktop would not show
+  effectHidden(pos) {
+    if (!pos) return false;
+    if (this.sight) return this.sight.effectHidden(pos);
+    const me = this.world.pos;
+    return !!(me && pos.y + DEEP < me.y + FLOOR);
   }
   sameFloor(w) {
     const me = this.world.pos;
@@ -96,11 +106,10 @@ export class SoundTriggers {
     switch (rec.type) {
       case "Effect": {
         if (rec.effectType == null) break;
-        const me = this.world.pos;
         if (rec.actorId) {
           const w = this.who(rec.actorId);
           if (w && (this.hidden(w) || rec.effectType === EXPIRE_EFFECT)) break;
-        } else if (me && rec.pos && rec.pos.y + DEEP < me.y + FLOOR) break;
+        } else if (this.effectHidden(rec.pos)) break;
         at(M.effects?.[rec.effectType], rec.pos);
         break;
       }
