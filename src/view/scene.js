@@ -16,6 +16,7 @@ import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./wa
 import { createTorches, torchLit } from "./torches.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
+import { createGrass } from "./grass.js";
 import { yawFor, facingOf, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
 
@@ -354,6 +355,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     hole.uCoverR.value = (cover ? COVER_R : 0) * _buf.y / 1080 / Math.max(0.6, S.zoom);   // (closer in, the character is bigger)
     hole.uFeetY.value = S.y;
   }
+  // ---- the desktop's grass (view/grass.js), with the grass file: each chunk's blades grown on the page, in place of the
+  // grass cards its full look came with (the full look's own material for their textures: the cut, the lights)
+  const grass = look.grass && shading ? createGrass(look.grass, (map, color, clip, tex) => {
+    const m = new THREE.MeshLambertMaterial({ map, color, vertexColors: true, side: THREE.DoubleSide, alphaTest: clip, clippingPlanes: clip });
+    return leveled(m, shadingOf(shading, tex), true);
+  }, { thin: look.grassThin || 1 }) : null;
+  let grassOn = true;   // (setGrass(false): the cards the full look came with, the before picture)
+  function growGrass(key, root) {
+    const cards = [];
+    root.traverse((n) => { if (n.isMesh && n.userData.grassCard) cards.push(n); });
+    const g = grass.build(key);
+    if (g) {
+      g.traverse((n) => {
+        if (!n.isMesh) return;
+        n.castShadow = false;   // (the desktop's blades cast none and take the shadows)
+        n.receiveShadow = !!rdoc;
+        torches?.setPiece(n, "full", key, null);
+        objLit(n);
+      });
+      root.add(g);
+    }
+    root.userData.grass = { blades: g, cards };
+    for (const n of cards) n.visible = !grassOn;
+    if (g) g.visible = grassOn;
+  }
   async function loadFull(key) {
     const t0 = performance.now();
     const packed = await look.store.chunk(key);
@@ -383,7 +409,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       n.receiveShadow = !!rdoc && !water;
       torches?.setPiece(n, water ? "own" : "full", key, tex);
       objLit(n);
+      if (grass && shadingOf(shading, tex).kind === "grass") n.userData.grassCard = true;
     });
+    if (grass) growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
@@ -498,7 +526,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function dropChunk(ch) {
     torches?.dropChunk(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
-    const o = fulls.get(ch.key); if (o) { groundG.remove(o); dispose(o); } fulls.delete(ch.key);
+    const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
   }
   function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
@@ -1102,6 +1130,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
   function frame(dt) {
     lightNow.dt = dt;
+    grass?.tick(dt);
     floorBudget = 2;
     floorSlices();
     // (view/motion.js: the desktop's glide, turns and run clip, the same for every body, ours included)
@@ -1503,6 +1532,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
     setLevels(standY, covered) { Object.assign(lvTarget, levelsFor(standY, covered)); sunState.cave = covered ? 1 : 0; },
     setSolid(cellAt) { solid.cellAt = cellAt; },   // the map's cells (x, z) -> {cubes}: the water's foam reads its solid cubes
+    // (tests: the desktop's grass on, or the cards the full look came with: the before picture and the cost)
+    setGrass(on) {
+      grassOn = !!on;
+      for (const o of fulls.values()) { const u = o && o.userData.grass; if (u) { if (u.blades) u.blades.visible = grassOn; for (const n of u.cards) n.visible = !grassOn; } }
+    },
+    grassNow: () => (grass ? { on: grassOn, ...grass.stats, time: grass.uniforms.uGTime.value, wind: grass.uniforms.uGWind.value } : null),   // (tests)
     setWaterLook(on) {   // (tests: the desktop's water on, or the earlier still sheet: its cost and the before picture)
       waterLook = !!on;
       for (const o of fulls.values()) if (o) o.traverse((n) => { if (n.userData?.water) n.material = waterLook ? n.userData.water.look : n.userData.water.plain; });

@@ -12,7 +12,7 @@ import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
 import { createView, STAND } from "./view/scene.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender, loadGrass } from "./world/assets-cache.js";
 import { coveredAt } from "./view/levels.js";
 import { loadUi } from "./ui/font.js";
 import { Hud } from "./ui/hud.js";
@@ -886,9 +886,10 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, groundStore, actors, shading, renderDoc] = await Promise.all([open("full"), open("simplified"), open("actors"),
+  const [store, groundStore, actors, shading, renderDoc, grassDoc] = await Promise.all([open("full"), open("simplified"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
-    loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; })]);
+    loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
+    loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; })]);
   const grid = await new Grid(mapBase.href, { ground: groundStore }).init();
   // the look: the full one (phones too), except on a slow device (at most 2 GB or 2 cores: the light one, a third of the
   // draw calls) by default; the toolbar's button switches, and the player's choice is remembered and wins
@@ -899,7 +900,7 @@ async function worldView(cfg, root) {
   if (!full.size) mode = "simplified";   // (no full look published there yet)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
-  const look = { mode, store, actors, shading, render: renderDoc, weapons };
+  const look = { mode, store, actors, shading, render: renderDoc, weapons, grass: grassDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)

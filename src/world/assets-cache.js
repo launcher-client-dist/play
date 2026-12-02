@@ -158,3 +158,24 @@ export async function loadRender(base, fetchImpl = (...a) => globalThis.fetch(..
   doc.base = new URL("render/", url).href;
   return doc;
 }
+
+// The grass file (the desktop's grass: view/grass.js), when the site's latest.json names one ("grass":
+// "<V>/grass/manifest.json"): its JSON with "cells" (the cell records, 4 bytes each) and "base" (the site's root: its
+// textures are named from there), or null (an older site: the page keeps the grass its full look came with).
+export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).grass;
+  if (!path) return null;
+  const url = new URL(path, root);
+  const r = await fetchImpl(url.href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  if (!doc || doc.format !== 1 || !doc.mesh || !doc.groups || !doc.chunks || !doc.blade || !doc.wave) return null;
+  const c = await fetchImpl(new URL(doc.cells, url).href);
+  if (!c.ok) return null;
+  doc.cells = new Uint8Array(await c.arrayBuffer());
+  doc.base = root.href;
+  return doc;
+}
