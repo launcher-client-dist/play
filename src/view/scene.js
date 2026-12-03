@@ -11,8 +11,8 @@ import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
 import { platePixels } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
-import { splitParts, crosses, partDraw } from "./hider.js";
-import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut } from "./levels.js";
+import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
+import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
@@ -1500,12 +1500,49 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // the height over which nothing is drawn (a roof or a floor over us is cut away): a press goes through what is not drawn
   const pressTop = () => (shading ? lvU.uLvHidden.value - 15.5 : cut.constant);
+  // a hit the press takes: a mesh drawn now (hider.js drawnForPress: not a part hidden over the character) whose material
+  // draws it at that point of the screen (levels.js pressDrawn: not cut, not seen through, not a grass card) and whose
+  // texture is not clear there (a card's see-through texel: a net, a hook, a grass fringe over a ledge)
+  function pressable(h, d) {
+    if (!drawnForPress(h.object)) return false;
+    const m = h.object.material, sh = shading && m?.userData?.shading;
+    if (sh && !pressDrawn(sh, h.point.y, lvU.uLvHidden.value, lvU.uLvOn.value > 0.5 ? lvU.uLvBlock.value : Infinity, d)) return false;
+    return !clearTexel(m, h.uv);
+  }
+  // the material's texture clear at a hit's texture point: its alpha under the material's alpha test (or none at all on
+  // a blended one); each texture's alpha read once
+  const alphas = new WeakMap();
+  const _uv = new THREE.Vector2();
+  function clearTexel(m, uv) {
+    const tex = m && !Array.isArray(m) && m.map;
+    const cutoff = !tex || !uv ? 0 : m.alphaTest > 0 ? m.alphaTest : m.transparent ? 0.01 : 0;
+    if (!cutoff) return false;
+    let a = alphas.get(tex);
+    if (a === undefined) {
+      a = null;
+      const img = tex.image, w = img?.width, hh = img?.height;
+      try {
+        if (w && hh) {
+          const c = document.createElement("canvas");
+          c.width = w; c.height = hh;
+          const g = c.getContext("2d", { willReadFrequently: true });
+          g.drawImage(img, 0, 0);
+          a = { w, h: hh, data: g.getImageData(0, 0, w, hh).data };
+        }
+      } catch { a = null; }   // (an image the page may not read: the texel counts as drawn)
+      alphas.set(tex, a);
+    }
+    if (!a) return false;
+    tex.transformUv(_uv.copy(uv));   // (wrap, repeat, offset, flip: the texture's own place)
+    const px = Math.min(a.w - 1, Math.max(0, Math.floor(_uv.x * a.w))), py = Math.min(a.h - 1, Math.max(0, Math.floor(_uv.y * a.h)));
+    return a.data[4 * (py * a.w + px) + 3] / 255 < cutoff;
+  }
   function pick(clientX, clientY, accept = null) {
     const r = canvas.getBoundingClientRect();
     const v = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, camera);
-    const top = pressTop();
-    const hits = ray.intersectObjects(groundG.children, true).filter((h) => h.point.y <= top + 0.01)
+    const top = pressTop(), d = pressDistance(v.x, v.y, r.width / r.height);
+    const hits = ray.intersectObjects(groundG.children, true).filter((h) => h.point.y <= top + 0.01 && pressable(h, d))
       .map((h) => ({ x: h.point.x, y: h.point.y, z: -h.point.z, t: h.distance }));
     if (!hits.length) return null;
     return (accept && hits.find(accept)) || hits[0];

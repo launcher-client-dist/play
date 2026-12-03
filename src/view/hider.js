@@ -66,6 +66,18 @@ export function partDraw(hidden, casts) {
   return casts ? { visible: true, ghost: true } : { visible: false, ghost: false };
 }
 
+// Whether a mesh the line of a press meets is drawn in the picture now: it and every group over it shown, and its material
+// writing colour (a ghost writes none). A press goes through what the screen does not show, as on the desktop: a crown
+// hidden over the character never takes the press on the door, chest, hole or rope behind it. (A line test meets a mesh
+// whether it is shown or not: the caller asks this of each hit.)
+export function drawnForPress(obj) {
+  if (!obj) return false;
+  const m = obj.material;
+  if (m && !Array.isArray(m) && m.colorWrite === false) return false;
+  for (let o = obj; o; o = o.parent) if (o.visible === false) return false;
+  return true;
+}
+
 // Does the segment from `eye` to `target` meet the box [lo, hi] grown by `r` on every side? (the slab test)
 export function crosses(lo, hi, eye, target, r = HIDE_RADIUS) {
   let t0 = 0, t1 = 1;

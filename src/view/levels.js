@@ -118,6 +118,20 @@ export function drawn(sh, y, H, B, d, th) {
   return a * t - cut >= sh.clip;
 }
 
+// A press takes a mesh at a point of the screen only where its material draws it there (the level cut, the see-through
+// round the character: the same test, the dither's threshold at its middle), and never a grass card (a card is no solid
+// piece: the desktop's press takes the cubes and solid pieces it draws). sh: the material's numbers (none: drawn); y: the
+// hit's height; H, B: the globals (B: Infinity while the see-through is off); d: pressDistance's.
+export const PRESS_TH = 0.5;
+export function pressDrawn(sh, y, H, B, d) {
+  if (!sh) return true;
+  if (sh.kind === "grass") return false;
+  return drawn(sh, y, H, B, d, PRESS_TH);
+}
+// a screen point's distance from the screen's centre as the see-through measures it (screen heights, x scaled by the
+// aspect x 0.75); nx, ny: the point from -1 to 1 across the screen; aspect: its width over its height
+export const pressDistance = (nx, ny, aspect) => Math.hypot((nx / 2) * aspect * 0.75, ny / 2);
+
 export const BAYER = [[1, 13, 4, 16], [9, 5, 12, 8], [3, 15, 2, 14], [11, 7, 10, 6]];
 
 // the GLSL: the declarations (before main) and the test (after the texture is read)
