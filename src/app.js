@@ -5,7 +5,7 @@ import { connState, connWords } from "./net/unstable.js";
 import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
 import { checkSignup } from "./net/signup.js";
-import { Grid } from "./world/grid.js";
+import { Grid, worldBases } from "./world/grid.js";
 import { findPath, corners, layerNear, PathFollower } from "./world/path.js";
 import { Follow } from "./world/follow.js"; import { mutes } from "./world/mutes.js";
 import { moveBody } from "./world/collide.js";
@@ -376,7 +376,7 @@ async function play(cfg, ch) {
   const MSG_OWN = new Set([52, 60, 64, 110, 111, 145]);
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
-  const { view, grid, stream, cutAt, store, assetsBase, look } = await worldView(cfg, root);
+  const { view, grid, stream, cutAt, store, assetsBase, look, tilesBase } = await worldView(cfg, root);
   lidView = view;
   portrait(root, view);
   // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
@@ -452,7 +452,7 @@ async function play(cfg, ch) {
     view.setFont(ui.font);
     window.__og.houses?.setBannedWords(ui.bannedWords);   // (the house window may come first: it asks again when it is built)
     bannedWords = ui.bannedWords;
-    gameHud = new Hud(hud, ui, { T, lang: L, tilesBase: cfg.tilesBase || "https://map.opengea.tech/tiles/", cellAt: (x, z) => grid.cellAt(x, z) });
+    gameHud = new Hud(hud, ui, { T, lang: L, tilesBase, cellAt: (x, z) => grid.cellAt(x, z) });
     chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk });
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());
@@ -915,7 +915,8 @@ async function play(cfg, ch) {
 // The world's picture, shared by the game and the viewer: the view, the map's grid, the look (the client's own: one
 // look for every device since 2026-12-02, the light one is gone), from the assets site (the config's "assetsBase",
 // default assets.opengea.tech: world/assets-cache.js, kept in this browser's cache), the streaming. The grid (the walk,
-// the click routes, the cut) stays the map's (the config's "mapBase"); a chunk with no full file shows the grid's blocks.
+// the click routes, the cut) is the assets site's copy when its latest.json names one ("grid"), else the map's (the
+// config's "mapBase"); a chunk with no full file shows the grid's blocks.
 async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
@@ -925,7 +926,10 @@ async function worldView(cfg, root) {
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
     loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; }),
     loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; })]);
-  const grid = await new Grid(mapBase.href).init();
+  // (the walk grid and the minimap's tiles: the assets site's when its latest.json names them, else the map site's)
+  const latest = await fetch(new URL("latest.json", assetsBase).href, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const bases = worldBases(latest, assetsBase, mapBase.href, cfg.tilesBase || "https://map.opengea.tech/tiles/");
+  const grid = await new Grid(bases.grid).init();
   try { localStorage.removeItem("og.look"); } catch { /* no storage */ }   // (the old look switch's saved choice)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
@@ -954,7 +958,7 @@ async function worldView(cfg, root) {
     const over = cell && cell.cubes.some((c) => c.y - 1 > feet + 1.6);
     return over ? feet + 2.4 : 1000;
   };
-  return { view, grid, look, stream, cutAt, store, assetsBase };
+  return { view, grid, look, stream, cutAt, store, assetsBase, tilesBase: bases.tiles };
 }
 
 // A phone held upright: the game is made for a sideways screen (its camera shows ~6 cells across on a 390-px-wide one).

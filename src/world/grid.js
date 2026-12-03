@@ -12,6 +12,18 @@ export async function unpack(buf) {
   return buf;
 }
 
+// Where the game reads its walk grid and its minimap tiles: the assets site's own copies when its latest.json names them
+// ("grid": a folder like the map's map3d/, "tiles": one like the map's tiles/), else the map site's (the config's
+// mapBase / tilesBase). latest: that latest.json (or null) -> {grid, tiles} as absolute URLs ending in "/".
+export function worldBases(latest, assetsBase, mapBase, tilesBase) {
+  const at = (v, base) => { const u = new URL(v, base).href; return u.endsWith("/") ? u : u + "/"; };
+  const ok = (v) => typeof v === "string" && v.length > 0;
+  return {
+    grid: ok(latest?.grid) ? at(latest.grid, assetsBase) : at(mapBase, globalThis.location?.href),
+    tiles: ok(latest?.tiles) ? at(latest.tiles, assetsBase) : at(tilesBase, globalThis.location?.href),
+  };
+}
+
 export class Grid {
   // ground: the Simplified ground's AssetStore (world/assets-cache.js: the assets site, cached); none: the map's own b/
   constructor(base, { fetchImpl = globalThis.fetch.bind(globalThis), ground = null } = {}) {
