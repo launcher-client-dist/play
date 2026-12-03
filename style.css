@@ -2006,6 +2006,8 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .walk-hint { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); z-index: 4; max-width: calc(100vw - 32px); padding: 6px 14px; pointer-events: none;
   color: var(--ink); font: var(--fs)/1.25 var(--font-long); text-align: center; background: rgba(0, 0, 0, 0.35); border-radius: 6px; opacity: 0.8;
   animation: walk-hint-in 0.8s ease-out both; }
+/* (a panel or a dialog over it: it steps aside) */
+.walk-hint[hidden] { display: none; }
 @keyframes walk-hint-in { from { opacity: 0; } to { opacity: 0.8; } }
 @media (prefers-reduced-motion: reduce) { .walk-hint { animation: none; } }
 

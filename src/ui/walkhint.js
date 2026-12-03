@@ -10,6 +10,17 @@ export function hintSeen(store) {
   try { return storage(store)?.getItem(WALK_HINT) === "1"; } catch { return false; }
 }
 
+// a panel, a dialog or a window over the line: the line steps aside while one covers it
+export const COVER = ".og-panel, .og-dialog, .og-window, [role=dialog]";
+export function isCovered(el, doc = globalThis.document) {
+  try {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0)) return false;
+    const y = r.top + r.height / 2;
+    return [r.left + 4, r.left + r.width / 2, r.right - 4].some((x) => (doc.elementsFromPoint(x, y) || []).some((e) => e !== el && !el.contains(e) && e.closest?.(COVER)));
+  } catch { return false; }
+}
+
 // root: the world's element; -> { el, done() } (done: the first walk; null el when it was seen before)
 export function walkHint(root, lang = "pt", { store } = {}) {
   const s = storage(store);
@@ -21,9 +32,12 @@ export function walkHint(root, lang = "pt", { store } = {}) {
     el.textContent = WALK_WORDS[lang] || WALK_WORDS.en;
     root.append(el);
   }
+  const watch = el ? setInterval(() => { if (el) el.hidden = isCovered(el); }, 300) : 0;
+  watch?.unref?.();
   return {
     el,
     done() {
+      clearInterval(watch);
       if (el) { el.remove(); el = null; }
       try { s?.setItem(WALK_HINT, "1"); } catch { /* storage refused: it shows again next visit */ }
     },
