@@ -46,6 +46,7 @@ import { wireSound, wireLoginMusic } from "./audio/wire.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
 import { watchPageLeave, closeWarning } from "./ui/pageleave.js";
 import { walkHint } from "./ui/walkhint.js";
+import { firstTips } from "./ui/firsttips.js";
 import { Stick } from "./ui/stick.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
@@ -56,7 +57,7 @@ import { openPlayerMenu, hasPlayerMenu, onPlayerMenu } from "./ui/playermenu.js"
 import { DepotUse } from "./ui/depotuse.js";
 import { MarketWindow } from "./ui/market.js";
 import { MarketLink } from "./net/marketrecs.js";
-import { dockSideButtons } from "./ui/dock.js";
+import { dockSideButtons, PHONE_QUERY } from "./ui/dock.js";
 import { feedbackLink } from "./ui/feedback.js";
 import { menuIcons } from "./ui/menu.js";
 import { CraftUse } from "./ui/craftuse.js";
@@ -577,7 +578,10 @@ async function play(cfg, ch) {
   // A finger held still on a creature shows its look in a card (the desktop's Alt and the mouse over it); a monster is
   // attacked too (the desktop's attack click, as before). A tap keeps its meaning (a player's menu, an NPC's talk, an attack).
   // (the first time: a faint line saying how to walk, gone with the first walk: ui/walkhint.js)
-  const walkTip = TOUCH ? walkHint(root, L) : null;
+  // (a phone's first visit: the tip card replaces that line the first time, then the home-screen line: ui/firsttips.js)
+  const firstCard = firstTips(root, { lang: L, enabled: TOUCH && matchMedia(PHONE_QUERY).matches });
+  window.__og.firstTips = firstCard;
+  const walkTip = TOUCH && !firstCard.card ? walkHint(root, L) : null;
   const touchWalk = TOUCH ? new TouchWalk(view.canvas, view, { onStart: () => { walkTip?.done(); follow.stop("finger"); follower.stop("finger"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); view.mark(null); },
     creatureAt: (x, y) => { const id = view.pickEntity(x, y, s.world.meId, 8); return id != null && s.world.creatures.has(id) ? id : null; },
     onLongPress: (id, x, y) => {   // a long press only looks (players, NPCs and monsters alike); a tap on a monster attacks

@@ -2091,3 +2091,18 @@ html.touch .stick.on { opacity: 1; }
 
 /* the chat's button in the phone's column carries its count of missed lines at its corner (the column's buttons are static) */
 .dock > .chat-toggle { position: relative; }
+
+/* a phone's first visit (ui/firsttips.js): a tip card over the world, then one home-screen line at the bottom */
+.tips-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; box-sizing: border-box; width: min(360px, calc(100vw - 32px));
+  max-height: calc(100% - 24px); overflow-y: auto; padding: 12px 14px 12px; background: rgba(20, 16, 12, 0.94); color: var(--ink); border-radius: 8px; font: var(--fs)/1.3 var(--font-long); }
+.tips-title { font-weight: bold; text-align: center; margin: 0 28px 8px; }
+.tips-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.tips-list li { display: flex; gap: 8px; align-items: center; }
+.tips-icon { flex: none; width: 24px; text-align: center; font-size: 18px; }
+.tips-ok { display: block; margin: 0 auto; min-height: 36px; padding: 0 24px; }
+.tips-x { position: absolute; top: 6px; right: 6px; min-width: 32px; min-height: 32px; padding: 0; line-height: 1; }
+.home-tip { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 30; box-sizing: border-box; width: min(420px, calc(100vw - 32px)); display: flex; gap: 8px; align-items: center;
+  padding: 8px 8px 8px 12px; background: rgba(20, 16, 12, 0.94); color: var(--ink); border-radius: 8px; font: var(--fs)/1.3 var(--font-long); }
+.home-tip-text { flex: 1; }
+.home-tip .tips-x { position: static; flex: none; }
+@media (max-height: 500px) and (orientation: landscape) { .tips-card { padding: 8px 12px; } .tips-list { gap: 3px; margin-bottom: 6px; } .tips-title { margin-bottom: 4px; } }
