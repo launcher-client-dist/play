@@ -539,6 +539,17 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .item-sheet-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .item-pick { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); z-index: 25; display: flex; gap: 12px;
   align-items: center; padding: 8px 12px; color: var(--gold); font: var(--fs)/1.2 var(--font-long); }
+/* a touch screen: the item a tap holds (lit), the line that says to tap where it goes, and the count asked for a stack */
+.inv-item.held { outline: 2px solid var(--gold); outline-offset: 1px; background: rgba(255, 216, 74, 0.28); border-radius: 2px; }
+.item-held { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); z-index: 25; display: flex; gap: 12px;
+  align-items: center; padding: 6px 10px; color: var(--gold); font: var(--fs)/1.2 var(--font-long); white-space: nowrap; pointer-events: auto; }
+.count-pick { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(340px, calc(100% - 16px));
+  z-index: 26; display: grid; gap: 8px; padding: 10px; color: var(--ink); font: var(--fs)/1.2 var(--font-long); }
+.count-pick-head { display: flex; align-items: center; gap: 8px; color: var(--gold); }
+.count-pick-row { display: flex; gap: 6px; align-items: center; }
+.count-pick-row .og-btn { min-width: 44px; min-height: 44px; }
+.count-pick-value { width: 64px; min-height: 44px; font: var(--fs)/1 var(--font-long); text-align: center; }
+.count-pick-acts { display: flex; justify-content: flex-end; }
 /* a phone with the depot open: the bag's window alone (no paper doll, no stats line) beside the depot */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
   .depot-open .inv-panel.has-bags .inv-doll, .depot-open .inv-panel.has-bags .inv-stats { display: none; }   /* (only once a bag is open: before it, the doll's backpack is how to open it) */

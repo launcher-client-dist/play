@@ -8,9 +8,11 @@
 // half, digits typed while dragging the amount (the desktop's split); a right-click uses an item (eat, drink, open a
 // bag); with the depot open a Shift-click is the quick move (bag <-> depot). The depot's two windows (world/depot.js) sit
 // in a panel of their own.
-// On a touch screen (pointerType "touch"): a drag moves; a tap with the depot open is the quick move, otherwise it
-// opens the item's sheet (its name, count, the amount to split, Use, Move); a double tap uses it; a long press opens the
-// sheet anywhere (ui/itemsheet.js). Every tap goes through `tapItem` (one place to change what a tap does).
+// On a touch screen (pointerType "touch"): a drag moves; a tap with a trade open puts the item in the offer, with the
+// depot open it is the quick move; otherwise a tap holds the item and the next tap on a slot, a window, a cell or the
+// bag button puts it there (ui/tapmove.js: the rules); a double tap uses it; a long press opens the item's sheet (its
+// name, count, the amount to split, Use, Equip, Move to backpack, Drop, Choose where: ui/itemsheet.js). A stack asks how
+// many before a tap's move. Every tap on an item goes through `tapItem` (one place to change what a tap does).
 import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow } from "../world/items.js";
 import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
 import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
@@ -25,6 +27,8 @@ import { OPEN_REACH } from "../world/itemopts.js";
 import { TOUCH } from "./device.js";
 import { isBag } from "../world/lootpick.js";
 import { Movable, layoutStore, orientationOf } from "./movable.js";   // (the layout edit: ui/panellayout.js)
+import { TAP_WORDS, tapMoves, tapOnItem, tapOnPlace, asksCount } from "./tapmove.js";
+import { wordsFor } from "./words.js";
 
 const PX = 2;          // a sprite pixel on the screen
 const CELL = 40;       // a slot's size in CSS pixels
@@ -104,8 +108,22 @@ export class Inventory {
     this.bagButton.type = "button";
     this.bagButton.title = SLOT_LABEL.backpack[{ pt: 0, en: 1, es: 2 }[lang] ?? 1];
     this.bagButton.setAttribute?.("aria-label", this.bagButton.title);
-    this.bagButton.addEventListener("click", () => this.toggleBackpack());
+    // (a tap that put a held item into the backpack opens nothing)
+    this.bagButton.addEventListener("click", () => { if (this.bagTapped) { this.bagTapped = false; return; } this.toggleBackpack(); });
     root.append(this.bagButton);
+    // a touch screen's held item (a tap picked it; the next tap places it): {item, at, since}, and its hint line
+    this.held = null;
+    this.TW = wordsFor(TAP_WORDS, lang);
+    this.hint = document.createElement("div");
+    this.hint.className = "item-held og-panel";
+    this.hint.hidden = true;
+    const hintText = document.createElement("span");
+    hintText.textContent = this.TW.hint;
+    const hintX = document.createElement("button");
+    hintX.type = "button"; hintX.className = "og-btn og-btn-small"; hintX.textContent = this.TW.cancel;
+    hintX.onclick = () => this.letGo();
+    this.hint.append(hintText, hintX);
+    root.append(this.hint);
     // the panel: the Inventory window (the doll, Faith and Cap) and the container windows under it, in the side column
     // (a desktop: no box of its own, its two parts take their places among the column's windows; a phone: one box)
     this.panel = document.createElement("div");
@@ -190,14 +208,18 @@ export class Inventory {
     addEventListener("pointermove", (ev) => this.move(ev));
     addEventListener("pointerup", (ev) => this.up(ev));
     addEventListener("pointercancel", (ev) => { if (this.drag && (this.drag.pid == null || ev.pointerId === this.drag.pid)) this.cancelDrag(); });
+    // while an item is held: a tap on a place with no item (an empty slot or cell, a window, the bag button) puts it there,
+    // a tap off the windows lets go (taps on items go through `tapItem`)
+    addEventListener("pointerdown", (ev) => this.heldDown(ev), true);
+    addEventListener("pointerup", (ev) => this.heldUp(ev), true);
     s.world.on((rec) => {
       if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame"].includes(rec.type)) this.dirty = true;
       const line = inboxLine(rec);
       if (line) { if (line.title) this.titles.set(line.index, line.title); else this.titles.delete(line.index); this.dirty = true; }
       // (a container opened, a corpse, a bag, a chest, the depot: its own window, the equipment left as it is, as the
       // desktop's: its I and the depot's chest open nothing else)
-      if (rec.type === "OpenContainer" && isDepot(rec)) this.depotOpenedAt = Date.now();
-      if (rec.type === "CloseContainer") this.folded.delete(rec.index);
+      if (rec.type === "OpenContainer" && isDepot(rec)) { this.depotOpenedAt = Date.now(); this.letGo(); }   // (a tap is the quick move from now on)
+      if (rec.type === "CloseContainer") { this.folded.delete(rec.index); this.sheet.closeCount(); }
       if (rec.type === "OpenContainer" || rec.type === "CloseContainer") this.sheet.close();
     });
     this.dirty = true;
@@ -414,6 +436,21 @@ export class Inventory {
     this.depotPanel.replaceChildren(...depotEls);
     for (const g of this.depotPanel.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
     this.depotPanel.hidden = !depotEls.length;
+    this.refreshHeld();
+  }
+  // the held item where it is now (a window drawn again moves cells), lit; gone (moved, used up, its window closed): let go
+  refreshHeld() {
+    const h = this.held;
+    if (h) {
+      const w = this.s.world, id = h.item.itemId;
+      let found = null;
+      for (const [slot, it] of w.inventory) if (it.itemId === id) found = { at: { kind: "slot", slot }, item: it };
+      for (const [index, win] of w.windows) win.items.forEach((it, slot) => { if (it && it.itemId === id) found = { at: { kind: "window", index, slot }, item: it }; });
+      if (found) Object.assign(h, found); else this.held = null;
+    }
+    for (const e of this.root.querySelectorAll(".inv-item.held")) e.classList.remove("held");
+    if (this.held) for (const e of this.root.querySelectorAll(`.inv-item[data-item="${this.held.item.itemId}"]`)) e.classList.add("held");
+    this.hint.hidden = !this.held;
   }
   // a desktop: the containers in the side column while each fits whole above its end; the first that does not, and every
   // one after it, in the left column (the desktop's second column); a phone keeps them all in its panel
@@ -478,7 +515,7 @@ export class Inventory {
     // a finger held still: the item's sheet (its name, count, the split amount)
     if (touch) {
       const d = this.drag;
-      d.hold = setTimeout(() => { if (this.drag === d && !d.moved) { this.drag = null; this.sheet.show(d.item, d.from); } }, TOUCH_HOLD_MS);
+      d.hold = setTimeout(() => { if (this.drag === d && !d.moved) { this.drag = null; this.letGo(); this.sheet.show(d.item, d.from); } }, TOUCH_HOLD_MS);
     }
   }
   cancelDrag() {
@@ -513,11 +550,80 @@ export class Inventory {
     // never offers or stores what is worn; it is the sheet or the double tap's use, as anywhere, the backpack's opening)
     if (at.kind === "window" && this.trade?.open) { this.trade.add(at, item); return; }
     if (at.kind === "window" && this.depotOpen()) { this.quickMove(at, item); return; }
+    // a touch screen, no depot or trade open: tap to pick, tap to place (ui/tapmove.js)
+    if (this.tapMoving() && !this.depotOpen() && !this.trade?.open) { this.tapHold(at, item); return; }
     clearTimeout(this.tapTimer);
     if (prev && prev.id === item.itemId && now - prev.at < DOUBLE_TAP_MS) { this.lastTap = null; this.sheet.close(); this.use(at, item); return; }
     this.tapTimer = setTimeout(() => { if (this.lastTap && this.lastTap.at === now) this.sheet.show(item, at); }, DOUBLE_TAP_MS);
   }
   depotOpen() { return [...this.s.world.windows.values()].some(isDepot); }
+
+  // ---- tap to pick, tap to place (a touch screen; a mouse never gets here)
+  tapMoving(pointerType = "touch") { return tapMoves(pointerType, TOUCH); }
+  tapHold(at, item) {
+    const r = tapOnItem(this.held, at, item, this.items, Date.now(), DOUBLE_TAP_MS);
+    if (r.act === "hold") this.hold(at, item);
+    else if (r.act === "use") { this.letGo(); this.sheet.close(); this.use(at, item); }
+    else if (r.act === "letgo") this.letGo();
+    else if (r.act === "move") this.placeHeld(r.to);
+  }
+  hold(at, item) {
+    this.sheet.close(); this.sheet.closeCount();
+    this.held = { item, at, since: Date.now() };
+    this.refreshHeld();
+  }
+  letGo() {
+    if (!this.held && this.hint.hidden) return;
+    this.held = null;
+    this.refreshHeld();
+  }
+  // the held item to `to` (a stack asks how many first, all of it to start with)
+  placeHeld(to) {
+    const { item, at } = this.held;
+    this.letGo();
+    this.moveAsked(at, item, to, item.count ?? 1);
+  }
+  moveAsked(at, item, to, start) {
+    if (asksCount(item)) this.sheet.askCount(item, start, (n) => this.moveTo(at, item, to, n));
+    else this.moveTo(at, item, to, 1);
+  }
+  // where the character stands (a Drop's place)
+  feet() { return this.s.world.pos; }
+  // the place a tap with no item under it names: an empty equipment slot, a window's cell, the window, the bag button;
+  // null: off the windows (let go); undefined: a part of the windows that is no place (their buttons, the doll's frame,
+  // the Inventory button that opens the equipment)
+  heldPlace(el) {
+    if (el.closest(".bag-button")) return { kind: "bag" };
+    if (el.closest(".inv-button")) return undefined;
+    if (el.closest("button")) return this.ownsEl(el) ? undefined : null;
+    const slot = el.closest("[data-slot]");
+    if (slot && this.equip.contains(slot)) return { kind: "slot", slot: +slot.dataset.slot };
+    const cell = el.closest("[data-wslot]");
+    if (cell) return { kind: "window", index: +cell.dataset.window, slot: dropSlot(this.s.world.windows.get(+cell.dataset.window), +cell.dataset.wslot) };
+    const win = el.closest(".inv-window[data-window]");
+    if (win) return { kind: "window", index: +win.dataset.window, slot: 255 };
+    return this.ownsEl(el) ? undefined : null;
+  }
+  ownsEl(el) { return [this.panel, this.float, this.leftWins, this.depotPanel].some((p) => p.contains(el)); }
+  heldDown(ev) {
+    this.heldTap = null;
+    this.bagTapped = false;
+    if (!this.held || ev.pointerType === "mouse") return;
+    const el = ev.target instanceof Element ? ev.target : null;
+    if (!el || el.closest(".inv-item, .item-held, .item-sheet, .count-pick, .item-pick")) return;
+    this.heldTap = { pid: ev.pointerId, x: ev.clientX, y: ev.clientY, el };
+  }
+  heldUp(ev) {
+    const t = this.heldTap;
+    this.heldTap = null;
+    if (!t || ev.pointerId !== t.pid || !this.held) return;
+    if (Math.hypot(ev.clientX - t.x, ev.clientY - t.y) > 10) return;   // (a swipe: a list scrolled, a window moved)
+    const place = this.heldPlace(t.el);
+    if (place === undefined) return;
+    const r = tapOnPlace(this.held, place);
+    if (r.act === "letgo") { this.letGo(); if (t.el === this.view.canvas) this.justDragged = true; return; }   // (the tap that lets go is no walk)
+    if (r.act === "move") { if (place.kind === "bag") this.bagTapped = true; this.placeHeld(r.to); }
+  }
   // the quick move: the whole stack (or `count`) to the other side (bag -> depot; depot or inbox -> the backpack's window)
   quickMove(at, item, count = item.count ?? 1) {
     const to = quickTarget(at, this.s.world.windows);
@@ -571,6 +677,7 @@ export class Inventory {
     if (!d.moved) {
       d.moved = true;
       clearTimeout(d.hold);
+      if (d.touch) this.letGo();   // (a finger's drag moves on its own)
       d.ghost = document.createElement("div");
       d.ghost.className = "inv-ghost";
       d.ghost.append(this.iconEl(d.item.itemType));

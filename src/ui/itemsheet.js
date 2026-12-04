@@ -1,10 +1,13 @@
 // An item's sheet (a touch screen's long press, or a tap with no depot open): the item's name and count (a phone shows
 // no tooltip), the amount to move when it is a stack (the desktop's split: there it is typed while dragging), and what
-// to do with it: Use, the quick move to the other side when the depot is open, or "Choose where" (the next tap on a
-// slot, a window or the ground puts that amount there); an item lying on the map within reach (a tap on it) has its
+// to do with it: Use, on a touch screen Equip / Move to backpack / Drop at the feet (ui/tapmove.js: when each applies; a
+// stack asks how many first, `askCount`), the quick move to the other side when the depot is open, or "Choose where"
+// (the next tap on a slot, a window or the ground puts that amount there); an item lying on the map within reach (a tap on it) has its
 // sheet too, with the desktop's rotate rows for a piece of furniture. The moves are the inventory's (ui/inventory.js);
 // this only asks.
 import { quickTarget } from "../world/depot.js";
+import { SLOT_BACKPACK } from "../world/items.js";
+import { TAP_WORDS, sheetMoves, equipSlot, feetOf, clampCount, stepCount } from "./tapmove.js";
 
 import { wordsFor } from "./words.js";
 export const TOUCH_HOLD_MS = 450;   // a finger held this long on an item: its sheet
@@ -26,6 +29,12 @@ export class ItemSheet {
   constructor(root, inv, { lang = "pt" } = {}) {
     this.inv = inv;
     this.W = wordsFor(WORDS, lang);
+    this.TW = wordsFor(TAP_WORDS, lang);
+    // how many of a stack a move takes (a touch screen: -, +, All, OK)
+    this.picker = document.createElement("div");
+    this.picker.className = "count-pick og-panel";
+    this.picker.hidden = true;
+    root.append(this.picker);
     this.el = document.createElement("div");
     this.el.className = "item-sheet og-panel";
     this.el.hidden = true;
@@ -71,6 +80,19 @@ export class ItemSheet {
     acts.className = "item-sheet-acts";
     acts.append(b(W.use, () => { this.close(); inv.use(at, item); }));
     const to = at.kind === "ground" ? null : quickTarget(at, inv.s.world.windows);
+    // a touch screen's moves (ui/tapmove.js): Equip, Move to backpack, Drop at the feet; a stack asks how many first,
+    // starting with the amount chosen above
+    if (inv.tapMoving?.()) {
+      const w = inv.s.world, TW = this.TW;
+      const quick = !!to && w.windows.get(to.index)?.itemType !== 180;
+      for (const m of sheetMoves(item, at, { table: inv.items, worn: w.inventory, windows: w.windows, quick })) {
+        const place = () => (m === "equip" ? { kind: "slot", slot: equipSlot(item.itemType, inv.items, w.inventory) }
+          : m === "toBackpack" ? { kind: "slot", slot: SLOT_BACKPACK } : feetOf(inv.feet()));
+        const btn = b(TW[m], () => { const n = this.amount, p = place(); this.close(); if (p) inv.moveAsked(at, item, p, n); });
+        btn.dataset.move = m;
+        acts.append(btn);
+      }
+    }
     if (to) {
       const toDepot = inv.s.world.windows.get(to.index)?.itemType === 180;
       acts.append(b(toDepot ? W.toDepot : W.toBag, () => { const n = this.amount; this.close(); inv.quickMove(at, item, n); }, "og-btn-gold"));
@@ -114,6 +136,41 @@ export class ItemSheet {
     this.inv.moveTo(at, item, to, amount);
     if (to.kind === "ground") this.inv.justDragged = true;   // (the click after it is no walk)
   }
+
+  // how many of a stack: -, the amount, +, All, OK (starting with `start`, all of it unless chosen); OK calls then(n); a
+  // tap on Cancel closes it with nothing moved
+  askCount(item, start, then) {
+    const count = item.count ?? 1, TW = this.TW;
+    let n = clampCount(start ?? count, count);
+    const b = (label, fn, cls = "") => { const x = document.createElement("button"); x.type = "button"; x.className = `og-btn og-btn-small ${cls}`; x.textContent = label; x.onclick = fn; return x; };
+    const head = document.createElement("div");
+    head.className = "count-pick-head";
+    const name = document.createElement("span");
+    name.className = "count-pick-name";
+    name.textContent = `${TW.howMany} ${this.inv.name(item.itemType)} ×${count}`;
+    head.append(this.inv.iconEl(item.itemType, 1, false), name);
+    const value = document.createElement("input");
+    value.type = "number"; value.min = "1"; value.max = String(count); value.inputMode = "numeric"; value.className = "count-pick-value";
+    value.setAttribute("aria-label", this.W.amount);
+    const set = (v) => { n = clampCount(v, count); value.value = String(n); };
+    value.oninput = () => { n = clampCount(value.value, count); };
+    set(n);
+    const row = document.createElement("div");
+    row.className = "count-pick-row";
+    const minus = b("−", () => set(stepCount(n, -1, count))); minus.dataset.count = "minus";
+    const plus = b("+", () => set(stepCount(n, 1, count))); plus.dataset.count = "plus";
+    const all = b(TW.all, () => set(count)); all.dataset.count = "all";
+    const ok = b(TW.ok, () => { this.closeCount(); then(n); }, "og-btn-gold"); ok.dataset.count = "ok";
+    row.append(minus, value, plus, all, ok);
+    const cancel = b(TW.cancel, () => this.closeCount()); cancel.dataset.count = "cancel";
+    const acts = document.createElement("div");
+    acts.className = "count-pick-acts";
+    acts.append(cancel);
+    this.picker.replaceChildren(head, row, acts);
+    this.picker.hidden = false;
+    this.counting = { item, get value() { return n; } };   // (the tests read it)
+  }
+  closeCount() { this.picker.hidden = true; this.counting = null; }
 
   close() {
     this.target = null;
