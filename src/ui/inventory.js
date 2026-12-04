@@ -23,6 +23,7 @@ import { isIconized } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { OPEN_REACH } from "../world/itemopts.js";
 import { TOUCH } from "./device.js";
+import { isBag } from "../world/lootpick.js";
 import { Movable, layoutStore, orientationOf } from "./movable.js";   // (the layout edit: ui/panellayout.js)
 
 const PX = 2;          // a sprite pixel on the screen
@@ -541,7 +542,9 @@ export class Inventory {
   }
   downGround(ev) {
     if (ev.button !== 0) return;
-    const id = this.view.pickItem(ev.clientX, ev.clientY);
+    // (a finger: a loot bag first, over the bones or skulls drawn on its spot: world/lootpick.js; its tap opens it, app.js)
+    const bagFirst = ev.pointerType === "touch" ? (i) => isBag(this.s.world.items.get(i), (x) => !!this.view.isCorpse?.(x)) : null;
+    const id = this.view.pickItem(ev.clientX, ev.clientY, bagFirst);
     const it = id != null && this.s.world.items.get(id);
     if (!it) return;
     this.drag = { from: { kind: "ground", pos: it.pos }, item: { itemId: it.id, itemType: it.itemType, count: it.count ?? 1 },
@@ -549,14 +552,14 @@ export class Inventory {
       touch: ev.pointerType === "touch" };
   }
   // a click on an item lying on the map, no drag: Ctrl (no Shift, no creature over it) is its options menu, as the
-  // desktop's (ui/itemmenu.js walks next to it first when it is far); a finger's tap on one within reach (not a corpse:
-  // its tap loots) is its sheet, with the rotate rows; the click that follows is no walk
+  // desktop's (ui/itemmenu.js walks next to it first when it is far); a finger's tap on one within reach (not a loot bag:
+  // its tap opens it) is its sheet, with the rotate rows; the click that follows is no walk
   groundClick(d, ev) {
     if (!this.menu) return;
     const creature = this.view.pickEntity?.(ev.clientX, ev.clientY, this.s.world.meId, 6);
     if (creature != null && this.s.world.creatures.get(creature)?.health !== 0) return;
     if (!d.touch && d.mods.ctrl && !d.mods.shift) { this.justDragged = true; this.menu.ground(d.item, d.from, ev.clientX, ev.clientY); return; }
-    if (d.touch && !this.view.isCorpse?.(d.item.itemId)) {
+    if (d.touch && !isBag(this.s.world.items.get(d.item.itemId), (x) => !!this.view.isCorpse?.(x))) {
       const me = this.s.walker?.predicted?.() || this.s.world.pos;
       if (me && Math.hypot(me.x - d.from.pos.x, me.z - d.from.pos.z) <= OPEN_REACH) { this.justDragged = true; this.sheet.show(d.item, d.from); }
     }

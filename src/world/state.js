@@ -83,7 +83,7 @@ export class World {
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
-      level: r.skills.level, colors: r.outfit.colors, variant: r.outfit.variant, female: r.gender === 1, light: lightPair(r.light) };
+      level: r.skills.level, colors: r.outfit.colors, variant: r.outfit.variant, female: r.gender === 1, light: lightPair(r.light), outfitFlags: r.outfit.flags | 0 };
     this.me.faith = r.faith;
     this.spells = new Set(r.spells || []);
     // what the NPC scripts read (ui/npcscript.js): the quests held (the login's list, then each SetQuest / UnsetQuest the

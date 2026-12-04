@@ -1704,11 +1704,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       g.sprite.position.set(it.pos.x, it.pos.y - STAND + 0.32, it.pos.z);
     }
     for (const [id, g] of groundItems) if (!keep.has(id)) { markG.remove(g.sprite); groundItems.delete(id); }
+    if (bagId != null) placeBag();
   }
-  // the ground item under a screen point (within its picture), or null
-  function pickItem(clientX, clientY) {
+  // the ground item under a screen point (within its picture), or null. prefer(id) -> true for the items a tap should
+  // reach first (a touch screen's loot bags, world/lootpick.js): one of those within a slightly wider box wins over
+  // anything nearer, so the bones and skulls lying on a bag's spot never hide it
+  function pickItem(clientX, clientY, prefer = null) {
     const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
-    let best = null, bestD = Infinity;
+    let best = null, bestD = Infinity, fav = null, favD = Infinity;
     for (const [id, g] of groundItems) {
       const v = g.sprite.position.clone();
       v.z = -v.z;   // (the world group mirrors z)
@@ -1719,8 +1722,29 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const half = Math.max(8, Math.abs((1 - top.y) / 2 * r.height - sy)) + 4;
       const d = Math.hypot(x - sx, y - sy);
       if (d < half && d < bestD) { bestD = d; best = id; }
+      if (prefer && d < half * 1.6 + 6 && d < favD && prefer(id)) { favD = d; fav = id; }
     }
-    return best;
+    return fav ?? best;
+  }
+  // the loot bag chosen (a tap on it or the Loot button, world/lootpick.js): a ring on its spot and its icon a size up,
+  // until the bag is gone or another is chosen
+  const bagMesh = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 24), new THREE.MeshBasicMaterial({ color: "#9fe3ff", side: THREE.DoubleSide }));
+  bagMesh.rotation.x = -Math.PI / 2;
+  bagMesh.visible = false;
+  markG.add(bagMesh);
+  let bagId = null;
+  function placeBag() {
+    const g = bagId != null ? groundItems.get(bagId) : null;
+    bagMesh.visible = !!g;
+    if (!g) { bagId = null; return; }
+    bagMesh.position.set(g.sprite.position.x, g.sprite.position.y - 0.32 + 0.04, g.sprite.position.z);
+    g.sprite.scale.set(0.72, 0.72, 1);
+  }
+  function highlightBag(id) {
+    const old = bagId != null ? groundItems.get(bagId) : null;
+    if (old && bagId !== id) old.sprite.scale.set(0.55, 0.55, 1);
+    bagId = id ?? null;
+    placeBag();
   }
 
   // a corpse: a PLACEHOLDER mound where the server's corpse item lies (no item models yet), gone with the item
@@ -1765,7 +1789,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   return {
     S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },

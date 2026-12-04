@@ -91,6 +91,13 @@ export function selectedLines(log, sel) {
   return out.length ? out.join("\n") : null;
 }
 
+// the commands button's list: [the line sent, its name]
+export const CHAT_COMMANDS = {
+  pt: { title: "Comandos", list: [["/sit", "Sentar"], ["/pos", "Posição"], ["/discord", "Discord"]] },
+  en: { title: "Commands", list: [["/sit", "Sit"], ["/pos", "Position"], ["/discord", "Discord"]] },
+  es: { title: "Comandos", list: [["/sit", "Sentarse"], ["/pos", "Posición"], ["/discord", "Discord"]] },
+};
+
 export class ChatBox {
   constructor(host, ui, session, { lang = "pt", T = {}, talk = null } = {}) {
     this.ui = ui; this.s = session; this.lang = lang; this.T = T; this.talk = talk;
@@ -106,7 +113,10 @@ export class ChatBox {
     this.input.maxLength = 200;
     this.input.setAttribute("aria-label", "chat");
     nineSlice(this.input, ui, "field");
-    host.replaceChildren(this.bar, this.log, this.words, this.input);
+    // a touch screen: the commands button beside the input (the lines the desktop takes typed: /sit, /pos, /discord),
+    // so nobody has to type them; a desktop keeps the input alone, as always
+    this.row = TOUCH ? el("div", "chat-row", this.input, this.emoteButton(lang)) : this.input;
+    host.replaceChildren(this.bar, this.log, this.words, ...(this.emoteList ? [this.emoteList] : []), this.row);   // (the list opens above the input)
     host.hidden = false;
     this.host = host;
     this.menu = null;
@@ -378,6 +388,40 @@ export class ChatBox {
       b.onclick = () => { if (w === "bye") { this.talk.stop(true); this.drawWords(); } else this.talk.say(w); };   // (a farewell ends the talk: its buttons go with it)
       return b;
     }));
+  }
+
+  // the commands button and its short list (a touch screen only): each one sent as a Local line, as typed on the
+  // desktop's Default tab (the server takes the whole line as the command from any tab; a Local one never asks the
+  // Global tab's confirmation)
+  emoteButton(lang) {
+    const W = CHAT_COMMANDS[lang] || CHAT_COMMANDS.en;
+    const b = el("button", "chat-emote og-btn og-btn-small og-outline", "☺");
+    b.type = "button";
+    b.setAttribute("aria-label", W.title);
+    b.setAttribute("aria-expanded", "false");
+    const list = this.emoteList = el("div", "chat-emotes og-panel");
+    list.hidden = true;
+    for (const [cmd, name] of W.list) {
+      const c = el("button", "chat-emote-cmd og-btn og-btn-small", name);
+      c.type = "button";
+      c.dataset.cmd = cmd;
+      c.onclick = () => { this.command(cmd); open(false); };
+      list.append(c);
+    }
+    const open = (on) => { list.hidden = !on; b.setAttribute("aria-expanded", String(on)); b.classList.toggle("on", on); };
+    b.onclick = () => open(list.hidden);
+    document.addEventListener?.("pointerdown", (ev) => { if (!list.hidden && !list.contains(ev.target) && ev.target !== b) open(false); }, true);
+    return b;
+  }
+  // a command line (/sit, /pos, ...) as a Local line, through the flood limit
+  command(text) {
+    const go = () => {
+      const w = this.flood.wait(SPEAK.say);
+      if (w > 0) { setTimeout(go, w + 20); return; }
+      this.flood.note(SPEAK.say);
+      this.s.conn.send([speakRequest(SPEAK.say, text, null)]);
+    };
+    go();
   }
 
   // what the player typed -> a SpeakRequest (after the flood limit's wait, if any); a private line is also our own line

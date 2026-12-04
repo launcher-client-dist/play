@@ -13,7 +13,7 @@ import { OUTFIT } from "../world/outfit.data.js";
 export const MENU_KEYS = {
   "menu-button": "menu", look: "look", leave: "leave", "chat-toggle": "chat", "stats-button": "stats", "traits-button": "traits",
   "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
-  "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target",
+  "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target", "lootbag-button": "loot",
   "minimap-button": "minimap", "inv-button": "inventory", "bigmap-button": "overworld", "outfit-button": "outfit",
 };
 
@@ -22,13 +22,13 @@ export const MENU_KEYS = {
 const outfitName = (lang) => String(OUTFIT.words[lang]?.UIOutfitTip || OUTFIT.words.en.UIOutfitTip).split("\n")[0];
 export const MENU_WORDS = {
   pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
-    depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", lookLight: "Visual leve", lookFull: "Visual completo",
+    depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", loot: "Saquear", lookLight: "Visual leve", lookFull: "Visual completo",
     minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo", outfit: outfitName("pt") },
   en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
-    depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", lookLight: "Light look", lookFull: "Full look",
+    depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", loot: "Loot", lookLight: "Light look", lookFull: "Full look",
     minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld, outfit: outfitName("en") },
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
-    depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
+    depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", loot: "Saquear", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
     minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es") },
 };
 // the keys that open the same windows (shown in the tooltip after the name): the player's own keys (world/hotkeys.js,
@@ -46,7 +46,7 @@ export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Int
 export const ICON_SPRITE = { battle: "win_icon" };
 // a button whose icon, on an atlas without its own, is an item's picture: the Inventory's is the Simple Bag (the page's
 // bag button before the atlas had the desktop's helmet)
-export const ICON_ITEM = { inventory: 99 };
+export const ICON_ITEM = { inventory: 99, loot: 36 };   // (the Loot button: a Loot Bag's own icon)
 // a button whose icon is a picture the page carries itself: the Overworld's and the Outfit's, the desktop's own bar
 // buttons (world/bigmap.data.js, world/outfit.data.js): [atlas, [w, h]] or, a piece of an atlas, [atlas, [w, h], [x, y],
 // [atlas w, atlas h]]

@@ -90,6 +90,8 @@ import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 import { GameClock } from "./net/clockrec.js";
 import { hourOf } from "./view/light.js";
+import { LootButton } from "./ui/lootbutton.js";
+import { sittingHolds } from "./world/sitpose.js";
 
 markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
 watchInstall();   // (the browser's install offer, kept for the login card's "Install app": ui/install.js)
@@ -472,6 +474,11 @@ async function play(cfg, ch) {
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } },
       talk: (id) => { talk.start(id); chatBox?.drawWords(); },
       playerMenu: (at) => { if (hasPlayerMenu()) openPlayerMenu(at); } });
+    // a touch screen's loot bags (ui/lootbutton.js): the Loot button beside the target button opens the nearest bag in
+    // reach (again: the next one), highlighted; a tap on a bag opens it even with bones or skulls drawn over it
+    lootButton = window.__og.lootButton = new LootButton(root, { s, view, lang: L, touch: TOUCH,
+      use: (at, item) => inventory?.use(at, item), me: () => s.walker.predicted(),
+      say: (text) => { status.textContent = text; setTimeout(() => { if (status.textContent === text) status.textContent = ""; }, 1800); } });
     // the spell window (ui/spells.js): the known spells in the game's tabs, the bar's slots filled from it (J, the
     // menu's button, a click on a slot)
     window.__og.spells = new SpellWindow(root, s, fight, { ui, lang: L, toolbar: root.querySelector(".toolbar"), touch: TOUCH, skills,
@@ -531,7 +538,7 @@ async function play(cfg, ch) {
   }).catch((e) => console.warn("ui:", e.message));
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
-  let outfitWin = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
   view.canvas.addEventListener("mousemove", (ev) => { mouse = [ev.clientX, ev.clientY]; });
@@ -681,8 +688,7 @@ async function play(cfg, ch) {
     if (s.world.target == null && (!fight || fight.picked == null)) { gameHud?.setTarget(null); view.setTarget(null); }
     // a touch device: a tap on a corpse opens its loot (the desktop's right click on it; a phone has no right click)
     if (TOUCH && inventory) {
-      const cid = view.pickItem(ev.clientX, ev.clientY), ci = cid != null && view.isCorpse(cid) ? s.world.items.get(cid) : null;
-      if (ci) { inventory.use({ kind: "ground", pos: ci.pos }, { itemId: ci.id, itemType: ci.itemType }); return; }
+      if (lootButton?.tap(ev.clientX, ev.clientY)) return;   // (a loot bag, or a corpse seen dropping: the bag first, over what lies on it)
     }
     if (depotUse.click(ev.clientX, ev.clientY)) return;
     if (houseSign.click(ev.clientX, ev.clientY)) return;
@@ -892,6 +898,7 @@ async function play(cfg, ch) {
     bigMap?.tick(me, { cut: cutAt(me), covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, dir: s.walker.dir });
     frameDt += dt;   // (the Options' FPS limit: a frame not drawn passes its time to the next drawn one)
     const acting = actionAnims.tick(now, (id) => view.shown(id), (id) => (id === w.meId ? w.me.health === 0 : w.creatures.get(id)?.health === 0));
+    for (const [id, st] of sittingHolds(w, acting)) acting.set(id, st);   // (/sit: the desktop's sitting pose, world/sitpose.js)
     for (const [id, st] of acting) {
       const k = `${st.state}|${st.seq}`;
       if (actionKeys.get(id) !== k && view.setAction(id, st)) actionKeys.set(id, k);
