@@ -90,10 +90,11 @@ export function easeShare(cur, target, dt, speed) {
 }
 
 // The page's colour for a desktop colour: its fraction of the noon value, per channel, to PAGE_GAMMA, fitted on the
-// desktop's own pictures in the dark (00:00 and a cave) so the page is never lighter there: at 1.4 the page was too
-// light by 1 / 0.65 on its night shaded street, 1 / 0.61 on a night roof, 1 / 0.375 in a cave; each fraction to 0.55
-// more brings all three down to the desktop's (night fractions ~0.45, cave ~0.15)
-export const PAGE_GAMMA = 2.0;
+// desktop's own pictures in the dark with no carried light (00:00 and a cave, the same floor patch, the same camera):
+// at 2.0 the page's night was darker than the desktop's (a roofless tower floor 0.74 of the desktop's, open ground in a
+// tower's shade 0.70, open ground in the moonlight 0.95); at 1.6 they are 1.01, 0.96 and 1.03, and the cave stays
+// darker than the desktop's (its floor is all but black on both); noon is not touched (a fraction of 1)
+export const PAGE_GAMMA = 1.6;
 export function pageScale(now, noon) {
   return now.slice(0, 3).map((v, i) => (noon[i] > 1e-6 ? Math.pow(Math.max(0, v) / noon[i], PAGE_GAMMA) : 0));
 }
