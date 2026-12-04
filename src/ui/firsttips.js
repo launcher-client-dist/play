@@ -11,13 +11,13 @@ export const HOME_KEY = "og.homeTip";
 export const TIP_WORDS = {
   pt: { title: "Primeiros passos", got: "Entendi", close: "Fechar",
     walk: "Andar: use o joystick ou segure o dedo no chão.", attack: "Atacar: toque no monstro ou no botão de alvo.",
-    loot: "Saquear: toque na bolsa ou no botão Saquear.", sit: "Sentar: no chat, toque em ☺ e escolha Sentar." },
+    loot: "Saquear: toque na bolsa no chão ou no botão da bolsa, ao lado do alvo.", sit: "Sentar: no chat, toque em ☺ e escolha Sentar." },
   en: { title: "First steps", got: "Got it", close: "Close",
     walk: "Walk: use the stick or hold a finger on the ground.", attack: "Attack: tap a monster or the target button.",
-    loot: "Loot: tap a bag or the Loot button.", sit: "Sit: in the chat, tap ☺ and pick Sit." },
+    loot: "Loot: tap a bag on the ground or the bag button beside the target button.", sit: "Sit: in the chat, tap ☺ and pick Sit." },
   es: { title: "Primeros pasos", got: "Entendido", close: "Cerrar",
     walk: "Caminar: usa el joystick o mantén el dedo en el suelo.", attack: "Atacar: toca al monstruo o el botón de objetivo.",
-    loot: "Saquear: toca la bolsa o el botón Saquear.", sit: "Sentarse: en el chat, toca ☺ y elige Sentar." },
+    loot: "Saquear: toca la bolsa en el suelo o el botón de la bolsa, junto al objetivo.", sit: "Sentarse: en el chat, toca ☺ y elige Sentar." },
 };
 export const HOME_WORDS = {
   pt: { ios: "Para jogar como app: toque em Compartilhar e depois em “Adicionar à Tela de Início”.", prompt: "Jogue como app: adicione à tela inicial.", install: "Adicionar", close: "Fechar" },
