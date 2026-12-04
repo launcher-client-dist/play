@@ -11,7 +11,10 @@ import { menuName, setBadge } from "./menu.js";
 
 export const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orientation: landscape)";
 // the column's order, top to bottom (the classes the windows give their buttons)
-export const SIDE = ["inv-button", "bag-button", "near-button", "lootbag-button", "battle-button", "chat-toggle", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only; bag-button: the backpack in one tap, ui/inventory.js)
+export const SIDE = ["inv-button", "bag-button", "near-button", "battle-button", "chat-toggle", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only; bag-button: the backpack in one tap, ui/inventory.js)
+// the buttons beside the column, out of its flow (the column keeps its height, so the windows keep their places): the
+// Loot button, level with the target button at its left (ui/lootbutton.js)
+export const BESIDE = { "lootbag-button": "near-button" };
 // the menu's list, top to bottom
 export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "market-button", "look", "fs-button", "feedback-button", "leave"];
 // the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the
@@ -71,6 +74,7 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
     dock.hidden = !on;
     if (on) {
       for (const c of SIDE) gather(c, dock);
+      for (const c of Object.keys(BESIDE)) gather(c, dock);
       dock.append(list);
       for (const c of MENU_ITEMS) gather(c, list);
       dock.append(away);
@@ -94,6 +98,10 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
     if (!small?.matches || dock.hidden) { style.removeProperty("--side-r"); return; }
     const r = dock.getBoundingClientRect();
     if (r.width > 0) style.setProperty("--side-r", `${Math.ceil(document.documentElement.clientWidth - r.left + GAP)}px`);
+    for (const [c, by] of Object.entries(BESIDE)) {   // (level with its neighbour in the column)
+      const b = dock.querySelector(`:scope > .${c}`), n = dock.querySelector(`:scope > .${by}`);
+      if (b) b.style.top = n && !n.hidden ? `${n.offsetTop}px` : "0px";
+    }
   };
   const place0 = place;
   place = () => { place0(); size(); };
@@ -103,7 +111,7 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
   document.fonts?.ready?.then?.(size);
   if (typeof MutationObserver === "function") {
     // (the windows are made as the page's pieces load, some after this: a button that shows up joins the column or the list)
-    const all = [...SIDE, ...MENU_ITEMS, ...PUT_AWAY].filter((c) => c !== "menu-button");
+    const all = [...SIDE, ...Object.keys(BESIDE), ...MENU_ITEMS, ...PUT_AWAY].filter((c) => c !== "menu-button");
     const watch = new MutationObserver(() => {
       if (small?.matches && all.some((c) => { const b = root.querySelector(`.${c}`); return b && b.parentElement !== dock && b.parentElement !== list && b.parentElement !== away; })) place();
     });

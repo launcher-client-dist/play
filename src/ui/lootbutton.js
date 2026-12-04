@@ -2,6 +2,7 @@
 // (ui/dock.js), opens the nearest loot bag in reach and highlights it; a second press soon after opens the next one. A tap
 // on a bag (app.js) opens it the same way. Opening is the desktop's right click on the bag: a Use of the ground item.
 import { bagsInReach, isBag, LootCycle } from "../world/lootpick.js";
+import { nineSlice } from "./hud.js";
 
 export const LOOT_BUTTON_WORDS = {
   pt: { loot: "Saquear", none: "Nenhuma bolsa de saque por perto." },
@@ -12,7 +13,7 @@ export const LOOT_BUTTON_WORDS = {
 export class LootButton {
   // view: the scene (pickItem, highlightBag, isCorpse); use(item): opens a ground item; me(): where the player stands;
   // say(text): a short line on the screen
-  constructor(root, { s, view, use, me, say, lang = "pt", touch = true }) {
+  constructor(root, { s, view, use, me, say, lang = "pt", touch = true, ui = null }) {
     this.s = s; this.view = view; this.useItem = use; this.me = me; this.say = say;
     this.W = LOOT_BUTTON_WORDS[lang] || LOOT_BUTTON_WORDS.en;
     this.cycle = new LootCycle();
@@ -20,7 +21,8 @@ export class LootButton {
     if (touch && typeof document !== "undefined") {
       const b = this.button = document.createElement("button");
       b.type = "button";
-      b.className = "lootbag-button og-btn og-btn-small og-outline";
+      b.className = "lootbag-button";
+      nineSlice(b, ui || { sprites: {} }, "slot");   // (the target button's own framed square)
       b.textContent = this.W.loot;
       b.setAttribute("aria-label", this.W.loot);
       b.onclick = () => this.press();

@@ -482,7 +482,7 @@ async function play(cfg, ch) {
       playerMenu: (at) => { if (hasPlayerMenu()) openPlayerMenu(at); } });
     // a touch screen's loot bags (ui/lootbutton.js): the Loot button beside the target button opens the nearest bag in
     // reach (again: the next one), highlighted; a tap on a bag opens it even with bones or skulls drawn over it
-    lootButton = window.__og.lootButton = new LootButton(root, { s, view, lang: L, touch: TOUCH,
+    lootButton = window.__og.lootButton = new LootButton(root, { s, view, lang: L, touch: TOUCH, ui,
       use: (at, item) => inventory?.use(at, item), me: () => s.walker.predicted(),
       say: (text) => { status.textContent = text; setTimeout(() => { if (status.textContent === text) status.textContent = ""; }, 1800); } });
     // the spell window (ui/spells.js): the known spells in the game's tabs, the bar's slots filled from it (J, the
@@ -584,7 +584,7 @@ async function play(cfg, ch) {
   // attacked too (the desktop's attack click, as before). A tap keeps its meaning (a player's menu, an NPC's talk, an attack).
   // (the first time: a faint line saying how to walk, gone with the first walk: ui/walkhint.js)
   // (a phone's first visit: the tip card replaces that line the first time, then the home-screen line: ui/firsttips.js)
-  const firstCard = firstTips(root, { lang: L, enabled: TOUCH && matchMedia(PHONE_QUERY).matches });
+  const firstCard = firstTips(root, { lang: L, enabled: TOUCH && matchMedia(PHONE_QUERY).matches && cfg.firstTips !== false });   // (a config may turn them off)
   window.__og.firstTips = firstCard;
   const walkTip = TOUCH && !firstCard.card ? walkHint(root, L) : null;
   const touchWalk = TOUCH ? new TouchWalk(view.canvas, view, { onStart: () => { walkTip?.done(); follow.stop("finger"); follower.stop("finger"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); view.mark(null); },
