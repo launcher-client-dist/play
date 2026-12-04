@@ -22,3 +22,21 @@ export function sittingHolds(world, acting) {
   for (const [id, c] of world.creatures) add(id, c);
   return out;
 }
+
+// the desktop's own gate before a typed /sit goes out (the whole line, any case; a developer or a gamemaster skips it):
+// "Sorry, not possible." and nothing sent while the character stands on a depot's spot, in water, or on a cell another
+// living body stands on
+export const isSitLine = (text) => String(text ?? "").trim().toLowerCase() === "/sit";
+const WATER = 16;   // a grid layer's water bit
+export function sitBlocked({ staff = false, me, onDepot = () => false, layerAt = () => null, others = [] }) {
+  if (staff || !me) return false;
+  if (onDepot(me)) return true;
+  const l = layerAt(me);
+  if (l && (l.bad & WATER)) return true;
+  const cx = Math.round(me.x), cz = Math.round(me.z);
+  for (const c of others) {
+    if (!c?.pos || c.health === 0) continue;
+    if (Math.round(c.pos.x) === cx && Math.round(c.pos.z) === cz && Math.abs(c.pos.y - me.y) < 1.5) return true;
+  }
+  return false;
+}

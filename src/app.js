@@ -92,7 +92,9 @@ import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 import { GameClock } from "./net/clockrec.js";
 import { hourOf } from "./view/light.js";
 import { LootButton } from "./ui/lootbutton.js";
-import { sittingHolds } from "./world/sitpose.js";
+import { sittingHolds, sitBlocked } from "./world/sitpose.js";
+import { onSpot as onDepotSpot } from "./world/depot.js";
+import { sorryText } from "./world/bannedwords.js";
 
 markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
 watchInstall();   // (the browser's install offer, kept for the login card's "Install app": ui/install.js)
@@ -456,7 +458,10 @@ async function play(cfg, ch) {
     window.__og.houses?.setBannedWords(ui.bannedWords);   // (the house window may come first: it asks again when it is built)
     bannedWords = ui.bannedWords;
     gameHud = new Hud(hud, ui, { T, lang: L, tilesBase, cellAt: (x, z) => grid.cellAt(x, z) });
-    chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk });
+    chatBox = window.__og.chat = new ChatBox(root.querySelector(".chat"), ui, s, { lang: L, T, talk,
+      // (the desktop's gate before a /sit goes out: a depot's spot, water, another body on the cell; staff skip it)
+      sitGate: () => sitBlocked({ staff: !!((s.world.enterFlags ?? 0) & 3), me: s.walker.predicted() || s.world.pos, onDepot: (p) => onDepotSpot(p),
+        layerAt: (p) => layerNear(planCellAt(Math.round(p.x), Math.round(p.z)), p.y), others: s.world.creatures.values() }) ? sorryText(bannedWords, L) : null });
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());
     bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners, grid, cellAt: planCellAt },

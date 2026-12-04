@@ -12,6 +12,7 @@ import { TOUCH } from "./device.js";
 import { lineLinks, linksOnRows } from "./links.js";
 import { confirmLink, openTab } from "./linkconfirm.js";
 import { mutes } from "../world/mutes.js";
+import { isSitLine } from "../world/sitpose.js";
 
 // a finger held this long on a chat line brings Copiar
 export const LONG_PRESS_MS = 550, AFTER_LONG_PRESS_MS = 1500;
@@ -99,8 +100,9 @@ export const CHAT_COMMANDS = {
 };
 
 export class ChatBox {
-  constructor(host, ui, session, { lang = "pt", T = {}, talk = null } = {}) {
-    this.ui = ui; this.s = session; this.lang = lang; this.T = T; this.talk = talk;
+  // sitGate() -> the refusal's text when a /sit may not go out now (the desktop's own check), else null
+  constructor(host, ui, session, { lang = "pt", T = {}, talk = null, sitGate = null } = {}) {
+    this.ui = ui; this.s = session; this.lang = lang; this.T = T; this.talk = talk; this.sitGate = sitGate;
     this.flood = new Flood();
     this.openLink = openTab;   // (a link the player said yes to; the tests put a recorder here)
     this.tabs = new ChatTabs();
@@ -415,6 +417,7 @@ export class ChatBox {
   }
   // a command line (/sit, /pos, ...) as a Local line, through the flood limit
   command(text) {
+    if (this.refuseSit(text)) return;
     const go = () => {
       const w = this.flood.wait(SPEAK.say);
       if (w > 0) { setTimeout(go, w + 20); return; }
@@ -426,7 +429,16 @@ export class ChatBox {
 
   // what the player typed -> a SpeakRequest (after the flood limit's wait, if any); a private line is also our own line
   // in its tab (the server sends nothing back for it)
+  // a /sit the desktop would refuse here: its line on the screen, nothing sent (-> true)
+  refuseSit(text) {
+    const why = isSitLine(text) ? this.sitGate?.() : null;
+    if (!why) return false;
+    this.add({ kind: "system", from: "", verb: "", text: why, color: COLORS.system });
+    this.onRefuse?.(why);
+    return true;
+  }
   send(typed) {
+    if (this.refuseSit(typed)) return true;
     const p = this.tabs.request(typed);
     if (!p) return false;
     if (p.kind === SPEAK.say && (this.tabs.active === NPC || !this.tabs.has(NPC)) && this.talk?.hears(p.text)) {   // a line during a stock talk goes to the NPC's tree, not to the server (typed on another tab than the NPC's: speech, as the patched desktop)
