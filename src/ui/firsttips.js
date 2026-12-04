@@ -17,7 +17,7 @@ export const TIP_WORDS = {
     loot: "Loot: tap a bag on the ground or the bag button beside the target button.", sit: "Sit: in the chat, tap ☺ and pick Sit." },
   es: { title: "Primeros pasos", got: "Entendido", close: "Cerrar",
     walk: "Caminar: usa el joystick o mantén el dedo en el suelo.", attack: "Atacar: toca al monstruo o el botón de objetivo.",
-    loot: "Saquear: toca la bolsa en el suelo o el botón de la bolsa, junto al objetivo.", sit: "Sentarse: en el chat, toca ☺ y elige Sentar." },
+    loot: "Saquear: toca la bolsa en el suelo o el botón de la bolsa, junto al objetivo.", sit: "Sentarse: en el chat, toca ☺ y elige Sentarse." },
 };
 export const HOME_WORDS = {
   pt: { ios: "Para jogar como app: toque em Compartilhar e depois em “Adicionar à Tela de Início”.", prompt: "Jogue como app: adicione à tela inicial.", install: "Adicionar", close: "Fechar" },
