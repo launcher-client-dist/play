@@ -280,7 +280,9 @@ export class Fight {
       case "Effect":
         if (rec.effectType != null && !QUIET_EFFECTS.has(rec.effectType)) {
           const at = rec.actorId && (w.creatures.get(rec.actorId)?.pos || (rec.actorId === w.meId ? w.pos : null));
-          v.flash(at || rec.pos, effectColor(rec.effectType), rec.actorId ? 1.2 : 0.9);
+          // (the desktop's own particles where the page has them: a monster back at its spot, the pulses before it;
+          // any other effect: the placeholder flash)
+          if (!v.effect?.(rec.effectType, at || rec.pos)) v.flash(at || rec.pos, effectColor(rec.effectType), rec.actorId ? 1.2 : 0.9);
         }
         if (rec.effectType === 102 && !rec.actorId) v.openLid?.(rec.pos, { stay: stayOpen(w.lastChest, rec.pos) });   // a chest opens: its lid swings (world/lids.js)
         if (rec.effectType === 151 && rec.actorId === w.meId) this.cd.clear();   // a refused cast's refund: nothing is cooling

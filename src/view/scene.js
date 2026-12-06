@@ -17,6 +17,7 @@ import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
 import { createTorches, torchLit } from "./torches.js";
+import { createEffects, hasEffect } from "./effects.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
 import { createGrass } from "./grass.js";
@@ -1453,6 +1454,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     fxFrame(dt);
     placeCamera();
     itemsFrame();
+    // (the lit effects take the sky's and the sun's light, as the torches' lit flames do; never over their own colour)
+    _fxLight.copy(hemi.color).add(sun.color); _fxLight.setRGB(Math.min(1, _fxLight.r), Math.min(1, _fxLight.g), Math.min(1, _fxLight.b));
+    effects.frame(dt, camera, _fxLight);
     placePlates();
     placeSun();
     waterFrame();
@@ -1817,6 +1821,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const corpses = new Set();
   function corpse(itemId) { corpses.add(itemId); }
   function dropCorpse(itemId) { corpses.delete(itemId); }
+  // the desktop's own particle effects (view/effects.js): an Effect whose type the page has the desktop's emitters for
+  // (a monster back at its spot, the pulses before it) -> true; any other type: false (the caller's placeholder flash)
+  const effects = createEffects(scene);
+  const _fxLight = new THREE.Color();
+  function effect(type, pos) { return hasEffect(type) && effects.spawn(type, { x: pos.x, y: pos.y - STAND, z: pos.z }); }
   const fx = [];
   function fxFrame(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
@@ -1846,7 +1855,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   return {
     S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0 } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0 } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },
