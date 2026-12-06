@@ -9,7 +9,7 @@ import { glbJson } from "../world/assets-cache.js";
 import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
-import { platePixels } from "./plates.js";
+import { platePixels, plateStack, plateHeight } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance } from "./levels.js";
@@ -777,11 +777,23 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const first = acts.idle || acts.walk;
     if (first) first.play();
     const box = new THREE.Box3().setFromObject(root);
+    // A player's body (ours, another player's, an NPC on a player's body): its head's top, from its posed vertices, for its
+    // name plate's place (view/plates.js plateHeight). (The box above is a skinned mesh's cached one, taken from its bone
+    // matrices, which are still empty until its first frame is drawn: it measured every body ~0 high, and the plate sat
+    // on the head.) Monsters keep their plate where it was: the desktop places theirs by a rule of their own type.
+    const playerBody = e.kind === "player" || e.kind === "me" || /_\d$/.test(key || "");
+    let head = null;
+    if (playerBody) {
+      root.updateMatrixWorld(true);
+      root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
+      const tall = new THREE.Box3().setFromObject(root, true);
+      if (Number.isFinite(tall.max.y)) head = tall.max.y;
+    }
     // the way this model faces at a yaw of 0, from its own bones at rest (models differ: world/facing.js)
     root.updateMatrixWorld(true);
     const bones = {}, v = new THREE.Vector3();
     root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
-    const rest = modelRest(bones, e.kind === "player" || e.kind === "me" || /_\d$/.test(key || ""));   // (a player body)
+    const rest = modelRest(bones, playerBody);
     // where the feet hang at rest, from the lowest foot, toe or root bone (world/lift.js: the exported creatures hang 0.75 low)
     let feet = Infinity;
     root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
@@ -789,7 +801,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const lift = liftFor(hung);
     root.position.y = lift;
     const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + lift;
-    return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top };
+    return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift };
   }
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
@@ -952,8 +964,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // Each frame, after the camera: the plates' step settled for the window (a change redraws every plate and bar), then
   // each one laid with its corner on a whole buffer pixel by the sprite's anchor (its place in the world is not touched).
-  // The bar sits BAR_GAP atlas pixels under the plate's centre.
-  const BAR_GAP = 8;
+  // The bars' bottom is the plate's fixed point under its place over the head, the bars and then the name stacked up
+  // from it (view/plates.js plateStack: our own mana row lifts our name, as on the desktop).
   const _pp = new THREE.Vector3(), _buf2 = new THREE.Vector2();
   // sp's anchor (where it hangs: `at`, the world point) projected; its size w x h text pixels; dyPx: screen pixels under it
   function snapSprite(sp, at, w, h, dyPx, dev, perPx) {
@@ -979,8 +991,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.grp.updateWorldMatrix(true, false);
       lab.updateMatrixWorld();
       lab.getWorldPosition(at);
-      if (lab.userData.px) snapSprite(lab, at, lab.userData.px[0], lab.userData.px[1], 0, dev, perPx);
-      if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * plateSc, it.bar.userData.rows * plateSc, BAR_GAP * plateSc, dev, perPx); }
+      const st = plateStack(plateSc, it.bar?.visible ? it.bar.userData.rows : 0);
+      if (lab.userData.px) snapSprite(lab, at, lab.userData.px[0], lab.userData.px[1], st.nameDy, dev, perPx);
+      if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * plateSc, it.bar.userData.rows * plateSc, st.barDy, dev, perPx); }
     }
   }
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
@@ -1102,7 +1115,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           it.body = inst.root;
           it.actor = inst;
           it.grp.add(inst.root);
-          it.lab.position.y = Math.min(6, Math.max(1.6, inst.top + 0.35));
+          it.lab.position.y = inst.head != null ? plateHeight(inst.head) : Math.min(6, Math.max(1.6, inst.top + 0.35));
+          it.top = inst.head;   // (a player body's head's top: plateOf)
           if (it.ring) it.ring.visible = false;   // (the model shows who it is; the only ring under a creature is the target's)
           if (it.hands) weaponKit();
           if (it.faced && it.kind === "player") it.pending = it.faced;   // (its facing again: the model's own forward is known only now)
@@ -1900,6 +1914,21 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     project(x, y, z) {
       const v = new THREE.Vector3(x, y, -z).project(camera), r = canvas.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    },
+    // (tests) a creature's plate against its head, in CSS pixels down the page: `bottom` the plate's lowest row (its bars'
+    // bottom), `headTop` its model's top; `place` and `top` the plate's place and the model's top in world units over the
+    // body's origin
+    plateOf(id) {
+      const it = ents.get(id);
+      if (!it || !it.grp.visible) return null;
+      const r = canvas.getBoundingClientRect(), ratio = _buf2.x / (canvas.clientWidth || _buf2.x) || 1;
+      const g = it.grp.getWorldPosition(new THREE.Vector3());
+      const yOf = (up) => { const v = new THREE.Vector3(g.x, g.y + up, g.z).project(camera); return r.top + ((1 - v.y) / 2) * r.height; };
+      const st = plateStack(plateSc, it.bar?.visible ? it.bar.userData.rows : 0);
+      const top = it.top ?? null;
+      return { place: it.lab.position.y, top, rows: it.bar?.visible ? it.bar.userData.rows : 0, step: plateSc,
+        bottom: yOf(it.lab.position.y) + st.bottom / ratio, nameCentre: yOf(it.lab.position.y) + st.nameDy / ratio,
+        headTop: top == null ? null : yOf(top) };
     },
     // an entity's model and clip (the tests): {key, state} or null
     // (tests: an actor held at a model yaw, its own facing rule off until `null`)
