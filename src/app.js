@@ -843,7 +843,7 @@ async function play(cfg, ch) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkLink("back into view"); });
   addEventListener("online", () => checkLink("online again"));
   addEventListener("pageshow", () => checkLink("page shown again"));
-  function tick(now) {
+  function frameOnce(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (ended) { root.hidden = true; screens.ended(ended); return; }
@@ -952,7 +952,15 @@ async function play(cfg, ch) {
       const hp = w.me.maxHealth ? `${w.me.health}/${w.me.maxHealth}` : "";
       hud.textContent = `${w.me.name || ""}  ♥ ${hp}${debug ? `  ·  ${where}  ·  ${w.creatures.size}` : ""}`;
     }
-    requestAnimationFrame(tick);
+    return true;
+  }
+  // One frame, then the next one asked for. A frame that throws (a part of the picture that can't be drawn) is warned
+  // once and the loop goes on, so the world, the bars and the windows keep moving; only the game's end stops it.
+  let frameWarned = false;
+  function tick(now) {
+    let again = true;
+    try { again = frameOnce(now); } catch (err) { if (!frameWarned) { frameWarned = true; console.error("a frame failed, the next one goes on:", err); } }
+    if (again) requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
 }
