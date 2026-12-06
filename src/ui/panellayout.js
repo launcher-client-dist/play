@@ -10,12 +10,13 @@ import { clampRect, keyFor, orientationOf } from "./movable.js";
 export const SCALE_MIN = 0.6, SCALE_MAX = 1.8;
 const MIN = { w: 150, h: 90 };
 
-// what can be edited: id -> selector, mode, minimum size (the page's panels, and the camera's turn buttons; the modals, the
+// what can be edited: id -> selector, mode, minimum size (the page's panels, and the camera's turn buttons and stick; the modals, the
 // options window, the buttons' columns, the stick and the bars are not in it: they are small, or must stay where they can be
 // reached)
 export const PANELS = [
-  // (first: its overlay lies under every panel's, so a panel moved over the small buttons keeps its own grip on top)
+  // (first: their overlays lie under every panel's, so a panel moved over the small camera controls keeps its own grip on top)
   { id: "turn", sel: ".turn-buttons", mode: "scale" },
+  { id: "camstick", sel: ".cam-stick", mode: "scale" },
   { id: "chat", sel: ".chat", mode: "box", min: { w: 200, h: 110 } },
   { id: "battle", sel: ".battle-panel", mode: "box", min: { w: 150, h: 80 } },
   { id: "quests", sel: ".quests-panel", mode: "box" },
@@ -32,7 +33,7 @@ export const PANELS = [
 ];
 // what can be hidden (the options' screen layout pane: a switch each; kept on the device for both orientations, back on a
 // "reset layout"): id -> selector
-export const HIDEABLE = { turn: ".turn-buttons" };
+export const HIDEABLE = { turn: ".turn-buttons", camstick: ".cam-stick" };
 export const hideKey = (id) => `hide:${id}`;
 
 export const panelKey = (id, orientation) => keyFor(`panel:${id}`, orientation);
@@ -50,9 +51,9 @@ export function validShape(shape, mode, view, min = MIN) {
 }
 
 const T = {
-  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera" },
-  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons" },
-  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara" },
+  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera", camstick: "Joystick da câmera" },
+  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons", camstick: "Camera stick" },
+  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara", camstick: "Joystick de cámara" },
 };
 
 export class PanelLayout {

@@ -2054,19 +2054,36 @@ html.touch .stick.on { opacity: 1; }
   html.touch:has(.chat:not(.folded)) .stick { display: none; }   /* (the open chat stands there: a finger on the ground still walks) */
 }
 
-/* a touch device's camera buttons (ui/turnbuttons.js): two round buttons side by side at the right thumb, faint until
-   pressed; clear of the spell bar and the side column (upright: in the strip right of the chat, above the spell bar;
-   sideways: the bottom-right corner; a tablet: above the spell bar's row). The layout edit may move, scale or hide them. */
+/* a touch device's camera controls at the right thumb: the camera stick (ui/camstick.js: the walk stick's twin, turning and
+   zooming only) and, over it, the two turn buttons (ui/turnbuttons.js: faint round buttons, 45 degrees a tap); clear of the
+   spell bar, the bars and the side column (upright: in the strip right of the chat; sideways: the bottom-right corner,
+   mirroring the walk stick; a tablet: level with the walk stick). The layout edit may move, scale or hide each. */
+.cam-stick { display: none; }
+html.touch .cam-stick { display: block; position: absolute; z-index: 3; right: 16px; bottom: calc(348px + var(--conds-h)); width: 116px; height: 116px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.55); background: radial-gradient(circle, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.38) 100%); opacity: 0.35;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: opacity 0.15s; }
+html.touch .cam-stick::before, html.touch .cam-stick::after { content: ""; position: absolute; top: 50%; width: 0; height: 0; transform: translateY(-50%);
+  border-top: 7px solid transparent; border-bottom: 7px solid transparent; pointer-events: none; }   /* (the sideways turn, drawn on the ring) */
+html.touch .cam-stick::before { left: 7px; border-right: 9px solid rgba(255, 255, 255, 0.7); }
+html.touch .cam-stick::after { right: 7px; border-left: 9px solid rgba(255, 255, 255, 0.7); }
+html.touch .cam-stick.on { opacity: 1; }
+html.touch .cam-stick .stick-knob { width: 44px; height: 44px; background: rgba(200, 220, 255, 0.7); }
 .turn-buttons { display: none; }
-html.touch .turn-buttons { display: flex; gap: 10px; position: absolute; z-index: 3; right: 16px; bottom: calc(150px + var(--conds-h)); }
-html.touch .turn-buttons.pl-off { display: none; }
+html.touch .turn-buttons { display: flex; gap: 10px; position: absolute; z-index: 3; right: 24px; bottom: calc(478px + var(--conds-h)); }
+html.touch .turn-buttons.pl-off, html.touch .cam-stick.pl-off { display: none; }
 .turn-btn { width: 46px; height: 46px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #f0e6d0;
   border: 2px solid rgba(255, 255, 255, 0.55); background: radial-gradient(circle, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.45) 100%); opacity: 0.6;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; transition: opacity 0.15s; }
 .turn-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px #000); pointer-events: none; }
 .turn-btn.on { opacity: 1; background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, rgba(0, 0, 0, 0.45) 100%); }
-@media (max-width: 520px) { html.touch .turn-buttons { right: 8px; bottom: calc(132px + var(--conds-h)); gap: 6px; } }
-@media (max-height: 500px) and (orientation: landscape) { html.touch .turn-buttons { right: 12px; bottom: 12px; } }
+@media (max-width: 520px) {
+  html.touch .cam-stick { right: 6px; bottom: calc(124px + var(--conds-h)); width: 100px; height: 100px; }
+  html.touch .turn-buttons { right: 8px; bottom: calc(236px + var(--conds-h)); gap: 6px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  html.touch .cam-stick { right: 14px; bottom: 12px; width: 104px; height: 104px; }
+  html.touch .turn-buttons { right: 18px; bottom: 126px; }
+}
 
 /* a phone in battle (ui/pageleave.js closeWarning): a discreet line that closing now leaves the character in the game;
    never over the bars or the stick (upright: over the stick, at the left; sideways: under the target's bar; a tablet:

@@ -51,6 +51,7 @@ import { Stick } from "./ui/stick.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { TurnButtons } from "./ui/turnbuttons.js";
+import { CamStick } from "./ui/camstick.js";
 import { DeskCam } from "./ui/deskcam.js";
 import { BigMap } from "./ui/bigmap.js";
 import { openMap2 } from "./view/map2gl.js";
@@ -535,11 +536,11 @@ async function play(cfg, ch) {
     const layout = window.__og.layout = new PanelLayout({ root, store: inventory.layoutStore, movable: inventory.movable, lang: L, on: () => inventory.floating(),
       onEdit: () => { inventory.dirty = true; } });
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
-      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
+      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : n === "touch" ? !!TOUCH : true),
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset(),
-        hideable: () => (turnButtons ? [{ id: "turn", word: layout.W.turn, hidden: () => layout.isHidden("turn"), setHidden: (off) => layout.setHidden("turn", off) }] : []) },
+        hideable: () => [camStick && "camstick", turnButtons && "turn"].filter(Boolean).map((id) => ({ id, word: layout.W[id], hidden: () => layout.isHidden(id), setHidden: (off) => layout.setHidden(id, off) })) },
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
     window.__og.menuIcons = menuIcons(root, ui, L);
@@ -603,6 +604,9 @@ async function play(cfg, ch) {
   // a touch device's camera buttons (ui/turnbuttons.js): the desktop's Spin Camera Left / Right steps, tapped or held, beside
   // any walk; the screen layout moves them and may hide them (ui/panellayout.js)
   const turnButtons = window.__og.turnButtons = TOUCH ? new TurnButtons(root, { lang: L, press: (k, on) => (on ? deskCam.keyDown(k) : deskCam.keyUp(k)) }) : null;
+  // and its camera stick (ui/camstick.js): a second stick at the right thumb that only moves the camera (sideways turns, up and
+  // down zoom; let go, it settles on 45 degrees unless the Options say not), beside the walk under the other thumb
+  const camStick = window.__og.camStick = TOUCH ? new CamStick(root, view, { invert: () => options.get("invertScroll"), snap: () => options.get("camStickSnap") !== false }).attach() : null;
   // (a phone in battle: a discreet line that closing now leaves the character in the game: ui/pageleave.js)
   const closeWarn = TOUCH ? closeWarning(root, L) : null;
   // the depot (ui/depotuse.js): a click or a tap on a depot chest walks to its spot and opens it; the Depot button
