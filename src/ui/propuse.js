@@ -8,6 +8,7 @@ import { doorsNear, doorFront, doorRequest, doorInReach, chestsNear, chestReques
   chestInReach, PROP_PX, REACH, chestEntry, doorEntry, linkEntry, propOnLine } from "../world/props.js";
 import { linksNear, linkRequest, linkInReach, linkTarget, ladderAt, laddersNear, ladderEnd, ladderTag,
   ladderOneWay, ladderRequest, ladderInReach, standAt, FLAG, OneWayWarnings, templesNear, isTemple } from "../world/links.js";
+import { signsNear, signLines, signInReach, SIGN, SIGN_REACH } from "../world/signs.js";
 import { corners } from "../world/path.js";
 import { wordsFor } from "./words.js";
 
@@ -27,8 +28,9 @@ export const TIP_RGB = "#DAE0EA";   // the desktop's colour for a prop's hint li
 export class PropUse {
   // view: view/scene.js; s: the GameSession; routeTo(from, {x, z, y}) -> {path, x, z, y} | null; follower: the PathFollower
   // signAt(x, y): a house's sign takes the right click there (ui/housesign.js), so the house's door beside it does not
-  constructor({ view, s, routeTo, follower, say = () => {}, lang = "pt", busy = () => false, warnings = new OneWayWarnings(), onLink = () => {}, signAt = () => false }) {
-    Object.assign(this, { view, s, routeTo, follower, say, busy, warnings, onLink, signAt });
+  // onSign(sign): a map sign's right click from next to it (world/signs.js: the place goes on the player's map)
+  constructor({ view, s, routeTo, follower, say = () => {}, lang = "pt", busy = () => false, warnings = new OneWayWarnings(), onLink = () => {}, signAt = () => false, onSign = () => {} }) {
+    Object.assign(this, { view, s, routeTo, follower, say, busy, warnings, onLink, signAt, onSign, lang });
     this.W = wordsFor(WORDS, lang);
     this.pending = null;   // {prop, at}: walking to use it
     this.sent = [];        // (the tests read the requests sent)
@@ -36,6 +38,7 @@ export class PropUse {
       if (this.busy(ev)) return;
       const prop = this.propUnder(ev.clientX, ev.clientY, PROP_PX);
       if (!prop) return;
+      if (prop.kind === "sign" && prop.sign.kind !== SIGN) return;   // (a tombstone is only read)
       if (prop.kind === "door" && prop.door.house && this.signAt(ev.clientX, ev.clientY)) return;
       ev.preventDefault();
       this.use(prop);
@@ -59,6 +62,7 @@ export class PropUse {
       for (const c of chestsNear(me, 14)) entries.push(chestEntry(c));
       for (const l of linksNear(me, 14)) entries.push(linkEntry(l));
       for (const l of templesNear(me, 14)) entries.push(linkEntry(l));   // (a temple's portal: the same click, it sets the spawn point)
+      for (const g of signsNear(me, 14)) entries.push({ ...linkEntry(g), prop: { kind: "sign", sign: g } });   // (a sign or a tombstone: its words by the mouse)
       const prop = propOnLine(line, hit, entries);
       if (prop) return { ...prop };
     }
@@ -83,13 +87,14 @@ export class PropUse {
     }
     return best;
   }
-  // the hint the desktop shows by the mouse over a prop: a temple's portal says what its right click does (the game's own
-  // words). -> {key, lines: [{parts: [{text, color}]}]} (ui/tooltip.js draws them) or null. Nothing is looked for while no
+  // the hint the desktop shows by the mouse over a prop: a temple's portal says what its right click does, a sign or a
+  // tombstone what is written on it (the game's own words). -> {key, lines: [{parts: [{text, color}]}]} (ui/tooltip.js draws them) or null. Nothing is looked for while no
   // such prop stands near us.
   tipAt(x, y) {
     const me = this.me();
-    if (!me || !templesNear(me, 14).length) return null;
+    if (!me || !(templesNear(me, 14).length || signsNear(me, 14).length)) return null;
     const prop = this.propUnder(x, y, 0);
+    if (prop && prop.kind === "sign") return { key: `sign:${prop.sign.x},${prop.sign.y},${prop.sign.z}`, lines: signLines(prop.sign, this.lang) };
     if (prop && prop.kind === "link" && isTemple(prop.link)) return { key: `temple:${prop.link.tag}`, lines: [{ parts: [{ text: this.W.setSpawn, color: TIP_RGB }] }] };
     return null;
   }
@@ -104,7 +109,7 @@ export class PropUse {
   // own tap goes on: a plain walk)
   tap(x, y) {
     const prop = this.propUnder(x, y, TAP_PX, true);
-    if (!prop) return false;
+    if (!prop || prop.kind === "sign") return false;   // (a sign is the mouse's: a finger's tap there stays a walk)
     if (prop.kind === "chest" && !prop.chest[4]) {
       const me = this.me();
       if (!me || !this.inReach(prop, me)) return false;
@@ -113,12 +118,14 @@ export class PropUse {
     return true;
   }
   // (half a cell inside the server's reach: the position here is the predicted one, a step ahead of the server's)
-  inReach(prop, me) {
+  // walked: at the end of the walk to it (a sign's walk ends against the sign itself, a little short of its cell)
+  inReach(prop, me, walked = false) {
     const r = REACH - 0.5;
     switch (prop.kind) {
       case "door": return doorInReach(prop.door, me, r);
       case "chest": return chestInReach(prop.chest, me, r);
       case "link": return linkInReach(prop.link, me, r);
+      case "sign": return signInReach(prop.sign, me, walked ? SIGN_REACH + 0.6 : SIGN_REACH);
       default: return ladderInReach(prop.ladder, prop.end, me, r);
     }
   }
@@ -141,6 +148,7 @@ export class PropUse {
       case "door": return doorFront(prop.door, prop.cell, me);
       case "chest": return { x: prop.chest[0], z: prop.chest[2], y: prop.chest[1] - 0.2 };
       case "link": return linkTarget(prop.link, me);
+      case "sign": return { x: prop.sign.x, z: prop.sign.z, y: prop.sign.y - 0.2 };
       default: return { x: prop.ladder.x, z: prop.ladder.z, y: standAt(prop.ladder, prop.end) };
     }
   }
@@ -184,6 +192,7 @@ export class PropUse {
   // the click goes; a link's or a ladder's also asks for a fresh look at the links' index (world/links.js: a release may
   // have moved them; it reads at most once a minute)
   go(prop, me) {
+    if (prop.kind === "sign") { this.onSign(prop.sign); return; }   // (the page's own: nothing goes to the server)
     this.send(this.request(prop, me));
     if (prop.kind === "link" || prop.kind === "ladder") this.onLink();
   }
@@ -195,7 +204,7 @@ export class PropUse {
     const p = this.pending;
     if (!p) return;
     const me = this.me();
-    const ready = me && !this.follower.active && this.inReach(p.prop, me) && (p.prop.kind !== "door" || this.sideClear(p.prop, me));
+    const ready = me && !this.follower.active && this.inReach(p.prop, me, true) && (p.prop.kind !== "door" || this.sideClear(p.prop, me));
     if (ready) { this.pending = null; this.go(p.prop, me); }
     else if (!this.follower.active && now - p.at > 1500) {
       this.pending = null;
