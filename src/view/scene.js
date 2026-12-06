@@ -1452,6 +1452,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (tg) targetMesh.position.set(tg.shown.x, tg.shown.y - STAND + 0.05, tg.shown.z);
     fxFrame(dt);
     placeCamera();
+    itemsFrame();
     placePlates();
     placeSun();
     waterFrame();
@@ -1717,9 +1718,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     markG.add(m);
     fx.push({ kind: "shot", obj: m, t: 0, life: seconds, from: { ...from }, to: { ...to } });
   }
-  // ---- items on the ground: each one its icon (the client's item sprite, the assets' ui/items/<type>.png) standing
-  // up on its cell, as a small picture (the game draws the item's own model: no item models yet)
-  const groundItems = new Map();   // id -> {sprite, type, pos}
+  // ---- items on the ground: each one its picture (the client's item sprite, the assets' ui/items/<type>.png) standing
+  // up on its cell, turned to the camera. As the desktop's, the picture takes the scene's light (the day's, a cave's, the
+  // torches', a carried light): at night it is as dark as the ground it lies on, and in a cave with no light it does
+  // not show. Nothing glows, and nothing lies under it.
+  const groundItems = new Map();   // id -> {mesh, at (game axes), type, pos}
   const iconTex = new Map();       // url -> THREE.Texture
   const texLoader = new THREE.TextureLoader();
   texLoader.setCrossOrigin("anonymous");
@@ -1734,30 +1737,41 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return t;
   }
-  // list: [{id, itemType, pos}]; iconUrl(type) -> the icon's URL or null (no icon: a small marker)
+  const itemGeo = new THREE.PlaneGeometry(1, 1);
+  const itemMats = new Map();      // url ("" for no picture) -> the lit material
+  function itemMaterial(url) {
+    let m = itemMats.get(url || "");
+    if (!m) {
+      m = torchy(new THREE.MeshLambertMaterial(url ? { map: iconTexture(url), alphaTest: 0.3, side: THREE.DoubleSide } : { color: "#c8b27a", side: THREE.DoubleSide }));
+      itemMats.set(url || "", m);
+    }
+    return m;
+  }
+  const ITEM_SIZE = 0.55, ITEM_UP = 0.32, BAG_SIZE = 0.72;
+  // list: [{id, itemType, pos}]; iconUrl(type) -> the picture's URL or null (none: a small plain square)
   function syncItems(list, iconUrl) {
     const keep = new Set();
     for (const it of list) {
       keep.add(it.id);
       let g = groundItems.get(it.id);
       if (!g || g.type !== it.itemType) {
-        if (g) markG.remove(g.sprite);
-        const url = iconUrl(it.itemType);
-        const mat = url ? new THREE.SpriteMaterial({ map: iconTexture(url), transparent: true, alphaTest: 0.3 })
-          : new THREE.SpriteMaterial({ color: "#c8b27a" });
-        const sp = new THREE.Sprite(mat);
-        sp.scale.set(0.55, 0.55, 1);
-        sp.renderOrder = 3;
-        markG.add(sp);
-        g = { sprite: sp, type: it.itemType, pos: it.pos };
+        if (g) scene.remove(g.mesh);
+        const mesh = objLit(new THREE.Mesh(itemGeo, itemMaterial(iconUrl(it.itemType))));
+        mesh.scale.set(ITEM_SIZE, ITEM_SIZE, 1);
+        mesh.renderOrder = 3;
+        scene.add(mesh);   // (beside the mirrored world group: its turn to the camera is a plain rotation)
+        g = { mesh, at: new THREE.Vector3(), type: it.itemType, pos: it.pos };
         groundItems.set(it.id, g);
       }
       g.pos = it.pos;
-      g.sprite.position.set(it.pos.x, it.pos.y - STAND + 0.32, it.pos.z);
+      g.at.set(it.pos.x, it.pos.y - STAND + ITEM_UP, it.pos.z);
+      g.mesh.position.set(g.at.x, g.at.y, -g.at.z);
     }
-    for (const [id, g] of groundItems) if (!keep.has(id)) { markG.remove(g.sprite); groundItems.delete(id); }
+    for (const [id, g] of groundItems) if (!keep.has(id)) { scene.remove(g.mesh); groundItems.delete(id); }
     if (bagId != null) placeBag();
   }
+  // each frame: the pictures face the camera
+  function itemsFrame() { for (const g of groundItems.values()) g.mesh.quaternion.copy(camera.quaternion); }
   // the ground item under a screen point (within its picture), or null. prefer(id) -> true for the items a tap should
   // reach first (a touch screen's loot bags, world/lootpick.js): one of those within a slightly wider box wins over
   // anything nearer, so the bones and skulls lying on a bag's spot never hide it
@@ -1765,12 +1779,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
     let best = null, bestD = Infinity, fav = null, favD = Infinity;
     for (const [id, g] of groundItems) {
-      const v = g.sprite.position.clone();
-      v.z = -v.z;   // (the world group mirrors z)
-      const p = v.project(camera);
+      const p = new THREE.Vector3(g.at.x, g.at.y, -g.at.z).project(camera);   // (the world group mirrors z)
       if (p.z > 1) continue;
       const sx = (p.x + 1) / 2 * r.width, sy = (1 - p.y) / 2 * r.height;
-      const top = new THREE.Vector3(g.sprite.position.x, g.sprite.position.y + 0.3, -g.sprite.position.z).project(camera);
+      const top = new THREE.Vector3(g.at.x, g.at.y + 0.3, -g.at.z).project(camera);
       const half = Math.max(8, Math.abs((1 - top.y) / 2 * r.height - sy)) + 4;
       const d = Math.hypot(x - sx, y - sy);
       if (d < half && d < bestD) { bestD = d; best = id; }
@@ -1778,7 +1790,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return fav ?? best;
   }
-  // the loot bag chosen (a tap on it or the Loot button, world/lootpick.js): a ring on its spot and its icon a size up,
+  // the loot bag chosen (a tap on it or the Loot button, world/lootpick.js): a ring on its spot and its picture a size up,
   // until the bag is gone or another is chosen
   const bagMesh = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 24), new THREE.MeshBasicMaterial({ color: "#9fe3ff", side: THREE.DoubleSide }));
   bagMesh.rotation.x = -Math.PI / 2;
@@ -1789,29 +1801,22 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const g = bagId != null ? groundItems.get(bagId) : null;
     bagMesh.visible = !!g;
     if (!g) { bagId = null; return; }
-    bagMesh.position.set(g.sprite.position.x, g.sprite.position.y - 0.32 + 0.04, g.sprite.position.z);
-    g.sprite.scale.set(0.72, 0.72, 1);
+    bagMesh.position.set(g.at.x, g.at.y - ITEM_UP + 0.04, g.at.z);
+    g.mesh.scale.set(BAG_SIZE, BAG_SIZE, 1);
   }
   function highlightBag(id) {
     const old = bagId != null ? groundItems.get(bagId) : null;
-    if (old && bagId !== id) old.sprite.scale.set(0.55, 0.55, 1);
+    if (old && bagId !== id) old.mesh.scale.set(ITEM_SIZE, ITEM_SIZE, 1);
     bagId = id ?? null;
     placeBag();
   }
 
-  // a corpse: a PLACEHOLDER mound where the server's corpse item lies (no item models yet), gone with the item
-  const corpses = new Map();
-  const corpseGeo = new THREE.CylinderGeometry(0.32, 0.42, 0.12, 14);
-  const corpseMat = new THREE.MeshLambertMaterial({ color: "#5a2b22" });
-  function corpse(itemId, pos) {
-    if (corpses.has(itemId)) return;
-    const m = new THREE.Mesh(corpseGeo, corpseMat);
-    m.position.set(pos.x, pos.y - STAND + 0.06, pos.z);
-    m.scale.set(1, 1, 0.7);
-    markG.add(m);
-    corpses.set(itemId, m);
-  }
-  function dropCorpse(itemId) { const m = corpses.get(itemId); if (m) { markG.remove(m); corpses.delete(itemId); } }
+  // a corpse: the item the server leaves where a creature died. The desktop draws that item's own picture and nothing
+  // else, so the page draws nothing more for it (it drew a dark mound under the picture: "a black background"); the ids
+  // are kept: a corpse the page saw drop is a loot bag for a tap (world/lootpick.js)
+  const corpses = new Set();
+  function corpse(itemId) { corpses.add(itemId); }
+  function dropCorpse(itemId) { corpses.delete(itemId); }
   const fx = [];
   function fxFrame(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
@@ -1841,7 +1846,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   return {
     S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0 } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },
