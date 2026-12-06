@@ -23,6 +23,7 @@ export const OPTION_DEFAULTS = {
   cameraSensitivity: 50,      // the camera's turn speed (0: the drag does not turn it)
   showFpsPing: false,         // the FPS and ping line on the screen
   camStickSnap: true,         // a touch screen's camera stick settles on a 45-degree step when let go (ui/camstick.js)
+  skillArc: true,             // a touch screen held sideways: the spell buttons in an arc round the camera stick (ui/skillarc.js)
   soundVolume: 50,            // Audio Volume, the effects' bar (the desktop's 0.5 at first)
   musicVolume: null,          // Music Volume (null: the page's choice for this device: 30, the desktop's 0.3; 0 on a phone)
 };
@@ -156,6 +157,7 @@ export const ROWS = {
     { id: "darkLevel", text: "UIDarkLevelAmount", skip: "the page has no switch for the lower levels' darkness" },
     toggle("showFpsPing", "OgShowFpsPing", "showFpsPing"),
     toggle("camStickSnap", "OgCamStickSnap", "camStickSnap", { needs: "touch" }),   // (this page's own: the camera stick of a touch screen)
+    toggle("skillArc", "OgSkillArc", "skillArc", { needs: "touch" }),   // (this page's own: the spell buttons round the camera stick)
   ],
 };
 // the rows a pane shows now: not skipped, and their switch there (hooks.has(need))

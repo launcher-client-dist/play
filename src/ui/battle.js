@@ -177,16 +177,24 @@ export class BattleList {
     return me ? battleRows(this.s.world.creatures.values(), me, this.opts, this.range(), this.seen, now) : [];
   }
 
-  // the key (Space, the phone's target button): -> the creature attacked, or null ("No target found.")
-  autoTarget(shift = false, now = clock()) {
+  // the key (Space, the phone's target button): -> the creature attacked, or null ("No target found."). next: never the
+  // creature attacked now (the phone's attack button: a tap while attacking goes on to the next one, never stops the
+  // attack as the key's pick of the same creature would once it left the key's memory); none other: the attack goes on
+  autoTarget(shift = false, now = clock(), { next = false } = {}) {
     const w = this.s.world, me = this.me();
     if (!w.entered || w.dead || !me) return null;
     const viaList = this.open && !this.minimized && this.opts.sync;
-    const r = this.keyMemory.press({
+    const press = () => this.keyMemory.press({
       rows: viaList ? this.listRows() : null,
       around: viaList ? [] : nearbyOrder(w.creatures.values(), me, this.range()),
       me, opts: this.opts, mine: w.me?.conditions ?? 0, shift, now,
     });
+    let r = press();
+    if (next && !r.none && w.target != null && r.id === w.target) {
+      const r2 = press();
+      if (r2.none || r2.id === w.target) return w.target;
+      r = r2;
+    }
     if (r.none) { this.say(this.W.none); return null; }
     this.attack?.(r.id);
     this.drawnKey = "";

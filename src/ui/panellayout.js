@@ -17,6 +17,8 @@ export const PANELS = [
   // (first: their overlays lie under every panel's, so a panel moved over the small camera controls keeps its own grip on top)
   { id: "turn", sel: ".turn-buttons", mode: "scale" },
   { id: "camstick", sel: ".cam-stick", mode: "scale" },
+  { id: "potions", sel: ".potion-slots", mode: "scale" },
+  { id: "attack", sel: ".attack-button", mode: "scale" },
   { id: "chat", sel: ".chat", mode: "box", min: { w: 200, h: 110 } },
   { id: "battle", sel: ".battle-panel", mode: "box", min: { w: 150, h: 80 } },
   { id: "quests", sel: ".quests-panel", mode: "box" },
@@ -33,7 +35,7 @@ export const PANELS = [
 ];
 // what can be hidden (the options' screen layout pane: a switch each; kept on the device for both orientations, back on a
 // "reset layout"): id -> selector
-export const HIDEABLE = { turn: ".turn-buttons", camstick: ".cam-stick" };
+export const HIDEABLE = { turn: ".turn-buttons", camstick: ".cam-stick", potions: ".potion-slots", attack: ".attack-button", skills: ".hotbar.touch" };
 export const hideKey = (id) => `hide:${id}`;
 
 export const panelKey = (id, orientation) => keyFor(`panel:${id}`, orientation);
@@ -51,9 +53,9 @@ export function validShape(shape, mode, view, min = MIN) {
 }
 
 const T = {
-  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera", camstick: "Joystick da câmera" },
-  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons", camstick: "Camera stick" },
-  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara", camstick: "Joystick de cámara" },
+  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera", camstick: "Joystick da câmera", potions: "Espaços de poção", attack: "Botão de ataque", skills: "Botões de habilidade" },
+  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons", camstick: "Camera stick", potions: "Potion slots", attack: "Attack button", skills: "Skill buttons" },
+  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara", camstick: "Joystick de cámara", potions: "Ranuras de poción", attack: "Botón de ataque", skills: "Botones de habilidad" },
 };
 
 export class PanelLayout {

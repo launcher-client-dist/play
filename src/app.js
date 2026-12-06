@@ -52,6 +52,9 @@ import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
 import { TurnButtons } from "./ui/turnbuttons.js";
 import { CamStick } from "./ui/camstick.js";
+import { PotionSlots } from "./ui/potionslots.js";
+import { SkillArc, LANDSCAPE as ARC_LANDSCAPE } from "./ui/skillarc.js";
+import { AttackButton } from "./ui/attackbutton.js";
 import { DeskCam } from "./ui/deskcam.js";
 import { BigMap } from "./ui/bigmap.js";
 import { openMap2 } from "./view/map2gl.js";
@@ -498,6 +501,18 @@ async function play(cfg, ch) {
     tips = window.__og.tips = new Tooltips(root, s, view, { items: ui.items || {}, lang: itemLang, touch: TOUCH, inventory });
     inventory.tips = tips;
     shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang });
+    // a touch screen's thumb controls: the potion slots by the left thumb (ui/potionslots.js: the desktop's item hotkey,
+    // kept per character), the spell bar in an arc round the camera stick when held sideways (ui/skillarc.js: the
+    // Options' "Skills in an arc"), the big attack button (ui/attackbutton.js: the Auto Target key's choice; held: Cancel Attack)
+    if (TOUCH) {
+      let store = null;
+      try { store = globalThis.localStorage ?? null; } catch { store = null; }
+      potionSlots = window.__og.potionSlots = new PotionSlots(root, s, { ui, lang: itemLang, inventory: () => inventory, store });
+      skillArc = window.__og.skillArc = new SkillArc(fight.barEl, { root, stick: () => camStick?.el, on: () => options.get("skillArc") !== false && matchMedia(ARC_LANDSCAPE).matches });
+      options.on((k) => { if (k === "skillArc") skillArc.apply(); });
+      attackButton = window.__og.attackButton = new AttackButton(root, { lang: L, target: () => battle?.autoTarget(false, undefined, { next: true }),
+        cancel: () => fight?.stop(), attacking: () => s.world.target != null || fight?.picked != null });
+    }
     // the stats window's PvP line and its buttons (ui/charopts.js: the PvP swap)
     const charOpts = window.__og.charOpts = new CharOptions(root, s, { lang: L, ui,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
@@ -540,13 +555,14 @@ async function play(cfg, ch) {
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset(),
-        hideable: () => [camStick && "camstick", turnButtons && "turn"].filter(Boolean).map((id) => ({ id, word: layout.W[id], hidden: () => layout.isHidden(id), setHidden: (off) => layout.setHidden(id, off) })) },
+        hideable: () => [camStick && "camstick", turnButtons && "turn", potionSlots && "potions", attackButton && "attack", skillArc && "skills"].filter(Boolean).map((id) => ({ id, word: layout.W[id], hidden: () => layout.isHidden(id), setHidden: (off) => layout.setHidden(id, off) })) },
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
     window.__og.menuIcons = menuIcons(root, ui, L);
   }).catch((e) => console.warn("ui:", e.message));
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
+  let potionSlots = null, skillArc = null, attackButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
   let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
@@ -858,6 +874,7 @@ async function play(cfg, ch) {
       }
     }
     follow.tick();
+    attackButton?.draw(); skillArc?.check();
     follower.tick(s.walker.predicted());
     depotUse.tick(now);
     marketWin?.tick(now);

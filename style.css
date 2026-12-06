@@ -2085,6 +2085,55 @@ html.touch .turn-buttons.pl-off, html.touch .cam-stick.pl-off { display: none; }
   html.touch .turn-buttons { right: 18px; bottom: 126px; }
 }
 
+/* a touch screen's thumb controls (phase 2): the potion slots over the walk stick (ui/potionslots.js), the big attack button
+   by the right thumb (ui/attackbutton.js), and, sideways, the spell bar's buttons in an arc round the camera stick
+   (ui/skillarc.js: the buttons' places come from there; the bar is one box anchored at the bottom-right corner). Each can
+   be moved, scaled or hidden by the layout edit. */
+.potion-slots { display: none; }
+html.touch .potion-slots { display: flex; gap: 10px; position: absolute; z-index: 3; left: 16px; bottom: calc(478px + var(--conds-h)); }
+html.touch .potion-slots.pl-off, html.touch .attack-button.pl-off, html.touch .hotbar.touch.pl-off { display: none; }
+.potion-slot { position: relative; width: 50px; height: 50px; padding: 0; border-radius: 12px; display: grid; place-items: center; overflow: hidden; color: #f0e6d0;
+  border: 2px solid rgba(255, 255, 255, 0.55); background: radial-gradient(circle, rgba(40, 30, 20, 0.55) 0%, rgba(0, 0, 0, 0.6) 100%);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.potion-slot.empty { opacity: 0.55; border-style: dashed; }
+.potion-slot.on { border-color: #fff; filter: brightness(1.25); }
+.potion-slot.held { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.45); }   /* (held long enough: lifting offers the items) */
+.potion-slot.none .potion-face { filter: grayscale(1) brightness(0.6); }
+.potion-face { display: grid; place-items: center; font: 22px/1 var(--font-long, sans-serif); pointer-events: none; }
+.potion-face img, .potion-face canvas { width: 34px; height: 34px; image-rendering: pixelated; }
+.potion-count { position: absolute; right: 4px; bottom: 1px; font: bold 13px/1 sans-serif; color: #fff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; pointer-events: none; }
+.potion-cd { position: absolute; left: 0; right: 0; top: 0; height: 0; background: rgba(0, 0, 0, 0.6); pointer-events: none; }
+.potion-sheet { position: absolute; z-index: 80; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(320px, calc(100vw - 24px)); max-height: calc(100% - 24px);
+  display: flex; flex-direction: column; gap: 8px; padding: 10px; color: #eee; background: rgba(18, 15, 12, 0.97); border: 2px solid #6b5a44; border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); }
+.potion-sheet-title { font: bold 15px/1.2 sans-serif; }
+.potion-sheet-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.potion-choice { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; text-align: left; color: inherit; font: 15px/1.2 sans-serif;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; }
+.potion-choice img, .potion-choice canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+.potion-sheet-none { font: 14px/1.3 sans-serif; opacity: 0.85; }
+.potion-sheet-row { display: flex; gap: 8px; justify-content: flex-end; }
+.attack-button { display: none; }
+html.touch .attack-button { display: grid; place-items: center; position: absolute; z-index: 3; right: 24px; bottom: calc(540px + var(--conds-h)); width: 62px; height: 62px; padding: 0;
+  border-radius: 50%; color: #ffe9c8; border: 3px solid rgba(255, 220, 180, 0.7); background: radial-gradient(circle, rgba(120, 30, 20, 0.55) 0%, rgba(40, 0, 0, 0.7) 100%); opacity: 0.8;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.attack-button svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px #000); pointer-events: none; }
+.attack-button.attacking { border-color: #ff4a3a; box-shadow: 0 0 0 3px rgba(255, 60, 40, 0.45); opacity: 1; }
+.attack-button.held { border-color: #d8d8d8; box-shadow: 0 0 0 4px rgba(220, 220, 220, 0.5); }   /* (held long enough: lifting stops the attack) */
+.attack-button.on { opacity: 1; filter: brightness(1.3); }
+@media (max-width: 520px) {
+  html.touch .potion-slots { left: 14px; bottom: calc(244px + var(--conds-h)); }
+  html.touch .attack-button { right: 26px; bottom: calc(296px + var(--conds-h)); width: 58px; height: 58px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  html.touch .potion-slots { left: 12px; bottom: 128px; }
+  html.touch:has(.chat:not(.folded)) .potion-slots { display: none; }   /* (the open chat stands there, as for the walk stick) */
+  html.touch .attack-button { right: 198px; bottom: 6px; width: 56px; height: 56px; }   /* (between the bars and the side column, however tall it grows) */
+  .hotbar.touch.arc { left: auto; right: var(--arc-r, 0px); top: auto; bottom: var(--arc-b, 0px); transform: none; width: var(--arc-w); height: var(--arc-h); max-width: none; padding: 0;
+    display: block; overflow: visible; border: 0 !important; border-image: none !important; background: none; pointer-events: none; touch-action: none; }
+  .hotbar.touch.arc > .hot-btn { position: absolute; margin: 0 !important; pointer-events: auto; touch-action: none; border-radius: 8px; }
+  html.touch .turn-buttons { right: 238px; bottom: 104px; }   /* (left of the arc, over the attack button, clear of the bars) */
+}
+
 /* a phone in battle (ui/pageleave.js closeWarning): a discreet line that closing now leaves the character in the game;
    never over the bars or the stick (upright: over the stick, at the left; sideways: under the target's bar; a tablet:
    under the minimap) */
