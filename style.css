@@ -755,11 +755,10 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .rank-list { display: grid; gap: 3px; align-content: start; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .rank-row { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 5px 6px;
   background: rgba(20, 18, 17, .82); border: 1px solid rgba(255, 255, 255, .14); }
-.rank-row.own { outline: 1px solid var(--gold); }
 .rank-sym { justify-self: center; } .rank-sym.og-icon { --icon-k: 3; } .rank-sym-none { width: 27px; height: 24px; }
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .rank-row { grid-template-columns: 22px 1fr auto; } .rank-sym.og-icon { --icon-k: 2; } }
 .rank-text { min-width: 0; display: grid; gap: 2px; }
-.rank-name { color: #fff; overflow-wrap: anywhere; } .rank-row.own .rank-name { color: var(--gold); }
+.rank-name { color: #fff; overflow-wrap: anywhere; }
 .rank-details { color: var(--ink-dim); font-size: .9em; overflow-wrap: anywhere; }
 .rank-marks { align-self: start; display: flex; align-items: center; gap: 4px; }
 .rank-sex.og-icon { --icon-k: 2; }

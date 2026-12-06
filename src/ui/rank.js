@@ -2,8 +2,8 @@
 // PvP Frags over Knights, Mages and Rogues, the class tabs with their class symbols; the tab shown can't be pressed), the
 // top 30 as rows (the class symbol, "1. Name - Level: 50", the class, experience, world and frags under it, the online
 // dot and the sex symbol at the right) and "Last updated" under the list. It opens on All Classes and asks the login
-// service again at every open and every tab (net/rankrecs.js: what is asked and how a row reads). The player's own row is
-// marked. A phone shows it as a sheet like the other windows.
+// service again at every open and every tab (net/rankrecs.js: what is asked and how a row reads). The player's own row looks
+// like the others, as on the desktop (it carries the class "own" only for the checks). A phone shows it as a sheet like the other windows.
 import { rankTab, highscoresPath, readHighscores, classIcon, sexIcon, rowTitle, rowDetails, updatedText } from "../net/rankrecs.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { wordsFor } from "./words.js";
