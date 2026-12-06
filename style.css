@@ -603,6 +603,37 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 }
 /* a finger's pending stat points and their confirm (ui/stats.js) */
 .stats-pending { color: var(--gold); }
+/* the desktop's Stats panel (a mouse): docked at the top left under the menu bar, 100 interface pixels wide; a line a
+   stat on a translucent dark row, the "+" of a stat outside the panel's right edge */
+.stats-panel.stats-dock { left: calc(2 * var(--px)); top: var(--stats-top, calc(22 * var(--px))); transform: none; width: calc(100 * var(--px)); max-width: none;
+  max-height: none; overflow: visible; padding: 0; border: 0; border-image: none; background: none; box-shadow: none; display: grid; gap: var(--px); z-index: 6; }
+.stats-panel.stats-dock[hidden] { display: none; }
+.stats-dock-open .conn { left: calc(114 * var(--px)); }   /* (the connection mark, clear of the panel and its "+" column) */
+.stats-dock .stats-titlebar { display: flex; align-items: center; gap: calc(2 * var(--px)); height: calc(12 * var(--px)); }
+.stats-dock .stats-titlebar .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.stats-dock .stats-title { flex: 1; font: var(--fs)/1 var(--font-long); color: var(--ink); text-shadow: 1px 1px 0 #000; }
+.stats-dock .og-x, .stats-dock .og-min { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
+.stats-dock .og-min::before { content: "–"; } .stats-dock.stats-min .og-min::before { content: "+"; } .stats-dock .og-x::before { content: "×"; }
+.stats-dock .stats-points { height: calc(11 * var(--px)); display: grid; place-items: center; font: var(--fs)/1 var(--font-long); color: #fff046;
+  background: #1c1c1c; border: var(--px) solid #3c3a38; border-radius: var(--px); box-sizing: border-box; }
+.stats-dock .stats-list { display: grid; gap: var(--px); }
+.stats-dock .stats-row, .stats-dock .stats-details { position: relative; display: flex; align-items: center; grid-template-columns: none; min-height: 0; height: calc(12 * var(--px));
+  padding: 0 calc(3 * var(--px)); background: rgba(8, 10, 40, 0.42); box-sizing: border-box; }
+.stats-dock .stats-details { background: none; padding-left: calc(2 * var(--px)); }
+.stats-dock .stats-text { flex: 1; font: var(--fs)/1 var(--font-long); color: #fff; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+.stats-dock .stats-details .stats-text { color: #d2d8e6; }
+.stats-dock .stats-expbar { height: calc(4 * var(--px)); background: #0c0c0c; border: var(--px) solid #3c3a38; border-radius: var(--px); box-sizing: border-box; overflow: hidden; }
+.stats-dock .stats-expbar i { display: block; height: 100%; background: #46a0ff; }
+.stats-dock .stats-plus, .stats-dock .stats-fold { width: calc(9 * var(--px)); height: calc(9 * var(--px)); padding: 0; display: grid; place-items: center; cursor: pointer;
+  font: var(--fs)/1 var(--font-long); color: #e8e6e0; background: #464542; border: var(--px) solid #1c1c1c; border-radius: var(--px); box-sizing: border-box; }
+.stats-dock .stats-plus { position: absolute; left: calc(100% + 2 * var(--px)); top: 50%; transform: translateY(-50%); }
+.stats-dock .stats-plus:hover, .stats-dock .stats-fold:hover { filter: brightness(1.25); }
+.stats-dock .stats-row.stats-pvp { display: flex; cursor: help; }
+.stats-dock .stats-pvp .stats-name { flex: 1; font: var(--fs)/1 var(--font-long); color: #fff; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+.stats-dock .stats-pvp > span:empty { display: none; }
+.stats-dock .stats-pvp-tip { position: absolute; left: calc(100% + 4 * var(--px)); top: 0; width: calc(140 * var(--px)); z-index: 7; }
+.stats-dock .stats-foot { display: flex; flex-wrap: nowrap; gap: calc(3 * var(--px)); justify-content: flex-start; padding-left: calc(2 * var(--px)); }
+.stats-dock .stats-foot .og-btn, .stats-dock .stats-foot .stats-iconbtn { flex: none; }
 .stats-confirm { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 1; padding: 6px 0; background: inherit; }
 .stats-waiting { flex: 1; color: var(--gold); }
 

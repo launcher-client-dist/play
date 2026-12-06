@@ -31,6 +31,54 @@ export const WORDS = {
     close: "Cerrar", spent: "Gastados" },
 };
 
+// ---- the desktop's Stats panel (a mouse's; a finger keeps the sheet below): a small panel docked at the screen's top
+// left under the menu bar. Its title row; a framed line "Points Available: N!" while there are points; then one line a
+// stat, "Name: value" (Health and Mana as current/max), the experience bar under Experience, and a "Details" line that
+// folds the rest (closed at first). The "+" of a stat that takes points stands outside the panel's right edge. The
+// words are the game's own lines, {0}.. filled in.
+export const DOCK_WORDS = {
+  en: { title: "Stats", points: "Points Available: {0}!", details: "Details", level: "Level: {0}", exp: "Experience: {0}", health: "Health: {0}/{1}",
+    mana: "Mana: {0}/{1}", magic: "Magic: {0}", damage: "Damage: {0}", moveSpeed: "Movespeed: {0}", ability: "Ability: {0}",
+    attackSpeed: "Attackspeed: {0}", hpRegen: "HP Regen: {0}", mpRegen: "MP Regen: {0}", range: "Range: {0}", armor: "Armor: {0}",
+    defense: "Defense: {0}", capacity: "Capacity: {0}/{1}", yourClass: "Your Class: {0}", classes: ["Squire", "Knight", "Mage", "Rogue"],
+    minimize: "Minimize", fold: "Details" },
+  pt: { title: "Atributos", points: "Pontos Disponíveis: {0}!", details: "Detalhes", level: "Nível: {0}", exp: "Experiência: {0}", health: "Vida: {0}/{1}",
+    mana: "Mana: {0}/{1}", magic: "Magia: {0}", damage: "Dano: {0}", moveSpeed: "Vel. de Movi. : {0}", ability: "Habilidade: {0}",
+    attackSpeed: "Vel. de Ataque: {0}", hpRegen: "Regen de Vida: {0}", mpRegen: "Regen de Mana: {0}", range: "Alcance: {0}", armor: "Armadura: {0}",
+    defense: "Defesa: {0}", capacity: "Capacidade: {0}/{1}", yourClass: "Sua Classe: {0}", classes: ["Escudeiro", "Cavaleiro", "Mago", "Ladino"],
+    minimize: "Minimizar", fold: "Detalhes" },
+  es: { title: "Atributos", points: "¡Puntos Disponibles: {0}!", details: "Detalles", level: "Nivel: {0}", exp: "Experiencia: {0}", health: "Vida: {0}/{1}",
+    mana: "Maná: {0}/{1}", magic: "Magia: {0}", damage: "Daño: {0}", moveSpeed: "Vel. de Mov.: {0}", ability: "Habilidad: {0}",
+    attackSpeed: "Vel. de Ataque: {0}", hpRegen: "Regen. de Vida: {0}", mpRegen: "Regen. de Maná: {0}", range: "Alcance: {0}", armor: "Armadura: {0}",
+    defense: "Defensa: {0}", capacity: "Capacidad: {0}/{1}", yourClass: "Tu Clase: {0}", classes: ["Escudero", "Caballero", "Mago", "Pícaro"],
+    minimize: "Minimizar", fold: "Detalles" },
+};
+const fill = (text, ...v) => text.replace(/\{(\d)\}/g, (_, i) => String(v[+i] ?? ""));
+// the experience a level starts at (the game's curve: level L from round((0.025 (L-1)^2 + 2) x 50 (L-1)^2)), and how far
+// through the level `exp` is, 0..1
+export const levelStart = (level) => { const l = level - 1; return l > 0 ? Math.round((0.025 * l * l + 2) * 50 * l * l) : 0; };
+export function expShare(level, exp) {
+  const a = levelStart(level), b = levelStart(level + 1);
+  return Number.isFinite(exp) && b > a ? Math.min(1, Math.max(0, (exp - a) / (b - a))) : 0;
+}
+// the panel's lines, top down: [{key, text, index (the stat's point, or null), details (inside the fold)}]; the PvP
+// line is the options' own (ui/charopts.js), after "capacity". k: the skills block; me: {health, mana, classType}
+export function dockRows(k, me, W) {
+  if (!k) return [];
+  const cap = (v) => Math.round(v * 10) / 10;
+  const row = (key, index, details, ...v) => ({ key, text: fill(W[key], ...v), index, details });
+  const cls = W.classes[me?.classType] ?? null;
+  return [
+    row("level", null, false, k.level), row("exp", null, false, k.experience),
+    row("health", STAT.health, false, me?.health ?? k.maxHealth, k.maxHealth), row("mana", STAT.mana, false, me?.mana ?? k.maxMana, k.maxMana),
+    row("magic", STAT.magic, false, k.magic), row("damage", null, false, k.damage), row("moveSpeed", null, false, k.moveSpeed),
+    row("ability", STAT.ability, true, k.skill), row("attackSpeed", null, true, k.attackSpeed), row("hpRegen", STAT.hpRegen, true, k.healthRegen),
+    row("mpRegen", STAT.mpRegen, true, k.manaRegen), row("range", null, true, k.range), row("armor", null, true, k.armor), row("defense", null, true, k.defense),
+    row("capacity", STAT.capacity, true, cap(k.maxCapacity - k.capacity), cap(k.maxCapacity)),
+    ...(cls ? [row("yourClass", null, true, cls)] : []),
+  ];
+}
+
 // the rows of the sheet: [key, the value from the skills block, the point's index or null]
 export function statRows(k) {
   if (!k) return [];
@@ -67,6 +115,11 @@ export class StatsSheet {
   constructor(root, s, { lang = "pt", send = (recs) => s.conn.send(recs), options = null } = {}) {
     Object.assign(this, { root, s, send, options });
     this.W = wordsFor(WORDS, lang);
+    this.D = wordsFor(DOCK_WORDS, lang);
+    // (a mouse: the desktop's docked panel; a finger: the sheet with its confirm)
+    this.dock = !!globalThis.document?.documentElement?.classList && !document.documentElement.classList.contains("touch");
+    this.detailsOpen = false;   // the panel's "Details" fold
+    this.minimized = false;
     this.sent = [];
     this.button = document.createElement("button");
     this.button.type = "button";
@@ -76,7 +129,7 @@ export class StatsSheet {
     this.button.onclick = () => this.toggle();
     (root.querySelector?.(".toolbar") || root).append(this.button);   // (the top bar, as the desktop's Stats; a phone: the menu's list, ui/dock.js)
     this.el = document.createElement("div");
-    this.el.className = "stats-panel og-panel";
+    this.el.className = this.dock ? "stats-panel og-panel stats-dock" : "stats-panel og-panel";
     this.el.hidden = true;
     root.append(this.el);
     addEventListener("keydown", (ev) => {
@@ -100,7 +153,12 @@ export class StatsSheet {
     this.dirty = true;
   }
   get open() { return !this.el.hidden; }
-  toggle(on = !this.open) { if (!on) this.pending = new Map(); this.el.hidden = !on; this.dirty = true; this.draw(); }
+  toggle(on = !this.open) {
+    if (!on) this.pending = new Map();
+    this.el.hidden = !on;
+    this.root.classList?.toggle("stats-dock-open", !!on && this.dock);   // (the connection mark moves clear of the docked panel)
+    this.dirty = true; this.draw();
+  }
   // a "+" pressed: a finger's adds a pending point, a mouse's spends it at once (the desktop's way)
   press(index, ev) {
     const type = ev?.pointerType;
@@ -137,10 +195,13 @@ export class StatsSheet {
     this.button.classList.toggle("og-btn-gold", p > 0);
     setBadge(this.button, p > 0 ? `+${p}` : "");   // (an icon button: a mark on its corner; ui/menu.js)
     if (!isIconized(this.button)) this.button.textContent = p > 0 ? `+${p}` : "+";
+    // (the panel's Health and Mana lines follow the bars)
+    if (this.dock && this.open) { const me = this.s.world.me, hm = `${me?.health}|${me?.mana}`; if (hm !== this.hm) { this.hm = hm; this.dirty = true; } }
     if (!this.dirty || !this.open) return;
     this.dirty = false;
     const W = this.W;
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    if (this.dock) { this.drawDock(k, p, el); return; }
     const head = el("div", "stats-head");
     const x = el("button", "og-btn og-btn-small", "×"); x.type = "button"; x.title = W.close; x.onclick = () => this.toggle(false);
     head.append(el("span", "stats-title", W.title), x);
@@ -176,6 +237,54 @@ export class StatsSheet {
       bar.append(el("span", "stats-waiting", `${waiting} ${W.pending}`), no, ok);
       parts.splice(2, 0, bar);
     }
+    this.el.replaceChildren(...parts);
+  }
+  // the desktop's panel (dockRows): a mouse's "+" spends at once, as the desktop's
+  drawDock(k, p, el) {
+    const D = this.D, W = this.W, me = this.s.world.me;
+    const bar = el("div", "stats-titlebar");
+    const min = el("button", "og-min"); min.type = "button"; min.title = D.minimize; min.onclick = () => { this.minimized = !this.minimized; this.dirty = true; this.draw(); };
+    const x = el("button", "og-x"); x.type = "button"; x.title = W.close; x.onclick = () => this.toggle(false);
+    bar.append(el("span", "og-icon"), el("span", "stats-title", D.title), min, x);
+    this.el.classList.toggle("stats-min", this.minimized);
+    if (this.minimized) { this.el.replaceChildren(bar); return; }
+    const parts = [bar];
+    if (p > 0) parts.push(el("div", "stats-points on", D.points.replace("{0}", String(p))));
+    const list = el("div", "stats-list");
+    const spent = k?.statPoints || this.spent || [];
+    const line = (r) => {
+      const row = el("div", "stats-row");
+      row.dataset.stat = r.key;
+      row.append(el("span", "stats-text", r.text));
+      // (no points left, or the stat at its level: the desktop shows no "+")
+      if (r.index != null && p > 0 && this.room(r.index) > 0) {
+        const b = el("button", "stats-plus", "+");
+        b.type = "button"; b.dataset.index = r.index;
+        b.title = spent[r.index] ? `${W.spent}: ${spent[r.index]}` : "";
+        b.onclick = (ev) => this.press(r.index, ev);
+        row.append(b);
+      }
+      return row;
+    };
+    const rows = dockRows(k, me, D);
+    for (const r of rows.filter((r) => !r.details)) {
+      list.append(line(r));
+      if (r.key === "exp") { const xb = el("div", "stats-expbar"), f = el("i"); f.style.width = `${(expShare(k.level, Number(k.experience)) * 100).toFixed(1)}%`; xb.append(f); list.append(xb); }
+    }
+    const fold = el("div", "stats-details");
+    const fb = el("button", "stats-fold", this.detailsOpen ? "–" : "+"); fb.type = "button"; fb.title = D.fold;
+    fb.setAttribute("aria-expanded", String(this.detailsOpen));
+    fb.onclick = () => { this.detailsOpen = !this.detailsOpen; this.dirty = true; this.draw(); };
+    fold.append(el("span", "stats-text", D.details), fb);
+    list.append(fold);
+    if (this.detailsOpen) {
+      for (const r of rows.filter((r) => r.details && r.key !== "yourClass")) list.append(line(r));
+      if (this.options) list.append(this.options.pvpRow());
+      const cls = rows.find((r) => r.key === "yourClass");
+      if (cls) list.append(line(cls));
+    }
+    parts.push(list);
+    if (this.detailsOpen && this.options) parts.push(this.options.foot());
     this.el.replaceChildren(...parts);
   }
 }
