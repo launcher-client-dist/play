@@ -22,6 +22,7 @@ import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
 import { createGrass } from "./grass.js";
 import { yawFor, facingOf, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
+import { MARK, markOf, outlineSteps, outlineVertex } from "./targetmark.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
@@ -66,7 +67,8 @@ const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
 //        preserveDrawingBuffer}); none: a desktop's, as always
 // shadows: the sun's shadows on (a desktop's default) or off (a phone's); the render file (look.render) must be there too
 export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {}, shadows = true }) {
-  const renderer = new THREE.WebGLRenderer({ antialias: render.antialias ?? true, preserveDrawingBuffer: render.preserveDrawingBuffer ?? true });
+  // (stencil: the attack target's outline is cut out of its own body with it, view/targetmark.js)
+  const renderer = new THREE.WebGLRenderer({ antialias: render.antialias ?? true, preserveDrawingBuffer: render.preserveDrawingBuffer ?? true, stencil: true });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setPixelRatio(render.pixelRatio ?? Math.min(2, window.devicePixelRatio || 1));
   renderer.localClippingEnabled = true;
@@ -1448,9 +1450,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // the camera on our body where this frame draws it (not where the frame before did: the body would shake on the
     // screen by each frame's step)
     if (followed) { S.x = followed.x; S.y = followed.y - STAND; S.z = followed.z; }
+    // the target's mark (view/targetmark.js): the picked ring on the floor the body is drawn standing on (a ring at the
+    // grid's floor lay buried under a drawn floor that stands higher); the attack's red outline is drawn after the frame
     const tg = targetId != null && ents.get(targetId);
-    targetMesh.visible = !!tg;
-    if (tg) targetMesh.position.set(tg.shown.x, tg.shown.y - STAND + 0.05, tg.shown.z);
+    const mark = markOf(targetMode, !!tg && tg.grp.visible);
+    targetMesh.visible = mark.ring;
+    if (mark.ring) targetMesh.position.set(tg.shown.x, tg.grp.position.y + MARK.ringUp, tg.shown.z);
     fxFrame(dt);
     placeCamera();
     itemsFrame();
@@ -1477,6 +1482,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       lvU.uLvRes.value.copy(_buf);
     }
     renderer.render(scene, camera);
+    markDrawn = mark.outline ? drawOutline(tg) : 0;
   }
 
   // The sun at the game's hour (view/light.js): its direction, the shadow's strength (outdoors 0.8, under a cover 1), and
@@ -1637,11 +1643,47 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // the target's ring (red, under the creature clicked)
   // the ring under the creature clicked: white while it is only picked, red once the server made it our attack target
-  let targetId = null;
-  const RING = { select: "#f2f2f2", attack: "#ff3b30" };
-  const targetMesh = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 28), new THREE.MeshBasicMaterial({ color: RING.attack, side: THREE.DoubleSide }));
+  let targetId = null, targetMode = "attack", markDrawn = 0;
+  const targetMesh = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 28), new THREE.MeshBasicMaterial({ color: MARK.select, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));   // (it wins over a floor drawn at its own height)
   targetMesh.rotation.x = -Math.PI / 2;
   targetMesh.visible = false;
+  // The creature under attack: a red line around its body, as on the desktop (view/targetmark.js). After the frame its
+  // meshes are drawn again over it with two plain materials: once into the stencil where the body shows, then eight
+  // times in red a step to each side, only where the body is not. No light, no fog, no darkness: the line is as red in
+  // a cave at night as at noon; what stands in front of the body hides the line too (the frame's own depth).
+  const markU = { uMarkStep: { value: new THREE.Vector2() }, uMarkPull: { value: MARK.pull } };
+  const markMat = (opts) => {
+    const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, toneMapped: false, depthWrite: false, stencilWrite: true, stencilRef: 1, ...opts });
+    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, markU); sh.vertexShader = outlineVertex(sh.vertexShader); };
+    return m;
+  };
+  const markBody = markMat({ colorWrite: false, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+  const markLine = markMat({ color: MARK.attack, stencilFunc: THREE.NotEqualStencilFunc });
+  const _markBuf = new THREE.Vector2(), _markMeshes = [], _markKept = [];
+  function drawOutline(it) {
+    const body = it?.body;
+    if (!body) return 0;
+    _markMeshes.length = 0; _markKept.length = 0;
+    body.traverse((n) => { if (n.isMesh && n.visible && n.material) { _markMeshes.push(n); _markKept.push(n.material); } });
+    if (!_markMeshes.length) return 0;
+    renderer.getDrawingBufferSize(_markBuf);
+    const auto = renderer.autoClear, reset = renderer.info.autoReset;
+    renderer.autoClear = false; renderer.info.autoReset = false;   // (over the frame just drawn; its counts stay the frame's)
+    try {
+      for (const n of _markMeshes) n.material = markBody;
+      markU.uMarkStep.value.set(0, 0);
+      renderer.render(body, camera);
+      for (const n of _markMeshes) n.material = markLine;
+      for (const [x, y] of outlineSteps(_markBuf.x, _markBuf.y, renderer.getPixelRatio())) {
+        markU.uMarkStep.value.set(x, y);
+        renderer.render(body, camera);
+      }
+    } finally {
+      _markMeshes.forEach((n, i) => { n.material = _markKept[i]; });
+      renderer.autoClear = auto; renderer.info.autoReset = reset;
+    }
+    return _markMeshes.length;
+  }
 
   // ---- the fight's pictures ----------------------------------------------------------------------------------------
   // a one-shot clip on a creature (CreatureAnimation: attack 10, spell 12, damaged 13): played once, then back to
@@ -1854,7 +1896,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
 
   return {
     S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf,
-    setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
+    setTarget(id, mode = "attack") { targetId = id; targetMode = mode === "select" ? "select" : "attack"; },
+    // the target's mark as drawn in the last frame (the tests): its creature, whether it is the picked ring or the
+    // attack's outline (and of how many meshes), the colour
+    targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
+      return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0 } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
