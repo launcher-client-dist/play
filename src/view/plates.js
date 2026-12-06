@@ -29,7 +29,12 @@ export const PLATE_LIFT = 0.4, PLATE_MIN = 1.6, PLATE_MAX = 6;
 export const plateHeight = (top) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, (Number.isFinite(top) ? top : 0) + PLATE_LIFT));
 
 // buffer pixels for one font pixel: the step in CSS pixels times the buffer's pixel ratio, rounded to a whole number
+// (the ratio is the screen's pixel ratio, kept within 1..PLATE_RATIO_MAX, and the result within 1..PLATE_PIXELS_MAX: a
+// canvas measured mid-resize, its CSS size tiny while its buffer still has the old one, must not ask for a plate
+// thousands of pixels wide, which the browser refuses with "Out of memory")
+export const PLATE_RATIO_MAX = 4, PLATE_PIXELS_MAX = 8;
 export function platePixels(w, h, ratio) {
-  const r = ratio > 0 ? ratio : 1;
-  return Math.max(1, Math.round(plateUnit(w, h) * r));
+  const r = Number.isFinite(ratio) && ratio > 0 ? Math.min(ratio, PLATE_RATIO_MAX) : 1;
+  const k = Math.round(plateUnit(w, h) * r);
+  return Number.isFinite(k) ? Math.min(PLATE_PIXELS_MAX, Math.max(1, k)) : 1;
 }

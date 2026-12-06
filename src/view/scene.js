@@ -979,8 +979,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   function placePlates() {
     renderer.getDrawingBufferSize(_buf2);
-    const sc = platePixels(renderer.domElement.clientWidth || _buf2.x, renderer.domElement.clientHeight || _buf2.y, _buf2.x / (renderer.domElement.clientWidth || _buf2.x));
-    if (sc !== plateSc) { plateSc = sc; redrawPlates(); }
+    const sc = platePixels(renderer.domElement.clientWidth || _buf2.x, renderer.domElement.clientHeight || _buf2.y, renderer.getPixelRatio());
+    if (sc !== plateSc) {
+      const was = plateSc;
+      plateSc = sc;
+      // (a plate that can't be drawn must not stop the frame: the old step stays and the next frame tries again)
+      try { redrawPlates(); } catch (err) { plateSc = was; if (!placePlates.warned) { placePlates.warned = true; console.warn("name plates not redrawn:", err); } }
+    }
     const dev = 1;
     // (a sprite whose size does not follow the distance: a scale of 1 is the screen's height times this)
     const perPx = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / (_buf2.y || 600);
