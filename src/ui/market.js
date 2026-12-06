@@ -14,7 +14,7 @@
 // us. The Market opens at a depot: a press with the depot open opens it at once; near a depot (25 cells) the page walks
 // there, opens the depot, then the Market; farther, a line says to go to one.
 import { parseView, inPane, options, cardOptions, richText, fmt, typedDigits, stepped, itemKey, rgb, MarketForm,
-  ConfirmWait, Busy, escapeStep, RARITY_TEXT, RARITY_FRAME, SEARCH_MS, CAPS_MS, CAP_MOST, CONFIRM_ACTS } from "../world/market.js";
+  ConfirmWait, Busy, escapeStep, RARITY_TEXT, RARITY_FRAME, SEARCH_MS, CAPS_MS, CAP_MOST, CONFIRM_ACTS, BUSY_GIVE_UP_MS } from "../world/market.js";
 import { isDepotWindow, isDepot, nearestDepot } from "../world/depot.js";
 import { wordsFor } from "./words.js";
 
@@ -39,6 +39,12 @@ export function paneAfter(act) {
   if (a.startsWith("sel:")) return "right";
   if (a.startsWith("tab:")) return "first";
   return null;
+}
+// the console's lines about the presses (F12 > Console shows what a press did): a button's name, an answer's line
+export const pressName = (b) => String(b?.getAttribute?.("aria-label") || b?.textContent || "").trim().slice(0, 40) || "a button";
+export function answerLine(v) {
+  const what = v.modal ? `the confirm "${v.modal.title}"` : v.state !== "open" ? "the window closed" : "the window";
+  return `market: answer ${v.ack}: ${what}${v.status ? `, ${v.status.ok ? "ok" : "refused"} ${v.status.code} "${v.status.text}"` : ""}`;
 }
 export const WALK_MOST = 25;        // the Market's button walks to a depot this near (cells), no farther
 export const WALK_GIVE_UP_MS = 20000;
@@ -139,6 +145,14 @@ export class MarketWindow {
     this.board.addEventListener("click", () => { if (this.dropOpen >= 0) { this.dropOpen = -1; this.render(); } });
     // (a finger on the board anywhere but a picture puts away a tooltip a long press showed)
     this.board.addEventListener("pointerdown", (ev) => { if (this.tipEl && !ev.target.closest?.(".mk-tipped")) this.hideTip(); });
+    // the console says when a press on a button was let go off it (the browser makes no click of it: nothing is sent)
+    this.board.addEventListener("pointerdown", (ev) => { this.downOn = ev.target.closest?.("button") || null; }, true);
+    addEventListener("pointerup", (ev) => {
+      const b = this.downOn;
+      this.downOn = null;
+      if (b && !b.contains(ev.target)) console.info(`market: a press on "${pressName(b)}" was let go ${b.isConnected ? "off it" : "after the window was drawn again"}: no click`);
+      else if (b && b.disabled) console.info(`market: "${pressName(b)}" is off: no press`);
+    }, true);
   }
 
   // ---- open and close ----------------------------------------------------------------------------------------------
@@ -193,6 +207,7 @@ export class MarketWindow {
     const v = parseView(text);
     // (the last press answered, and what it answered: a view pushed unasked carries neither)
     if (v.ack != null) { this.lastAck = v.ack; this.lastAnswer = { ack: v.ack, status: v.status }; }
+    if (v.ack != null && v.ack === this.pressRid) { this.pressRid = null; console.info(answerLine(v)); }
     this.busy.answered();
     if (v.state !== "open") { this.view = v; this.hide(); return; }
     if (!this.shown && !this.want) { this.link.request("close"); return; }   // (a view for a window we closed: no more, please)
@@ -208,7 +223,7 @@ export class MarketWindow {
   // one press: its act and the form's fields (a confirm's own when `modal`); quiet: asked by the window itself (a list's
   // room, a search as typed): no veil
   request(act, modal = false, quiet = false, force = false) {
-    if (!force && !quiet && this.busy.at) return null;   // (a press already waits: the veil takes this one)
+    if (!force && !quiet && this.busy.at) { console.info(`market: "${act}" not sent: the last press still waits for its answer`); return null; }   // (a press already waits: the veil takes this one)
     const m = modal || CONFIRM_ACTS.has(act);
     const pairs = this.form.pairs(m, this.caps);
     for (const n of Object.keys(this.caps)) this.capsSent[n] = this.caps[n];
@@ -218,8 +233,8 @@ export class MarketWindow {
     if (!m) { const next = paneAfter(act); if (next) this.pane = next === "first" ? null : next; }
     clearTimeout(this.searchTimer);
     const rid = this.link.request(act, pairs);
-    if (rid == null) return null;
-    if (!quiet && !force) this.busy.press(this.now());
+    if (rid == null) { if (!quiet) console.info(`market: "${act}" not sent${this.link.served ? "" : ": no Market on this connection"}`); return null; }
+    if (!quiet && !force) { this.busy.press(this.now()); this.pressRid = rid; console.info(`market: "${act}" sent (${rid})`); }
     return rid;
   }
 
@@ -246,6 +261,8 @@ export class MarketWindow {
   }
   // no answer: the window usable again, the line kept (as the last action's answer) over the view asked for now
   gaveUp() {
+    console.warn(`market: no answer to the last press (${this.pressRid ?? "?"}) in ${BUSY_GIVE_UP_MS / 1000} s`);
+    this.pressRid = null;
     this.veil.remove();
     const st = { ok: false, text: this.words().noAnswer, code: "no_answer" };
     this.keptStatus = st;
