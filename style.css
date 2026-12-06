@@ -743,7 +743,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 /* ---- the ranking (ui/rank.js): the desktop's Leaderboard window, its five tabs in two rows, the top 30 as rows (class symbol,
    name and level, the details line, the online dot and the sex symbol), "Last updated" under the list */
 .rank-button { min-width: 0; }
-.rank-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; width: min(460px, calc(100% - 16px));
+.rank-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; width: min(640px, calc(100% - 16px));
   max-height: calc(100% - 190px); display: grid; grid-template-rows: auto auto 1fr auto; gap: 8px; padding: 10px; color: var(--ink);
   font: var(--fs)/1.25 var(--font-long); }
 .rank-head { display: flex; align-items: center; } .rank-title { flex: 1; color: var(--gold); text-align: center; padding-left: 28px; }
@@ -753,10 +753,11 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .rank-tab:disabled { cursor: default; opacity: 1; }
 .rank-tab .og-icon { --icon-k: 2; }
 .rank-list { display: grid; gap: 3px; align-content: start; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
-.rank-row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; padding: 5px 6px;
+.rank-row { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 5px 6px;
   background: rgba(20, 18, 17, .82); border: 1px solid rgba(255, 255, 255, .14); }
 .rank-row.own { outline: 1px solid var(--gold); }
-.rank-sym { justify-self: center; } .rank-sym.og-icon { --icon-k: 2; } .rank-sym-none { width: 18px; height: 16px; }
+.rank-sym { justify-self: center; } .rank-sym.og-icon { --icon-k: 3; } .rank-sym-none { width: 27px; height: 24px; }
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .rank-row { grid-template-columns: 22px 1fr auto; } .rank-sym.og-icon { --icon-k: 2; } }
 .rank-text { min-width: 0; display: grid; gap: 2px; }
 .rank-name { color: #fff; overflow-wrap: anywhere; } .rank-row.own .rank-name { color: var(--gold); }
 .rank-details { color: var(--ink-dim); font-size: .9em; overflow-wrap: anywhere; }
@@ -768,7 +769,11 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .rank-dot.on { box-shadow: inset 0 0 0 1px #0e4d2a; background: radial-gradient(circle at 36% 30%, #7cf2a4 0, #23a55a 60%, #0e4d2a 100%); }
 .rank-updated { text-align: center; color: var(--ink-dim); font-size: .9em; min-height: 1em; }
 @media (max-width: 520px) { .rank-panel { top: auto; bottom: 8px; max-height: 60%; } }
-@media (max-height: 500px) and (orientation: landscape) { .rank-panel { top: 8px; max-height: calc(100% - 16px); } }
+@media (max-height: 500px) and (orientation: landscape) {
+  .rank-panel { top: 8px; max-height: calc(100% - 16px); gap: 5px; padding: 8px; }
+  /* (a short screen: the five tabs share one line when it fits, so the list keeps its rows) */
+  .rank-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; } .rank-tabrow { display: contents; }
+}
 @media (max-width: 520px) {
   /* (upright: the toolbar is full: the two buttons under the friends', on the left) */
   .skills-button { position: absolute; left: 0; top: 234px; z-index: 5; }
