@@ -12,7 +12,7 @@ import { healthBarColor } from "../world/fight.js";
 import { platePixels, plateStack, plateHeight } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
-import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance } from "./levels.js";
+import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
 import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
@@ -141,6 +141,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const clip = shading ? [] : [cut];
   const lvU = { uLvHidden: { value: OPEN }, uLvBlock: { value: OPEN }, uLvRes: { value: new THREE.Vector2(1, 1) }, uLvOn: { value: 1 } };
   const lvTarget = { hidden: OPEN, block: OPEN };
+  let lvStandY = NaN;   // (our own height, as the levels were asked for: the creatures' cut)
   // a material drawn with the desktop's level test: sh (levels.js shadingOf), the texture's coordinate when it has one
   function leveled(mat, sh, withMap) {
     const own = { uLvA: { value: new THREE.Vector4(...sh.a) }, uLvB: { value: new THREE.Vector4(...sh.b) }, uLvClip: { value: sh.clip },
@@ -1241,7 +1242,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // null, pos, type, stage}]; view/carried.js), lit by the torches' lights each frame
   let carried = [];
   function setCarried(list) { carried = list || []; }
-  const carriedNow = () => carried.map((c) => ({ key: c.key, type: c.type, stage: c.stage, pos: (c.id != null && ents.get(c.id)?.shown) || c.pos }));
+  const carriedNow = () => carried.filter((c) => c.id == null || ents.get(c.id)?.grp.visible !== false).map((c) => ({ key: c.key, type: c.type, stage: c.stage, pos: (c.id != null && ents.get(c.id)?.shown) || c.pos }));
   function syncEntities(list) {   // list: [{id, name, kind, actorType, pos, dir}]
     const keep = new Set();
     for (const e of list) { upsert(e.id, e); keep.add(e.id); }
@@ -1389,6 +1390,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const k = glideK(dt);
     for (const it of ents.values()) {
       const s = it.shown, t = it.target;
+      // (a creature on a floor the roof cut hides is not drawn, its name, bars and words with it: view/levels.js)
+      const drawn = it.kind === "me" || actorDrawn(t.y, lvStandY, lvTarget.hidden, it.kind === "npc");
+      if (it.grp.visible !== drawn) it.grp.visible = drawn;
       const jumped = Math.hypot(t.x - s.x, t.z - s.z) > 3 || Math.abs(t.y - s.y) > 2;   // (a teleport: no glide, no turn)
       // (how far behind, and which way, before this frame's move: a slow screen's frame closes the whole gap at once,
       // and a body that moved this frame still runs and faces its way)
@@ -1926,7 +1930,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     cutNow: () => (shading ? lvU.uLvHidden.value : cut.constant),   // (tests) the cut now: the desktop's hidden level, or the plane's height
     setCut(y) { cut.constant = y; },   // (no shading table) everything above y hidden (a roof over us); 1000: nothing hidden
     // the desktop's levels for a character standing at y (the server's height), a map cube over it or not
-    setLevels(standY, covered, between = false, markHidden = null) { Object.assign(lvTarget, levelsFor(standY, covered, between, markHidden)); },
+    setLevels(standY, covered, between = false, markHidden = null) { lvStandY = standY; Object.assign(lvTarget, levelsFor(standY, covered, between, markHidden)); },
+    entityDrawn: (id) => { const it = ents.get(id); return it ? it.grp.visible : null; },   // (tests) is that creature drawn now (the roof cut hides the floors above)
     // the roof marker over a place (view/levels.js roofCut; null: none, or a render file without the markers)
     roofCut: (pos, cubes = null) => (cutCols ? roofCut(pos, cutCols, rdoc.cut.rule, cubes) : null),   // (the light: the cave count, frame())
     eye: () => ({ x: camera.position.x, y: camera.position.y, z: -camera.position.z }),   // the camera's place, game axes

@@ -74,6 +74,19 @@ export function roofCut(pos, columns, rule = CUT_RULE, cubes = null) {
   return null;
 }
 
+// Which creatures the desktop draws (the body, its name, its bars, its light): one whose height + ACTOR_UP reaches the
+// hidden level (taken whole) is not drawn, so under a roof cut the creatures of the floors cut away go with their floor
+// (ours at y, the level y + 17 rounded: a creature from 1 over our height up is hidden; under the open sky, 32, none
+// is). A monster or a player more than ACTOR_FAR levels over or under us is not drawn either (an NPC has no such
+// limit). y: the creature's height as the server gives it; myY: ours; hidden: the hidden level's target (levelsFor).
+export const ACTOR_UP = 16, ACTOR_FAR = 14;
+export function actorDrawn(y, myY, hidden, npc = false) {
+  if (!Number.isFinite(y)) return true;
+  if (Number.isFinite(hidden) && Math.trunc(hidden) <= y + ACTOR_UP) return false;
+  if (!npc && Number.isFinite(myY) && Math.abs(y - myY) > ACTOR_FAR) return false;
+  return true;
+}
+
 export function easeHidden(cur, target, dt) {
   if (!Number.isFinite(cur)) return target;
   const k = Math.min(1, Math.max(0, dt * EASE));
