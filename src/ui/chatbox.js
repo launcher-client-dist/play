@@ -99,6 +99,17 @@ export const CHAT_COMMANDS = {
   es: { title: "Comandos", list: [["/sit", "Sentarse"], ["/pos", "Posición"], ["/discord", "Discord"]] },
 };
 
+// a keyword with the game's colour marks (<#RRGGBB> colours what follows, up to </color> or the end) -> [{text, color}]
+export function wordParts(word) {
+  const out = [], s = String(word ?? ""), re = /<#([0-9a-fA-F]{6})>|<\/color>/g;
+  let at = 0, color = null, m;
+  const put = (t) => { if (t) out.push({ text: t, color }); };
+  while ((m = re.exec(s))) { put(s.slice(at, m.index)); color = m[1] ? `#${m[1]}` : null; at = re.lastIndex; }
+  put(s.slice(at));
+  return out;
+}
+export const wordPlain = (word) => wordParts(word).map((p) => p.text).join("");
+
 export class ChatBox {
   // sitGate() -> the refusal's text when a /sit may not go out now (the desktop's own check), else null
   constructor(host, ui, session, { lang = "pt", T = {}, talk = null, sitGate = null } = {}) {
@@ -379,15 +390,27 @@ export class ChatBox {
     this.tabs.close(t.id); this.drawTabs(); this.drawLog();
   }
 
-  // the NPC talk's keyword buttons: shown while a talk is on
+  // the NPC talk's keyword buttons: shown while a talk is on. Drawn again only when the words changed: every record of
+  // the world asks for them during a talk, and a button made anew between a press and its release gets no click (in a busy
+  // town no reply could be clicked). A word may carry the game's colour mark (<#RRGGBB>, as a trainer's class question):
+  // the button shows it in that colour, as the desktop's, and the word said is the text without the mark
   drawWords() {
     const words = this.talk?.buttons({ phone: TOUCH }) || [];
     this.words.hidden = !words.length;
     if (words.length && this.folded) this.fold(false);   // (an NPC talk: its keyword buttons live in the chat)
+    const key = words.join("\n");
+    if (key === this.wordsKey && this.words.children.length === words.length) return;
+    this.wordsKey = key;
     this.words.replaceChildren(...words.map((w) => {
-      const b = el("button", "chat-word", w);
-      b.dataset.word = w;
-      b.onclick = () => { if (w === "bye") { this.talk.stop(true); this.drawWords(); } else this.talk.say(w); };   // (a farewell ends the talk: its buttons go with it)
+      const b = el("button", "chat-word");
+      b.type = "button";
+      for (const part of wordParts(w)) {
+        const sp = el("span", "", part.text);
+        if (part.color) sp.style.color = part.color;
+        b.append(sp);
+      }
+      b.dataset.word = wordPlain(w);
+      b.onclick = () => { if (w === "bye") { this.talk.stop(true); this.drawWords(); } else this.talk.say(wordPlain(w)); };   // (a farewell ends the talk: its buttons go with it)
       return b;
     }));
   }

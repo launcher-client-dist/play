@@ -41,6 +41,9 @@ export function paneAfter(act) {
   return null;
 }
 // the console's lines about the presses (F12 > Console shows what a press did): a button's name, an answer's line
+// a press held on a button still on the page, for at most HOLD_DRAW_MS: the window's drawing waits for its release
+export const HOLD_DRAW_MS = 1500;
+export const heldPress = (b, at, now) => !!b && b.isConnected !== false && !b.disabled && now - (at ?? now) < HOLD_DRAW_MS;
 export const pressName = (b) => String(b?.getAttribute?.("aria-label") || b?.textContent || "").trim().slice(0, 40) || "a button";
 export function answerLine(v) {
   const what = v.modal ? `the confirm "${v.modal.title}"` : v.state !== "open" ? "the window closed" : "the window";
@@ -146,13 +149,20 @@ export class MarketWindow {
     // (a finger on the board anywhere but a picture puts away a tooltip a long press showed)
     this.board.addEventListener("pointerdown", (ev) => { if (this.tipEl && !ev.target.closest?.(".mk-tipped")) this.hideTip(); });
     // the console says when a press on a button was let go off it (the browser makes no click of it: nothing is sent)
-    this.board.addEventListener("pointerdown", (ev) => { this.downOn = ev.target.closest?.("button") || null; }, true);
-    addEventListener("pointerup", (ev) => {
+    this.board.addEventListener("pointerdown", (ev) => { this.downOn = ev.target.closest?.("button") || null; this.downAt = this.now(); }, true);
+    // while a button is held the window is not drawn again (a new button under the pointer gets no click: the press was
+    // lost whenever the server's view came between the press and its release); the drawing waits for the release
+    const up = (ev) => {
       const b = this.downOn;
       this.downOn = null;
-      if (b && !b.contains(ev.target)) console.info(`market: a press on "${pressName(b)}" was let go ${b.isConnected ? "off it" : "after the window was drawn again"}: no click`);
-      else if (b && b.disabled) console.info(`market: "${pressName(b)}" is off: no press`);
-    }, true);
+      if (ev.type === "pointerup") {
+        if (b && !b.contains(ev.target)) console.info(`market: a press on "${pressName(b)}" was let go ${b.isConnected ? "off it" : "after the window was drawn again"}: no click`);
+        else if (b && b.disabled) console.info(`market: "${pressName(b)}" is off: no press`);
+      }
+      if (this.renderOwed) setTimeout(() => { if (this.renderOwed) this.render(); }, 0);   // (after the click this release makes)
+    };
+    addEventListener("pointerup", up, true);
+    addEventListener("pointercancel", up, true);
   }
 
   // ---- open and close ----------------------------------------------------------------------------------------------
@@ -186,6 +196,7 @@ export class MarketWindow {
   }
   hide() {
     this.shown = false; this.want = false; this.pendingDepot = null;
+    this.downOn = null; this.renderOwed = false;
     this.host.hidden = true;
     this.busy.answered();
     this.dropOpen = -1; this.focus = null;
@@ -249,6 +260,7 @@ export class MarketWindow {
       else if (now - pd.at > WALK_GIVE_UP_MS || now - (pd.walked ?? pd.at) > DEPOT_ANSWER_MS) this.pendingDepot = null;
     }
     if (!this.shown) return;
+    if (this.renderOwed && !this.held(now)) this.render();
     const st = this.busy.state(now);
     const on = st === "veil";
     if (on !== this.board.contains(this.veil) || (on && this.veil.parentNode !== this.board)) {
@@ -295,8 +307,12 @@ export class MarketWindow {
     this.scale = k;
     this.board.style.transform = `translate(${Math.round((w - BOARD_W * k) / 2)}px, ${Math.round((h - BOARD_H * k) / 2)}px) scale(${k})`;
   }
+  // a button of the window is held down (for a moment: a press held longer no longer holds the drawing)
+  held(now = this.now()) { return heldPress(this.downOn, this.downAt, now); }
   render() {
     if (!this.shown) return;
+    if (this.held()) { this.renderOwed = true; return; }
+    this.renderOwed = false;
     this.saveFocus();
     this.hideTip();
     this.live = [];
