@@ -20,6 +20,10 @@ const f32 = Math.fround;
 
 // the shop's errors (NpcDialogReply.error): the server's refusals of a deal
 export const SHOP_ERROR = { 3: "referee", 4: "item", 5: "amount", 6: "dontBuy", 7: "dontSell", 8: "price", 11: "weight", 12: "room", 13: "gold", 17: "notEmpty" };
+// a refused deal's line: the NPC answers it with one of its own refusal lines, as on the desktop: the second for not
+// enough capacity (11), the third for no room (12), the fourth for not enough gold (13), its first ("I cannot do that")
+// for every other refusal
+export const refusalLine = (error) => ({ 11: 1, 12: 2, 13: 3 })[error] ?? 0;
 
 // `lerp(v, top, t)` in float32, truncated, & 0xFFFF (Tim's prices)
 function lerp(v, top, t) {

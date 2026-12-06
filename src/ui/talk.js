@@ -273,8 +273,14 @@ export class NpcTalk {
       this._do(r);
     }
   }
-  // the trade window's events (none on the page yet): accepted, refused (line: by the error), noOffer, itemsChanged
-  trade(event, o) { if (this.dialog) this._do(this.dialog.tradeRoot(event, o)); }
+  // the shop window's events (ui/shop.js): accepted, refused (line: the NPC's refusal line for the error), noOffer,
+  // itemsChanged -> the lines the NPC said for it (none with no tree, or when its tree has no such line)
+  trade(event, o) {
+    if (!this.dialog) return [];
+    const r = this.dialog.tradeRoot(event, o);
+    this._do(r);
+    return r.lines;
+  }
 
   _end() {
     for (const h of this.later) this.timers.clear(h);

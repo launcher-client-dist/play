@@ -2,8 +2,11 @@
 // onTrade), as the desktop's trade window opens on the NPC's "trade". Two lists: what the NPC sells (its price, an
 // amount, Buy) and what it buys from the open bags (its price, an amount, Sell). A Buy or a Sell is one request, laid
 // out as the desktop's (the gold stacks offered as "You"); the server moves the items and gold and answers
-// NpcDialogReply (0: done; else a refusal: the NPC's line for it, ui/talk.js's trade hooks). Closes with the talk.
-import { prices, forSale, buyRequest, sellRequest, goldRows, goldHeld, GOLD, SHOP_ERROR, isTrader, paidFor } from "../world/shop.js";
+// NpcDialogReply (0: done; else a refusal: the NPC says its own line for that refusal, as on the desktop (not enough gold,
+// no room, not enough capacity, or its "I cannot do that"), in the chat and over its head (ui/talk.js's trade hooks), and
+// the window's status line, always in view under the list, repeats it; an NPC with no such line: the page's own words).
+// Closes with the talk.
+import { prices, forSale, buyRequest, sellRequest, goldRows, goldHeld, GOLD, SHOP_ERROR, isTrader, paidFor, refusalLine } from "../world/shop.js";
 import { NPC_STATE } from "../net/dialogrecs.js";
 import { GameClock } from "../net/clockrec.js";
 
@@ -84,7 +87,10 @@ export class ShopWindow {
     this.lastReply = rec;
     const err = SHOP_ERROR[rec.error];
     if (rec.error === 0) { this.status = this.W.done; this.talk.trade?.("accepted"); }
-    else { this.status = this.W.errors[err] || `${rec.error}`; this.talk.trade?.("refused", { line: 0 }); }
+    else {
+      const said = this.talk.trade?.("refused", { line: refusalLine(rec.error) }) || [];
+      this.status = said[0] || this.W.errors[err] || `${rec.error}`;
+    }
     this.dirty = true;
   }
 
