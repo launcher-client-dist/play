@@ -86,6 +86,7 @@ import { ActionAnims } from "./world/actionanim.js";
 import { FishUi } from "./ui/fishing.js";
 import { QuestLog } from "./world/questlog.js";
 import { QuestPanel } from "./ui/questpanel.js";
+import { RankPanel } from "./ui/rank.js";
 import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
@@ -205,9 +206,9 @@ async function pickCharacter(cfg, creds) {
   if (!r || r.StatusCode !== 0) throw Object.assign(new Error(`Signin: ${r ? r.StatusCode : "?"}`), { code: r ? r.StatusCode : null });
   const slots = Number.isFinite(r.CharacterSlots) ? r.CharacterSlots : Infinity;
   let chars = (await api.characters()) || [];
-  if (chars.length === 1) return { ...creds, name: chars[0].Name, id: chars[0].Id };
+  if (chars.length === 1) return { ...creds, name: chars[0].Name, id: chars[0].Id, world: chars[0].World };
   return new Promise((resolve, reject) => {
-    const enter = (c) => resolve({ ...creds, name: c.Name, id: c.Id });
+    const enter = (c) => resolve({ ...creds, name: c.Name, id: c.Id, world: c.World });
     const list = (notice = "", chosen = 0) => screens.characters(chars, enter,
       { notice, chosen, onCreate: chars.length < slots ? () => form() : null, slots, onDelete: CHARACTER_DELETE ? remove : null,
         onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })) });
@@ -534,6 +535,9 @@ async function play(cfg, ch) {
     skillPanel = window.__og.skills = new SkillPanel(root, root.querySelector(".toolbar"), s, skills, { lang: L, ui, items: ui.items || {},
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     quests = window.__og.quests = new QuestPanel(root, root.querySelector(".toolbar"), questLog, { lang: L });
+    // the ranking (ui/rank.js: the desktop's Leaderboard, H): the login service's list, asked at every open and tab
+    window.__og.rank = new RankPanel(root, root.querySelector(".toolbar"), { api: cfg.loginUrl ? new LoginApi(new URL(cfg.loginUrl, location.href).href) : null,
+      me: ch.name || "", world: ch.world || "", lang: L });
     window.__og.questLog = questLog;
     // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
     marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, s, lang: L,

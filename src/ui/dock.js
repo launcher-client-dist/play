@@ -16,7 +16,7 @@ export const SIDE = ["inv-button", "bag-button", "near-button", "battle-button",
 // Loot button, level with the target button at its left (ui/lootbutton.js)
 export const BESIDE = { "lootbag-button": "near-button" };
 // the menu's list, top to bottom
-export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "market-button", "look", "fs-button", "feedback-button", "leave"];
+export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "rank-button", "market-button", "look", "fs-button", "feedback-button", "leave"];
 // the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the
 // Minimap's, as a phone folds its minimap with a tap on it and opens it with its own "Mapa" button (ui/hud.js)
 export const PUT_AWAY = ["minimap-button"];

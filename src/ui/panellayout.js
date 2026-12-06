@@ -26,6 +26,7 @@ export const PANELS = [
   { id: "stats", sel: ".stats-panel", mode: "box" },
   { id: "shop", sel: ".shop-panel", mode: "box" },
   { id: "friends", sel: ".friends-panel", mode: "box" },
+  { id: "rank", sel: ".rank-panel", mode: "box" },
   { id: "trade", sel: ".trade-panel", mode: "box" },
   { id: "house", sel: ".house-panel", mode: "box" },
   { id: "depot", sel: ".depot-panel", mode: "box" },

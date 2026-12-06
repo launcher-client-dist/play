@@ -8,6 +8,7 @@ import { FEEDBACK_WORDS } from "./feedback.js";
 import { BIGMAP } from "../world/bigmap.data.js";
 import { keys } from "../world/hotkeys.js";
 import { OUTFIT } from "../world/outfit.data.js";
+import { RANK } from "../world/rank.data.js";
 
 // each button by its class -> the icon's key
 export const MENU_KEYS = {
@@ -15,6 +16,7 @@ export const MENU_KEYS = {
   "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
   "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target", "lootbag-button": "loot",
   "minimap-button": "minimap", "inv-button": "inventory", "bigmap-button": "overworld", "outfit-button": "outfit",
+  "rank-button": "rank",
 };
 
 // the buttons' names (the look's name is its current label: what a press switches to); the Outfit's: the first line of
@@ -23,20 +25,20 @@ const outfitName = (lang) => String(OUTFIT.words[lang]?.UIOutfitTip || OUTFIT.wo
 export const MENU_WORDS = {
   pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", loot: "Saquear", lookLight: "Visual leve", lookFull: "Visual completo",
-    minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo", outfit: outfitName("pt") },
+    minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo", outfit: outfitName("pt"), rank: RANK.words.pt.UILeaderboard },
   en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
     depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", loot: "Loot", lookLight: "Light look", lookFull: "Full look",
-    minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld, outfit: outfitName("en") },
+    minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld, outfit: outfitName("en"), rank: RANK.words.en.UILeaderboard },
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", loot: "Saquear", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
-    minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es") },
+    minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es"), rank: RANK.words.es.UILeaderboard },
 };
 // the keys that open the same windows (shown in the tooltip after the name): the player's own keys (world/hotkeys.js,
 // set in the Options), and the page's own fixed one (the professions)
 export const HOTKEY_ACTIONS = { stats: "openStats", traits: "openSkills", friends: "openVip", spells: "openAbilities", battle: "openBattle",
-  target: "autoTarget", minimap: "openMinimap", inventory: "openInventory", overworld: "openMap", look: "openOptions", outfit: "openOutfit" };
+  target: "autoTarget", minimap: "openMinimap", inventory: "openInventory", overworld: "openMap", look: "openOptions", outfit: "openOutfit", rank: "openRank" };
 export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I",
-  overworld: "M", look: "O", skills: "Ctrl+G", outfit: "Minus" };   // (the defaults; the page's own fixed one: the professions)
+  overworld: "M", look: "O", skills: "Ctrl+G", outfit: "Minus", rank: "H" };   // (the defaults; the page's own fixed one: the professions)
 export const hotkeyOf = (key) => (HOTKEY_ACTIONS[key] ? keys().label(HOTKEY_ACTIONS[key]) : HOTKEYS[key] || "");
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
 export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Interface_8"],   // (the auto-target key: the game's reticle)
@@ -52,6 +54,7 @@ export const ICON_ITEM = { inventory: 99, loot: 36 };   // (the Loot button: a L
 // [atlas w, atlas h]]
 const outfitBar = OUTFIT.sprites?.rects?.bar;
 export const ICON_URL = { overworld: [BIGMAP.button.atlas, BIGMAP.button.size],
+  rank: [RANK.atlas, RANK.button.slice(2), RANK.button.slice(0, 2), RANK.size],   // (the top bar's trophy: world/rank.data.js)
   ...(outfitBar ? { outfit: [OUTFIT.sprites.atlas, outfitBar.slice(2), outfitBar.slice(0, 2), OUTFIT.sprites.size] } : {}) };
 export function urlIcon(key) {
   const u = ICON_URL[key];

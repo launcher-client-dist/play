@@ -50,6 +50,14 @@ export class LoginApi {
     const r = await this.call("POST", "api/Character/Delete", { name, password });
     return r ? r.StatusCode : null;
   }
+  // the ranking (net/rankrecs.js builds the path): a plain GET, no token and no JSON header (the desktop sends none; a
+  // browser asks no CORS preflight for it). -> the body, or an error ("busy" for the 429 of asking too often)
+  async highscores(path, { timeoutMs = 15000 } = {}) {
+    const r = await fetch(this.base + path, { signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined, cache: "no-store" });
+    if (r.status === 429) throw new Error("busy");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
   characters() { return this.call("GET", "api/Character/GetAll"); }
   worlds() { return this.call("GET", "api/Character/GetWorlds"); }
 }
