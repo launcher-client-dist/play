@@ -14,6 +14,15 @@ export const SWALLOW_MS = 400;   // the click a walk ends on comes within this; 
 export const LONG_MS = 450;      // a finger held still this long on a creature: its look (and a monster's attack)
 export const TAP_MAX_MS = 500;   // a finger lifted within this, never moved: a (slow) tap; its click goes through (a phone's long press starts at ~500)
 
+// a new finger on the world: whose it is. walking: a walk runs now (a finger walking on the world, or the stick);
+// finger: a finger already holds the world (walking or not yet); turning: a turn finger is already down.
+//   "turn": the camera's sideways drag, the walk goes on; "pinch": two fingers together (the camera's pinch and twist, no
+//   walk); "walk": the first finger (a walk or a tap)
+export function fingerRole({ walking = false, finger = false, turning = false } = {}) {
+  if (walking && !turning) return "turn";
+  return finger ? "pinch" : "walk";
+}
+
 // a screen offset from the character (dx right, dy down, CSS px) -> a game direction (x east, z north) under a camera
 // facing `yawDeg` (0: north up the screen); null inside the dead zone
 export function screenDir(dx, dy, yawDeg, dead = 18) {
@@ -35,11 +44,14 @@ export class TouchWalk {
   // and its chase, as a held key does)
   // creatureAt(x, y): the id of a creature under the finger (a monster, a player, an NPC), or null; onLongPress(id, x, y):
   // the finger held still on it (app.js: its look, and a monster attacked)
-  constructor(canvas, view, { onStart = () => {}, now = () => performance.now(), creatureAt = null, onLongPress = () => {}, later = (f, ms) => setTimeout(f, ms) } = {}) {
-    Object.assign(this, { canvas, view, onStart, now, creatureAt, onLongPress, later });
+  // busy(): another walk runs (the stick held): a finger put on the world then is the turn's, not a walk
+  constructor(canvas, view, { onStart = () => {}, now = () => performance.now(), creatureAt = null, onLongPress = () => {}, later = (f, ms) => setTimeout(f, ms), busy = () => false } = {}) {
+    Object.assign(this, { canvas, view, onStart, now, creatureAt, onLongPress, later, busy });
     this.finger = null;     // {id, x, y, x0, y0, at}: the walking finger (or the one that may become it)
     this.walking = false;
     this.others = 0;        // other fingers down (the camera's)
+    this.turnId = null;     // the turn finger's id (a finger put down while a walk runs: ui/touchcam.js turns the camera by it)
+    this.turnMoved = false;
     this.swallowUntil = 0;  // the click a walk ends on is not a tap (until this time: a drag fires no click at all)
     const opts = { passive: false };
     canvas.addEventListener("pointerdown", (e) => this.down(e), opts);
@@ -55,7 +67,9 @@ export class TouchWalk {
 
   down(e) {
     if (e.pointerType !== "touch") return;
-    if (this.finger) { this.others++; this.stop(); return; }   // a second finger: the camera's gesture, no walk
+    const role = fingerRole({ walking: (!!this.finger && this.walking) || (!this.finger && this.busy()), finger: !!this.finger, turning: this.turnId != null });
+    if (role === "turn") { this.turnId = e.pointerId; this.turnMoved = false; this.turnAt = { x: e.clientX, y: e.clientY }; return; }   // (the walk goes on)
+    if (this.finger) { this.others++; this.stop(); return; }   // a second finger with no walk running: the camera's pinch, no walk
     this.finger = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: this.now() };
     try { this.canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }
     const on = this.creatureAt ? this.creatureAt(e.clientX, e.clientY) : null;
@@ -75,12 +89,18 @@ export class TouchWalk {
     return true;
   }
   move(e) {
+    if (e.pointerId === this.turnId) { if (!this.turnMoved && Math.hypot(e.clientX - this.turnAt.x, e.clientY - this.turnAt.y) > DRAG_PX) this.turnMoved = true; return; }
     const f = this.finger;
     if (!f || e.pointerId !== f.id) return;
     f.x = e.clientX; f.y = e.clientY;
     if (!this.walking && Math.hypot(f.x - f.x0, f.y - f.y0) > DRAG_PX) this.begin();
   }
   up(e) {
+    if (e.pointerId === this.turnId) {   // (a turn's end is no tap: its click, if any, is swallowed)
+      if (this.turnMoved) this.swallowUntil = this.now() + SWALLOW_MS;
+      this.turnId = null;
+      return;
+    }
     if (this.finger && e.pointerId === this.finger.id) {
       const f = this.finger, still = Math.hypot(f.x - f.x0, f.y - f.y0) <= DRAG_PX;
       // a walk's end swallows its click; a slow tap (a finger held past HOLD_MS but lifted soon, never moved) stays a
@@ -97,6 +117,8 @@ export class TouchWalk {
     this.onStart();
   }
   stop() { if (this.walking) this.swallowUntil = this.now() + SWALLOW_MS; this.walking = false; this.finger = null; }
+  // the finger with this id turns the camera now (ui/touchcam.js asks, after this one has seen the same press)
+  isTurn(id) { return id != null && id === this.turnId; }
 
   // each frame: the direction to walk, or null (no finger walking, or arrived)
   dir(me) {

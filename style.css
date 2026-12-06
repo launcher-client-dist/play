@@ -2054,6 +2054,20 @@ html.touch .stick.on { opacity: 1; }
   html.touch:has(.chat:not(.folded)) .stick { display: none; }   /* (the open chat stands there: a finger on the ground still walks) */
 }
 
+/* a touch device's camera buttons (ui/turnbuttons.js): two round buttons side by side at the right thumb, faint until
+   pressed; clear of the spell bar and the side column (upright: in the strip right of the chat, above the spell bar;
+   sideways: the bottom-right corner; a tablet: above the spell bar's row). The layout edit may move, scale or hide them. */
+.turn-buttons { display: none; }
+html.touch .turn-buttons { display: flex; gap: 10px; position: absolute; z-index: 3; right: 16px; bottom: calc(150px + var(--conds-h)); }
+html.touch .turn-buttons.pl-off { display: none; }
+.turn-btn { width: 46px; height: 46px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #f0e6d0;
+  border: 2px solid rgba(255, 255, 255, 0.55); background: radial-gradient(circle, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.45) 100%); opacity: 0.6;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; transition: opacity 0.15s; }
+.turn-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px #000); pointer-events: none; }
+.turn-btn.on { opacity: 1; background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, rgba(0, 0, 0, 0.45) 100%); }
+@media (max-width: 520px) { html.touch .turn-buttons { right: 8px; bottom: calc(132px + var(--conds-h)); gap: 6px; } }
+@media (max-height: 500px) and (orientation: landscape) { html.touch .turn-buttons { right: 12px; bottom: 12px; } }
+
 /* a phone in battle (ui/pageleave.js closeWarning): a discreet line that closing now leaves the character in the game;
    never over the bars or the stick (upright: over the stick, at the left; sideways: under the target's bar; a tablet:
    under the minimap) */

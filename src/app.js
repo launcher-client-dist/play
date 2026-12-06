@@ -50,6 +50,7 @@ import { firstTips } from "./ui/firsttips.js";
 import { Stick } from "./ui/stick.js";
 import { TouchWalk } from "./ui/touchwalk.js";
 import { TouchCam } from "./ui/touchcam.js";
+import { TurnButtons } from "./ui/turnbuttons.js";
 import { DeskCam } from "./ui/deskcam.js";
 import { BigMap } from "./ui/bigmap.js";
 import { openMap2 } from "./view/map2gl.js";
@@ -537,7 +538,8 @@ async function play(cfg, ch) {
       has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : true),
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
-      layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset() },
+      layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset(),
+        hideable: () => (turnButtons ? [{ id: "turn", word: layout.W.turn, hidden: () => layout.isHidden("turn"), setHidden: (off) => layout.setHidden("turn", off) }] : []) },
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
     window.__og.menuIcons = menuIcons(root, ui, L);
@@ -592,11 +594,15 @@ async function play(cfg, ch) {
     onLongPress: (id, x, y) => {   // a long press only looks (players, NPCs and monsters alike); a tap on a monster attacks
       tips?.lookCard(id, x, y);
       navigator.vibrate?.(15);
-    } }) : null;
+    },
+    busy: () => !!stick?.walking }) : null;   // (the stick walking: a finger on the world turns the camera)
   // a phone's on-screen stick (ui/stick.js): a second way to walk, beside the finger held on the ground; it starts a walk as
   // the finger does (the route, the chase and the hint end)
   const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart() }) : null;
   window.__og.stick = stick;
+  // a touch device's camera buttons (ui/turnbuttons.js): the desktop's Spin Camera Left / Right steps, tapped or held, beside
+  // any walk; the screen layout moves them and may hide them (ui/panellayout.js)
+  const turnButtons = window.__og.turnButtons = TOUCH ? new TurnButtons(root, { lang: L, press: (k, on) => (on ? deskCam.keyDown(k) : deskCam.keyUp(k)) }) : null;
   // (a phone in battle: a discreet line that closing now leaves the character in the game: ui/pageleave.js)
   const closeWarn = TOUCH ? closeWarning(root, L) : null;
   // the depot (ui/depotuse.js): a click or a tap on a depot chest walks to its spot and opens it; the Depot button
@@ -625,9 +631,11 @@ async function play(cfg, ch) {
     busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return id != null && s.world.creatures.get(id)?.health !== 0; },
     say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
   // two fingers: pinch zooms, a twist turns the camera (snapped to the keys' 45-degree steps when they lift)
-  window.__og.touchCam = TOUCH ? new TouchCam(view.canvas, view, { onTwoTap: (x, y) => point(x, y) }) : null;
+  // and while a walk runs, a second finger dragged sideways turns it (ui/touchwalk.js says which finger), the walk going on
+  window.__og.touchCam = TOUCH ? new TouchCam(view.canvas, view, { onTwoTap: (x, y) => point(x, y),
+    isTurn: (id) => touchWalk.isTurn(id), invert: () => options.get("invertScroll") }) : null;
   window.__og.onPlayerMenu = onPlayerMenu; window.__og.hasPlayerMenu = hasPlayerMenu;   // (test hooks: a menu registered from the tests)
-  addEventListener("blur", () => { held.clear(); spun.clear(); deskCam.clearKeys(); setSlow(false); });
+  addEventListener("blur", () => { held.clear(); spun.clear(); turnButtons?.release(); deskCam.clearKeys(); setSlow(false); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) { held.clear(); follower.stop("hidden"); } });
   view.canvas.addEventListener("wheel", (ev) => {
     ev.preventDefault();

@@ -56,6 +56,8 @@ export class Stick {
     this.el.classList.remove("on");
     this.knob.style.transform = "";
   }
+  // a walk by the stick runs (held, and pushed past the dead zone once): a finger on the world then turns the camera
+  get walking() { return !!this.held?.started; }
   // each frame: the direction to walk (x east, z north), or null (untouched, or the knob near the centre)
   dir() {
     const h = this.held;

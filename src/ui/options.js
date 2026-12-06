@@ -132,8 +132,20 @@ export class OptionsWindow {
       const edit = mk("button", "og-btn opt-layout-edit", w.edit); edit.type = "button";
       edit.onclick = () => { this.show(false); L.edit(true); };
       const reset = mk("button", "og-btn opt-layout-reset", w.reset); reset.type = "button";
-      reset.onclick = () => { L.reset(); };
+      const shows = [];   // (the hide switches below: a reset shows every piece again)
+      reset.onclick = () => { L.reset(); for (const [inp, h] of shows) inp.checked = !h.hidden(); };
       p.append(edit, reset, mk("div", "opt-info og-outline", w.hint));
+      // (a switch per piece that may be hidden: the camera's turn buttons on a touch device)
+      for (const h of L.hideable?.() || []) {
+        const lab = mk("label", `opt-row opt-toggle opt-row-show-${h.id}`);
+        const inp = mk("input", "og-check-input");
+        inp.type = "checkbox";
+        inp.checked = !h.hidden();
+        inp.onchange = () => h.setHidden(!inp.checked);
+        shows.push([inp, h]);
+        lab.append(mk("span", "opt-label og-outline", h.word), inp, mk("span", "og-check-box"));
+        p.append(lab);
+      }
       parts.push(p);
     } else if (this.pane === "muted") {
       const p = mk("div", "opt-pane opt-muted");

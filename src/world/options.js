@@ -145,7 +145,7 @@ export const ROWS = {
     { id: "spellAim", text: "UIDisableSpellAim", skip: "the page's spells aimed at a cell cast at once (no aiming of those yet); a line spell has no assist" },
   ],
   other: [
-    toggle("invertScroll", "UIInvertCamera", "invertScroll", { needs: "mouse" }),
+    toggle("invertScroll", "UIInvertCamera", "invertScroll"),   // (the mouse's right-drag, and a touch screen's turn finger: ui/touchcam.js)
     { id: "textDark", text: "UITextDark", skip: "the floating texts are the view's" },
     { id: "camera", kind: "bar", text: "OptionsCameraScroll", min: RANGES.cameraSensitivity.min, max: RANGES.cameraSensitivity.max, step: 1, needs: "mouse",
       read: (o) => o.get("cameraSensitivity"), write: (o, v) => o.set("cameraSensitivity", v),

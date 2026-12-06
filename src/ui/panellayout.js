@@ -10,8 +10,9 @@ import { clampRect, keyFor, orientationOf } from "./movable.js";
 export const SCALE_MIN = 0.6, SCALE_MAX = 1.8;
 const MIN = { w: 150, h: 90 };
 
-// what can be edited: id -> selector, mode, minimum size (the page's panels; the modals, the options window, the buttons'
-// columns, the stick and the bars are not in it: they are small, or must stay where they can be reached)
+// what can be edited: id -> selector, mode, minimum size (the page's panels, and the camera's turn buttons; the modals, the
+// options window, the buttons' columns, the stick and the bars are not in it: they are small, or must stay where they can be
+// reached)
 export const PANELS = [
   { id: "chat", sel: ".chat", mode: "box", min: { w: 200, h: 110 } },
   { id: "battle", sel: ".battle-panel", mode: "box", min: { w: 150, h: 80 } },
@@ -26,7 +27,12 @@ export const PANELS = [
   { id: "equipment", sel: ".inv-panel", mode: "scale" },
   { id: "minimap", sel: ".hud-mapbox", mode: "scale" },
   { id: "hotbar", sel: ".hotbar", mode: "scale" },
+  { id: "turn", sel: ".turn-buttons", mode: "scale" },
 ];
+// what can be hidden (the options' screen layout pane: a switch each; kept on the device for both orientations, back on a
+// "reset layout"): id -> selector
+export const HIDEABLE = { turn: ".turn-buttons" };
+export const hideKey = (id) => `hide:${id}`;
 
 export const panelKey = (id, orientation) => keyFor(`panel:${id}`, orientation);
 
@@ -43,9 +49,9 @@ export function validShape(shape, mode, view, min = MIN) {
 }
 
 const T = {
-  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho." },
-  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it." },
-  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño." },
+  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera" },
+  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons" },
+  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara" },
 };
 
 export class PanelLayout {
@@ -82,6 +88,7 @@ export class PanelLayout {
   visible(el) { return !el.hidden && !el.closest("[hidden]") && el.getBoundingClientRect().width > 0; }
   // every panel's kept shape put on (once per orientation), each frame the layout may have changed under it
   tick(force = false) {
+    this.showHidden();
     if (!this.on()) { if (this.applied.size) this.clearInline(); this.setEditing(false); return; }
     const o = this.orientation(), view = this.bounds();
     for (const e of this.entries()) {
@@ -121,6 +128,16 @@ export class PanelLayout {
     if (el.dataset.plEdited !== "1") return;
     for (const k of ["position", "left", "top", "right", "bottom", "margin", "maxHeight", "maxWidth", "width", "height", "transform", "transformOrigin", "overflowY"]) el.style[k] = "";
     delete el.dataset.plEdited; delete el.dataset.plW;
+  }
+  // a hideable piece: hidden (by the switch) or shown; only while the phone layout applies
+  isHidden(id) { return !!this.store.get(hideKey(id)); }
+  setHidden(id, off) {
+    if (off) this.store.set(hideKey(id), true); else this.store.clear(hideKey(id));
+    this.showHidden();
+  }
+  showHidden() {
+    const on = this.on();
+    for (const [id, sel] of Object.entries(HIDEABLE)) this.root.querySelector(sel)?.classList.toggle("pl-off", on && this.isHidden(id));
   }
   clearInline() { for (const el of this.applied.keys()) this.unput(el); this.applied.clear(); }
   // where a panel is now, in the root's pixels (what it shows on the screen)
@@ -200,6 +217,7 @@ export class PanelLayout {
     this.store.clear();
     this.clearInline();
     this.movable?.reset();
+    this.showHidden();
     this.onEdit(this.editing, true);
     this.tick(true);
   }
