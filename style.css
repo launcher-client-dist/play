@@ -1031,7 +1031,8 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-vdiv { width: 2px; height: 30px; align-self: center; margin: 0 14px; background: var(--mk-ink); box-shadow: 2px 0 0 #5c5c5c; }
 .mk-inboxbtn { align-self: center; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px; white-space: nowrap; }
 .mk-inboxbtn:hover { filter: brightness(1.25); }
-.mk-status { height: 36px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--mk-dim); white-space: nowrap; overflow: hidden; }
+.mk-status { height: 36px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--mk-dim); white-space: nowrap; overflow: hidden;
+  position: relative; z-index: 12; }   /* (above a confirm's dim and Loading...: the answer to a confirm's press, a refusal most of all, stays readable) */
 .mk-status.bad { color: var(--mk-orange); }
 .mk-status.ok { color: var(--mk-good); }
 .mk-nav + .mk-list, .mk-list + .mk-detail, .mk-left + .mk-right { box-shadow: inset 2px 0 0 var(--mk-ink), inset 4px 0 0 var(--mk-split); }
@@ -1386,7 +1387,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-compact .mk-table { overflow-x: auto; }
 .mk-compact .mk-tr { min-width: 560px; }
 /* the confirm: over the whole screen, its buttons pinned at the bottom */
-.mk-compact .mk-veil { top: 44px; align-items: stretch; justify-content: stretch; }   /* (under the title bar, whose X always closes) */
+.mk-compact .mk-veil { top: 44px; bottom: 34px; align-items: stretch; justify-content: stretch; }   /* (under the title bar, whose X always closes, and above the status line, which shows a confirm's answer) */
 .mk-compact .mk-dlg { width: 100%; height: 100%; overflow-y: auto; padding: 8px 10px 0; gap: 10px; animation: mkFade 160ms ease-out; }
 .mk-compact .mk-dlg > * { flex: none; }
 .mk-compact .mk-btns { margin-top: auto; padding: 8px 0; }
