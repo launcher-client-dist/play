@@ -73,7 +73,8 @@ export class PixelFont {
   // the text as a canvas: colour, outline colour (default: the colour darkened, as a name plate), scale.
   // marks: [{ from, to, color, underline }] (UTF-16 offsets into s): those letters in their own colour (a chat link), with
   // a line under them; the canvas then carries .marks = [{ x0, x1 }] (canvas px), where each mark is drawn
-  text(s, { font = "ApogeaLong", scale = 2, color = [255, 255, 255], outline = null, corners = true, marks = null } = {}) {
+  // trim: the canvas cut to the letters and their outline (a number set by its own edges into a slot's corner)
+  text(s, { font = "ApogeaLong", scale = 2, color = [255, 255, 255], outline = null, corners = true, marks = null, trim = false } = {}) {
     const norm = marks?.length ? normalizedAt(s) : null;
     s = normalize(s);
     // a character no font has (Chinese, emoji...): the whole line in the system font, the same size and outline
@@ -107,6 +108,15 @@ export class PixelFont {
       if (m[i]) rgb = colOf[x] || color;
       else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) rgb = colOf[x] && !outline ? dark(colOf[x]) : oc;
       if (rgb) { d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255; }
+    }
+    if (trim) {
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 >= x0) {
+        const t = canvasOf(x1 - x0 + 1, y1 - y0 + 1);
+        t.getContext("2d").putImageData(img, -x0, -y0);
+        return t;
+      }
     }
     g.putImageData(img, 0, 0);
     c.capTop = pad + 2 * scale;   // (where the cap line sits in the canvas: for aligning rows)

@@ -32,6 +32,11 @@ import { TAP_WORDS, tapMoves, tapOnItem, tapOnPlace, asksCount } from "./tapmove
 import { wordsFor } from "./words.js";
 
 const PX = 2;          // a sprite pixel on the screen
+// A stack's count in its slot, as the desktop draws it: the window title's letters at the interface's own scale (a
+// letter's pixel is a sprite pixel: digits 7 sprite pixels tall), white with a dark outline; their right edge on the
+// slot's inner right edge, their foot one sprite pixel above its inner bottom. The item's box is the 16 sprite pixels in
+// the middle of the slot's 20, so that is 2 sprite pixels right of the box and 1 under it (plus the outline's pixel).
+export const COUNT = { font: "ApogeaLong", scale: PX, right: -(2 * PX + 1), bottom: -(PX + 1) };
 const CELL = 40;       // a slot's size in CSS pixels
 const SLOT_LABEL = { necklace: ["Colar", "Necklace", "Collar"], head: ["Cabeça", "Head", "Cabeza"], backpack: ["Mochila", "Backpack", "Mochila"],
   left: ["Mão esq.", "Left hand", "Mano izq."], body: ["Corpo", "Body", "Cuerpo"], right: ["Mão dir.", "Right hand", "Mano der."], ring: ["Anel", "Ring", "Anillo"],
@@ -498,7 +503,8 @@ export class Inventory {
     if (it.count > 1) {
       const n = document.createElement("span");
       n.className = "inv-count";
-      n.append(this.ui.font.text(String(it.count), { font: "ApogeaLong", scale: 1, color: [255, 255, 255] }));
+      n.style.right = `${COUNT.right}px`; n.style.bottom = `${COUNT.bottom}px`;
+      n.append(this.ui.font.text(String(it.count), { font: COUNT.font, scale: COUNT.scale, color: [255, 255, 255], trim: true }));
       el.append(n);
     }
     return el;
