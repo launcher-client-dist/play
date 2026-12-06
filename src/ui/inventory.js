@@ -21,7 +21,7 @@ import { RARITY_FRAME } from "../world/market.js";
 import { revealScroll } from "./reveal.js";
 import { hasLootAll } from "../world/loot.js";
 import { fireDrop } from "../world/craft.js";
-import { toSide } from "./sidecol.js";
+import { toSide, SidePlaces, columnAt, zoneWidth, loadSides, saveSides } from "./sidecol.js";
 import { isIconized } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { OPEN_REACH } from "../world/itemopts.js";
@@ -176,6 +176,14 @@ export class Inventory {
     this.leftWins.className = "inv-windows-left";
     this.leftWins.hidden = true;
     root.append(this.leftWins);
+    // a desktop: the Inventory and the container windows are moved between the two columns by their title bars, as the
+    // desktop's (ui/sidecol.js); the strip that lights up under the pointer
+    this.places = new SidePlaces(loadSides());
+    this.winDrag = null;   // {key, pid, x0, y0, dx, dy, w, moved}
+    this.dropStrip = document.createElement("div");
+    this.dropStrip.className = "side-drop";
+    this.dropStrip.hidden = true;
+    root.append(this.dropStrip);
     // the depot's panel: the depot and the inbox windows (world/depot.js), beside the inventory
     this.depotPanel = document.createElement("div");
     this.depotPanel.className = "depot-panel og-panel";
@@ -212,7 +220,7 @@ export class Inventory {
     view.canvas.addEventListener("click", (ev) => { if (this.justDragged) { ev.stopImmediatePropagation(); this.justDragged = false; } }, true);
     addEventListener("pointermove", (ev) => this.move(ev));
     addEventListener("pointerup", (ev) => this.up(ev));
-    addEventListener("pointercancel", (ev) => { if (this.drag && (this.drag.pid == null || ev.pointerId === this.drag.pid)) this.cancelDrag(); });
+    addEventListener("pointercancel", (ev) => { if (this.drag && (this.drag.pid == null || ev.pointerId === this.drag.pid)) this.cancelDrag(); if (this.winDrag && ev.pointerId === this.winDrag.pid) this.winEnd(null); });
     // while an item is held: a tap on a place with no item (an empty slot or cell, a window, the bag button) puts it there,
     // a tap off the windows lets go (taps on items go through `tapItem`)
     addEventListener("pointerdown", (ev) => this.heldDown(ev), true);
@@ -418,6 +426,8 @@ export class Inventory {
     if (floatLayout()) {
       // a phone: each container a window of its own in the float layer (placed once, then where the finger left it)
       this.wins.replaceChildren(); this.leftWins.replaceChildren(); this.leftWins.hidden = true;
+      if (this.equip.parentElement !== this.panel) this.panel.insertBefore(this.equip, this.wins);   // (a phone: the Inventory in its own panel)
+      this.equip.style.order = "";
       this.float.replaceChildren(...els);
       const bagId = w.inventory.get(SLOT_BACKPACK)?.itemId;
       for (const e of els) {
@@ -430,9 +440,14 @@ export class Inventory {
       this.seenWins = new Set(els.map((e) => e.dataset.window));
     } else {
       this.float.replaceChildren();
+      // each window's place in its column: the order opened, a moved one at the end of the column it was let go over
+      for (const e of els) { this.places.see(+e.dataset.window); e.style.order = String(this.places.orderOf(+e.dataset.window)); }
+      this.places.keep(new Set(els.map((e) => +e.dataset.window)));
+      this.equip.style.order = String(this.places.orderOf("equipment", 1));
       this.wins.replaceChildren(...els);
       this.placeColumns(els);
       this.revealOpened(els);
+      if (this.winDrag?.moved) this.winFollow();   // (a window drawn again while it is carried stays under the pointer)
     }
     for (const g of [...this.wins.querySelectorAll(".inv-grid"), ...this.float.querySelectorAll(".inv-grid")]) g.dispatchEvent(new Event("og-restore"));   // (a window drawn again keeps its scroll)
     // the depot first, then the inbox (the server's order of the two windows varies)
@@ -458,22 +473,78 @@ export class Inventory {
     this.hint.hidden = !this.held;
   }
   // a desktop: the containers in the side column while each fits whole above its end; the first that does not, and every
-  // one after it, in the left column (the desktop's second column); a phone keeps them all in its panel
+  // one after it, in the left column (the desktop's second column); a phone keeps them all in its panel. A window the
+  // player moved (ui/sidecol.js) stays in the column it was let go over: the left column holds those first, then the
+  // ones with no room (each by its own order); the Inventory window too
   placeColumns(els) {
     const left = this.leftWins;
     if (!left || typeof getComputedStyle !== "function") return;
     const col = this.panel.parentElement;
     const desk = !this.panel.hidden && getComputedStyle(this.panel).display === "contents" && col;
     const over = [];
+    const equipLeft = !!desk && this.places.sideOf("equipment") === "left";
+    if (equipLeft) { if (this.equip.parentElement !== left) left.append(this.equip); }
+    else if (this.equip.parentElement !== this.panel) this.panel.insertBefore(this.equip, this.wins);
     if (desk && els.length) {
+      const side = (e) => this.places.sideOf(+e.dataset.window);
+      for (const e of els) if (side(e) === "left") { over.push(e); left.append(e); }   // (out of the side column before its room is measured)
       col.scrollTop = 0;
       const cr = col.getBoundingClientRect(), max = parseFloat(getComputedStyle(col).maxHeight);
       const end = cr.top + (Number.isFinite(max) ? max : innerHeight - cr.top);
-      for (const e of els) if (over.length || e.getBoundingClientRect().bottom > end + 0.5) over.push(e);
+      let full = false;
+      for (const e of els) {
+        if (side(e)) continue;   // (a moved window keeps its column: a full one scrolls)
+        if (full || e.getBoundingClientRect().bottom > end + 0.5) { full = true; over.push(e); }
+      }
     }
-    left.replaceChildren(...over);
-    left.hidden = !over.length;
+    left.replaceChildren(...(equipLeft ? [this.equip] : []), ...over);
+    left.hidden = !left.childElementCount;
     for (const g of left.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
+  }
+  // ---- a side window moved by its title bar (a desktop's columns; a phone's windows float: ui/movable.js)
+  winEl(key) { return key === "equipment" ? this.equip : this.root.querySelector(`.inv-window[data-window="${key}"]`); }
+  columnsOn() { return !floatLayout() && !this.panel.hidden && typeof getComputedStyle === "function" && getComputedStyle(this.panel).display === "contents"; }
+  winDown(ev) {
+    if (ev.button !== 0 || ev.pointerType === "touch" || !this.columnsOn()) return;
+    const t = ev.target instanceof Element ? ev.target : null;
+    const head = t?.closest(".inv-head, .inv-titlebar");
+    if (!head || t.closest("button, input") || head.closest(".depot-panel")) return;
+    const box = head.closest(".inv-window, .equip-win");
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    this.winDrag = { key: box.classList.contains("equip-win") ? "equipment" : +box.dataset.window, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY,
+      dx: ev.clientX - r.left, dy: ev.clientY - r.top, w: r.width, x: ev.clientX, y: ev.clientY, moved: false };
+    ev.preventDefault();
+  }
+  winMove(ev) {
+    const d = this.winDrag;
+    if (ev.pointerId !== d.pid) return;
+    if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return;
+    d.moved = true; d.x = ev.clientX; d.y = ev.clientY;
+    this.winFollow();
+  }
+  // the carried window under the pointer (out of its column, whose other windows close up), the column's strip lit
+  winFollow() {
+    const d = this.winDrag, el = d && this.winEl(d.key);
+    if (!el) return;
+    el.classList.add("side-carried");
+    Object.assign(el.style, { position: "fixed", left: `${d.x - d.dx}px`, top: `${d.y - d.dy}px`, width: `${d.w}px`, zIndex: "40", pointerEvents: "none" });
+    const rr = this.root.getBoundingClientRect(), side = columnAt(d.x - rr.left, rr.width, zoneWidth(PX));
+    this.dropStrip.hidden = !side;
+    if (side) this.dropStrip.dataset.side = side;
+  }
+  // let go: over a column, its end; anywhere else (side null), back where it was
+  winEnd(ev) {
+    const d = this.winDrag;
+    this.winDrag = null;
+    this.dropStrip.hidden = true;
+    if (!d) return;
+    const el = this.winEl(d.key);
+    if (el) { el.classList.remove("side-carried"); for (const k of ["position", "left", "top", "width", "zIndex", "pointerEvents"]) el.style[k] = ""; }
+    if (!d.moved || !ev) return;
+    const rr = this.root.getBoundingClientRect();
+    if (this.places.drop(d.key, columnAt(ev.clientX - rr.left, rr.width, zoneWidth(PX)))) saveSides(this.places);
+    this.dirty = true;
   }
   // the ground's items for the scene (every frame)
   groundList(me) {
@@ -513,7 +584,8 @@ export class Inventory {
   // ---- dragging
   down(ev) {
     const el = ev.target.closest(".inv-item");
-    if (!el || ev.button !== 0) return;
+    if (!el) { this.winDown(ev); return; }
+    if (ev.button !== 0) return;
     ev.preventDefault();
     const touch = ev.pointerType === "touch";
     this.drag = { from: el._at, item: el._item, x0: ev.clientX, y0: ev.clientY, moved: false, mods: { ctrl: ev.ctrlKey, shift: ev.shiftKey, alt: ev.altKey },
@@ -680,6 +752,7 @@ export class Inventory {
     }
   }
   move(ev) {
+    if (this.winDrag) { this.winMove(ev); return; }
     const d = this.drag;
     if (!d || (d.pid != null && ev.pointerId !== d.pid)) return;   // (only the pointer that started it: a second finger is the camera's)
     if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return;
@@ -697,6 +770,7 @@ export class Inventory {
     d.ghost.style.top = `${ev.clientY - r.top - 16}px`;
   }
   up(ev) {
+    if (this.winDrag) { if (ev.pointerId === this.winDrag.pid) this.winEnd(ev); return; }
     const d = this.drag;
     if (d && d.pid != null && ev.pointerId !== d.pid) return;
     this.drag = null;

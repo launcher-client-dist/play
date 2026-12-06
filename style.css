@@ -930,8 +930,10 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   .side-col > .hud-mapbox .hud-map-title { justify-self: stretch; }
   .side-col > .inv-panel:not([hidden]) { display: contents; }
   .side-col .equip-win { flex: none; width: 100%; }
-  .side-col .inv-windows { flex: none; width: 100%; }
-  .side-col .inv-window { width: 100%; }
+  /* every container a window of the column itself (its place among them: ui/sidecol.js, the order opened or where the
+     player let it go) */
+  .side-col .inv-windows { display: contents; }
+  .side-col .inv-window { flex: none; width: 100%; }
   /* the windows beside the column: left of it */
   .depot-panel { right: calc(101 * var(--px) + 22px); }
   .battle-options, .inv-open .battle-options, .inv-open.depot-open .battle-options { right: calc(101 * var(--px) + 22px); top: 8px; }
@@ -949,7 +951,18 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   .inv-windows-left .og-min::before { content: "–"; }
   .inv-windows-left .og-x::before { content: "×"; }
   .inv-windows-left .inv-folded .inv-minwin::before { content: "+"; }
+  .inv-windows-left .equip-win { width: 100%; }
+  /* a side window moved by its title bar, as on the desktop (ui/sidecol.js): the bar is the handle; the carried window
+     floats over the world; the column under the pointer lights up, from the top of the screen to its foot */
+  .side-col .inv-head, .side-col .inv-titlebar, .inv-windows-left .inv-head, .inv-windows-left .inv-titlebar { cursor: grab; }
+  .side-col .inv-head button, .side-col .inv-titlebar button, .inv-windows-left .inv-head button, .inv-windows-left .inv-titlebar button { cursor: pointer; }
+  .side-carried { opacity: 0.92; cursor: grabbing; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+  .side-drop:not([hidden]) { position: absolute; top: 0; bottom: 0; width: calc(101 * var(--px) + 20px); z-index: 5; pointer-events: none; background: rgba(150, 150, 150, 0.22); }
+  .side-drop[data-side="left"] { left: 0; }
+  .side-drop[data-side="right"] { right: 0; }
 }
+.side-drop { display: none; }
+@media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) { .side-drop:not([hidden]) { display: block; } }
 /* a tablet (touch, or a window 521 to 1000 px wide): the top bar may take two rows and the open chat stands higher (96 px up),
    so the left column starts under both rows and ends above the chat; a touch screen's spell bar sits at the bottom right,
    under the side column, which then ends above it */
