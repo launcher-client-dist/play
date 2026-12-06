@@ -197,7 +197,6 @@ export class Inventory {
     for (const el of [this.panel, this.leftWins, this.depotPanel, this.float]) {
       el.addEventListener("pointerdown", (ev) => this.down(ev));
       el.addEventListener("contextmenu", (ev) => this.rightClick(ev));
-      el.addEventListener("click", (ev) => this.clickItem(ev));
     }
     // digits typed while dragging a stack: the amount moved (the desktop's "type the amount on your keyboard")
     addEventListener("keydown", (ev) => this.typeAmount(ev), true);
@@ -523,22 +522,25 @@ export class Inventory {
     this.drag = null;
     if (d) { clearTimeout(d.hold); d.ghost?.remove(); }
   }
-  // a mouse's click on an item (no drag), in the desktop's order: Shift first (a container's item only: into an open
-  // trade's offer, else the quick move), then Alt (a container's item: Move Up, ui/itemmenu.js), then Ctrl (the item's
-  // options), else the desktop's line about Ctrl (a finger's tap is handled at its lift, `up`: the browser may send no
-  // click after it)
-  clickItem(ev) {
-    const el = ev.target.closest(".inv-item");
-    const up = this.lastUp;
-    this.lastUp = null;
-    if (!el || !up || up.item !== el._item) return;
-    const at = el._at, inWin = at.kind === "window";
-    if (up.shift) {
-      if (inWin && this.trade?.open) this.trade.add(at, el._item);   // (a trade open: into the offer)
-      else if (inWin) this.quickMove(at, el._item);
-    } else if (up.alt) this.menu?.moveUp(at, el._item);
-    else if (up.ctrl && this.loot) this.loot.showOpts(el._item, at, el);   // (the desktop's Ctrl + click: the item's options)
-    else if (!up.ctrl) this.menu?.plainClick();
+  // a mouse's click on an item (pressed and let go without a drag), in the desktop's order: Shift first (a container's
+  // item only: into an open trade's offer, else the quick move), then Alt (a container's item: Move Up, ui/itemmenu.js),
+  // then Ctrl (the item's options), else the desktop's line about Ctrl. It is taken at the button's release (`up`), with
+  // the keys held then, as the desktop reads them: not from the browser's click, which never comes when the windows were
+  // drawn again between the press and the release (the stats change every few seconds: a regeneration tick, a fight), so
+  // such a click did nothing and had to be made again. (A finger's tap is handled at its lift too.)
+  clickItem(item, at, keys) {
+    const inWin = at.kind === "window";
+    if (keys.shift) {
+      if (inWin && this.trade?.open) this.trade.add(at, item);   // (a trade open: into the offer)
+      else if (inWin) this.quickMove(at, item);
+    } else if (keys.alt) this.menu?.moveUp(at, item);
+    else if (keys.ctrl && this.loot) this.loot.showOpts(item, at, this.itemElOf(item, at));   // (the desktop's Ctrl + click: the item's options)
+    else if (!keys.ctrl) this.menu?.plainClick();
+  }
+  // the element drawing an item now (the windows may have been drawn again since it was pressed)
+  itemElOf(item, at) {
+    for (const e of this.root.querySelectorAll(`.inv-item[data-item="${item.itemId}"]`)) if (e._at?.kind === at.kind) return e;
+    return null;
   }
   // what a tap does (one function: Client's rule, 2026-11-28): with a trade open, the item into our offer (a trade wins
   // over the depot: it is the window being used); with the depot open, the quick move; otherwise the item's sheet; two
@@ -697,7 +699,7 @@ export class Inventory {
       if (d.ground) { this.groundClick(d, ev); return; }
       // a finger's tap: here, at the lift (after a swipe on a list the browser can drop the click that would follow it)
       if (d.touch) { this.tapItem(d.from, d.item); return; }
-      this.lastUp = { item: d.item, touch: false, shift: d.mods.shift, ctrl: d.mods.ctrl, alt: d.mods.alt };
+      this.clickItem(d.item, d.from, { shift: ev.shiftKey, ctrl: ev.ctrlKey, alt: ev.altKey });
       return;
     }
     d.ghost.remove();

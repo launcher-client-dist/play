@@ -2,12 +2,15 @@
 //   - an item (the equipment, a bag or the depot's window, a trade's offer, a shop's row, an item lying on the ground):
 //     its name at once from the page's table, then its stats, rarity, weight and the rest when the server's look answer
 //     comes (asked for once the mouse has stayed on it a moment; a shop's row has no item behind it: the table only)
-//   - a creature or a player: its name; holding Alt the look is asked for and its answer shown ("You see ... (Level: 12).
-//     She is a Mage."), as the desktop does with Alt and the mouse over it
+//   - a creature or a player: its name; holding Alt (the left or the right one) the look is asked for at once and its
+//     answer drawn over the creature's head, above its name plate ("You see ... (Level: 12). She is a Mage."), as the
+//     desktop does with Alt and the mouse over it; the line stays while the mouse stays on that creature (Alt let go too)
+//     and goes when the mouse leaves it or the page loses the focus. The Options' "Hold shift to show tooltip" leaves it
+//     alone (it is no tooltip on the desktop either).
 // A touch screen has no hover: an item's sheet (ui/itemsheet.js) shows the same lines, and a finger held on a player,
 // an NPC or a monster shows its look in a card by the finger (app.js; a monster is attacked too, as before).
 // Everything is written with textContent.
-import { itemTipLines, creatureLookLines, tipPlace, LookCache, LOOK_DWELL_MS } from "../world/look.js";
+import { itemTipLines, creatureLookLines, lookLineText, isAltKey, tipPlace, LookCache, LOOK_DWELL_MS } from "../world/look.js";
 import { lookItemRequest, lookCreatureRequest } from "../net/lookrecs.js";
 import { slotPos, windowPos, SLOT_X } from "../net/itemrecs.js";
 import { settings } from "../world/options.js";
@@ -53,7 +56,8 @@ export class Tooltips {
       // (after the windows' redraw, a frame later)
       if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EntityDisappear"].includes(rec.type)) setTimeout(() => this.recheck(), 50);
     });
-    this.looks.on(() => this.redraw());
+    this.looks.on(() => { this.redraw(); this.drawLook(); });
+    this.lookId = null;   // the creature whose look line is shown over its head (Alt with the mouse on it)
     this.box = document.createElement("div");
     this.box.className = "og-tip";
     this.box.hidden = true;
@@ -76,11 +80,11 @@ export class Tooltips {
     // the world: a creature or a ground item under the mouse (one pick a frame)
     const c = view.canvas;
     c.addEventListener("mousemove", (ev) => { this.mouse = { x: ev.clientX, y: ev.clientY, buttons: ev.buttons }; this.alt = ev.altKey; this.schedule(); });
-    c.addEventListener("mouseleave", () => { this.mouse = null; if (this.cur && !this.cur.el) this.hide(); });
-    // Alt: held, the look; the browser's own use of the key (its menu) is kept away
-    addEventListener("keydown", (ev) => { if (ev.key === "Alt") { ev.preventDefault(); if (!this.alt) { this.alt = true; this.refreshWorld(); } } });
-    addEventListener("keyup", (ev) => { if (ev.key === "Alt") { ev.preventDefault(); this.alt = false; this.refreshWorld(); } });
-    addEventListener("blur", () => { this.alt = false; this.shift = false; this.hide(); });
+    c.addEventListener("mouseleave", () => { this.mouse = null; this.setLook(null); if (this.cur && !this.cur.el) this.hide(); });
+    // Alt: held, the look; the browser's own use of the key (its menu, which a lone Alt opens on Windows) is kept away
+    addEventListener("keydown", (ev) => { if (isAltKey(ev)) { ev.preventDefault(); if (!this.alt) { this.alt = true; this.refreshWorld(); } } });
+    addEventListener("keyup", (ev) => { if (isAltKey(ev)) { ev.preventDefault(); this.alt = false; this.refreshWorld(); } });
+    addEventListener("blur", () => { this.alt = false; this.shift = false; this.setLook(null); this.hide(); });
     // Shift held: the boxes when the Options keep them for Shift
     const shift = (ev) => { if (ev.key === "Shift" && this.shift !== (ev.type === "keydown")) { this.shift = ev.type === "keydown"; this.redraw(); } };
     addEventListener("keydown", shift); addEventListener("keyup", shift);
@@ -106,12 +110,15 @@ export class Tooltips {
   }
   refreshWorld() {
     const m = this.mouse;
-    if (this.cur?.el) return;   // (a window's item is under the mouse)
-    if (!m || m.buttons) { if (this.cur) this.hide(); return; }   // (a drag: the camera's or an item's)
+    if (this.cur?.el) { this.setLook(null); return; }   // (a window's item is under the mouse)
+    if (!m || m.buttons) { this.setLook(null); if (this.cur) this.hide(); return; }   // (a drag: the camera's or an item's)
     const w = this.s.world;
-    // Alt: oneself too ("You see yourself"); without it the character is passed over
-    const id = this.view.pickEntity(m.x, m.y, this.alt ? null : w.meId, 6);
+    // Alt: oneself too ("You see yourself"); without it the character is passed over (but one whose look is up keeps it)
+    const id = this.view.pickEntity(m.x, m.y, this.alt || this.lookId === w.meId ? null : w.meId, 6);
     const cr = id != null ? (id === w.meId ? { id, name: w.me?.name } : w.creatures.get(id)) : null;
+    // the look over the head: Alt on a creature asks for it at once (the desktop sends it as the mouse comes onto one with
+    // Alt held); it stays while the mouse stays on that creature, and goes with the mouse
+    if (cr && this.alt) { this.setLook(id); this.looks.ask("creature", id, lookCreatureRequest(id)); } else if (!cr || id !== this.lookId) this.setLook(null);
     if (cr) { this.point({ key: `c:${id}:${this.alt ? 1 : 0}`, kind: "creature", id, name: cr.name, x: m.x, y: m.y }); return; }
     const iid = this.view.pickItem?.(m.x, m.y);
     const it = iid != null ? w.items.get(iid) : null;
@@ -125,8 +132,18 @@ export class Tooltips {
     this.cur = t;
     clearTimeout(this.timer);
     this.redraw();
-    const asks = t.kind === "item" ? t.item.itemId != null : this.alt;
-    if (asks) this.timer = setTimeout(() => { if (this.cur === t) this.ask(t); }, LOOK_DWELL_MS);
+    if (t.kind === "item" && t.item.itemId != null) this.timer = setTimeout(() => { if (this.cur === t) this.ask(t); }, LOOK_DWELL_MS);
+  }
+  // the creature whose look is drawn over its head (null: none), and the line as its look answer has it now
+  setLook(id) {
+    if (id === this.lookId) return;
+    this.lookId = id;
+    this.drawLook();
+    this.redraw();
+  }
+  drawLook() {
+    const id = this.lookId, look = id != null ? this.looks.get("creature", id) : null;
+    this.view.setLookLine?.(id, look ? lookLineText(look, this.s.world.meId, { lang: this.lang }) : null);
   }
   ask(t) {
     if (t.kind === "item") this.looks.ask("item", t.item.itemId, lookItemRequest(t.item.itemId, lookPos(t.at)));
@@ -137,8 +154,8 @@ export class Tooltips {
       const look = t.item.itemId != null ? this.looks.get("item", t.item.itemId) : null;
       return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch });
     }
-    const look = this.alt ? this.looks.get("creature", t.id) : null;
-    if (look) return creatureLookLines(look, this.s.world.meId, { lang: this.lang });
+    // (its look drawn over its head: no box by the mouse, as the desktop shows none)
+    if (t.id === this.lookId && this.looks.get("creature", t.id)) return [];
     return t.name ? [{ parts: [{ text: t.name, color: "#D8E0E8" }] }] : [];
   }
   redraw() {

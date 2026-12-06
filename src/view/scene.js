@@ -999,6 +999,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const st = plateStack(plateSc, it.bar?.visible ? it.bar.userData.rows : 0);
       if (lab.userData.px) snapSprite(lab, at, lab.userData.px[0], lab.userData.px[1], st.nameDy, dev, perPx);
       if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * plateSc, it.bar.userData.rows * plateSc, st.barDy, dev, perPx); }
+      const ll = it.lookLine;
+      if (ll) { ll.position.y = lab.position.y; snapSprite(ll, at, ll.userData.px[0], ll.userData.px[1], st.nameDy - LOOK_GAP * plateSc, dev, perPx); }
     }
   }
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
@@ -1058,6 +1060,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.lab = lab;
       it.grp.add(lab);
       it.barKey = null;
+      relabelLook(it);
     }
   }
   function upsert(id, e) {
@@ -1154,6 +1157,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.lab.material.map?.dispose(); it.lab.material.dispose();
       it.lab = lab;
       it.grp.add(lab);
+      relabelLook(it);
     }
   }
   // A speech bubble over a creature's head: `make()` -> a canvas (ui/bubbles.js composeBubble), redrawn only when `key`
@@ -1200,6 +1204,35 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) { n.getWorldPosition(_a); bones[n.name] = [_a.x, _a.y, -_a.z]; } });
     return forwardsOf(bones);
   }
+  // The look's line over a creature, as the desktop draws it while Alt is held with the mouse on it: white text in the
+  // name's font, centred LOOK_GAP interface pixels above the name plate and laid on whole pixels with it (placePlates).
+  // One creature carries it at a time; null (or no text) takes it away.
+  const LOOK_GAP = 12.5;
+  function dropLookLine(it) {
+    if (!it.lookLine) return;
+    it.grp.remove(it.lookLine);
+    it.lookLine.material.map?.dispose(); it.lookLine.material.dispose();
+    it.lookLine = null;
+  }
+  function setLookLine(id, text) {
+    for (const [eid, it] of ents) if (it.lookLine && (eid !== id || !text || it.lookLine.userData.text !== text)) dropLookLine(it);
+    const it = id != null ? ents.get(id) : null;
+    if (!it || !text || it.lookLine) return;
+    const s = label(text, "#ffffff");
+    s.userData.text = text;
+    s.renderOrder = 11;
+    s.position.y = it.lab.position.y;
+    it.lookLine = s;
+    it.grp.add(s);
+  }
+  // (the plates' step or font changed: the line drawn again with them)
+  function relabelLook(it) {
+    if (!it.lookLine) return;
+    const t = it.lookLine.userData.text;
+    dropLookLine(it);
+    setLookLine(it.grp.userData.id, t);
+  }
+  const lookLineOf = (id) => ents.get(id)?.lookLine?.userData.text ?? null;
   function remove(id) { const it = ents.get(id); if (it) { entG.remove(it.grp); ents.delete(id); } }
   // the lights the creatures carry and the lit items on the ground ([{key, id (a creature's: drawn where it is drawn) |
   // null, pos, type, stage}]; view/carried.js), lit by the torches' lights each frame
@@ -1806,7 +1839,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
-    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble,
+    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf,
     setTarget(id, mode = "attack") { targetId = id; targetMesh.material.color.set(RING[mode] || RING.attack); },
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)

@@ -13,6 +13,7 @@ import { RARITY_FRAME, RARITY_TEXT } from "../world/market.js";
 import { LootLists, MSG_LOOTED, RARITIES, TOGGLE_KEYS, firstLootWindow, hasLootAll, keyDecision, lootWords, fill,
   lootedParts, readLooted, richParts } from "../world/loot.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { isAltKey } from "../world/look.js";
 import { settings } from "../world/options.js";
 
 function safeStorage() {
@@ -55,12 +56,14 @@ export class LootUi {
     this.lists.on(() => { if (!this.panel.hidden) this.drawList(); });
     s.world.on((rec) => this.onRecord(rec));
     if (s.world.entered && s.world.me?.name) this.lists.use(LootLists.keyFor(s.world.me.name));
+    // Alt (the left or the right one: AltGr on some layouts) shows the list rows while held, as the desktop's; a lone Alt
+    // would open the browser's menu on Windows: kept away
     addEventListener("keydown", (ev) => {
-      if (ev.key === "Alt") { if (!this.alt) { this.alt = true; this.drawOpts(); } return; }
+      if (isAltKey(ev)) { ev.preventDefault(); if (!this.alt) { this.alt = true; this.drawOpts(); } return; }
       if (hotkeys().matches(ev, "lootAll")) { this.lootHeld = ev.code; if (!ev.repeat) { ev.preventDefault(); this.keyLoot(); } return; }
       if (ev.key === "Escape" && !this.opts.hidden) { this.closeOpts(); ev.preventDefault(); }
     });
-    addEventListener("keyup", (ev) => { if (ev.code === this.lootHeld) this.lootHeld = null; if (ev.key === "Alt" && this.alt) { this.alt = false; this.drawOpts(); } });
+    addEventListener("keyup", (ev) => { if (ev.code === this.lootHeld) this.lootHeld = null; if (isAltKey(ev)) { ev.preventDefault(); if (this.alt) { this.alt = false; this.drawOpts(); } } });
     addEventListener("blur", () => { if (this.alt) { this.alt = false; this.drawOpts(); } });
     // a press anywhere outside the options window closes it
     addEventListener("pointerdown", (ev) => { if (!this.opts.hidden && !this.opts.contains(ev.target)) this.closeOpts(); }, true);

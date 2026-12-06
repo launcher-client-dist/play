@@ -129,6 +129,13 @@ export function creatureLookLines(look, meId, { lang = "en" } = {}) {
 // the lines as plain text (the tests, a screen reader's label)
 export const linesText = (lines) => lines.map((l) => l.parts.map((p) => p.text).join("")).join("\n");
 
+// The Alt look as the desktop shows it over the creature's head: one line of text ("You see yourself. You are a Squire.",
+// "You see Ana (Level: 12). She is a Mage."; a house's line follows on the same line)
+export const lookLineText = (look, meId, opts = {}) => creatureLookLines(look, meId, opts).map((l) => l.parts.map((p) => p.text).join("")).join(" ");
+
+// Alt, held or let go: the key itself (the left one, or the right one a layout with AltGr reports as "AltGraph")
+export const isAltKey = (ev) => ev?.key === "Alt" || ev?.key === "AltGraph" || ev?.code === "AltLeft" || ev?.code === "AltRight";
+
 // Where a box of w x h goes for a pointer at (x, y) in a view of vw x vh: below and right of the pointer, flipped to
 // the other side where it would leave the view, and kept `pad` inside it.
 export function tipPlace(x, y, w, h, vw, vh, { gap = 16, pad = 4 } = {}) {
