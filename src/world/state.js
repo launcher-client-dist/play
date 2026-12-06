@@ -104,6 +104,8 @@ export class World {
     if (c) c.conditions = r.flags;
   }
   _NpcDialogReply(r) {
+    // a class learnt at a trainer (ChangeClass answered 0): the reply carries the new class (what the scripts read)
+    if (r.state === 5 && r.error === 0 && r.classType != null) { this.me.classType = r.classType; return; }
     if (r.error !== QUEST_OK || r.questId == null) return;
     // whether it was held before this change (the QuestTrack that follows shows NPCReward only for a quest not held yet,
     // QuestsRemoved only for one that was)

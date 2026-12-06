@@ -5,12 +5,16 @@
 // A node's kind (conversationType): 0 say, 1 say and end, 2 say and back to the greeting, 3 say (a yes/no: any other line plays the
 // second child), 4 trade (the text is said and the shop window opens: ui/shop.js), 5 heal, 6 fallback (says, the current node stays),
 // 7 travel, 8 class window (not on the page: the text is said), 9 a script (its program; with no NpcScript: says nothing),
-// 10 change class.
+// 10 change class (says nothing yet: sends ChangeClass; the reply says the node's text, or a refusal line: classReply).
 import { ScriptRunner, LATER_MS } from "./npcscript.js";
 
 export const KIND = { none: 0, stop: 1, reset: 2, ifElse: 3, trade: 4, heal: 5, fallback: 6, travel: 7, askClass: 8, script: 9, changeClass: 10 };
 export const GROUP = { greet: 1, farewell: 12, tradeSuccess: 17, tradeOffer: 21, tradeSelect: 22, refused: 24 };
 export const TRAVEL_ERR = { ok: 0, cantPay: 13, cantTravel: 18 };   // the Travel reply's error (the server's npcs/travel)
+export const CLASS_ERR = { ok: 0, cantPay: 13, already: 14 };        // the ChangeClass reply's error (10: this NPC can't teach)
+// the refusal root (24) of the Mage trainer of type 120 holds four trade lines before its three class lines (the desktop
+// reads its class lines from line 4 on; every other trainer's from line 0)
+export const CLASS_FAIL_SHIFT = { 120: 4 };
 export const TRADE_OFFER_MS = 500;                                   // root 21: 0.5 s after the trade window's items change
 
 // the words an NPC's tree may use for its quests, per language (a button only for a word the tree itself has)
@@ -40,6 +44,7 @@ export class StockDialog {
     this.cur = null;
     this.elseOn = false;          // the talk's "else" (+0x2a8): set by a kind-3 node or a script's else_flag
     this.travelPending = false;   // a Travel this talk sent, its reply not here yet
+    this.classPending = false;    // a ChangeClass this talk sent, its reply not here yet
     this.runner = this.script ? new ScriptRunner(this._host()) : null;
   }
   get playable() { return this.roots[GROUP.greet] != null; }
@@ -130,7 +135,9 @@ export class StockDialog {
         if (!this.script) { out.send.push("travel"); this.cur = i; return out; }   // (a server with no scripts: as before)
         this._travel(i, out, { now: false });
         return out;
-      case KIND.changeClass: this.cur = i; return out;
+      // the "yes" under the class offer: ChangeClass for this trainer's class (the request names none: the server teaches the
+      // NPC's own); nothing is said until the reply (classReply)
+      case KIND.changeClass: this.cur = i; out.send.push("changeClass"); this.classPending = true; return out;
       case KIND.fallback: this._say(out, n.text); return out;   // says; the current node does not change
       case KIND.trade: this._say(out, n.text); out.trade = true; this.cur = i; return out;   // the shop window opens (ui/shop.js)
       default: this._say(out, n.text); this.cur = i; return out;   // none, if/else, class window
@@ -161,6 +168,31 @@ export class StockDialog {
     const l = this._lines(this.cur);
     const k = error === TRAVEL_ERR.ok ? 0 : !pending ? 2 : error === TRAVEL_ERR.cantPay ? 1 : error === TRAVEL_ERR.cantTravel ? 2 : null;
     if (k != null) { if (k < l.length && l[k].trim()) out.lines.push(l[k]); else if (k >= l.length) out.log.push(`travel: node ${this.cur} has no line ${k}`); }
+    out.ended = true;
+    this.cur = null;
+    return out;
+  }
+
+  // the server's ChangeClass reply: no current node -> nothing. ok -> the current node's text (the kind-10 "yes" line) and
+  // changed: true (ui/talk.js shows the class message); a refusal -> one line of the refusal root (24): CantPay line 1,
+  // AlreadyPromoted line 2, any other error (or a reply to a ChangeClass this talk did not send) line 0, each shifted for
+  // the trainers of CLASS_FAIL_SHIFT. The talk then ends. A refusal with no root 24 or no such line says nothing and the talk
+  // goes on (as on the desktop)
+  classReply(error) {
+    const out = result();
+    const pending = this.classPending;
+    this.classPending = false;
+    if (this.cur == null) return out;
+    if (error === CLASS_ERR.ok) {
+      this._say(out, this.nodes[this.cur].text);
+      out.changed = true;
+    } else {
+      const r = this.roots[GROUP.refused];
+      const k = (CLASS_FAIL_SHIFT[this.def.actorType] ?? 0) + (!pending ? 0 : error === CLASS_ERR.cantPay ? 1 : error === CLASS_ERR.already ? 2 : 0);
+      const l = r == null ? [] : this._lines(r);
+      if (k >= l.length) { out.log.push(r == null ? "class: no refusal root" : `class: refusal root has no line ${k}`); return out; }
+      if (l[k].trim()) out.lines.push(l[k]);
+    }
     out.ended = true;
     this.cur = null;
     return out;

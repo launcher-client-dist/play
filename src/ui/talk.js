@@ -6,7 +6,7 @@
 // the two words every dialog has, hi and bye.
 // The scripts (kind-9 nodes: quests, map notes, travel; ui/npcscript.js) come in the NpcScript the server sends right after
 // the NpcDef. Every topic stays on the page: only the dialog's own requests reach the server (Start, Stop, Heal, Travel,
-// HasQuest, HasItems, SetQuest, UnsetQuest), as on the desktop.
+// HasQuest, HasItems, SetQuest, UnsetQuest, ChangeClass), as on the desktop.
 import { npcDialogRequest, npcQuestRequest, npcHasItemsRequest, NPC_STATE } from "../net/dialogrecs.js";
 import { speakRequest } from "../net/records.js";
 import { StockDialog, KIND } from "./stockdialog.js";
@@ -24,6 +24,16 @@ export const TRAVEL_WAIT_MS = 300;
 // EnterGame's classType (0 Squire, 1 Knight, 2 Mage, 3 Rogue: the server's CLASS_NAMES) -> the scripts' class ids (the
 // desktop's actorClass: 1 Squire, 10 Mage, 11 Knight, 12 Rogue)
 export const CLASS_ID = { 0: 1, 1: 11, 2: 10, 3: 12 };
+// a class's name in the class message (the desktop writes the class's own English name in every language)
+export const CLASS_NAME = { 0: "Squire", 1: "Knight", 2: "Mage", 3: "Rogue" };
+// the desktop's central message after a class change (its EnumTranslations MessageClassChange), by the trees' language
+export const CLASS_CHANGED_TEXT = {
+  en: "You are now a {0}.\nIf this is your first character, you will gain a free Stat and Trait reset.",
+  "pt-BR": "Você agora é um {0}.\nSe este é seu primeiro personagem, você receberá um reset gratuito de atributos e habilidades.",
+  es: "Ahora eres un {0}.\nSi es tu primer personaje, recibirás un reinicio gratuito de Atributos y Talentos.",
+};
+export const classChangedText = (lang, classType) =>
+  (CLASS_CHANGED_TEXT[lang] ?? CLASS_CHANGED_TEXT[String(lang).slice(0, 2) === "pt" ? "pt-BR" : "en"]).replace("{0}", CLASS_NAME[classType] ?? String(classType));
 
 // a tree the server sent with scripted text (kind-9 nodes with a text): a server with the scripts sends its NpcScript too
 export const wantsScript = (def) => def.nodes.some((n) => n.kind === KIND.script && String(n.text || "").trim());
@@ -227,6 +237,7 @@ export class NpcTalk {
     const id = this.npcId;
     if (w === "heal") this.send([npcDialogRequest(NPC_STATE.heal, id, this._tx())]);
     else if (w === "travel") this.send([npcDialogRequest(NPC_STATE.travel, id, this._tx())]);
+    else if (w === "changeClass") this.send([npcDialogRequest(NPC_STATE.changeClass, id, this._tx())]);
     else if (w?.req === "hasQuest") this.send([npcQuestRequest(NPC_STATE.hasQuest, id, this._tx(), w.quest)]);
     else if (w?.req === "setQuest") this.send([npcQuestRequest(NPC_STATE.setQuest, id, this._tx(), w.quest)]);
     else if (w?.req === "unsetQuest") this.send([npcQuestRequest(NPC_STATE.unsetQuest, id, this._tx(), w.quest)]);
@@ -255,6 +266,12 @@ export class NpcTalk {
     if (rec.state === NPC_STATE.hasQuest) this._do(this.dialog.answer("has_quest", rec.questId, rec.error === ERR_OK));
     else if (rec.state === NPC_STATE.hasItems) this._do(this.dialog.answer("has_items", itemsKey(rec.items || []), rec.error === ERR_OK));
     else if (rec.state === NPC_STATE.travel) this._do(this.dialog.travelReply(rec.error));
+    else if (rec.state === NPC_STATE.changeClass) {
+      // the trainer's line, then (a new class: the World already holds it) the class message, then the talk ends
+      const r = this.dialog.classReply(rec.error);
+      if (r.changed) r.central.push(classChangedText(this.lang, rec.classType));
+      this._do(r);
+    }
   }
   // the trade window's events (none on the page yet): accepted, refused (line: by the error), noOffer, itemsChanged
   trade(event, o) { if (this.dialog) this._do(this.dialog.tradeRoot(event, o)); }
