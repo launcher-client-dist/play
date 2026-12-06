@@ -68,6 +68,13 @@ export function battleLine(rec, { world, lang = "pt" }) {
   return { kind: "event", from: null, text: `${prefix(lang, "battle")} ${text}`, color: COLORS.system };
 }
 
+// the line that names a speaker over its head ("Name says:"), in the game's own words (the table's speech verbs)
+export function speakerLine(name, kind, table, lang = "pt") {
+  const k = kind === "yell" ? "CharYells" : kind === "whisper" ? "CharWhispers" : "CharSays";
+  const v = table?.speech?.[k]?.[lang] || table?.speech?.[k]?.en || "";
+  return name ? `${name}${v ? ` ${v}` : ""}:` : null;
+}
+
 // one chat line of a record, or null: {kind, from, text, color}. muted(id): a creature whose spoken lines show nowhere
 // (another player's menu's Mute: world/mutes.js)
 export function chatLine(rec, { world, table, lang = "pt", muted = null }) {

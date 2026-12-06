@@ -19,7 +19,7 @@ import { gridBetween } from "./view/seethrough.js";
 import { loadUi } from "./ui/font.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
-import { COLORS, messageWords } from "./ui/chat.js";
+import { COLORS, messageWords, speakerLine } from "./ui/chat.js";
 import { ScreenMessages, showMessage } from "./ui/screenmsg.js";
 import { MSG_SHOW } from "./world/messages.data.js";
 import { BubbleStack, composeBubble } from "./ui/bubbles.js";
@@ -430,7 +430,7 @@ async function play(cfg, ch) {
     window.__og.wake = holdScreen();
   }
   // the HUD and the chat in the game's pieces (the assets site's ui/); without them the plain line stays
-  let gameHud = null, uiFont = null, bigMap = null, optUi = null, frameDt = 0;
+  let gameHud = null, uiFont = null, uiMessages = null, bigMap = null, optUi = null, frameDt = 0;
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
@@ -468,6 +468,7 @@ async function play(cfg, ch) {
   let chatBox = null, bannedWords = null;   // (the desktop's family-name word lists, once the ui data came)
   loadUi(assetsBase).then((ui) => {
     uiFont = ui.font;
+    uiMessages = ui.messages;
     view.setFont(ui.font);
     window.__og.houses?.setBannedWords(ui.bannedWords);   // (the house window may come first: it asks again when it is built)
     bannedWords = ui.bannedWords;
@@ -923,7 +924,10 @@ async function play(cfg, ch) {
       const lines = bubbles.active(id, t), key = lines.map((l) => `${l.kind}:${l.text}`).join("|");
       if (bubbleKeys.get(id) === key) continue;
       if (key) bubbleKeys.set(id, key); else bubbleKeys.delete(id);
-      view.setBubble(id, key || null, key && uiFont ? () => composeBubble(uiFont, lines, COLORS) : null);
+      // (the speaker's line over the words, as the desktop's: "Name says:")
+      const who = id === w.meId ? w.me?.name : w.creatures.get(id)?.name;
+      const head = key ? speakerLine(who, lines[0].kind, uiMessages, L) : null;
+      view.setBubble(id, key ? `${head}|${key}` : null, key && uiFont ? (u) => composeBubble(uiFont, lines, COLORS, { scale: u, head }) : null);
     }
     if (talk.active) { talk.tick(me); if (!talk.active) chatBox?.drawWords(); }
     shop?.tick();

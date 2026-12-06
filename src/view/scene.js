@@ -9,7 +9,7 @@ import { glbJson } from "../world/assets-cache.js";
 import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
-import { platePixels, plateStack, plateHeight } from "./plates.js";
+import { platePixels, plateStack, plateHeight, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
@@ -943,9 +943,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // (placePlates): a pixel font drawn smaller than its pixels, or between them, drops and doubles columns as the body
   // moves, which shows as the name flickering.
   let plateSc = 2;
-  function label(text, color) {
+  function label(text, color) { return plateSprite(labelCanvas(text, color)); }
+  function labelCanvas(text, color, outline = null) {
     let c;
-    if (pixelFont) c = pixelFont.text(text, { font: "ApogeaLong", scale: plateSc, color: rgb(color).map((v) => Math.round(v * 255)) });
+    if (pixelFont) c = pixelFont.text(text, { font: "ApogeaLong", scale: plateSc, color: rgb(color).map((v) => Math.round(v * 255)), outline });
     else {
       c = document.createElement("canvas");
       const g = c.getContext("2d"), px = 11 * plateSc;
@@ -957,6 +958,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       g.lineWidth = 3; g.strokeStyle = "#000000cc"; g.strokeText(text, w / 2, px / 2);
       g.fillStyle = color; g.fillText(text, w / 2, px / 2);
     }
+    return c;
+  }
+  // a canvas as a plate: a sprite of that many buffer pixels, laid on whole pixels each frame (placePlates)
+  function plateSprite(c) {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.LinearSRGBColorSpace;
     tex.magFilter = tex.minFilter = THREE.NearestFilter;
@@ -1005,6 +1010,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * plateSc, it.bar.userData.rows * plateSc, st.barDy, dev, perPx); }
       const ll = it.lookLine;
       if (ll) { ll.position.y = lab.position.y; snapSprite(ll, at, ll.userData.px[0], ll.userData.px[1], st.nameDy - LOOK_GAP * plateSc, dev, perPx); }
+      const bb = it.bubble;
+      if (bb) { bb.position.y = lab.position.y; snapSprite(bb, at, bb.userData.px[0], bb.userData.px[1], speechDy(plateSc, bb.userData.px[1], bb.userData.lastCap, st.nameDy), dev, perPx); }
     }
   }
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
@@ -1065,6 +1072,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.grp.add(lab);
       it.barKey = null;
       relabelLook(it);
+      rebubble(it);
     }
   }
   function upsert(id, e) {
@@ -1162,29 +1170,37 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.lab = lab;
       it.grp.add(lab);
       relabelLook(it);
+      rebubble(it);
     }
   }
-  // A speech bubble over a creature's head: `make()` -> a canvas (ui/bubbles.js composeBubble), redrawn only when `key`
-  // changes; null removes it. It rides above the name plate.
+  // What a creature says, over its head: `make(u)` -> a canvas for a font pixel of u buffer pixels (ui/bubbles.js
+  // composeBubble: no box, its .lastCap where its last row's capitals start), redrawn only when `key` changes; null
+  // removes it. It keeps its size on the screen as the name plates do, its last row just over the name (view/plates.js
+  // speechDy), laid on whole pixels with them (placePlates).
+  function dropBubble(it) {
+    if (!it.bubble) return;
+    it.grp.remove(it.bubble); it.bubble.material.map?.dispose(); it.bubble.material.dispose(); it.bubble = null;
+  }
+  function drawBubble(it) {
+    dropBubble(it);
+    if (!it.bubbleMake) return;
+    const c = it.bubbleMake(plateSc);
+    const sp = plateSprite(c);
+    sp.userData.lastCap = c.lastCap ?? c.height;
+    sp.renderOrder = 12;
+    sp.position.y = it.lab.position.y;
+    it.bubble = sp;
+    it.grp.add(sp);
+  }
   function setBubble(id, key, make) {
     const it = ents.get(id);
     if (!it || it.bubbleKey === key) return;
     it.bubbleKey = key;
-    if (it.bubble) { it.grp.remove(it.bubble); it.bubble.material.map?.dispose(); it.bubble.material.dispose(); it.bubble = null; }
-    if (!make) return;
-    const c = make();
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.LinearSRGBColorSpace;
-    tex.magFilter = tex.minFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-    const k = 0.4 / 30;
-    sp.scale.set(c.width * k, c.height * k, 1);
-    sp.renderOrder = 11;
-    sp.userData.h = c.height * k;
-    it.bubble = sp;
-    it.grp.add(sp);
+    it.bubbleMake = make || null;
+    drawBubble(it);
   }
+  // (the plates' step or font changed: the speech drawn again with them)
+  function rebubble(it) { if (it.bubbleMake) { try { drawBubble(it); } catch (err) { dropBubble(it); } } }
   // (tests) the way a drawn model really faces now, read off its posed bones as world/facing.js's restForward reads a
   // model at load (front thighs, toes, head), in game axes (x east, z north), unit; null for a model without them
   const _a = new THREE.Vector3();
@@ -1209,9 +1225,23 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return forwardsOf(bones);
   }
   // The look's line over a creature, as the desktop draws it while Alt is held with the mouse on it: white text in the
-  // name's font, centred LOOK_GAP interface pixels above the name plate and laid on whole pixels with it (placePlates).
-  // One creature carries it at a time; null (or no text) takes it away.
+  // name's font on a dark box with cut corners (view/plates.js lookBox), the words' capitals LOOK_GAP interface pixels
+  // above the name's and laid on whole pixels with it (placePlates). One creature carries it at a time; null (or no
+  // text) takes it away.
   const LOOK_GAP = 12.5;
+  function lookCanvas(text) {
+    const t = labelCanvas(text, "#ffffff", pixelFont ? LOOK_OUTLINE : null);
+    const b = lookBox(t.width, t.height, plateSc, !!pixelFont && t.capTop != null);
+    const c = document.createElement("canvas");
+    c.width = b.w; c.height = b.h;
+    const g = c.getContext("2d");
+    g.fillStyle = `rgba(0,0,0,${LOOK_BOX_ALPHA})`;
+    g.fillRect(b.cut, 0, b.w - 2 * b.cut, b.h);
+    g.fillRect(0, b.cut, b.cut, b.h - 2 * b.cut);
+    g.fillRect(b.w - b.cut, b.cut, b.cut, b.h - 2 * b.cut);
+    g.drawImage(t, b.x, b.y);
+    return c;
+  }
   function dropLookLine(it) {
     if (!it.lookLine) return;
     it.grp.remove(it.lookLine);
@@ -1222,7 +1252,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     for (const [eid, it] of ents) if (it.lookLine && (eid !== id || !text || it.lookLine.userData.text !== text)) dropLookLine(it);
     const it = id != null ? ents.get(id) : null;
     if (!it || !text || it.lookLine) return;
-    const s = label(text, "#ffffff");
+    const s = plateSprite(lookCanvas(text));
     s.userData.text = text;
     s.renderOrder = 11;
     s.position.y = it.lab.position.y;
@@ -1237,6 +1267,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setLookLine(it.grp.userData.id, t);
   }
   const lookLineOf = (id) => ents.get(id)?.lookLine?.userData.text ?? null;
+  // (tests) the look line's and the speech's pictures over a creature: their sizes in buffer pixels (the speech's last
+  // row's capitals too), or null
+  const lookBoxOf = (id) => { const ll = ents.get(id)?.lookLine; return ll ? { px: [...ll.userData.px], step: plateSc } : null; };
+  const bubbleOf = (id) => { const b = ents.get(id)?.bubble; return b ? { px: [...b.userData.px], lastCap: b.userData.lastCap, step: plateSc } : null; };
   function remove(id) { const it = ents.get(id); if (it) { entG.remove(it.grp); ents.delete(id); } }
   // the lights the creatures carry and the lit items on the ground ([{key, id (a creature's: drawn where it is drawn) |
   // null, pos, type, stage}]; view/carried.js), lit by the torches' lights each frame
@@ -1402,7 +1436,6 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const lift = liftOf(it, s);
       it.liftShown = jumped || it.liftShown == null ? lift : it.liftShown + (lift - it.liftShown) * k;
       it.grp.position.set(s.x, s.y - STAND + it.liftShown, s.z);
-      if (it.bubble) it.bubble.position.y = it.lab.position.y + 0.48 + it.bubble.userData.h / 2;   // (clear of the name plate)
       const moving = !jumped && lag > RUN_LAG, rest = it.actor?.rest || undefined;
       // (a model that came after the body faced somewhere keeps that way: its own rest differs from the stand-in's)
       if (it.facing) { it.grp.rotation.y = yawFor(it.facing[0], it.facing[1], rest); it.facing = null; it.restAt = rest; }
@@ -1899,7 +1932,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
-    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf,
+    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
     setTarget(id, mode = "attack") { targetId = id; targetMode = mode === "select" ? "select" : "attack"; },
     // the target's mark as drawn in the last frame (the tests): its creature, whether it is the picked ring or the
     // attack's outline (and of how many meshes), the colour

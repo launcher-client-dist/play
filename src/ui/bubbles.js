@@ -1,11 +1,18 @@
-// Speech bubbles over heads for say, yell and whisper: what is said stays above its speaker for a few seconds, the
-// newest line lowest-first stacking up as several come. No DOM here (the scene draws them: view/scene.js setBubble);
-// the tests read the timing and the wrapping.
+// What is said aloud over its speaker's head (say, yell, whisper), as the desktop draws it: no box. A dim line names the
+// speaker ("Name says:"), and under it the words in the speech's colour with the font's thin dark outline, wrapped at
+// WRAP_PX font pixels and centred; the last row sits just over the name plate (it overlaps the plate's top, as the
+// desktop's does) and more rows grow upward. It keeps its size on the screen at any zoom, as the name plates do. No DOM
+// here (the scene draws it: view/scene.js setBubble); the tests read the timing and the wrapping.
 //
-// The game's exact timing is not in our notes: the stay here is an approximation (BASE_S plus PER_CHAR_S a character,
-// at most MAX_S), the stack three lines high.
+// Measured on the desktop (1600x900, a font pixel 2 screen pixels): the rows 9 font pixels apart, the speaker's line 11
+// over the first row, the last row's capitals 3 over the name's; "The quick brown fox jumps" (110 wide) stays on one
+// row and a row that would reach 117 wraps. How long it stays: 3 letters ~3.3 s, 20 ~3.4 s, 106 ~6.2 s (the line below
+// fits those within the measurement's 0.5 s). Several lines from one speaker stack (the page's own: the desktop's rule
+// for a second line while the first still shows is not measured).
 
-export const BASE_S = 3.5, PER_CHAR_S = 0.05, MAX_S = 9, MAX_LINES = 3, WRAP = 26;
+export const BASE_S = 3.1, PER_CHAR_S = 0.0275, MAX_S = 9, MAX_LINES = 3, WRAP = 26;
+export const WRAP_PX = 115, LINE_PX = 9, HEAD_GAP_PX = 11, OVER_NAME_PX = 3;
+export const SAY_RGB = [255, 230, 90], HEAD_RGB = [191, 179, 109];   // the desktop's say colour over a head, and its speaker line's
 
 // a line cut at spaces to rows of at most `width` characters (a longer word is cut where it stands)
 export function wrapText(text, width = WRAP) {
@@ -44,22 +51,54 @@ export class BubbleStack {
   ids() { return [...this.by.keys()]; }
 }
 
-// the stack as one picture: each line wrapped, in the game's pixel font in its kind's colour, on a dark pad
-// (lines: [{text, kind}] oldest first; colors: ui/chat.js COLORS)
-export function composeBubble(font, lines, colors) {
+// a line cut at spaces to rows at most `max` wide, by a measure of its own (width(s) -> font pixels); a word wider
+// than a row is cut where it stands
+export function wrapWidth(text, width, max = WRAP_PX) {
   const rows = [];
-  for (const l of lines) for (const r of wrapText(l.text)) rows.push(font.text(r, { font: "ApogeaLong", scale: 2, color: colors[l.kind] || colors.say }));
-  const pad = 6, gap = -6;   // (the text canvases keep padding of their own: rows sit closer than their height)
-  const w = Math.max(...rows.map((r) => r.width)) + 2 * pad;
-  const h = rows.reduce((n, r) => n + r.height + gap, 0) - gap + 2 * pad;
+  let row = "";
+  for (let word of String(text).split(/\s+/).filter(Boolean)) {
+    while (width(word) > max && word.length > 1) {
+      let n = word.length - 1;
+      while (n > 1 && width(word.slice(0, n)) > max) n--;
+      if (row) { rows.push(row); row = ""; }
+      rows.push(word.slice(0, n));
+      word = word.slice(n);
+    }
+    if (!row) row = word;
+    else if (width(`${row} ${word}`) <= max) row += ` ${word}`;
+    else { rows.push(row); row = word; }
+  }
+  if (row) rows.push(row);
+  return rows;
+}
+
+// the rows of a speaker's lines and where each one's capitals start, top down, in font pixels: [{text, kind, head, y}]
+// (head: the speaker's line). lines: [{text, kind}] oldest first; width(s) -> font pixels
+export function bubbleRows(lines, width, head = null) {
+  const rows = [];
+  let y = 0;
+  if (head) { rows.push({ text: head, kind: lines[0]?.kind || "say", head: true, y }); y += HEAD_GAP_PX; }
+  for (const l of lines) for (const r of wrapWidth(l.text, width)) { rows.push({ text: r, kind: l.kind, head: false, y }); y += LINE_PX; }
+  return rows;
+}
+
+// the speech as one picture, no box: each row in the game's pixel font, centred. colors: ui/chat.js COLORS (a say is
+// the desktop's own yellow over a head); scale: screen pixels a font pixel; head: the speaker's line ("Name says:").
+// The canvas carries .lastCap: where its last row's capitals start (the scene hangs it by that over the name plate)
+export function composeBubble(font, lines, colors, { scale = 2, head = null } = {}) {
+  const rows = bubbleRows(lines, (s) => font.width(s, "ApogeaLong", 1), head);
+  const dim = (c) => c.map((v) => Math.round(v * 0.75));
+  const tint = (r) => { const c = r.kind === "say" ? SAY_RGB : colors[r.kind] || SAY_RGB; return r.head ? (r.kind === "say" ? HEAD_RGB : dim(c)) : c; };
+  const pics = rows.map((r) => font.text(r.text, { font: "ApogeaLong", scale, color: tint(r) }));
+  const cap = (p) => p.capTop ?? 2 + 2 * scale;   // (where the capitals start in a row's own canvas)
+  const top = Math.max(0, ...pics.map(cap));
+  const w = Math.max(1, ...pics.map((p) => p.width));
+  const last = rows.length - 1;
+  const h = rows[last].y * scale + top - cap(pics[last]) + pics[last].height;
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d");
-  g.fillStyle = "rgba(10,12,16,0.72)";
-  g.fillRect(0, 0, w, h);
-  g.strokeStyle = "rgba(255,255,255,0.25)";
-  g.strokeRect(0.5, 0.5, w - 1, h - 1);
-  let y = pad;
-  for (const r of rows) { g.drawImage(r, Math.round((w - r.width) / 2), y); y += r.height + gap; }
+  rows.forEach((r, i) => g.drawImage(pics[i], Math.round((w - pics[i].width) / 2), r.y * scale + top - cap(pics[i])));
+  c.lastCap = rows[last].y * scale + top;
   return c;
 }

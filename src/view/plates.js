@@ -38,3 +38,19 @@ export function platePixels(w, h, ratio) {
   const k = Math.round(plateUnit(w, h) * r);
   return Number.isFinite(k) ? Math.min(PLATE_PIXELS_MAX, Math.max(1, k)) : 1;
 }
+
+// The look's line over a head stands on a dark box, as the desktop draws it (measured at 1600x900: the box 14 interface
+// pixels tall, 4 wider than the words on each side, its corners cut by one, black at about 80%; its bottom just over the
+// name). From the words' own canvas (cw x ch buffer pixels, u a font pixel; pixel: the game's font, whose canvas keeps
+// 2 px round the words and starts them one font pixel in): the box's size, where the words' canvas is drawn in it, the
+// corners' cut.
+export const LOOK_BOX_ALPHA = 0.8, LOOK_RGB = [255, 255, 255], LOOK_OUTLINE = [26, 26, 26];
+export function lookBox(cw, ch, u, pixel = true) {
+  return pixel ? { w: cw - 4 + 4 * u, h: ch - 4, x: 3 * u - 2, y: -2, cut: u } : { w: cw + 4 * u, h: ch, x: 2 * u, y: 0, cut: u };
+}
+// Where a speech's picture hangs: its last row's capitals OVER_NAME interface pixels over the name's (ui/bubbles.js).
+// h: the picture's height, lastCap: where its last row's capitals start in it (buffer pixels), nameDy: the name's centre
+// (plateStack) -> the picture's centre in buffer pixels under the plate's point (negative: over it)
+export const SPEECH_OVER_NAME = 3;
+// (a name's capitals start 5 interface pixels over its canvas's centre)
+export const speechDy = (u, h, lastCap, nameDy) => nameDy - ((5 + SPEECH_OVER_NAME) * u - h / 2 + lastCap);
