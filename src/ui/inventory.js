@@ -20,6 +20,7 @@ import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
 import { revealScroll } from "./reveal.js";
 import { hasLootAll } from "../world/loot.js";
+import { fireDrop } from "../world/craft.js";
 import { toSide } from "./sidecol.js";
 import { isIconized } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
@@ -724,6 +725,10 @@ export class Inventory {
     const win = el.closest("[data-window]");
     if (win) return { kind: "window", index: +win.dataset.window, slot: 255 };
     if (el === this.view.canvas) {
+      // over a cooking fire: onto the fire itself, as the desktop drops it (the ground pick would pass through the
+      // fire to a cell one can stand on, beside or behind it)
+      const fire = fireDrop(this.view.pick(x, y));
+      if (fire) return { kind: "ground", pos: fire };
       const p = this.view.pick(x, y, this.standable);
       if (p) return { kind: "ground", pos: { x: Math.round(p.x), y: p.y + this.STAND, z: Math.round(p.z) } };
     }
