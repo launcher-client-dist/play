@@ -1038,7 +1038,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-root { --mk-ink: #110e0e; --mk-deep: #1e1e1e; --mk-slot: #272727; --mk-split: #2c2c2c; --mk-body: #373737; --mk-mid: #454545;
   --mk-text: #e8e8e8; --mk-dim: #97a2a9; --mk-dim2: #8a939a; --mk-cream: #f2e5a1; --mk-gold: #ffaa32; --mk-orange: #f06923;
   --mk-good: #7cc23a; --mk-wine: #5a1423; --mk-rust: #863819; --mk-amber: #be7415; --mk-hot: #fff1d0;
-  --mk-fs: 20px; --mk-lh: 22px; --mk-fs-big: 28px;
+  --mk-fs: 20px; --mk-lh: 22px; --mk-fs-big: 28px; --mk-fs-btn: 14px;
   position: absolute; left: 0; top: 0; width: 1240px; height: 880px; transform-origin: 0 0; pointer-events: auto;
   display: flex; flex-direction: column; gap: 6px; overflow: hidden; padding: 0 4px 2px;
   border-style: solid; border-color: #5a5856; border-width: 12px 6px 10px 6px;
@@ -1059,9 +1059,17 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-tab, .mk-pg, .mk-sort, .mk-drop, .mk-seg2 button, .mk-small, .mk-cancel, .mk-move, .mk-card, .mk-box, .mk-lang, .mk-menu, button.mk-after, .mk-pill, .mk-check .mk-bx {
   border-style: solid; border-color: #4a4846; border-width: 12px 6px 10px 6px;
   border-image: var(--sp-panel, none) 6 3 5 3 fill / 12px 6px 10px 6px; background: var(--mk-body); background-clip: padding-box; }
-.mk-tab.on, .mk-pill.on, .mk-seg2 button.on, .mk-card.on, .mk-main, .mk-irow.on, .mk-navc.on, .mk-navs.on, .mk-orow.on, .mk-menu button.on, .mk-check.on .mk-bx, .mk-slot.on {
+.mk-tab.on, .mk-pill.on, .mk-card.on, .mk-irow.on, .mk-navc.on, .mk-navs.on, .mk-orow.on, .mk-menu button.on, .mk-check.on .mk-bx, .mk-slot.on {
   border-style: solid; border-color: #c8743a; border-width: 12px 6px 10px 6px; border-image: none;
   background: var(--mk-wine); background-clip: padding-box; color: var(--mk-hot); box-shadow: inset 0 0 0 2px #8a3a2a; }
+/* the buy box's chosen tab and the main buttons: the desktop's plain wine panel, 2 screen pixels to an art pixel (a dark
+   frame with cut corners, an amber line on top, rust lines on the sides and the bottom, a shadow under it); the padding
+   keeps the text where the grey panel's frame puts it. A green main button is the same panel in its greens. */
+.mk-root { --mk-on-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23110e0e' d='M0 5h7v1h-1v1h-5v-1h-1z'/%3E%3Cpath fill='%231e1712' d='M1 0h5v1h1v4h-1v1h-5v-1h-1v-4h1z'/%3E%3Cpath fill='%23863819' d='M1 1h5v4h-5z'/%3E%3Cpath fill='%23be7415' d='M1 1h5v2h-5z'/%3E%3Cpath fill='%235a1423' d='M2 2h3v2h-3z'/%3E%3C/svg%3E"); }
+.mk-root { --mk-go-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23110e0e' d='M0 5h7v1h-1v1h-5v-1h-1z'/%3E%3Cpath fill='%231e1712' d='M1 0h5v1h1v4h-1v1h-5v-1h-1v-4h1z'/%3E%3Cpath fill='%232b6e3a' d='M1 1h5v4h-5z'/%3E%3Cpath fill='%233e9a52' d='M1 1h5v2h-5z'/%3E%3Cpath fill='%231f4a28' d='M2 2h3v2h-3z'/%3E%3C/svg%3E"); }
+.mk-seg2 button.on, .mk-main {
+  border-style: solid; border-color: #1e1712; border-width: 6px 4px; border-image: var(--mk-on-frame) 3 2 fill / 6px 4px;
+  background: var(--mk-wine); background-clip: padding-box; color: var(--mk-hot); box-shadow: none; }
 .mk-ibox, .mk-orow, .mk-mrow, .mk-xrow, .mk-slot {
   border-style: solid; border-color: #3a3a3a; border-width: 6px; border-image: var(--sp-slot, none) 3 fill / 6px; background: var(--mk-slot); background-clip: padding-box; }
 .mk-search, .mk-num, .mk-pricef, .mk-badge, .mk-status, .mk-goldbox, .mk-bar, .mk-warn, .mk-tip {
@@ -1195,8 +1203,8 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-box { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 6px 8px 8px; }
 .mk-right .mk-box { gap: 10px; padding: 10px 12px; }
 .mk-seg2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-.mk-seg2 button { height: 42px; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; color: var(--mk-dim); }
-.mk-seg2 button.on { color: var(--mk-hot); }
+.mk-seg2 button { height: 36px; padding: 0 6px; border-width: 6px 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; color: var(--mk-dim); }
+.mk-seg2 button.on { color: var(--mk-hot); padding: 2px 8px 0; border-width: 6px 4px; }
 .mk-frow { display: flex; align-items: center; gap: 6px; }
 .mk-frow .mk-lb { margin-right: 4px; }
 .mk-right .mk-frow .mk-lb { flex: 1; margin: 0; }
@@ -1225,10 +1233,12 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-sug:hover { filter: brightness(1.4); }
 .mk-sug.on { background: var(--mk-wine); color: var(--mk-hot); }
 .mk-fhint { color: var(--mk-dim); }
-.mk-main { height: 60px; padding: 0 10px; font: var(--mk-fs-big)/38px var(--font-thick); text-align: center !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mk-main.grn { border-color: #3e9a52; background: #1f4a28; background-clip: padding-box; box-shadow: inset 0 0 0 2px #2b6e3a; }
+.mk-main { height: 60px; padding: 6px 12px 4px; font: var(--mk-fs-big)/38px var(--font-thick); text-align: center !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-main.grn { border-image-source: var(--mk-go-frame); background: #1f4a28; background-clip: padding-box; }
 .mk-main:disabled { filter: grayscale(1) brightness(0.7); }
 .mk-right .mk-main { margin-top: auto; height: 60px; flex: none; }
+/* (the buy box's button, as the desktop's: the chosen tab's panel a little taller, its words in the thick font at the title's size) */
+.mk-detail .mk-main { height: 44px; font: var(--mk-fs-btn)/22px var(--font-thick); word-spacing: 7px; }
 .mk-check { display: flex; align-items: center; gap: 10px; }
 .mk-check .mk-bx { width: 24px; height: 26px; flex: none; }
 .mk-boxh { display: flex; align-items: baseline; gap: 8px; }
@@ -1283,7 +1293,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-lr .mk-lb { flex: 1; }
 .mk-bar { height: 22px; padding: 0; }
 .mk-bar div { height: 100%; background: var(--mk-amber); box-shadow: inset 0 2px 0 var(--mk-gold), inset 0 -2px 0 var(--mk-rust); transition: width 300ms ease; }
-.mk-inhead .mk-main { height: 50px; padding: 0 14px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); }
+.mk-inhead .mk-main { height: 50px; padding: 6px 16px 4px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); }
 .mk-xrows { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
 .mk-xrow { height: 64px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 10px 0 4px; animation: mkFade 220ms ease-out; }
 .mk-xrow .mk-q { position: static; color: #cfcfcf; }
@@ -1312,8 +1322,8 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-warn { padding: 6px 8px; color: var(--mk-orange); }
 .mk-dnote { color: var(--mk-dim); white-space: normal; }
 .mk-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
-.mk-dlg .mk-cancel { height: 56px; text-align: center; }
-.mk-dlg .mk-main { height: 56px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); transition: filter 300ms ease; }   /* (a confirm's two buttons share its width: the body font fits their labels) */
+.mk-dlg .mk-cancel { height: 44px; text-align: center; }
+.mk-dlg .mk-main { height: 44px; font: var(--mk-fs-btn)/22px var(--font-thick); word-spacing: 7px; transition: filter 300ms ease; }   /* (the desktop's: the buy button's panel and font beside a grey button of the same height) */
 /* the item's tooltip: a dark box beside the picture, its lines centred in their colours */
 .mk-tip { position: absolute; z-index: 20; width: 320px; padding: 8px 10px; background: #050508; background-clip: padding-box; color: #f8f8f8; text-align: center; pointer-events: none; animation: mkFade 120ms ease-out; }
 .mk-sellto { display: flex; align-items: baseline; gap: 8px; min-height: 24px; }
@@ -1445,7 +1455,9 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-compact .mk-foot { flex: none; margin-bottom: 4px; }
 .mk-compact .mk-frow { flex-wrap: wrap; row-gap: 6px; }
 .mk-compact .mk-right .mk-frow .mk-lb { flex-basis: 100%; }
-.mk-compact .mk-main { height: 54px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); }   /* (the body font: a phone's width fits the whole label) */
+.mk-compact .mk-main { height: 54px; word-spacing: normal; font: var(--mk-fs)/var(--mk-lh) var(--font-long); }   /* (the body font: a phone's width fits the whole label) */
+.mk-compact .mk-detail .mk-main { font: var(--mk-fs-btn)/22px var(--font-thick); word-spacing: 7px; }   /* (the buy box's button keeps the desktop's thick words: it never reads as the chosen tab) */
+.mk-compact .mk-seg2 button { height: 42px; }   /* (a finger's size) */
 .mk-compact .mk-step { width: 40px; height: 38px; }   /* (a finger's size) */
 .mk-compact .mk-num { width: 80px; height: 38px; }
 .mk-compact .mk-pricef { width: 140px; height: 38px; }
