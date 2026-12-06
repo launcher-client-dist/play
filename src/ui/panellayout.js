@@ -14,6 +14,8 @@ const MIN = { w: 150, h: 90 };
 // options window, the buttons' columns, the stick and the bars are not in it: they are small, or must stay where they can be
 // reached)
 export const PANELS = [
+  // (first: its overlay lies under every panel's, so a panel moved over the small buttons keeps its own grip on top)
+  { id: "turn", sel: ".turn-buttons", mode: "scale" },
   { id: "chat", sel: ".chat", mode: "box", min: { w: 200, h: 110 } },
   { id: "battle", sel: ".battle-panel", mode: "box", min: { w: 150, h: 80 } },
   { id: "quests", sel: ".quests-panel", mode: "box" },
@@ -27,7 +29,6 @@ export const PANELS = [
   { id: "equipment", sel: ".inv-panel", mode: "scale" },
   { id: "minimap", sel: ".hud-mapbox", mode: "scale" },
   { id: "hotbar", sel: ".hotbar", mode: "scale" },
-  { id: "turn", sel: ".turn-buttons", mode: "scale" },
 ];
 // what can be hidden (the options' screen layout pane: a switch each; kept on the device for both orientations, back on a
 // "reset layout"): id -> selector
