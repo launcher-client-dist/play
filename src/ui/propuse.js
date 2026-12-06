@@ -1,5 +1,5 @@
 // Using the map's props from the world (world/props.js and world/links.js have the rules): a right click (a mouse) or a
-// tap (a finger) on a door, a chest, a ladder, a rope post, a hole, a portal, a tagged well or a lever uses it from where
+// tap (a finger) on a door, a chest, a ladder, a rope post, a hole, a portal, a temple's portal, a tagged well or a lever uses it from where
 // we stand when it is within reach, else walks next to it first (the page's own route) and uses it when the walk ends
 // there, as the desktop's right click does. A door is used from the cell in front of it on our side; the side is read
 // when the click goes out, after the walk. A ladder is used at the end we stand at. A one-way prop warns once first.
@@ -7,7 +7,7 @@
 import { doorsNear, doorFront, doorRequest, doorInReach, chestsNear, chestRequest,
   chestInReach, PROP_PX, REACH, chestEntry, doorEntry, linkEntry, propOnLine } from "../world/props.js";
 import { linksNear, linkRequest, linkInReach, linkTarget, ladderAt, laddersNear, ladderEnd, ladderTag,
-  ladderOneWay, ladderRequest, ladderInReach, standAt, FLAG, OneWayWarnings } from "../world/links.js";
+  ladderOneWay, ladderRequest, ladderInReach, standAt, FLAG, OneWayWarnings, templesNear, isTemple } from "../world/links.js";
 import { corners } from "../world/path.js";
 import { wordsFor } from "./words.js";
 
@@ -15,10 +15,14 @@ export const ARRIVE_MS = 12000;   // a walk that has not arrived by then is give
 export const TAP_PX = 18;         // a finger: this near a ladder's rungs (a tap on the ground beside it stays a walk)
 
 export const WORDS = {
-  pt: { noWay: "Sem caminho até lá", oneWay: "Você tem um mau pressentimento sobre isso.", slippery: "A escada está escorregadia." },
-  en: { noWay: "No way there", oneWay: "You have a bad feeling about this.", slippery: "The ladder is slippery." },
-  es: { noWay: "No hay camino hasta allí", oneWay: "Tienes un mal presentimiento sobre esto.", slippery: "La escalera está resbaladiza." },
+  pt: { noWay: "Sem caminho até lá", oneWay: "Você tem um mau pressentimento sobre isso.", slippery: "A escada está escorregadia.",
+    setSpawn: "[clique direito para definir novo ponto de ressurgimento]" },
+  en: { noWay: "No way there", oneWay: "You have a bad feeling about this.", slippery: "The ladder is slippery.",
+    setSpawn: "[right-click to set new spawn point]" },
+  es: { noWay: "No hay camino hasta allí", oneWay: "Tienes un mal presentimiento sobre esto.", slippery: "La escalera está resbaladiza.",
+    setSpawn: "[clic derecho para fijar un nuevo punto de reaparición]" },
 };
+export const TIP_RGB = "#DAE0EA";   // the desktop's colour for a prop's hint line
 
 export class PropUse {
   // view: view/scene.js; s: the GameSession; routeTo(from, {x, z, y}) -> {path, x, z, y} | null; follower: the PathFollower
@@ -54,6 +58,7 @@ export class PropUse {
       for (const d of doorsNear(me, 14)) for (const cell of d.cells) entries.push(doorEntry(d, cell));
       for (const c of chestsNear(me, 14)) entries.push(chestEntry(c));
       for (const l of linksNear(me, 14)) entries.push(linkEntry(l));
+      for (const l of templesNear(me, 14)) entries.push(linkEntry(l));   // (a temple's portal: the same click, it sets the spawn point)
       const prop = propOnLine(line, hit, entries);
       if (prop) return { ...prop };
     }
@@ -77,6 +82,16 @@ export class PropUse {
       if (dd < bestD) { bestD = dd; best = { kind: "ladder", ladder: lad, hitY: hy }; }
     }
     return best;
+  }
+  // the hint the desktop shows by the mouse over a prop: a temple's portal says what its right click does (the game's own
+  // words). -> {key, lines: [{parts: [{text, color}]}]} (ui/tooltip.js draws them) or null. Nothing is looked for while no
+  // such prop stands near us.
+  tipAt(x, y) {
+    const me = this.me();
+    if (!me || !templesNear(me, 14).length) return null;
+    const prop = this.propUnder(x, y, 0);
+    if (prop && prop.kind === "link" && isTemple(prop.link)) return { key: `temple:${prop.link.tag}`, lines: [{ parts: [{ text: this.W.setSpawn, color: TIP_RGB }] }] };
+    return null;
   }
   // a house's door under a screen point (a hit in its cell, else its centre within `px`), or null: it keeps its own click
   // where a house's sign hangs beside it (ui/housesign.js asks)

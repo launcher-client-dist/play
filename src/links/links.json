@@ -1,10 +1,11 @@
 {
- "pack": "links-a64f3f903f8c.json",
- "hash": "a64f3f903f8c",
+ "pack": "links-8d498d44167f.json",
+ "hash": "8d498d44167f",
  "server_commit": "855593b2aabced5da3b1d95fb4048ea698a01fe8",
  "client_version": "0.2.14",
- "made": "2026-12-04T00:03:34Z",
+ "made": "2026-12-06T23:18:27Z",
  "links": 972,
  "ladders": 122,
- "walls": 100
+ "walls": 100,
+ "temples": 8
 }

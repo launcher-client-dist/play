@@ -2,6 +2,7 @@
 //   - an item (the equipment, a bag or the depot's window, a trade's offer, a shop's row, an item lying on the ground):
 //     its name at once from the page's table, then its stats, rarity, weight and the rest when the server's look answer
 //     comes (asked for once the mouse has stayed on it a moment; a shop's row has no item behind it: the table only)
+//   - a prop with words of its own (a temple's portal: what its right click does), as the desktop shows them
 //   - a creature or a player: its name; holding Alt (the left or the right one) the look is asked for at once and its
 //     answer drawn over the creature's head, above its name plate ("You see ... (Level: 12). She is a Mage."), as the
 //     desktop does with Alt and the mouse over it; the line stays while the mouse stays on that creature (Alt let go too)
@@ -63,7 +64,8 @@ export class Tooltips {
     this.box.hidden = true;
     this.box.setAttribute("role", "tooltip");
     root.append(this.box);
-    this.cur = null;    // {key, kind: "item" | "creature", el?, item?, at?, id?, x, y}
+    this.cur = null;    // {key, kind: "item" | "creature" | "prop", el?, item?, at?, id?, lines?, x, y}
+    this.propTip = null;   // (x, y) -> {key, lines} | null: a prop's own words under a screen point (the page sets it)
     this.alt = false;
     this.timer = null;
     if (touch) return;  // (a touch screen: the sheet and the card only)
@@ -123,6 +125,9 @@ export class Tooltips {
     const iid = this.view.pickItem?.(m.x, m.y);
     const it = iid != null ? w.items.get(iid) : null;
     if (it) { this.point({ key: `g:${iid}`, kind: "item", item: { itemId: it.id, itemType: it.itemType, count: it.count ?? 1 }, at: { kind: "ground", pos: it.pos }, x: m.x, y: m.y }); return; }
+    // a prop that says what it is or what its click does (propTip: the page gives it; -> {key, lines} or null)
+    const pt = this.propTip ? this.propTip(m.x, m.y) : null;
+    if (pt) { this.point({ key: `p:${pt.key}`, kind: "prop", lines: pt.lines, x: m.x, y: m.y }); return; }
     if (this.cur) this.hide();
   }
 
@@ -150,6 +155,7 @@ export class Tooltips {
     else this.looks.ask("creature", t.id, lookCreatureRequest(t.id));
   }
   lines(t) {
+    if (t.kind === "prop") return t.lines;
     if (t.kind === "item") {
       const look = t.item.itemId != null ? this.looks.get("item", t.item.itemId) : null;
       return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch });

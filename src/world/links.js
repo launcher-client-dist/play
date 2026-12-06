@@ -16,6 +16,9 @@
 //   the bottom's up). An end with no tag only says the ladder is slippery, and sends nothing.
 // - A one-way prop (a one-way rope, portal, lever, vortex, a one-way ladder's top) warns once first ("You have a bad
 //   feeling about this."); the desktop remembers the props it warned about, and the next click goes.
+// - A temple's portal is no way anywhere: its right click (the same record: item id 0, type 257, its tag) makes that
+//   temple the character's spawn point, and the server says so ("New spawn point set."). The pack lists them apart
+//   (temples), so nothing that follows a link ever takes one.
 // The server takes the click from up to 3 cells away (on x and z) of its own cells for the prop (the prop's, or where
 // its tag is, a rope's foot) and less than 3 in height; one rope post is used only from at or below its own height.
 import { rightClickItem } from "../net/itemrecs.js";
@@ -23,29 +26,30 @@ import { freeWindow } from "./items.js";
 
 export const REACH = 3;    // cells (on x and on z) the server takes a click from
 export const HEIGHT = 3;   // and in height (less than)
-export const FLAG = { oneWay: 1, rope: 2, shovel: 4, crowbar: 8, belowOnly: 16, lever: 32 };
+export const FLAG = { oneWay: 1, rope: 2, shovel: 4, crowbar: 8, belowOnly: 16, lever: 32, temple: 64 };   // (temple: the page's own mark, never in a link row)
 export const WELL_TYPE = 78;
 export const LADDER_TYPE = 257;
 export const MSG = { inFight: 14, leverStuck: 77, noTool: 78 };
 
 // ---- the pack: {links: [[x, y, z, tag, item type, flags, reach?]], ladders: [[x, z, top, bottom, top tag, bottom tag,
-// one-way]], walls: [[x, y, z]]} (the rows: the pack's own description in the data; walls: where a lever's wall stands
-// on the map, y the cube it fills: world/livewalls.js opens them for the click routes when the wall is gone); none
-// until one came
-let PACK = { links: [], ladders: [], walls: [] };
+// one-way]], walls: [[x, y, z]], temples: [[x, y, z, tag]]} (the rows: the pack's own description in the data; walls:
+// where a lever's wall stands on the map, y the cube it fills: world/livewalls.js opens them for the click routes when
+// the wall is gone; temples: each temple portal's cube and tag, none in an older pack); none until one came
+let PACK = { links: [], ladders: [], walls: [], temples: [] };
 let PACK_HASH = null;
 let PACK_GEN = 0;   // (counts the packs set: a reader keeps what it built from one until this moves)
-let LINK_LIST = null, LADDER_LIST = null, WELLS = null;
+let LINK_LIST = null, LADDER_LIST = null, WELLS = null, TEMPLE_LIST = null;
 export const packHash = () => PACK_HASH;
 export const packGen = () => PACK_GEN;
 export const packWalls = () => PACK.walls || [];
 export function setPack(pack, hash = null) {
-  if (!pack || !Array.isArray(pack.links) || !Array.isArray(pack.ladders) || (pack.walls !== undefined && !Array.isArray(pack.walls)))
+  if (!pack || !Array.isArray(pack.links) || !Array.isArray(pack.ladders) || (pack.walls !== undefined && !Array.isArray(pack.walls))
+    || (pack.temples !== undefined && !Array.isArray(pack.temples)))
     throw new Error("links: not a links pack");
   PACK = pack;
   PACK_HASH = hash;
   PACK_GEN++;
-  LINK_LIST = LADDER_LIST = WELLS = null;   // (every list built from the old pack goes with it)
+  LINK_LIST = LADDER_LIST = WELLS = TEMPLE_LIST = null;   // (every list built from the old pack goes with it)
 }
 export const PACK_BASE = new URL("../links/", import.meta.url).href;
 export const REFRESH_MS = 60000;
@@ -129,6 +133,15 @@ export function linkTarget(l, me) {
   const [x, y, z] = l.reach.reduce((b, c) => (d(c) < d(b) ? c : b));
   return { x, z, y: y - 0.2 };
 }
+
+// ---- the temple portals, each shaped as a link ({x, y, z, tag, type, flags: FLAG.temple, reach}: the same right click,
+// the same reach), kept out of the links' own lists
+export const templeList = (rows = PACK.temples || []) =>
+  rows.map(([x, y, z, tag]) => ({ x, y, z, tag, type: LADDER_TYPE, flags: FLAG.temple, reach: [[x, y, z]] }));
+const temples = () => (TEMPLE_LIST ||= templeList());
+export const templesNear = (p, r = 12, list = temples()) =>
+  list.filter((l) => Math.abs(l.x - p.x) <= r && Math.abs(l.z - p.z) <= r && Math.abs(l.y - p.y) < 3);
+export const isTemple = (l) => !!(l && l.flags & FLAG.temple);
 
 // ---- ladders: {x, z, top, bottom, topTag, bottomTag, oneWay}: a column, its ends' cubes; one stands 0.2 below an end
 export const ladderList = (rows = PACK.ladders) =>

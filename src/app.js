@@ -509,6 +509,7 @@ async function play(cfg, ch) {
     // the tooltips (ui/tooltip.js): items and creatures under the mouse, Alt for the look; a phone: the sheet and the card
     tips = window.__og.tips = new Tooltips(root, s, view, { items: ui.items || {}, lang: itemLang, touch: TOUCH, inventory });
     inventory.tips = tips;
+    tips.propTip = (x, y) => window.__og.props?.tipAt?.(x, y) || null;   // (a prop's own words under the mouse: ui/propuse.js)
     shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang });
     // a touch screen's thumb controls: the potion slots by the left thumb (ui/potionslots.js: the desktop's item hotkey,
     // kept per character), the spell bar in an arc round the camera stick when held sideways (ui/skillarc.js: the
