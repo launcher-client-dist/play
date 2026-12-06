@@ -343,6 +343,7 @@ img, canvas { image-rendering: pixelated; }
   border: 1px solid var(--edge-dark); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
 .conn[data-state="unstable"] .conn-tip { color: rgb(255, 224, 153); }
 .conn.open .conn-tip, .conn:focus-visible .conn-tip { display: block; }
+.conn-tip { margin-top: var(--upd-tip, 0px); }   /* (a phone: under the update notice's chip while it shows) */
 @media (hover: hover) { .conn:hover .conn-tip { display: block; } }
 /* (a phone: the picked creature's box or the open chat sits under the top bar: the icon ends the bar's last row, its
    words under the bar's left end) */
@@ -646,7 +647,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .trade-count { position: absolute; right: -2px; bottom: -3px; font: 12px/1 var(--font-long); color: #fff; text-shadow: 1px 1px 0 #000; pointer-events: none; }
 .trade-acts { display: flex; justify-content: center; } .trade-hint { color: var(--ink-dim); text-align: center; }
 .friends-button { min-width: 0; }
-.friends-panel { position: absolute; left: 10px; top: 120px; z-index: 7; width: 260px; display: grid; gap: 6px; padding: 10px; color: var(--ink);
+.friends-panel { position: absolute; left: 10px; top: calc(120px + var(--upd-friends, 0px)); z-index: 7; width: 260px; display: grid; gap: 6px; padding: 10px; color: var(--ink);
   font: var(--fs)/1.2 var(--font-long); max-height: calc(100% - 240px); overflow-y: auto; }
 .friends-head { display: flex; align-items: center; } .friends-title { flex: 1; color: var(--gold); }
 .friends-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -2175,6 +2176,7 @@ html.touch .attack-button { display: grid; place-items: center; position: absolu
 .close-warn { position: absolute; z-index: 4; left: 50%; top: 60px; transform: translateX(-50%); max-width: calc(100vw - 2 * var(--side-r, 94px)); padding: 2px 10px;
   pointer-events: none; color: #ffd7cf; font: var(--fs)/1.2 var(--font-long); text-align: center; background: rgba(50, 10, 8, 0.55); border-radius: 4px; opacity: 0.9; }
 .close-warn[hidden] { display: none; }
+.close-warn { margin-top: var(--upd-warn, 0px); }   /* (a phone: under the update notice's chip while it shows) */
 @media (min-width: 521px) and (max-width: 1000px) and (min-height: 501px) { .close-warn { top: 270px; } }   /* (a tablet: under the minimap and the menu rows) */
 @media (max-width: 520px) { .close-warn { left: 14px; top: auto; bottom: calc(240px + var(--conds-h)); transform: none; max-width: calc(100vw - 28px - var(--side-r, 94px)); text-align: left; } }
 /* the big map's settings the cube map adds (Sync Rotation, Map Icon Scale) */
@@ -2232,3 +2234,43 @@ html.touch .attack-button { display: grid; place-items: center; position: absolu
 .home-tip-text { flex: 1; }
 .home-tip .tips-x { position: static; flex: none; }
 @media (max-height: 500px) and (orientation: landscape) { .tips-card { padding: 8px 12px; } .tips-list { gap: 3px; margin-bottom: 6px; } .tips-title { margin-bottom: 4px; } }
+
+/* the "new version" notice (ui/updatenotice.js). A computer: a card under the top bar's left end and the connection
+   icon's words, where no fixed piece of the HUD stands (the top's middle is the target's and the boss's bar, the right
+   the minimap and the windows, the bottom the chat, the hotbar and the bars); the friends window opens under it. */
+.upd-notice { position: fixed; z-index: 45; left: 10px; top: 104px; width: min(500px, calc(100% - 20px)); background: rgba(22, 22, 24, 0.9); }
+.upd-notice .upd-title { color: var(--gold); padding-left: 0; padding-right: 0; font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upd-notice .upd-body { text-align: center; }
+.upd-notice p { margin: 0; }
+.upd-line { color: var(--ink); }
+.upd-line.upd-dim { color: var(--ink-dim); }
+.upd-warn { color: #ffd7cf; background: rgba(120, 22, 16, 0.55); border-left: calc(2 * var(--px)) solid var(--danger); padding: 2px 8px; }
+.upd-line.upd-busy { color: var(--gold); font: var(--fs-thick)/1.1 var(--font-thick); }
+.upd-busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 10px; vertical-align: -1px; border: 3px solid var(--gold);
+  border-right-color: transparent; border-radius: 50%; animation: upd-turn 0.9s linear infinite; }
+@keyframes upd-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .upd-busy::before { animation: none; } }
+.upd-short { display: none; }
+.upd-acts { display: flex; justify-content: center; gap: 12px; margin-top: 4px; }
+.upd-acts .og-btn { min-width: 38%; }
+/* the last step (the page loading again): over everything, in the middle */
+.upd-veil { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.72); }
+.upd-veil .upd-notice { position: static; }
+.upd-veil .upd-title { color: var(--ink); }
+/* a phone: a slim chip in the top row, right of the connection icon, ending before the target's box in the middle; the
+   connection's words drop under it (--upd-tip) */
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  .upd-notice:not(.upd-veil *) { --upd-chip: 1; left: 40px; top: 4px; width: auto; max-width: min(276px, calc(50vw - 146px)); padding: 0;
+    border: 2px solid var(--gold-deep); border-image: none; background: rgba(22, 22, 24, 0.9); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+  .upd-notice:not(.upd-veil *) .upd-title, .upd-notice:not(.upd-veil *) .upd-line { display: none; }
+  .upd-notice:not(.upd-veil *) .upd-body { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border: 0; border-image: none; background: none; text-align: left; }
+  .upd-notice:not(.upd-veil *) .upd-short { display: block; flex: 1; min-width: 0; color: var(--gold); font: 18px/1.05 var(--font-long); background: none; border: 0; padding: 0; }
+  .upd-notice:not(.upd-veil *) .upd-short.upd-warn { color: #ffd7cf; font-size: 16px; }
+  .upd-notice:not(.upd-veil *) .upd-acts { margin: 0; gap: 6px; flex: none; }
+  .upd-notice:not(.upd-veil *) .upd-acts .og-btn { min-width: 40px; min-height: 40px; padding: 0 8px; }
+  .upd-notice:not(.upd-veil *) .upd-update { order: -1; }
+  .upd-notice:not(.upd-veil *) .upd-later .upd-word { font-size: 0; }
+  .upd-notice:not(.upd-veil *) .upd-later .upd-word::before { content: "×"; font-size: 22px; }
+  .upd-veil .upd-notice { width: min(500px, 100%); }
+}
+@media (max-width: 520px) { .upd-notice:not(.upd-veil *) { max-width: calc(100vw - 40px - var(--side-r, 94px) - 8px); } }

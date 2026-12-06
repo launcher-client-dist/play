@@ -1,5 +1,5 @@
 // The page: the runtime config, the login, the world. Goal 1: show the world, walk and see.
-import { GameSession, gameLang } from "./client.js";
+import { GameSession, gameLang, MSG_CANT_LOGOUT } from "./client.js";
 import { Reconnector } from "./net/reconnect.js";
 import { connState, connWords } from "./net/unstable.js";
 import { keyDirection } from "./world/facing.js";
@@ -101,6 +101,7 @@ import { LootButton } from "./ui/lootbutton.js";
 import { sittingHolds, sitBlocked } from "./world/sitpose.js";
 import { onSpot as onDepotSpot } from "./world/depot.js";
 import { sorryText } from "./world/bannedwords.js";
+import { wireUpdateNotice } from "./ui/updatenotice.js"; import { cleanUrl } from "./net/update.js";
 
 markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
 watchInstall();   // (the browser's install offer, kept for the login card's "Install app": ui/install.js)
@@ -110,6 +111,11 @@ watchPageLeave(() => window.__og?.session, { touch: TOUCH });
 
 // the page's language: ?lang=pt-BR|es|en (as the game's below), else the browser's
 const L = pageLang();
+// a newer build of the page while it is open (net/update.js, ui/updatenotice.js): the notice, its Logout, the reload.
+// The address the reload used (?v=<build>) is put back as it was.
+{ const clean = cleanUrl(location.href); if (clean) history.replaceState(history.state, "", clean); }
+const updater = window.__og_update = wireUpdateNotice({ lang: L, session: () => window.__og?.session, configUrl: configUrl(location.search, location.href),
+  refusal: () => messageWords({ type: "Message", kind: MSG_CANT_LOGOUT }, uiPack?.messages, L) || "" });
 document.documentElement.lang = { pt: "pt-BR", es: "es", en: "en" }[L];
 // the game's language for the NPCs' trees (EnterGame's): ?lang=pt-BR|es|en, else the browser's
 const GAME_LANG = gameLang(new URLSearchParams(location.search).get("lang") || navigator.language || "pt");
@@ -405,7 +411,7 @@ async function play(cfg, ch) {
   // the community's feedback link in the toolbar (a phone: moved into the side column by ui/dock.js)
   root.querySelector(".toolbar").append(feedbackLink(L, "feedback-button og-btn og-btn-small og-outline"));
   // Leaving: LeaveGame, and the server saves and closes the link; then back to the login form (below, at the close). In
-  // battle the server refuses (its CantLogout line shows in the chat) and the game goes on. A link already cut: just go.
+  // battle the server refuses (its CantLogout line shows as the desktop's: the central message) and the game goes on. A link already cut: just go.
   leave.onclick = () => {
     if (!s.conn || s.conn.closed) { location.reload(); return; }
     s.leave();
@@ -801,12 +807,14 @@ async function play(cfg, ch) {
   // a cut -> the way back; anything else (the server's goodbye, a refusal) -> the "disconnected" screen.
   const watchEnd = () => {
     s.onEnd = (why) => {
-      if (s.leaving) { back.cancel(); console.log("left the game:", why); location.reload(); return; }
+      // (a Logout the update notice sent: the page loads again in the new build, net/update.js)
+      if (s.leaving) { back.cancel(); console.log("left the game:", why); if (!updater.flow.left()) location.reload(); return; }
       if (s.retryable) { console.warn("link cut:", why); back.dropped(why); return; }
       ended = why;
     };
   };
   watchEnd();
+  s.onLeaveRefused = () => { updater.flow.refused(); };   // (a Logout refused in a fight: the server's line shows as the desktop's; the update notice waits for another press)
   // The connection's icon under the top bar (net/unstable.js connState): green, amber or red bars by the link's state
   // (the round trip; the server's hold notice or the page's own signs: late step answers, unsent bytes piling up). Its
   // words show on hover, focus or a tap, and by themselves while unstable ("Conexão instável", with "seguro" only on the

@@ -38,6 +38,16 @@ jobs:
           OG_TILES_BASE: ${{ vars.OG_TILES_BASE }}
           OG_NOTICE_SUBPROTOCOL: ${{ vars.OG_NOTICE_SUBPROTOCOL }}
         run: node tools/write_config.mjs _site/config.json
+      # Each build in its own folder (b/<build>/), its id in index.html and in version.json: the open page learns of a
+      # new build and loads it whole (tools/write_version.mjs). If the step fails, the plain page goes out as before.
+      - name: the build's own folder, version.json, the build id in index.html
+        run: |
+          if ! node tools/write_version.mjs _site --keep-live; then
+            echo "::warning::write_version failed: the plain page is published (no update notice for this build)"
+            rm -rf _site/b _site/version.json _site/version.json.tmp _site/index.html.tmp
+            cp index.html _site/index.html
+          fi
+          test -f _site/index.html && test -f _site/src/app.js && test -f _site/style.css
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

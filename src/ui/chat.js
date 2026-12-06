@@ -12,6 +12,8 @@ export const MSG_SERVER_WRITTEN = 239;   // a GM's line: its text is its first s
 // that quest's own line, from a table the page does not hold, so the page says only that the chest gave something
 // (what it gave shows in the bag)
 export const PAGE_TEXT = {
+  // (a Logout refused in a fight: the desktop's own words in its three languages; the assets site's table has no row for it)
+  11: { pt: "Você não pode deslogar durante um combate.", en: "You cannot logout during a fight.", es: "No puedes cerrar sesión durante una pelea." },
   70: { pt: "Você encontrou algo no baú.", en: "You found something in the chest.", es: "Encontraste algo en el cofre." },
   144: { pt: "A porta está trancada.", en: "The door is locked.", es: "La puerta está cerrada con llave." },   // (a house's door, for who is not its renter or guest)
 };
