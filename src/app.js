@@ -7,6 +7,7 @@ import { LoginApi } from "./net/login.js";
 import { checkSignup } from "./net/signup.js";
 import { Grid, worldBases } from "./world/grid.js";
 import { findPath, corners, layerNear, PathFollower } from "./world/path.js";
+import { placeAt } from "./world/conditions.js";
 import { Follow } from "./world/follow.js"; import { mutes } from "./world/mutes.js";
 import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
@@ -402,6 +403,7 @@ async function play(cfg, ch) {
   const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => s.world.items.values(), () => s.walker.predicted() || s.world.pos);
   // every step moved on that grid before it is sent: one the walls stop dead is not sent (world/collide.js)
   s.walker.move = (from, dx, dz, len) => moveBody(planCellAt, from, dx, dz, len);
+  s.walker.wet = (p) => placeAt((x, z) => grid.cellAt(x, z), p).water;   // (a step in water is half as long: world/walker.js)
   const follower = new PathFollower(s.walker);
   follower.onEnd = () => view.mark(null);
   follower.cellAt = planCellAt;   // (straight lines where the way is clear; a refused step re-plans)

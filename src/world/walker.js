@@ -19,6 +19,10 @@ export const CLIENT_QUEUE = 30;       // the most steps unanswered
 export const STEP_PER_SPEED = 0.002;  // a step is Movespeed x this, in cells
 export const SPRINT_SPEED = 10;       // a sprinting step's Movespeed
 export const SPRINT_BIT = 0x80;
+// In water a step is half as long (the desktop's own step there, and the server's: a body standing in a water cube,
+// tested where the step starts). A page that stepped full length drew itself running ahead of the server and was put
+// back every few steps: a stutter all the way across.
+export const WATER_STEP = 0.5;
 // Shift held: the desktop walks. Its movement tick counts how long Shift (left or right) has been held, and once that is
 // over WALK_AFTER_MS every step it sends carries SPRINT_BIT, which the server walks at SPRINT_SPEED (0.02 cell a step,
 // about 1 cell a second) instead of the Movespeed; the direction is sent as it is. Released, the next step runs again.
@@ -59,6 +63,8 @@ export class Walker {
     // (from, dx, dz, len) -> {x, z}: where a step leaves the body on the map (world/collide.js moveBody over the page's
     // grid); null: no map (a test session), every step sent as it is
     this.move = null;
+    // (pos) -> true when a body there stands in water (world/conditions.js placeAt over the page's grid); null: no map
+    this.wet = null;
     this.stopped = null;      // since when (ms) the map has held every step (a wall ahead): null while we move
     this.body = null;         // {x, z}: where our own steps put us (drawn there while steps are in flight)
     this.lastValid = null;    // the server's last answer to a step of the current epoch (null: none since the last give-up)
@@ -71,9 +77,11 @@ export class Walker {
   // a new login (a reconnect): the steps in flight belonged to the old link; the held direction stays
   reset() { this.inFlight = []; this.budget = 0; this.lastTick = null; this.lastAnswer = 0; this.body = null; this.lastValid = null; this.blocked = 0; }
 
-  stepLength() {
+  // a step's length from a place (default: where we are drawn): Movespeed x STEP_PER_SPEED, half of it in water
+  stepLength(from = this.predicted()) {
     const ms = this.world.me.skills?.moveSpeed || 0;
-    return (this.sprint ? SPRINT_SPEED : ms) * STEP_PER_SPEED;
+    const len = (this.sprint ? SPRINT_SPEED : ms) * STEP_PER_SPEED;
+    return this.wet && from && this.wet(from) ? len * WATER_STEP : len;
   }
 
   // the direction held (unit), and the most steps still wanted that way (a click route's distance left: the walker never
@@ -118,9 +126,10 @@ export class Walker {
     if ((mid & 0x7f) !== (this.mid & 0x7f)) this.inFlight = [];
     this.mid = mid;
     // each step moved on the map from where the ones before it leave us; the first the map stops dead ends the batch
-    const len = this.stepLength(), steps = [];
+    const steps = [];
     let at = this.predicted();
     for (let i = 0; i < n; i++) {
+      const len = this.stepLength(at);   // (each step from where the one before leaves us: into water, out of it)
       if (!this.move || !at) {
         const to = at ? { x: at.x + dx * len, y: at.y, z: at.z + dz * len } : null;
         steps.push({ dx, dz, len, mx: dx * len, mz: dz * len, at: to && { x: to.x, z: to.z } });
