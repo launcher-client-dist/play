@@ -1865,7 +1865,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (g.glow) scene.remove(g.glow);
     g.sparkMeshes = null; g.sparks = null; g.glow = null;
   }
-  // list: [{id, itemType, pos}]; iconUrl(type) -> the picture's URL or null (none: a small plain square)
+  // list: [{id, itemType, pos}]; iconUrl(type, count) -> the picture's URL, null (none: a small plain square) or false
+  // (nothing drawn)
   function syncItems(list, iconUrl) {
     const keep = new Set();
     for (const it of list) {
@@ -1874,7 +1875,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const pic = iconUrl(it.itemType, it.count ?? 1);   // (a stack's picture goes by its count: a few coins, a pile)
       if (!g || g.type !== it.itemType || g.rarity !== (it.rarity || 0) || g.pic !== pic) {
         if (g) { scene.remove(g.mesh); dropExtras(g); }
-        const mesh = objLit(new THREE.Mesh(itemGeo, itemMaterial(pic)));
+        const mesh = objLit(new THREE.Mesh(itemGeo, itemMaterial(pic || null)));
+        // (false: an item that stands for a thing of the map, a bookcase, a chest: the map draws the thing, and the
+        // item itself has no picture; it is still there for a click)
+        mesh.visible = pic !== false;
         mesh.scale.set(ITEM_SIZE, ITEM_SIZE, 1);
         mesh.renderOrder = 3;
         scene.add(mesh);   // (beside the mirrored world group: its turn to the camera is a plain rotation)
@@ -2005,7 +2009,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, pic: g.pic ?? null, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },

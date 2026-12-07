@@ -11,6 +11,7 @@ import { placeAt } from "./world/conditions.js";
 import { Follow } from "./world/follow.js"; import { mutes } from "./world/mutes.js";
 import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
+import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
 import { configUrl } from "./config.js";
 import { AssetStore, loadShading, loadRender, loadGrass, loadLids } from "./world/assets-cache.js";
@@ -995,7 +996,7 @@ async function play(cfg, ch) {
     view.setLevels(me.y, covered, seeThrough.between, mark && !mark.open ? mark.hidden : null);   // (the desktop's levels: view/levels.js, when the assets site has its table)
     view.setHour(hourOf(gameClock.read()));
     if (now - lastStream > 500) { lastStream = now; stream(me); }
-    if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t, n) => inventory.icon(t, n)); }
+    if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t, n) => groundPicture(inventory.items, t, inventory.icon(t, n))); }
     bigMap?.tick(me, { cut: cutAt(me), covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, dir: s.walker.dir });
     frameDt += dt;   // (the Options' FPS limit: a frame not drawn passes its time to the next drawn one)
     const acting = actionAnims.tick(now, (id) => view.shown(id), (id) => (id === w.meId ? w.me.health === 0 : w.creatures.get(id)?.health === 0));

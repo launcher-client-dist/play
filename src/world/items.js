@@ -51,6 +51,17 @@ export function countPicture(table, type, count = 1) {
   return n > 1 ? Math.min(n - 1, countIndex(count)) : null;
 }
 
+// What the world draws for an item lying on the map: its picture; null (a small plain square) for an item the table does
+// not know or the server's own wall (it has no picture and nothing else shows it); false (nothing) for an item that has
+// no picture because it only stands for a thing the map itself draws: a bookcase, a chest, a barrel, a well. The
+// desktop draws nothing for those either.
+export const WALL_TYPE = 80;
+export function groundPicture(table, type, url) {
+  if (url) return url;
+  const row = table?.[String(type)];
+  return row && row.icon === false && type !== WALL_TYPE ? false : null;
+}
+
 // how much of a stack a drag moves: all of it; with Ctrl one; with Shift half (rounded up) -- the page's own split
 // (the desktop's split asks for a number: not ported)
 export function moveCount(count, { ctrl = false, shift = false } = {}) {
