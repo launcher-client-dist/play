@@ -1532,6 +1532,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-tabs.mk-more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
 .mk-tabs.mk-more-l.mk-more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 36px), transparent); }
 .mk-compact:not(.mk-wide) .mk-tab { border-left-width: 3px; border-right-width: 3px; border-image-width: 12px 3px 10px 3px; padding: 0 3px; }   /* (slimmer frames: all five tabs fit a 360 px phone) */
+.mk-compact:not(.mk-wide) .mk-tab.on { border-image-width: 6px 4px; }   /* (the open tab's panel keeps its own lines) */
 
 /* ---- the trait tree (ui/traits.js): the desktop's full-screen Trait Tree window. The board holds the ten branches'
    cells (the game's icons at up to two screen pixels a pixel), the lines toward what each needs (lit when it is held)
