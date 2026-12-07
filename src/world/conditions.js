@@ -13,6 +13,8 @@
 //   - the trait charges in the traits block's header (fire, sacred, stab, throw);
 //   - the Effect records on our own character: a potion drunk (its exhaustion, 7.5 s, as the server's) and the Light or
 //     Starlight spell (its light, 10 minutes);
+//   - the party's class bonus (the server's PartyBonus record, net/partybonusrec.js; world/partybonus.js says which icon): our
+//     own icon right after the party icons, its lines as the tooltip;
 //   - the trait stances the desktop works out itself from what the page knows too: Good Technique at range 4.5 or more
 //     from the target, Sweet Spot at 1.5 or less, Berserker under 90% health, two shields held.
 // The desktop's other icons are not drawn: darkness (its renderer's cave light level), the arms and wreck charges (the
@@ -22,6 +24,7 @@
 import { heldTraits } from "../net/traitrecs.js";
 import { layerNear } from "./path.js";
 import { CUBE, K } from "../vendor/cdata.js";
+import { partyBonusModel } from "./partybonus.js";
 
 export const GOURMAND = 195;
 const RESIST = { 2: 27, 3: 24, 4: 25, 6: 26, 7: 28 };                 // a resistance's element -> its condition
@@ -139,7 +142,15 @@ export function conditionRow(state, index, lang = "en") {
     on.set(k, RESIST_WORD[b.cond] ? fill(T("UIElementResist"), b.value, T(RESIST_WORD[b.cond])) : fill(T(index.conditionTips?.[k]), v));
   }
   const order = index.conditionRow.order || [];
-  return order.filter((k) => on.has(k) && index.conditions[k]).map((k) => ({ key: k, tip: on.get(k) }));
+  const row = order.filter((k) => on.has(k) && index.conditions[k]).map((k) => ({ key: k, tip: on.get(k) }));
+  // the party's class bonus: right after the party icons (the leader's, else the member's), else first
+  const bonus = partyBonusModel(state.partyBonus, lang);
+  if (bonus) {
+    let at = row.findIndex((c) => c.key === "5");
+    if (at < 0) at = row.findIndex((c) => c.key === "4");
+    row.splice(at + 1, 0, { key: `partyBonus:${bonus.key}`, tip: [bonus.title, ...bonus.lines].join(String.fromCharCode(10)), bonus });
+  }
+  return row;
 }
 
 // the page's world -> conditionRow's state. pos: where the character is shown (the walker's); cellAt: the map's cells;
@@ -151,7 +162,7 @@ export function conditionState(world, { pos = null, cellAt = null, now = Date.no
   const t = world?.target != null ? world.creatures?.get(world.target) : null;
   const dist = t?.pos && pos ? Math.hypot(t.pos.x - pos.x, t.pos.y - pos.y, t.pos.z - pos.z) : null;
   const has = (keys) => keys.some((k) => traits.has(k));
-  return { timers: world?.timers, flags: me.conditions ?? 0, buffs: world?.buffs, traits,
+  return { timers: world?.timers, flags: me.conditions ?? 0, buffs: world?.buffs, traits, partyBonus: world?.partyBonus ?? null,
     charges: me.traits?.charges ?? 0, clocks, place: placeAt(cellAt, pos),
     technique: dist != null && dist >= 4.5 && has(TECHNIQUE), sweetspot: dist != null && dist <= 1.5 && has(SWEET_SPOT),
     berserker: traits.has(BERSERKER) && me.maxHealth > 0 && me.health < me.maxHealth * 0.9,

@@ -1,4 +1,4 @@
-// The party's class bonus icon, shown to the player over their own name, beside the PvP skull:
+// The party's class bonus icon, shown to the player only, in the HUD's row of status icons right after the party icon:
 //   - in a party with the bonus: the heads of the classes that count (2 or 3), and "Party bonus: +15% experience" /
 //     "(3 different classes)";
 //   - in a party without it: one "No party bonus" icon (two heads apart on the dark red back of the game's negative
@@ -155,21 +155,20 @@ export function skullPixels(icon, w = ICON_W) {
   return { w: sw, h: sh, data };
 }
 
-// the icons beside a player's bars, in the desktop's order: the PvP skull (the white skull's flag), then, on our own
-// plate only, the party bonus icon. flags: the creature's condition flags; model: partyBonusModel's (ours; null: none)
-// -> [{key, kind: "skull" | "bonus", w, h, drop}] (interface pixels; `drop`: view/plates.js plateIcons)
-export function plateIconList(flags, model = null, { skull = true, drop = 3 } = {}) {
+// the icons beside a player's bars: the PvP skull (the white skull's flag) when the picture is there
+// flags: the creature's condition flags -> [{key, kind: "skull", w, h, drop}] (interface pixels; `drop`: view/plates.js plateIcons)
+export function plateIconList(flags, { skull = true } = {}) {
   const out = [];
   if (skull && ((flags ?? 0) & BIT_WHITE_SKULL)) out.push({ key: "skull", kind: "skull", w: SKULL_RECT[2], h: SKULL_RECT[3], drop: 0 });
-  if (model) out.push({ key: `bonus:${model.key}`, kind: "bonus", w: ICON_W, h: ICON_H, drop });
   return out;
 }
 
-// where the tooltip's box goes: centred over the icon, its bottom `gap` pixels above it, kept inside the view
-// icon: {x, y, w, h}; box: {w, h}; view: {w, h} -> {left, top}
-export function tipOver(icon, box, view, gap = 5) {
-  const left = Math.max(2, Math.min(view.w - box.w - 2, Math.round(icon.x + icon.w / 2 - box.w / 2)));
-  let top = Math.round(icon.y - gap - box.h);
-  if (top < 2) top = Math.round(icon.y + icon.h + gap);   // (no room over it: under it)
-  return { left, top };
+// the bonus icon as a data URL (a browser: a canvas), for the HUD row's icon element
+export function partyBonusDataUrl(model, doc = globalThis.document) {
+  const p = partyBonusPixels(model), c = doc.createElement("canvas");
+  c.width = p.w; c.height = p.h;
+  const g = c.getContext("2d"), im = g.createImageData(p.w, p.h);
+  im.data.set(p.data);
+  g.putImageData(im, 0, 0);
+  return c.toDataURL("image/png");
 }

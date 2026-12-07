@@ -71,5 +71,3 @@ export function plateIcons(u, rows, icons) {
     return at;
   });
 }
-// the party bonus icon's drop: 12 tall against the 9 between our bars' bottom (6 rows) and the name's row
-export const BONUS_DROP = 3;

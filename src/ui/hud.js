@@ -4,6 +4,7 @@
 // over the 3D view; the page calls update() each frame.
 
 import { conditionRow, conditionState } from "../world/conditions.js";
+import { partyBonusDataUrl } from "../world/partybonus.js";
 import { toSide } from "./sidecol.js";
 import { BIGMAP } from "../world/bigmap.data.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
@@ -208,13 +209,25 @@ export class Hud {
     }
     this.condKey = key;
     this.conds.replaceChildren(...list.map((c) => {
-      const i = this.ui.icon("conditions", c.key);
+      // (the party's class bonus is no icon of the atlas: its own 11 x 12 picture, in the same icon's box)
+      const i = c.bonus ? this.bonusIcon(c.bonus) : this.ui.icon("conditions", c.key);
       i.classList.add("hud-cond");
       i.dataset.cond = c.key;
       i.setAttribute("role", "listitem");
       if (c.tip) i.title = c.tip;
       return i;
     }));
+  }
+
+  // the party bonus icon as one of the row's: an icon box of 11 x 12 showing its own picture
+  bonusIcon(model) {
+    const el = document.createElement("span");
+    el.className = "og-icon og-icon-conditions";
+    const st = el.style;
+    st.setProperty("--iw", 11); st.setProperty("--ih", 12); st.setProperty("--ix", 0); st.setProperty("--iy", 0);
+    st.setProperty("--aw", 11); st.setProperty("--ah", 12);
+    st.backgroundImage = `url("${partyBonusDataUrl(model)}")`;
+    return el;
   }
 
   // each frame: the world (state.js), where the character is shown, whether something is over its head

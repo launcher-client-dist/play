@@ -481,7 +481,7 @@ async function play(cfg, ch) {
       bubbles.add(rec.speakerId, rec.text, rec.speakType === 3 ? "yell" : rec.speakType === 2 ? "whisper" : "say", performance.now() / 1000);
     if (talk.active) chatBox?.drawWords();
   });
-  const plateIcons = window.__og.plateIcons = new PlateIcons(root, view, () => s.world, { lang: L, touch: TOUCH });
+  const plateIcons = window.__og.plateIcons = new PlateIcons(view, () => s.world);
   let chatBox = null, bannedWords = null;   // (the desktop's family-name word lists, once the ui data came)
   loadUi(assetsBase).then((ui) => {
     uiFont = ui.font;
