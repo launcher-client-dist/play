@@ -29,7 +29,7 @@ import { OPEN_REACH } from "../world/itemopts.js";
 import { TOUCH } from "./device.js";
 import { isBag } from "../world/lootpick.js";
 import { Movable, layoutStore, orientationOf } from "./movable.js";   // (the layout edit: ui/panellayout.js)
-import { TAP_WORDS, tapMoves, tapOnItem, tapOnPlace, asksCount } from "./tapmove.js";
+import { TAP_WORDS, tapMoves, tapOnItem, tapOnPlace, asksCount, promptSpot, PROMPT_HARD, PROMPT_SOFT } from "./tapmove.js";
 import { wordsFor } from "./words.js";
 
 const PX = 2;          // a sprite pixel on the screen
@@ -524,6 +524,27 @@ export class Inventory {
     for (const e of this.root.querySelectorAll(".inv-item.held")) e.classList.remove("held");
     if (this.held) for (const e of this.root.querySelectorAll(`.inv-item[data-item="${this.held.item.itemId}"]`)) e.classList.add("held");
     this.hint.hidden = !this.held;
+    if (this.held) this.placeHint();
+    // (while an item is held: the equipment shown or hidden, a window moved by the layout edit)
+    if (this.held && !this.hintWatch && typeof setInterval === "function") this.hintWatch = setInterval(() => this.placeHint(), 400);
+    else if (!this.held && this.hintWatch) { clearInterval(this.hintWatch); this.hintWatch = null; this.hintKey = null; }
+  }
+  // the held item's line: a small box put clear of every place the item can go (the equipment, the bags' windows, their
+  // buttons), as near a corner as the other controls leave (ui/tapmove.js promptSpot); placed again when a window opens,
+  // closes or moves while an item is held
+  placeHint() {
+    const h = this.hint, R = this.root.getBoundingClientRect?.();
+    if (!R || !(R.width > 0) || h.hidden) return;
+    const rects = (sel) => [...this.root.querySelectorAll(sel)].filter((e) => e !== h && !e.closest("[hidden]")).map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: r.left - R.left, y: r.top - R.top, w: r.width, h: r.height }));
+    const b = h.getBoundingClientRect();
+    const hard = rects(PROMPT_HARD), soft = rects(PROMPT_SOFT);
+    const key = JSON.stringify([Math.round(R.width), Math.round(R.height), Math.round(b.width), Math.round(b.height), hard, soft].flat().map((r) => (typeof r === "number" ? r : Object.values(r).map(Math.round))));
+    if (key === this.hintKey) return;
+    this.hintKey = key;
+    const at = promptSpot({ w: b.width, h: b.height }, { w: R.width, h: R.height }, hard, soft);
+    h.style.left = `${Math.round(at.x)}px`;
+    h.style.top = `${Math.round(at.y)}px`;
   }
   // a desktop: the containers in the side column while each fits whole above its end; the first that does not, and every
   // one after it, in the left column (the desktop's second column); a phone keeps them all in its panel. A window the

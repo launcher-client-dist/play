@@ -91,5 +91,32 @@ export function sheetMoves(item, at, { table, worn, windows, quick = false }) {
   return out;
 }
 
+// Where the held item's line ("Tap where it goes", Cancel) stands: a small box of `size` {w, h} on a `screen` {w, h},
+// never over a place the item can go (`hard`: the equipment, the bags' windows, their buttons), over as little as it can
+// of the other controls (`soft`: the sticks, the bars, the buttons), and as near a lower corner of the screen as that
+// allows (a thumb reaches its Cancel). Rects are {x, y, w, h} in CSS px. -> {x, y} (the box's corner)
+export function promptSpot(size, screen, hard = [], soft = [], { step = 8, margin = 6 } = {}) {
+  const area = (x, y, r) => Math.max(0, Math.min(x + size.w, r.x + r.w) - Math.max(x, r.x)) * Math.max(0, Math.min(y + size.h, r.y + r.h) - Math.max(y, r.y));
+  const maxX = Math.max(margin, screen.w - size.w - margin), maxY = Math.max(margin, screen.h - size.h - margin);
+  let best = null;
+  for (let y = margin; ; y = Math.min(y + step, maxY)) {
+    for (let x = margin; ; x = Math.min(x + step, maxX)) {
+      let cost = 0;
+      for (const r of hard) cost += area(x, y, r) * 1000;
+      for (const r of soft) cost += area(x, y, r) * 10;
+      // (how far from the nearer lower corner: where a thumb is)
+      const cx = x + size.w / 2, cy = y + size.h / 2;
+      cost += Math.hypot(Math.min(cx, screen.w - cx), screen.h - cy);
+      if (!best || cost < best.cost) best = { x, y, cost };
+      if (x >= maxX) break;
+    }
+    if (y >= maxY) break;
+  }
+  return { x: best.x, y: best.y };
+}
+// what the line keeps off (selectors in the world's element): the places an item can go, and the other controls
+export const PROMPT_HARD = ".equip-win, .inv-window, .bag-button, .inv-button, .item-sheet, .count-pick, .item-pick";
+export const PROMPT_SOFT = ".stick, .cam-stick, .potion-slots, .attack-button, .turn-buttons, .hotbar, .hud-me, .hud-mapbox, .hud-target, .dock, .chat, .lootbag-button, .boss-bar, .battle-panel";
+
 // the ground cell at the character's feet (a drop's place: the standing position, as a drop on the ground names it)
 export const feetOf = (pos) => (pos ? { kind: "ground", pos: { x: Math.round(pos.x), y: pos.y, z: Math.round(pos.z) } } : null);

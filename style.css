@@ -544,8 +544,11 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   align-items: center; padding: 8px 12px; color: var(--gold); font: var(--fs)/1.2 var(--font-long); }
 /* a touch screen: the item a tap holds (lit), the line that says to tap where it goes, and the count asked for a stack */
 .inv-item.held { outline: 2px solid var(--gold); outline-offset: 1px; background: rgba(255, 216, 74, 0.28); border-radius: 2px; }
-.item-held { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); z-index: 25; display: flex; gap: 12px;
-  align-items: center; padding: 6px 10px; color: var(--gold); font: var(--fs)/1.2 var(--font-long); white-space: nowrap; pointer-events: auto; }
+.item-held { position: absolute; left: 6px; top: 6px; z-index: 25; display: flex; gap: 8px;
+  align-items: center; padding: 3px 4px 3px 9px; color: var(--gold); font: var(--fs)/1.2 var(--font-long); white-space: nowrap; pointer-events: auto;
+  border: 1px solid #6b5a44 !important; border-image: none !important; border-radius: 8px; background: rgba(18, 15, 12, 0.92) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+/* (a small box of its own look: ui/inventory.js puts it clear of the places an item can go; its Cancel a thumb's size) */
+.item-held .og-btn { min-height: 38px; min-width: 60px; }
 .count-pick { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(340px, calc(100% - 16px));
   z-index: 26; display: grid; gap: 8px; padding: 10px; color: var(--ink); font: var(--fs)/1.2 var(--font-long); }
 .count-pick-head { display: flex; align-items: center; gap: 8px; color: var(--gold); }
