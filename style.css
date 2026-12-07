@@ -1676,8 +1676,9 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .og-tip[hidden] { display: none; }
 .og-tip > .og-tip-line:first-child { font-size: 20px; }
 /* a prop's hint: one plain line as the rest of the box; a box with a heading (a sign, a tombstone, a depot) writes it in the titles' face, as the desktop's */
+.og-tip.og-tip-plain, .og-tip.og-tip-titled { max-width: min(560px, calc(100% - 8px)); }   /* (a hint's line is written whole) */
 .og-tip.og-tip-plain > .og-tip-line:first-child { font-size: inherit; }
-.og-tip.og-tip-titled > .og-tip-line:first-child { font: 25px/1.15 var(--font-thick); }
+.og-tip.og-tip-titled > .og-tip-line:first-child { font-size: inherit; font-weight: bold; }
 .og-tip-card { width: max-content; max-width: min(300px, calc(100% - 16px)); font-size: 17px; }
 .item-sheet-tip { display: grid; gap: 1px; font: 17px/1.2 var(--font-long); color: #d8e0e8; text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
 .item-sheet-tip:empty { display: none; }
