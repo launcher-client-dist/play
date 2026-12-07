@@ -243,8 +243,9 @@ export class MarketWindow {
     const pairs = this.form.pairs(m, this.caps);
     for (const n of Object.keys(this.caps)) this.capsSent[n] = this.caps[n];
     this.form.clearTyped();
-    if (this.view) this.view.status = null;
-    this.keptStatus = null;
+    // (the last action's answer stays until the next press: what the window asks by itself, a list's room or a search
+    // as typed, is no press, and its answer brings no line of its own)
+    if (!quiet) { if (this.view) this.view.status = null; this.keptStatus = null; }
     if (!m) { const next = paneAfter(act); if (next) this.pane = next === "first" ? null : next; }
     clearTimeout(this.searchTimer);
     const rid = this.link.request(act, pairs);
