@@ -1517,7 +1517,8 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-compact .mk-seg2 button { height: 42px; }   /* (a finger's size) */
 .mk-compact .mk-segrow { flex-wrap: wrap; row-gap: 4px; }
 .mk-compact .mk-seg2.mk-segc { flex: 1 1 100%; }
-.mk-compact .mk-segc button { height: 42px; flex: 1 1 0; padding: 0 6px; }
+.mk-compact .mk-segc button { height: 42px; flex: 1 1 auto; padding: 0 2px; }
+.mk-compact .mk-segc button.on { padding: 0 4px; }
 .mk-compact .mk-main.mk-buy { height: 58px; }
 .mk-compact .mk-main.mk-buy.big { font: var(--mk-fs-btn)/22px var(--font-thick); word-spacing: 7px; }   /* (a phone's width: the whole label at the small size) */
 .mk-compact .mk-step { width: 40px; height: 38px; text-align: center !important; color: var(--mk-text); font-size: 24px !important; line-height: 22px !important; text-shadow: inherit;

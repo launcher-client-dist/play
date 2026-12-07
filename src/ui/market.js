@@ -1126,5 +1126,6 @@ export class MarketWindow {
   }
 }
 
-function isGreen(rows) { return rows.some((r) => r.k === "live" && r.f[4] === "3E9A52"); }
+// (a sale's sum is green with its button; the buy box's total keeps its gold whatever colour the buy button wears)
+function isGreen(rows) { return rows.some((r) => r.k === "live" && r.f[4] === "3E9A52" && r.f[1] !== BUY_ACT); }
 function tagBg(c) { return { "#6FCF84": "#1F3322", "#F0A060": "#3A2A1A", "#9CCBF5": "#1E2A38" }[String(c).toUpperCase()] || "#2A2A2A"; }
