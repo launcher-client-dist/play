@@ -1871,13 +1871,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     for (const it of list) {
       keep.add(it.id);
       let g = groundItems.get(it.id);
-      if (!g || g.type !== it.itemType || g.rarity !== (it.rarity || 0)) {
+      const pic = iconUrl(it.itemType, it.count ?? 1);   // (a stack's picture goes by its count: a few coins, a pile)
+      if (!g || g.type !== it.itemType || g.rarity !== (it.rarity || 0) || g.pic !== pic) {
         if (g) { scene.remove(g.mesh); dropExtras(g); }
-        const mesh = objLit(new THREE.Mesh(itemGeo, itemMaterial(iconUrl(it.itemType))));
+        const mesh = objLit(new THREE.Mesh(itemGeo, itemMaterial(pic)));
         mesh.scale.set(ITEM_SIZE, ITEM_SIZE, 1);
         mesh.renderOrder = 3;
         scene.add(mesh);   // (beside the mirrored world group: its turn to the camera is a plain rotation)
-        g = { mesh, at: new THREE.Vector3(), type: it.itemType, pos: it.pos, rarity: it.rarity || 0 };
+        g = { mesh, at: new THREE.Vector3(), type: it.itemType, pos: it.pos, rarity: it.rarity || 0, pic };
         const cfg = sparksOf(it.itemType), url = iconUrl(it.itemType), tint = cfg && url ? bagGlow(g.rarity) : null;
         if (cfg) { g.sparks = new Sparks(cfg); g.sparkMeshes = sparkMeshes(cfg); }
         if (tint) {
@@ -2004,7 +2005,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, pic: g.pic ?? null, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },

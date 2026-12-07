@@ -24,6 +24,33 @@ export function itemName(table, type, lang = "en") {
   return it.spell ? `${it[lang] || it.en}: ${it.spell}` : it[lang] || it.en;
 }
 
+// Which of an item's count pictures a stack shows, as the desktop picks it: one coin, two, a few, a pile, and above a
+// hundred the blue coins. 0 for 1, 1 for 2, 2 for 3-4, 3 for 5-14, 4 for 15-49, 5 for 50-100, 6 for 101-199, 7 for
+// 200-299, 8 for 300-499, 9 for 500-1499, 10 for 1500-4999, 11 from 5000.
+export function countIndex(n) {
+  if (!(n > 1)) return 0;
+  if (n < 5) return n === 2 ? 1 : 2;
+  if (n < 50) return n > 14 ? 4 : 3;
+  if (n < 200) return n > 100 ? 6 : 5;
+  if (n < 500) return n > 299 ? 8 : 7;
+  if (n > 4999) return 11;
+  return n > 1499 ? 10 : 9;
+}
+// A stack's count as the desktop writes it in a cell: the number itself up to 999, then in thousands with one decimal
+// cut off, not rounded (1144 "1.1k", 1999 "1.9k", 2000 "2k", 9999 "9.9k", 10000 "10k").
+export function countText(n) {
+  const v = Math.floor(Number(n) || 0);
+  if (v < 1000) return String(v);
+  const tenths = Math.floor(v / 100);
+  return `${tenths % 10 ? (tenths / 10).toFixed(1) : tenths / 10}k`;
+}
+// the count picture of a stack of `count` of an item (the table's "counts": how many it has), or null: the item has
+// one picture whatever its count
+export function countPicture(table, type, count = 1) {
+  const n = table?.[String(type)]?.counts | 0;
+  return n > 1 ? Math.min(n - 1, countIndex(count)) : null;
+}
+
 // how much of a stack a drag moves: all of it; with Ctrl one; with Shift half (rounded up) -- the page's own split
 // (the desktop's split asks for a number: not ported)
 export function moveCount(count, { ctrl = false, shift = false } = {}) {

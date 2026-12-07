@@ -994,7 +994,7 @@ async function play(cfg, ch) {
     view.setLevels(me.y, covered, seeThrough.between, mark && !mark.open ? mark.hidden : null);   // (the desktop's levels: view/levels.js, when the assets site has its table)
     view.setHour(hourOf(gameClock.read()));
     if (now - lastStream > 500) { lastStream = now; stream(me); }
-    if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t) => inventory.icon(t)); }
+    if (inventory) { inventory.draw(); view.syncItems(inventory.groundList(me), (t, n) => inventory.icon(t, n)); }
     bigMap?.tick(me, { cut: cutAt(me), covered: cutAt(me) < 1000, others: list.filter((e) => e.kind !== "me"), yaw: view.S.yaw, dir: s.walker.dir });
     frameDt += dt;   // (the Options' FPS limit: a frame not drawn passes its time to the next drawn one)
     const acting = actionAnims.tick(now, (id) => view.shown(id), (id) => (id === w.meId ? w.me.health === 0 : w.creatures.get(id)?.health === 0));

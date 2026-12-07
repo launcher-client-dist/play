@@ -6,6 +6,7 @@
 // back (the window stays: the desktop's); the X ends the trade. The bytes are the desktop's (WEB-TOWN-MENU's logs).
 import { tradeAddItem, tradeRemoveItem, tradeAccept, closeTrade, MSG } from "../net/socialrecs.js";
 import { slotPos, windowPos } from "../net/itemrecs.js";
+import { countText } from "../world/items.js";
 
 import { wordsFor } from "./words.js";
 import { itemOptWords } from "../world/itemopts.js";
@@ -76,8 +77,8 @@ export class TradeWindow {
           item.dataset.name = `${this.inv.name(it.itemType)}${it.count > 1 ? ` (${it.count})` : ""}`;
           item.setAttribute("aria-label", item.dataset.name);
           item.dataset.tip = ""; item._tipItem = it;   // (its tooltip: ui/tooltip.js)
-          item.append(this.inv.iconEl(it.itemType, 2, false));
-          if (it.count > 1) item.append(el("span", "trade-count", String(it.count)));
+          item.append(this.inv.iconEl(it.itemType, 2, false, it.count ?? 1));
+          if (it.count > 1) item.append(el("span", "trade-count", countText(it.count)));
           if (mine) {   // a right click, or a tap: back out of the offer
             item.oncontextmenu = (ev) => { ev.preventDefault(); this.remove(it.itemId); };
             item.onclick = (ev) => { if (ev.pointerType === "touch" || document.documentElement.classList.contains("touch")) this.remove(it.itemId); };

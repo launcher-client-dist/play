@@ -13,7 +13,7 @@
 // bag button puts it there (ui/tapmove.js: the rules); a double tap uses it; a long press opens the item's sheet (its
 // name, count, the amount to split, Use, Equip, Move to backpack, Drop, Choose where: ui/itemsheet.js). A stack asks how
 // many before a tap's move. Every tap on an item goes through `tapItem` (one place to change what a tap does).
-import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow } from "../world/items.js";
+import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText } from "../world/items.js";
 import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
 import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
@@ -247,7 +247,7 @@ export class Inventory {
   }
 
   name(type) { return itemName(this.items, type, this.lang); }
-  icon(type) { return this.items[String(type)]?.icon ? this.ui.itemIcon(type) : null; }
+  icon(type, count = 1) { return this.items[String(type)]?.icon ? this.ui.itemIcon(type, count) : null; }
 
   // the Inventory window (the equipment) open or closed; the container windows stay as they are (the desktop's I)
   toggle(on = !this.open) {
@@ -629,8 +629,8 @@ export class Inventory {
     return [...this.s.world.items.values()].filter((i) => Math.abs(i.pos.y - me.y) < 2.5 && Math.hypot(i.pos.x - me.x, i.pos.z - me.z) < 30);
   }
 
-  iconEl(type, scale = PX, drag = true) {
-    const url = this.icon(type);
+  iconEl(type, scale = PX, drag = true, count = 1) {
+    const url = this.icon(type, count);
     const img = document.createElement(url ? "img" : "span");
     if (url) { img.src = url; img.alt = ""; img.draggable = false; }
     img.className = `inv-icon s${scale}`;
@@ -646,14 +646,14 @@ export class Inventory {
     el.dataset.item = it.itemId;
     el.dataset.type = it.itemType;
     el._at = at; el._item = it;
-    el.append(this.iconEl(it.itemType));
+    el.append(this.iconEl(it.itemType, PX, true, it.count ?? 1));
     // an item above common (a fish's size, a crafted piece) wears its rarity's frame, as the desktop's slots do
     if (it.rarity > 0 && RARITY_FRAME[it.rarity]) { el.dataset.rarity = it.rarity; el.style.setProperty("--rarity", RARITY_FRAME[it.rarity]); }
     if (it.count > 1) {
       const n = document.createElement("span");
       n.className = "inv-count";
       n.style.right = `${COUNT.right}px`; n.style.bottom = `${COUNT.bottom}px`;
-      n.append(this.ui.font.text(String(it.count), { font: COUNT.font, scale: COUNT.scale, color: [255, 255, 255], trim: true }));
+      n.append(this.ui.font.text(countText(it.count), { font: COUNT.font, scale: COUNT.scale, color: [255, 255, 255], trim: true }));
       el.append(n);
     }
     return el;
@@ -840,7 +840,7 @@ export class Inventory {
       if (d.touch) this.letGo();   // (a finger's drag moves on its own)
       d.ghost = document.createElement("div");
       d.ghost.className = "inv-ghost";
-      d.ghost.append(this.iconEl(d.item.itemType));
+      d.ghost.append(this.iconEl(d.item.itemType, PX, true, d.item.count ?? 1));
       this.root.append(d.ghost);   // (inside the world's element, placed by its own box: a phone's fixed layer drifts)
     }
     const r = this.root.getBoundingClientRect();

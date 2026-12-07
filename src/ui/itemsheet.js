@@ -60,7 +60,7 @@ export class ItemSheet {
     const name = document.createElement("span");
     name.className = "item-sheet-name";
     name.textContent = `${inv.name(item.itemType)}${count > 1 ? ` ×${count}` : ""}`;
-    head.append(inv.iconEl(item.itemType, 2, false), name);
+    head.append(inv.iconEl(item.itemType, 2, false, item.count ?? 1), name);
     const rows = [head];
     // what the item is (a phone has no tooltip): the tooltip's lines, the server's look filling them in (ui/tooltip.js)
     if (inv.tips) { const tip = document.createElement("div"); tip.className = "item-sheet-tip"; inv.tips.fillSheet(tip, item, at); rows.push(tip); }
@@ -148,7 +148,7 @@ export class ItemSheet {
     const name = document.createElement("span");
     name.className = "count-pick-name";
     name.textContent = `${TW.howMany} ${this.inv.name(item.itemType)} ×${count}`;
-    head.append(this.inv.iconEl(item.itemType, 1, false), name);
+    head.append(this.inv.iconEl(item.itemType, 1, false, item.count ?? 1), name);
     const value = document.createElement("input");
     value.type = "number"; value.min = "1"; value.max = String(count); value.inputMode = "numeric"; value.className = "count-pick-value";
     value.setAttribute("aria-label", this.W.amount);

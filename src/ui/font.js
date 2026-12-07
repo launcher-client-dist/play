@@ -3,6 +3,7 @@
 // scaled whole (nearest), the face's concave corners filled, a 1-px 4-neighbour outline in the colour darkened; the
 // word space 2 (ApogeaLong) or 4 (ApogeaThick) atlas px. Name plates and chat: ApogeaLong at 2x; titles and numbers:
 // ApogeaThick.
+import { countPicture } from "../world/items.js";
 
 const SPACE = { ApogeaLong: 2, ApogeaThick: 4, Apogea: 2 };
 const CAP = { ApogeaLong: 7, ApogeaThick: 10, Apogea: 6 };
@@ -199,7 +200,8 @@ export async function loadUi(base, fetchImpl = (...a) => globalThis.fetch(...a))
   // the mouse pointer's pictures and hot spots: optional, an older site has none (the system's arrow then)
   const cursors = await fetchImpl(new URL("cursors.json", dir).href).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   return { dir: dir.href, font: new PixelFont(fonts, atlases), sprites, messages, spells, items, bannedWords, cursors,
-    sprite: (n) => new URL(`${n}.png`, dir).href, itemIcon: (t) => new URL(`items/${t}.png`, dir).href,
+    // (an item's picture; a stack's count picks among the pictures of an item that has several: world/items.js)
+    sprite: (n) => new URL(`${n}.png`, dir).href, itemIcon: (t, count = 1) => { const i = countPicture(items, t, count); return new URL(i == null ? `items/${t}.png` : `items/${t}_${i}.png`, dir).href; },
     icon: icons ? (group, key) => iconEl(icons, new URL("icons.png", dir).href, group, key) : () => null,
     // the raw index (null: an older site), and one rect of it as an element (the players' symbols are lists)
     icons, iconAt: icons ? (group, rect) => rectEl(icons, new URL("icons.png", dir).href, group, rect) : () => null };

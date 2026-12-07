@@ -11,6 +11,7 @@
 // goes back, as the desktop's window empties). Closes with the talk.
 import { prices, forSale, buyRequest, sellRequest, goldRows, goldHeld, GOLD, SHOP_ERROR, isTrader, paidFor, refusalLine } from "../world/shop.js";
 import { NPC_STATE } from "../net/dialogrecs.js";
+import { countText } from "../world/items.js";
 import { GameClock } from "../net/clockrec.js";
 
 import { wordsFor } from "./words.js";
@@ -236,9 +237,9 @@ export class ShopWindow {
       item.dataset.name = inv.name(it.itemType);
       item.setAttribute("aria-label", `${item.dataset.name}${price != null ? ` ${price}` : count > 1 ? ` (${count})` : ""}`);
       item.dataset.tip = ""; item._tipItem = tipItem || it; if (tipSale != null) item._tipSale = tipSale;   // (its tooltip: ui/tooltip.js)
-      item.append(inv.iconEl(it.itemType, 2, false));
+      item.append(inv.iconEl(it.itemType, 2, false, count ?? it.count ?? 1));
       if (price != null) { const p = el("span", "trade-count shop-price"); p.append(inv.iconEl(GOLD, 1, false), el("span", "", String(price))); item.append(p); }
-      else if (count > 1) item.append(el("span", "trade-count", String(count)));
+      else if (count > 1) item.append(el("span", "trade-count", countText(count)));
       if (onclick) item.onclick = onclick;
       cell.append(item);
       return cell;
