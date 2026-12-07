@@ -121,14 +121,9 @@ export class Hud {
     title.append(mapMin, mapX);
     this.mapBox = el("div", "hud-mapbox", title, this.map, this.floorEl);
 
-    // ---- the target
-    this.tName = el("div", "hud-tname");
-    // (the name only: the creature's health is the bar over its head and its Battle List row, as on the desktop, which
-    // has no such panel at all)
-    this.target = nineSlice(el("div", "hud-target", this.tName), ui, "panel");
-    this.target.hidden = true;
-
-    host.append(this.me, this.target);
+    // (no panel for the target: the desktop has none. A target shows by the mark round the creature, the bar over its
+    // head and its Battle List row; a boss near has the boss bar: ui/bossbar.js)
+    host.append(this.me);
     // the minimap is the first window of the side column (ui/sidecol.js; a phone: its own place, top right)
     toSide(host.parentElement || host, this.mapBox, "minimap");
     // The minimap opens and closes, as the desktop's: its button in the top bar (Minimap, P), its own x. A small screen
@@ -235,14 +230,7 @@ export class Hud {
     fill(this.hp, m.health ?? 0, m.maxHealth ?? 0);
     fill(this.mp, m.mana ?? 0, m.maxMana ?? 0);
     this.drawConditions(conditionRow(conditionState(world, { pos: me, cellAt: this.cellAt, now: world.now?.() }), this.ui.icons, this.lang));
-    // the target
-    const t = this.targetId != null ? world.creatures.get(this.targetId) : null;
-    if (this.targetId != null && !t) this.targetId = null;
-    this.target.hidden = !t;
-    if (t) {
-      const col = t.kind === "player" ? [140, 200, 255] : t.kind === "npc" ? [126, 224, 126] : [255, 120, 110];
-      this.tx.set(this.tName, t.name || "?", { font: "ApogeaLong", scale: 2, color: col });
-    }
+    if (this.targetId != null && !world.creatures.get(this.targetId)) this.targetId = null;
     // the minimap (redrawn when the character moved a little, or a tile came in)
     if (!this.floors || !me) return;
     const floor = tileFloor(this.floors, me.y, covered);

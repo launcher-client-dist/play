@@ -1,8 +1,8 @@
 // The boss bar, as the desktop's: among the bosses the page knows (the game's actor table: world/actors.data.js), the
 // nearest one under 10 cells from the character (straight distance, height included) gets a bar at the top centre: its
 // name (the page's language) over its health, in the health bands' colours (as every health bar); none near: no bar.
-// The page's own target box steps down under it while it shows. The boss's small picture sits right of its name, as the
-// desktop's (an assets site without the pictures: the name alone).
+// The boss's small picture sits right of its name, as the desktop's (an assets site without the pictures: the name
+// alone). The name's size, the bar's size and place are the desktop's own at 1600x900 (style.css).
 import { BOSSES } from "../world/actors.data.js";
 import { portraitEl } from "./portrait.js";
 import { healthBarColor } from "../world/fight.js";
@@ -62,7 +62,7 @@ export class BossBar {
     text.textContent = bossName(c, this.lang);
     const face = portraitEl(this.ui, c);
     this.nameEl.replaceChildren(...(face ? [text, face] : [text]));
-    this.fillEl.style.width = `${Math.round(f * 1000) / 10}%`;
+    this.fillEl.style.width = `calc((100% - 10px) * ${Math.round(f * 1000) / 1000})`;   // (the fill's own room: the frame less 5 px a side)
     this.fillEl.style.background = healthBarColor(Math.floor(f * 100));
   }
 }
