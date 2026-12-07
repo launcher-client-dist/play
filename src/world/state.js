@@ -1,6 +1,7 @@
 // What the client knows, fed only by decoded server records: who we are, where the server last put us, the creatures
 // and ground items in view. `apply(rec)` takes a record object from net/records.js; listeners hear each change.
 import { mergeTimers, effectClocks } from "./conditions.js";
+import { npcShown, gatedBySide } from "./npcgate.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -45,6 +46,7 @@ export class World {
     this.pos = null;            // {x, y, z} where the server last put us
     this.epoch = 0;             // the movement epoch: bumped by a push on us
     this.creatures = new Map(); // id -> {id, name, kind, actorType, pos, health, maxHealth, dir, seen}
+    this.unseen = new Map();    // the NPCs the server sent that this character's story hides (world/npcgate.js): same rows, kept apart
     this.items = new Map();     // id -> {id, itemType, pos, count}
     this.messages = [];         // the last 50 Message records
     this.listeners = new Set();
@@ -77,6 +79,19 @@ export class World {
 
   get entered() { return this.meId != null; }
 
+  // ---- the NPCs this character's story hides (world/npcgate.js), as the desktop: the server sends every NPC, and one
+  // whose quests the player does not hold (or holds past) is not there for the page: it sits in `unseen`, out of
+  // `creatures`, so nothing draws, lists, names or clicks it; its records still reach it, and it comes back the moment
+  // the quests (or, for a bridge troll, the player's side of the bridge) say so
+  _any(id) { return this.creatures.get(id) || this.unseen.get(id); }
+  _shown(c, pos) { return c.kind !== "npc" || c.creatureType != null || npcShown(c.actorType, this.quests, pos); }
+  regate(pos = null) {
+    if (pos) this.gatePos = { x: pos.x, z: pos.z };
+    const at = this.gatePos || this.pos;
+    for (const [id, c] of this.creatures) if (!this._shown(c, at)) { this.creatures.delete(id); this.unseen.set(id, c); }
+    for (const [id, c] of this.unseen) if (this._shown(c, at)) { this.unseen.delete(id); this.creatures.set(id, c); }
+  }
+
   _EnterGame(r) {
     this.meId = r.playerId;
     this.clocks = {};
@@ -90,6 +105,8 @@ export class World {
     // server answered OK), the class, premium (premiumUntil not DateTime.MinValue, which the server writes as 0), the
     // world's PvP enforced (EnterGame flags 0x10), the conditions (bit c-1 for condition c; ConditionFlags keeps them)
     this.quests = new Set(r.quests || []);
+    this.gatePos = null;
+    this.regate();
     Object.assign(this.me, { classType: r.classType, premium: BigInt(r.premiumUntil ?? 0) !== 0n, conditions: r.conditions ?? 0 });
     this.pvpEnforced = !!((r.flags ?? 0) & PVP_ENFORCED);
     this.enterFlags = r.flags ?? 0;   // (all of EnterGame's flags: a developer 1, a gamemaster 2 has every outfit level)
@@ -100,7 +117,7 @@ export class World {
   _UpdateAccountItems(r) { this.me.accountItems = r.items; }
   _ConditionFlags(r) {
     if (r.entityId === this.meId) { this.me.conditions = r.flags; return; }
-    const c = this.creatures.get(r.entityId);   // (another creature's: the Battle List's PvP and party filters read them)
+    const c = this._any(r.entityId);   // (another creature's: the Battle List's PvP and party filters read them)
     if (c) c.conditions = r.flags;
   }
   _NpcDialogReply(r) {
@@ -112,6 +129,7 @@ export class World {
     if (r.state === 8 || r.state === 9) (this.heldBefore ||= new Map()).set(r.questId, !!this.quests?.has(r.questId));
     if (r.state === 8) (this.quests ||= new Set()).add(r.questId);
     if (r.state === 9) this.quests?.delete(r.questId);
+    if (r.state === 8 || r.state === 9) this.regate();   // (an NPC of the story may come or go with it)
   }
   _NpcScript(r) { (this.npcScripts ||= new Map()).set(r.actorType, r.script); }   // an NPC's scripts, by actor type
   _UpdateStats(r) {
@@ -131,7 +149,7 @@ export class World {
   _SetTarget(r) { this.target = r.targetId || null; }
   _CreatureDamage(r) {
     if (r.targetId === this.meId) { Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth }); return; }
-    const c = this.creatures.get(r.targetId);
+    const c = this._any(r.targetId);
     if (!c) return;
     Object.assign(c, { health: r.health, maxHealth: r.maxHealth });
     if (r.health === 0 && !c.dying) c.dying = Date.now();   // (its death clip; the server removes it ~1.5 s later)
@@ -151,11 +169,12 @@ export class World {
   _ContainerUpdate(r) { const w = this.windows.get(r.index); if (w && w.items[r.slot]) w.items[r.slot] = { ...r.item }; }
   // a creature's outfit changed (a new look, a weapon in hand): its model is rebuilt with the new type, variant, colours
   _CreatureOutfit(r) {
-    const o = r.outfit, c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
+    const o = r.outfit, c = r.entityId === this.meId ? this.me : this._any(r.entityId);
     if (!c) return;
     Object.assign(c, { ...creatureLook(this.creatureDefs, o.actorType), variant: o.variant, leftHand: o.leftHand, rightHand: o.rightHand, outfitFlags: o.flags });
     if (o.colors && o.colors.length === 5) c.colors = o.colors;
     if (c === this.me) this.me.outfit = o;
+    else if (c.kind === "npc") this.regate();
   }
   _UpdateTimers(r) { if (r.battle != null) this.battle = r.battle; this.timers = mergeTimers(this.timers, r); }
   _UpdateBuffs(r) { this.buffs = r.buffs; }
@@ -170,26 +189,30 @@ export class World {
       this.me.light = lightPair(r.light);   // (an appear says the whole state: no light in it, none)
       return;
     }
-    this.creatures.set(r.entityId, { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), ...creatureLook(this.creatureDefs, r.actorType),
+    const c = { id: r.entityId, name: r.name, kind: kindOf(r.entityId, r.masterId), ...creatureLook(this.creatureDefs, r.actorType),
       pos: copy(r.pos), health: r.health, maxHealth: r.maxHealth, dir: r.direction, female: r.female, seen: Date.now(), moveSpeed: r.moveSpeed,
       colors: r.colors, variant: r.variant, conditions: r.conditions ?? 0, light: lightPair(r.light),
       leftHand: r.leftHand | 0, rightHand: r.rightHand | 0, outfitFlags: r.outfitFlags | 0,
-      template: this.npcDefs?.get(r.actorType)?.template });
+      template: this.npcDefs?.get(r.actorType)?.template };
+    if (c.kind === "npc" && gatedBySide(c.actorType)) this.sideWatch = true;   // (a bridge troll is here: the page tells its place each frame)
+    const shown = this._shown(c, this.gatePos || this.pos);
+    (shown ? this.unseen : this.creatures).delete(c.id);
+    (shown ? this.creatures : this.unseen).set(c.id, c);
   }
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, light: lightPair(r.light) }); }
-  _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); }
+  _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); if (r.creature) this.unseen.delete(r.entityId); }
   _EntityUpdate(r) {
     if (r.entityId === this.meId) {
       Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, mana: r.mana, maxMana: r.maxMana });
       if (r.light) this.me.light = lightPair(r.light);
     } else {
-      const c = this.creatures.get(r.entityId);
+      const c = this._any(r.entityId);
       if (c) { Object.assign(c, { health: r.health, maxHealth: r.maxHealth }); if (r.light) c.light = lightPair(r.light); }
     }
   }
   _moved(id, pos) {
     if (id === this.meId) { this.pos = copy(pos); return; }
-    const c = this.creatures.get(id);
+    const c = this._any(id);
     if (c) {
       const dx = pos.x - c.pos.x, dz = pos.z - c.pos.z;
       if (Math.hypot(dx, dz) > 0.05) c.dir = [dx, dz];   // (a server's correction of a few hundredths turns nobody)
@@ -206,21 +229,22 @@ export class World {
     else this._moved(r.entityId, r.pos);
   }
   _CreatureTurn(r) {
-    const c = r.entityId === this.meId ? this.me : this.creatures.get(r.entityId);
+    const c = r.entityId === this.meId ? this.me : this._any(r.entityId);
     if (c) { c.dir = [r.dx, r.dz]; c.turn = { seq: (c.turn?.seq || 0) + 1, dir: [r.dx, r.dz] }; }   // (a turn in place: view/motion.js)
   }
   // an NPC's suggestions and nodes, by actor type; its body is its template actor's (an NPC of the server's own, a type
   // the game has no model for), on the creatures already here too
   _NpcDef(r) {
     (this.npcDefs ||= new Map()).set(r.actorType, r);
-    for (const c of this.creatures.values()) if (c.actorType === r.actorType) c.template = r.template;
+    for (const c of [...this.creatures.values(), ...this.unseen.values()]) if (c.actorType === r.actorType) c.template = r.template;
   }
   // one of the server's own creatures (creatureLook above); a creature already shown in that type takes it at once
   _CreatureDef(r) {
     (this.creatureDefs ||= new Map()).set(r.actorType, r);
-    for (const c of [this.me, ...this.creatures.values()]) {
+    for (const c of [this.me, ...this.creatures.values(), ...this.unseen.values()]) {
       if (c.creatureType === r.actorType || (c.creatureType == null && c.actorType === r.actorType)) Object.assign(c, creatureLook(this.creatureDefs, r.actorType));
     }
+    this.regate();
   }
   _Message(r) {
     this.messages = [...this.messages.slice(-49), r];

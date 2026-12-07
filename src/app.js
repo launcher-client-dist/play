@@ -912,6 +912,7 @@ async function play(cfg, ch) {
     drawUnstable(now);
     const me = s.walker.predicted() || entered.pos;
     const w = s.world;
+    if (w.sideWatch) w.regate(me);   // (a bridge troll is shown on the player's side of its bridge: world/npcgate.js)
     // the creatures on our floor (one deck down or a cave under us stays out of the picture, as in the game)
     const list = [...w.creatures.values()].filter((c) => c.pos.y > me.y - 2.5 && c.pos.y < me.y + 3)
       .map((c) => ({ id: c.id, name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
