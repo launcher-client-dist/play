@@ -566,25 +566,39 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   .depot-go { top: 182px; right: 60px; }
 }
 
-/* ---- an NPC's shop (ui/shop.js): what it sells and buys, beside the chat; a sheet along the bottom on a phone ---------- */
-.shop-panel { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); width: min(460px, calc(100% - 16px));
-  max-height: calc(100% - 300px); overflow: hidden; z-index: 7; display: flex; flex-direction: column; gap: 8px; padding: 10px; color: var(--ink);
-  font: var(--fs)/1.2 var(--font-long); }
-.shop-head { display: flex; align-items: center; gap: 12px; }
-.shop-title { flex: 1; color: var(--gold); }
-.shop-tabs { display: flex; gap: 6px; }
-.shop-list { display: grid; gap: 4px; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1px 0 2px; }   /* (the list scrolls, not the window: the status line under it stays in view; the padding: a row's buttons stand a pixel taller than the row, which alone would give a short list a scroll bar) */
-.shop-head, .shop-tabs, .shop-status { flex: none; }
-.shop-row { display: grid; grid-template-columns: 36px 1fr auto auto auto; align-items: center; gap: 8px; }
-.shop-price { color: var(--gold); white-space: nowrap; }
+/* ---- an NPC's trade window (ui/shop.js), as the desktop's: "You" and the NPC, eight cells each, Offer Trade under them --- */
+.shop-panel { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); box-sizing: border-box;
+  z-index: 7; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 8px; color: var(--ink); font: var(--fs)/1.2 var(--font-long);
+  background: rgba(84, 84, 84, 0.62); border: 0; border-radius: 4px; }
+.shop-top { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.shop-goldbtn { width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; display: grid; place-items: center; border: 2px solid #1c1c1c; border-image: none; background: #4a4947; }
+.shop-kinds { display: flex; gap: 4px; align-items: center; }
+.shop-kinds .inv-icon { width: 20px; height: 20px; }
+.shop-goldbtn .inv-icon { width: 22px; height: 22px; }
+.shop-panel .trade-sides { display: grid; grid-template-columns: auto auto; gap: 14px; }
+.shop-label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font: var(--fs)/1 var(--font-thick); color: #fff; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+.shop-bagicon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.shop-label .shop-x { margin-left: auto; }
+.shop-panel .trade-grid { grid-template-columns: repeat(4, 44px); grid-auto-rows: 44px; gap: 2px; padding: 3px; background: rgba(22, 22, 22, 0.94); border: 2px solid #151515; }
+.shop-panel .trade-grid.shop-many { max-height: 96px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }
+.shop-panel .trade-cell { width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; }
+.shop-panel .trade-item { width: 44px; height: 44px; }
+.shop-panel .trade-item > .inv-icon { width: 36px; height: 36px; image-rendering: pixelated; }
+.shop-panel .trade-count { right: 1px; bottom: 0; font: 16px/1 var(--font-long); color: #fff; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 1px 0 0 #000; }
+.shop-panel .og-x { width: 18px; height: 18px; min-width: 0; min-height: 0; padding: 0; border: 0; border-image: none; background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
+.shop-panel .og-x::before { content: "×"; }
+.shop-panel .trade-item.picked { outline: 2px solid #f0a0a8; outline-offset: -2px; }   /* (the good chosen: the desktop's pink frame) */
+.shop-panel .shop-price { display: inline-flex; align-items: center; gap: 0; }
+.shop-panel .shop-price .inv-icon { width: 14px; height: 14px; }
+.shop-acts { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 4px; }
+.shop-offer { min-width: 160px; font-family: var(--font-thick); }
 .shop-amount { display: inline-flex; align-items: center; gap: 4px; }
 .shop-n { min-width: 24px; text-align: center; }
+.shop-hint { text-align: center; color: #e8e8f0; }
+.shop-status { flex: none; text-align: center; color: var(--gold); }
 .shop-status:empty { display: none; }
-@media (max-width: 520px) {
-  .shop-panel { top: auto; bottom: 8px; max-height: 50%; }
-  .shop-row { grid-template-columns: 32px 1fr auto; } .shop-row .shop-amount { grid-column: 2; } .shop-row .shop-do { grid-column: 3; }
-}
-@media (max-height: 500px) and (orientation: landscape) { .shop-panel { top: 8px; max-height: calc(100% - 16px); } }
+@media (max-width: 520px) { .shop-panel { top: auto; bottom: 8px; } }
+@media (max-height: 500px) and (orientation: landscape) { .shop-panel { top: 8px; } }
 
 /* ---- the stats and the points to spend (ui/stats.js): the button left of the bag's, the sheet in the middle (a phone:
    along the bottom); the Depot button one further left */
@@ -2363,3 +2377,16 @@ html.touch .attack-button { display: grid; place-items: center; position: absolu
   .upd-veil .upd-notice { width: min(500px, 100%); }
 }
 @media (max-width: 520px) { .upd-notice:not(.upd-veil *) { max-width: calc(100vw - 40px - var(--side-r, 94px) - 8px); } }
+
+/* ---- the NPC trade window on a small screen (a phone, upright or sideways): smaller cells, as wide as its two grids ---- */
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  .shop-panel { width: max-content; max-width: calc(100% - 16px); right: auto; padding: 4px 6px 6px; gap: 2px; }
+  .shop-panel .trade-sides { gap: 8px; }
+  .shop-panel .trade-grid { grid-template-columns: repeat(4, 36px); grid-auto-rows: 36px; }
+  .shop-panel .trade-grid.shop-many { max-height: 80px; }
+  .shop-panel .trade-cell, .shop-panel .trade-item { width: 36px; height: 36px; }
+  .shop-panel .trade-item > .inv-icon { width: 30px; height: 30px; }
+  .shop-offer { min-width: 120px; }
+}
+/* (sideways: right of the floating bag's place at the left edge, clear of the buttons and the minimap on the right) */
+@media (max-height: 500px) and (orientation: landscape) { .shop-panel { left: 212px; top: 8px; } }

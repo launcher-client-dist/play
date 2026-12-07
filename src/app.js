@@ -522,7 +522,7 @@ async function play(cfg, ch) {
     // a prop's own words under the mouse (world/hints.js, world/signs.js): a depot's chest, a fire or a well, else the
     // doors, chests, ladders and links
     tips.propTip = (x, y) => window.__og.depot?.tipAt?.(x, y, L) || window.__og.craft?.tipAt?.(x, y, L) || window.__og.props?.tipAt?.(x, y) || null;
-    shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang });
+    shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang, touch: TOUCH });
     // a touch screen's thumb controls: the potion slots by the left thumb (ui/potionslots.js: the desktop's item hotkey,
     // kept per character), the spell bar in an arc round the camera stick when held sideways (ui/skillarc.js: the
     // Options' "Skills in an arc"), the big attack button (ui/attackbutton.js: the Auto Target key's choice; held: Cancel Attack)
@@ -546,7 +546,8 @@ async function play(cfg, ch) {
     // another player's menu, the trade window, the friends list (world/social.js's state)
     trade = window.__og.trade = new TradeWindow(root, s, social, inventory, { lang: itemLang, touch: TOUCH,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
-    inventory.trade = trade;
+    // (an item sent to "a trade" from a bag goes to the NPC's trade window while that one is open, else to the players' trade)
+    inventory.trade = { get open() { return !!(shop?.open || trade.open); }, add: (at, item, count) => (shop?.open ? shop.add(at, item, count) : trade.add(at, item, count)) };
     window.__og.playerMenu = new SocialMenu(root, s, social, { grid, lang: L, follow, ui, toast: (t) => fight?.toast(t),
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } } });
     friends = window.__og.friends = new FriendsPanel(root, root.querySelector(".toolbar"), s, social, { lang: L });

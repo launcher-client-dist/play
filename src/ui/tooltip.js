@@ -102,7 +102,7 @@ export class Tooltips {
     const item = el._tipItem || el._item;
     if (!item) return;
     if (this.inventory?.drag?.moved) return;
-    this.point({ key: `dom:${item.itemId ?? `t${item.itemType}`}`, kind: "item", el, item, at: el._at, x: ev.clientX, y: ev.clientY });
+    this.point({ key: `dom:${item.itemId ?? `t${item.itemType}`}`, kind: "item", el, item, at: el._at, sale: el._tipSale ?? null, x: ev.clientX, y: ev.clientY });
   }
 
   // ---- the world
@@ -158,7 +158,7 @@ export class Tooltips {
     if (t.kind === "prop") return t.lines;
     if (t.kind === "item") {
       const look = t.item.itemId != null ? this.looks.get("item", t.item.itemId) : null;
-      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch });
+      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch, sale: t.sale ?? null });
     }
     // (its look drawn over its head: no box by the mouse, as the desktop shows none)
     if (t.id === this.lookId && this.looks.get("creature", t.id)) return [];
