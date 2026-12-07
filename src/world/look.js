@@ -7,7 +7,7 @@
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
 export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
-  zero: "#B3B9D1", extra: "#B9BFFB", lessExtra: "#F5A097" };
+  zero: "#B3B9D1", extra: "#B9BFFB", lessExtra: "#F5A097", fills: "#9FDEFF" };
 // a rarity's weight: Common the table's, then each rarity lighter (Uncommon 0.8 ... Legendary 0.5)
 export const RARITY_WEIGHT = [1, 0.8, 0.7, 0.6, 0.5];
 // the item look's range is shown past the reach every weapon has (inferred: the server's own item tooltip shows it so)
@@ -22,7 +22,7 @@ export const WORDS = {
     stats: { range: "Range", damage: "Damage", magic: "Magic", skill: "Ability", moveSpeed: "Movespeed", attackSpeed: "Attackspeed",
       armor: "Armor", defense: "Defense", health: "Health", mana: "Mana", hpRegen: "Hp Regen", mpRegen: "Mp Regen" },
     rarity: ["", "Uncommon item.", "Rare item.", "Epic item.", "Legendary item."],
-    base: "base", weighs: "It weighs {w}.", container: "Container size:", secondsLeft: "It has {s} seconds left.",
+    base: "base", weighs: "It weighs {w}.", container: "Container size:", secondsLeft: "It has {s} seconds left.", fills: "Fills you for {s} seconds",
     open: "[right-click to open]", eat: "[right-click to eat]", learn: "[right-click to learn]", forSale: "This item is for sale for {g} gold.",
     classes: ["Squire", "Knight", "Mage", "Rogue"], he: "He", she: "She",
     seeYourself: "You see yourself. You are a {c}.", seeYourselfFamily: "You are member of the {f}'s house.",
@@ -34,7 +34,7 @@ export const WORDS = {
     stats: { range: "Alcance", damage: "Dano", magic: "Magia", skill: "Habilidade", moveSpeed: "Velocidade", attackSpeed: "Velocidade de Ataque",
       armor: "Armadura", defense: "Defesa", health: "Vida", mana: "Mana", hpRegen: "Regen de Vida", mpRegen: "Regen de Mana" },
     rarity: ["", "Item incomum.", "Item raro.", "Item épico.", "Item lendário."],
-    base: "base", weighs: "Pesa {w}.", container: "Tamanho do recipiente:", secondsLeft: "Restam {s} segundos.",
+    base: "base", weighs: "Pesa {w}.", container: "Tamanho do recipiente:", secondsLeft: "Restam {s} segundos.", fills: "Sacia você por {s} segundos",
     open: "[clique direito para abrir]", eat: "[clique direito para comer]", learn: "[clique direito para aprender]", forSale: "Este item está à venda por {g} moedas de ouro.",
     classes: ["Escudeiro", "Cavaleiro", "Mago", "Ladino"], he: "Ele", she: "Ela",
     seeYourself: "Você se vê. Você é um {c}.", seeYourselfFamily: "Você é membro da casa de {f}.",
@@ -46,7 +46,7 @@ export const WORDS = {
     stats: { range: "Alcance", damage: "Daño", magic: "Magia", skill: "Habilidad", moveSpeed: "Velocidad", attackSpeed: "Velocidad de ataque",
       armor: "Armadura", defense: "Defensa", health: "Vida", mana: "Maná", hpRegen: "Regen. de vida", mpRegen: "Regen. de maná" },
     rarity: ["", "Objeto poco común.", "Objeto raro.", "Objeto épico.", "Objeto legendario."],
-    base: "base", weighs: "Pesa {w}.", container: "Tamaño del contenedor:", secondsLeft: "Le quedan {s} segundos.",
+    base: "base", weighs: "Pesa {w}.", container: "Tamaño del contenedor:", secondsLeft: "Le quedan {s} segundos.", fills: "Te sacia por {s} segundos",
     open: "[clic derecho para abrir]", eat: "[clic derecho para comer]", learn: "[clic derecho para aprender]", forSale: "Este objeto está a la venta por {g} de oro.",
     classes: ["Escudero", "Caballero", "Mago", "Pícaro"], he: "Él", she: "Ella",
     seeYourself: "Te ves a ti mismo. Eres un {c}.", seeYourselfFamily: "Eres miembro de la casa de {f}.",
@@ -154,6 +154,8 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   if (row?.bag > 0) out.push(line(part(`${W.container} `, COLOR.title), part(String(row.bag), COLOR.value)));
   const oz = look ? look.weight : tableWeight(row, item.itemType, rarity, count);
   if (oz != null) out.push(line(part(fill(W.weighs, { w: ounces(oz) }), COLOR.title)));
+  // (food: how long it fills, after the weight)
+  if (row?.food && row.fill > 0) out.push(line(part(fill(W.fills, { s: row.fill }), COLOR.fills)));
   if (!touch && row?.bag > 0) out.push(line(part(W.open, COLOR.hint)));
   else if (!touch && row?.food) out.push(line(part(W.eat, COLOR.hint)));
   else if (!touch && row?.spell) out.push(line(part(W.learn, COLOR.hint)));
