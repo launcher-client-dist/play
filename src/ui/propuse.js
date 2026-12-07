@@ -9,6 +9,7 @@ import { doorsNear, doorFront, doorRequest, doorInReach, chestsNear, chestReques
 import { linksNear, linkRequest, linkInReach, linkTarget, ladderAt, laddersNear, ladderEnd, ladderTag,
   ladderOneWay, ladderRequest, ladderInReach, standAt, FLAG, OneWayWarnings, templesNear, isTemple } from "../world/links.js";
 import { signsNear, signLines, signInReach, SIGN, SIGN_REACH } from "../world/signs.js";
+import { hintLines, linkHint } from "../world/hints.js";
 import { corners } from "../world/path.js";
 import { wordsFor } from "./words.js";
 
@@ -87,16 +88,29 @@ export class PropUse {
     }
     return best;
   }
-  // the hint the desktop shows by the mouse over a prop: a temple's portal says what its right click does, a sign or a
-  // tombstone what is written on it (the game's own words). -> {key, lines: [{parts: [{text, color}]}]} (ui/tooltip.js draws them) or null. Nothing is looked for while no
+  // the hint the desktop shows by the mouse over a prop (world/hints.js: a ladder, a rope post, a hole, a lever, a
+  // portal, a door, a chest; a temple's portal; world/signs.js: a sign or a tombstone), the game's own words. -> {key, lines: [{parts: [{text, color}]}]} (ui/tooltip.js draws them) or null. Nothing is looked for while no
   // such prop stands near us.
   tipAt(x, y) {
     const me = this.me();
-    if (!me || !(templesNear(me, 14).length || signsNear(me, 14).length)) return null;
-    const prop = this.propUnder(x, y, 0);
-    if (prop && prop.kind === "sign") return { key: `sign:${prop.sign.x},${prop.sign.y},${prop.sign.z}`, lines: signLines(prop.sign, this.lang) };
-    if (prop && prop.kind === "link" && isTemple(prop.link)) return { key: `temple:${prop.link.tag}`, lines: [{ parts: [{ text: this.W.setSpawn, color: TIP_RGB }] }] };
-    return null;
+    if (!me) return null;
+    const prop = this.propUnder(x, y, PROP_PX);   // (as a press finds it: a ladder's rungs within reach of the pointer)
+    if (!prop) return null;
+    const L = this.lang;
+    switch (prop.kind) {
+      case "sign": return { key: `sign:${prop.sign.x},${prop.sign.y},${prop.sign.z}`, lines: signLines(prop.sign, L), titled: true };
+      case "link": {
+        const h = linkHint(prop.link), l = prop.link;
+        return { key: isTemple(l) ? `temple:${l.tag}` : `link:${l.tag}:${l.x},${l.z}`, lines: hintLines(h.key, L, h.oneWay) };
+      }
+      case "ladder": {   // (the end under the mouse: a one-way ladder's top says so)
+        const end = Math.abs(prop.hitY - standAt(prop.ladder, "top")) <= Math.abs(prop.hitY - standAt(prop.ladder, "bottom")) ? "top" : "bottom";
+        return { key: `ladder:${prop.ladder.x},${prop.ladder.z}:${end}`, lines: hintLines("interact", L, ladderOneWay(prop.ladder, end)) };
+      }
+      case "door": return { key: `door:${prop.cell[0]},${prop.cell[1]}`, lines: hintLines("interact", L) };
+      case "chest": return { key: `chest:${prop.chest[0]},${prop.chest[1]},${prop.chest[2]}`, lines: hintLines("open", L) };
+      default: return null;
+    }
   }
   // a house's door under a screen point (a hit in its cell, else its centre within `px`), or null: it keeps its own click
   // where a house's sign hangs beside it (ui/housesign.js asks)

@@ -4,6 +4,7 @@
 // an anvil, a rune table, or on another item) are the bag's own drag and its "choose where" pick, which already end on a
 // map cell (ui/inventory.js, ui/itemsheet.js): nothing more is needed for them.
 import { propAt, propsNear, propRequest, REACH } from "../world/craft.js";
+import { hintLines, craftHint } from "../world/hints.js";
 
 export const PROP_PX = 30;   // a press this near a prop's centre on the screen is on the prop
 
@@ -31,6 +32,16 @@ export class CraftUse {
       if (d < bestD) { bestD = d; best = p; }
     }
     return best;
+  }
+  // the hint the desktop shows by the mouse over a crafting prop (world/hints.js): a fire cooks, a well or a cauldron
+  // fills. -> {key, lines} (ui/tooltip.js draws them) or null; nothing is looked for with no such prop near
+  tipAt(x, y, lang = "en") {
+    const me = this.me();
+    if (!me || !propsNear(me, 14).length) return null;
+    const hit = this.view.pick(x, y);
+    const p = hit && propAt(hit);   // (the prop itself under the mouse: no near miss)
+    const key = p && !this.skip(p) ? craftHint(p[3]) : null;
+    return key ? { key: `craft:${p[0]},${p[1]},${p[2]}`, lines: hintLines(key, lang) } : null;
   }
   // a right click (desktop) or a tap (touch) on a prop: its right click -> true; else false (the page's own click goes on)
   use(x, y, right = false) {

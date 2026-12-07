@@ -127,7 +127,7 @@ export class Tooltips {
     if (it) { this.point({ key: `g:${iid}`, kind: "item", item: { itemId: it.id, itemType: it.itemType, count: it.count ?? 1 }, at: { kind: "ground", pos: it.pos }, x: m.x, y: m.y }); return; }
     // a prop that says what it is or what its click does (propTip: the page gives it; -> {key, lines} or null)
     const pt = this.propTip ? this.propTip(m.x, m.y) : null;
-    if (pt) { this.point({ key: `p:${pt.key}`, kind: "prop", lines: pt.lines, x: m.x, y: m.y }); return; }
+    if (pt) { this.point({ key: `p:${pt.key}`, kind: "prop", lines: pt.lines, titled: !!pt.titled, x: m.x, y: m.y }); return; }
     if (this.cur) this.hide();
   }
 
@@ -171,6 +171,9 @@ export class Tooltips {
     // (the Options' "Hold shift to show tooltip": the box only while Shift is held)
     if (!lines.length || (this.shiftOnly() && !this.shift)) { this.box.hidden = true; return; }
     renderLines(this.box, lines);
+    // (a prop's hint: plain lines, or a heading over them)
+    this.box.classList?.toggle("og-tip-plain", t.kind === "prop" && !t.titled);
+    this.box.classList?.toggle("og-tip-titled", t.kind === "prop" && !!t.titled);
     this.box.hidden = false;
     this.follow(t.x, t.y);
   }

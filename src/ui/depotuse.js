@@ -4,6 +4,7 @@
 // its spot it answers a line (shown in the chat) and nothing opens.
 import { chestAt, chestsNear, spotsFor, nearestDepot, onSpot, openRequest, isDepotWindow, SPOT_SLACK } from "../world/depot.js";
 import { corners } from "../world/path.js";
+import { hintLines } from "../world/hints.js";
 
 import { wordsFor } from "./words.js";
 export const CHEST_PX = 30;        // a press this near a chest's centre on the screen is on the chest
@@ -55,6 +56,13 @@ export class DepotUse {
       if (d < bestD) { bestD = d; best = ch; }
     }
     return best;
+  }
+  // the hint the desktop shows by the mouse over a depot's chest (world/hints.js) -> {key, lines} or null
+  tipAt(x, y, lang = "en") {
+    const me = this.me();
+    if (!me || !chestsNear(me, 14).length) return null;
+    const c = this.chestUnder(x, y);   // (as a press finds it)
+    return c ? { key: `depot:${c[0]},${c[1]},${c[2]}`, lines: hintLines("depot", lang), titled: true } : null;
   }
   // a click or a tap on the world: a chest -> use it (true), else false (the page's own click goes on)
   click(x, y) {
