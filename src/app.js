@@ -964,7 +964,7 @@ async function play(cfg, ch) {
       const head = key ? speakerLine(who, lines[0].kind, uiMessages, L) : null;
       view.setBubble(id, key ? `${head}|${key}` : null, key && uiFont ? (u) => composeBubble(uiFont, lines, COLORS, { scale: u, head }) : null);
     }
-    if (talk.active) { talk.tick(me); if (!talk.active) chatBox?.drawWords(); }
+    if (talk.active) { talk.tick(me, { busy: !!shop?.open }); if (!talk.active) chatBox?.drawWords(); }
     shop?.tick();
     stats?.draw();
     trade?.tick();

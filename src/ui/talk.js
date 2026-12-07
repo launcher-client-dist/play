@@ -16,7 +16,8 @@ export const GREETING = "hi", FAREWELL = "bye", TRADE = "trade";
 // a trade word: with no tree (the live server sends a stock NPC's tree to the page only from its NPC-dialogs branch) the
 // word opens a trader's shop, as its trade node does on the desktop
 export const TRADE_WORD = /\b(trade|negociar|comerciar|comprar|vender|troca)\b/i;
-export const TALK_RANGE = 5;          // cells: the server's default reach; beyond +2 it ends the talk
+export const TALK_RANGE = 5;          // cells: farther than this from the NPC the talk ends (the desktop's: on at 5.0, over at 5.5)
+export const TALK_IDLE_MS = 30000;    // nothing said for this long ends the talk (the desktop's: about half a minute)
 export const SCRIPT_WAIT_MS = 2000;   // how long a greeting waits for the NpcScript of an NPC whose tree has scripted text
 // a tree with no scripted text but a travel node: its NpcScript (direct_travel) comes in the same burst, right after the
 // NpcDef, as its own record: the greeting waits this long for it (a kind-7 greeting travels at once), then plays without
@@ -72,8 +73,10 @@ export class NpcTalk {
   // "trade" button with no tree)
   constructor(send, world, { range = TALK_RANGE, onLine = () => {}, hurt = () => false, onNote = () => {}, onCentral = () => {},
     onLower = () => {}, log = (t) => console.info(t), lang = "en", storage = defaultStorage(), timers = defaultTimers,
-    scriptWait = SCRIPT_WAIT_MS, travelWait = TRAVEL_WAIT_MS, onTrade = () => {}, trader = () => false } = {}) {
+    scriptWait = SCRIPT_WAIT_MS, travelWait = TRAVEL_WAIT_MS, onTrade = () => {}, trader = () => false,
+    idleMs = TALK_IDLE_MS, clock = () => Date.now() } = {}) {
     this.send = send; this.world = world; this.range = range;
+    this.idleMs = idleMs; this.clock = clock; this.lastAt = 0;   // (when something was last said in the talk)
     this.onTrade = onTrade; this.trader = trader; this.travelWait = travelWait;
     this.onLine = onLine; this.hurt = hurt; this.onNote = onNote; this.onCentral = onCentral; this.onLower = onLower;
     this.log = log; this.lang = lang; this.storage = storage; this.timers = timers; this.scriptWait = scriptWait;
@@ -109,6 +112,7 @@ export class NpcTalk {
     if (this.npcId != null) this.stop(false);
     this._end();
     this.npcId = id;
+    this.lastAt = this.clock();
     this.lastNpc = id;   // (a QuestTrack may come after the talk ended: a quest set as the NPC leaves)
     this.seq++;
     this.send([npcDialogRequest(NPC_STATE.start, id, this._tx()), speakRequest(1, GREETING)]);
@@ -186,6 +190,7 @@ export class NpcTalk {
   // what a node asked for: lines to say, requests to send, notes, messages, steps later, the end of the talk
   _do(r) {
     const id = this.npcId;
+    this.lastAt = this.clock();
     for (const t of r.lines) this.onLine(id, t);
     for (const n of r.notes || []) { this.mem().addNote(n.id, { title: n.title, pos: n.pos, symbol: n.symbol }); this.onNote(n); }
     for (const t of r.central || []) if (this._shown(t)) this.onCentral(t);
@@ -311,6 +316,7 @@ export class NpcTalk {
   say(word) {
     if (!this.dialog && this.hold && !this.hold.done && this.npcId != null) { this.words.push(word); return; }   // (the greeting waits for the NpcScript)
     if (this.dialog) { this._do(this.dialog.input(word)); return; }
+    this.lastAt = this.clock();
     this.send([speakRequest(1, word)]);
     if (TRADE_WORD.test(word)) this.onTrade(this.npcId);
   }
@@ -321,11 +327,25 @@ export class NpcTalk {
     return true;
   }
 
-  // the talk ends when we walk away (the server ends it past its reach + 2: not waiting for it), or the NPC is gone
-  tick(me) {
+  // the talk ends by itself, as the desktop's: when we are farther than its reach from the NPC, when nothing was said
+  // for half a minute (not while `busy`: its trade window open), or when the NPC is gone. The NPC says its farewell
+  // line (we say nothing), and the suggestion buttons go with the talk.
+  tick(me, { busy = false } = {}) {
     if (this.npcId == null) return;
     const n = this.world.creatures.get(this.npcId);
-    if (!n || (me && Math.hypot(n.pos.x - me.x, n.pos.z - me.z) > this.range + 1)) this.stop(false);
+    if (!n) { this.stop(false); return; }
+    if (busy) this.lastAt = this.clock();
+    const away = !!me && Math.hypot(n.pos.x - me.x, n.pos.z - me.z) > this.range;
+    if (away || this.clock() - this.lastAt >= this.idleMs) this.leave();
+  }
+  // the talk left without a word of ours: the NPC's farewell lines, then Stop
+  leave() {
+    if (this.npcId == null) return false;
+    const id = this.npcId;
+    if (this.dialog) for (const t of this.dialog.input(FAREWELL).lines) this.onLine(id, t);
+    this.send([npcDialogRequest(NPC_STATE.stop, id, this._tx())]);
+    this._end();
+    return true;
   }
 
   // the keyword buttons for the NPC talked to: its own suggestions when the server sent its NpcDef, else hi / bye
