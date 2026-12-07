@@ -2,9 +2,9 @@
 // per cent, why there is none, who blocks it, and the classes that count. This file is the only place that knows the
 // record's bytes; everything else reads the object it returns. Importing this file is what makes the page read it.
 //
-// PROVISIONAL shape, until the server's final one is agreed:
+// The shape, as the server sends it:
 //   u8 per cent (0, 10, 15), u8 reason, u32 the blocking member's id, T8 that member's name (empty: none),
-//   u8 n, n x u8 class (1 Knight, 2 Mage, 3 Rogue)
+//   u8 n, n x u8 class (1 Knight, 2 Mage, 3 Rogue; the Squire is never listed)
 // The record carries no text: the tooltip's lines are the page's own words (world/partybonus.js) from the reason's
 // code and the member's name.
 import { registerServer } from "./records.js";
