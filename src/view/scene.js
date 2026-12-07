@@ -175,6 +175,45 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const waterCells = new Map();   // "x,z" -> that cell's material numbers (a second material on the same texture)
   for (const m of Object.values((rdoc && rdoc.water && rdoc.water.cellMaterials) || {})) for (const [x, , z] of m.cells) waterCells.set(`${x},${z}`, m);
   const solid = { cellAt: null, at: null, ver: -1, t: 0, tex: null };
+  // The foam's depth: the frame's own depth copied into a texture once a frame, just before the first water sheet is
+  // drawn (the sheets are drawn after everything solid: their renderOrder), for the water's shader to read behind its
+  // surface. ok: null not tried yet, true the browser hands the depth over, false it does not (the cubes' walk then).
+  const foamDepth = { rt: null, ok: null, stamp: -1, frame: 0, checks: 0 };
+  function depthFrame() {
+    const on = !solid.off && foamDepth.ok !== false && look.mode === "full" && waterLook;
+    wU.uWDepthOn.value = on ? 1 : 0;
+    foamDepth.frame++;
+    if (!on) return;
+    renderer.getDrawingBufferSize(_buf);
+    const w = Math.max(1, _buf.x), h = Math.max(1, _buf.y);
+    if (!foamDepth.rt || foamDepth.rt.width !== w || foamDepth.rt.height !== h) {
+      foamDepth.rt?.depthTexture?.dispose(); foamDepth.rt?.dispose();
+      const dt = new THREE.DepthTexture(w, h);
+      dt.format = THREE.DepthStencilFormat; dt.type = THREE.UnsignedInt248Type;
+      dt.magFilter = dt.minFilter = THREE.NearestFilter;
+      foamDepth.rt = new THREE.WebGLRenderTarget(w, h, { depthTexture: dt, depthBuffer: true, stencilBuffer: true, generateMipmaps: false });
+      renderer.initRenderTarget(foamDepth.rt);
+      wU.uWDepth.value = dt;
+    }
+    wU.uWRes.value.set(w, h);
+    wU.uWNearFar.value.set(camera.near, camera.far);
+  }
+  // (a water sheet's material's onBeforeRender: the first one of a frame copies the depth drawn so far)
+  function snapDepth(r, _scene, cam) {
+    if (wU.uWDepthOn.value < 0.5 || foamDepth.stamp === foamDepth.frame || cam !== camera || r.getRenderTarget() !== null || !foamDepth.rt) return;
+    foamDepth.stamp = foamDepth.frame;
+    const gl = r.getContext(), fb = r.properties.get(foamDepth.rt).__webglFramebuffer, w = foamDepth.rt.width, h = foamDepth.rt.height;
+    if (!fb) { foamDepth.ok = false; wU.uWDepthOn.value = 0; return; }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (foamDepth.checks < 3) {   // (the first frames: whether the browser took the copy)
+      foamDepth.checks++;
+      if (gl.getError() !== gl.NO_ERROR) { foamDepth.ok = false; wU.uWDepthOn.value = 0; console.warn("water foam: no frame depth here, the cubes' walk instead"); }
+      else if (foamDepth.checks === 3) foamDepth.ok = true;
+    }
+  }
   function waterOf(n, tex) {
     if (!rdoc || !rdoc.water) return null;
     let p = rdoc.water.textures[tex] || null;
@@ -193,6 +232,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // twice a second)
   function solidFrame() {
     if (!solid.cellAt || !rdoc || !rdoc.water || look.mode !== "full") return;   // (the light look's water is the still sheet)
+    if (solid.off || foamDepth.ok !== false) { wU.uWOn.value = 0; return; }   // (no foam asked, or the frame's depth gives it: no cubes)
     const now = performance.now();
     const far = !solid.at || Math.abs(S.x - solid.at[0]) > 16 || Math.abs(S.z - solid.at[2]) > 16 || Math.abs(S.y - solid.at[1]) > 4;
     if (!(far || solid.ver !== groundVer) || now - solid.t < 500) return;
@@ -507,6 +547,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         const plain = fullMaterial(n.material, !!n.geometry.attributes.color, tex);
         n.material = torchy(waterMaterial(wp, plain.map, rdoc.base, wU));
         n.userData.water = { look: n.material, plain };
+        n.renderOrder = 1; n.material.onBeforeRender = snapDepth;   // (after everything solid: the foam's depth is copied before the first sheet)
         if (!waterLook) n.material = plain;
       } else { const lidPart = n.material.name === "lid"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; }
       if (crown) crowns.push(n);
@@ -545,7 +586,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       g2.setIndex(new THREE.BufferAttribute(ix, 1));
       const m = new THREE.Mesh(g2, n.material);
       m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
-      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tOwn = n.userData.tOwn;
+      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tOwn = n.userData.tOwn; m.renderOrder = n.renderOrder;
       parent.add(m);
       out.push({ mesh: m, lo: p.lo, hi: p.hi });
     }
@@ -1575,6 +1616,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function waterFrame() {
     if (!rdoc || !rdoc.water) return;
     solidFrame();
+    depthFrame();
     wU.uWTime.value = performance.now() / 1000;
     camera.getWorldDirection(_wf);
     wU.uWEye.value.copy(camera.position);
@@ -2055,12 +2097,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       waterLook = !!on;
       for (const o of fulls.values()) if (o) o.traverse((n) => { if (n.userData?.water) n.material = waterLook ? n.userData.water.look : n.userData.water.plain; });
     },
-    setFoamDebug(n) { wU.uWDebug.value = n | 0; },   // (tests: 1 the foam before its threshold in red, the ray's hit in green)
-    setFoam(on) { solid.off = !on; if (solid.tex) wU.uWOn.value = on ? 1 : 0; },   // (tests: the foam's ray walk off, its cost)
+    setFoamDebug(n) { wU.uWDebug.value = n | 0; },   // (tests: 1 the foam before its threshold in red, a depth found in green; 2 the depth behind minus the surface's: red to 1, green to 8, blue in front)
+    // the water's foam on or off (the Options' switch): off, the frame's depth is not copied and no cubes are walked
+    setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)
     setTorchRule(r) { torches?.setRule(r); },   // (tests: {pix, nvert, k, kp, kv, kf, debug, hideCut, lightUp, cellGround, cutEps})
-    waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
+    waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: solid.off ? 0 : 1, depth: wU.uWDepthOn.value, depthOk: foamDepth.ok, cubes: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
     setHour(h) { sunState.hour = h == null || !Number.isFinite(h) ? null : h; },
     // the sun's shadows on or off (a phone's default: off); only with the render file

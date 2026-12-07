@@ -12,10 +12,13 @@
 // pixel, moved by the waves' normal (xy / w on the screen). A specular material (its specularity; smoothness 1, less
 // under foam) lit by the sun and the sky: the page keeps the sun's highlight and takes the rest as the measured share
 // of the texture the desktop shows at noon.
-// The page has no depth picture of the scene: it walks the same view ray from the surface (from the pixel moved as the
-// desktop moves it) through the map's solid cubes around the character (a 3D texture, 1 texel a cube) and takes the
-// distance to the first solid one along the ray as the depth behind. The cubes are the map's: a fence post or a prop
-// in the water the grid does not hold leaves no foam.
+// The page reads the same depth: the frame's own depth, copied once a frame just before the first water sheet is drawn
+// (view/scene.js: everything solid is drawn by then, the water is not), read at the pixel moved as the desktop moves
+// it. Walls, banks, posts, props and creatures in the water all leave foam, as on the desktop.
+// Where the browser cannot hand over the frame's depth, the page walks the same view ray from the surface through the
+// map's solid cubes around the character (a 3D texture, 1 texel a cube) and takes the distance to the first solid one
+// as the depth behind: only the map's cubes leave foam there.
+// The foam is the player's choice (the Options' "Turn Off Water Foam"): off, neither the copy nor the walk is done.
 import * as THREE from "three";
 
 import { SOLID_W, SOLID_H, FOAM_STEPS, FOAM_SPAN } from "./watermath.js";
@@ -26,6 +29,8 @@ export function waterUniforms() {
   return {
     uWTime: { value: 0 }, uWTint: { value: new THREE.Vector4(1, 1, 1, 1) }, uWDebug: { value: 0 },
     uWSolid: { value: null }, uWOrigin: { value: new THREE.Vector3() }, uWOn: { value: 0 },
+    // (the frame's depth: its texture, on or off, the picture's size in pixels, the camera's near and far)
+    uWDepth: { value: null }, uWDepthOn: { value: 0 }, uWRes: { value: new THREE.Vector2(1, 1) }, uWNearFar: { value: new THREE.Vector2(0.5, 600) },
     uWEye: { value: new THREE.Vector3() }, uWFwd: { value: new THREE.Vector3(0, 0, -1) }, uWRight: { value: new THREE.Vector3(1, 0, 0) },
     uWUp: { value: new THREE.Vector3(0, 1, 0) }, uWTan: { value: new THREE.Vector2(0.4, 0.2) },
     uWSunDir: { value: new THREE.Vector3(0, 1, 0) }, uWSunCol: { value: new THREE.Color(1, 1, 1) }, uWSky: { value: new THREE.Color(1, 1, 1) },
@@ -84,6 +89,7 @@ varying vec3 vWGame; varying vec2 vWUv;
   #endif`);
     s.fragmentShader = `precision highp sampler3D;
 uniform float uWTime; uniform vec4 uWTint; uniform sampler3D uWSolid; uniform vec3 uWOrigin; uniform float uWOn;
+uniform sampler2D uWDepth; uniform float uWDepthOn; uniform vec2 uWRes; uniform vec2 uWNearFar;
 uniform vec3 uWEye; uniform vec3 uWFwd; uniform vec3 uWRight; uniform vec3 uWUp; uniform vec2 uWTan;
 uniform vec3 uWSunDir; uniform vec3 uWSunCol; uniform vec3 uWSky; uniform float uLvHidden; uniform int uWDebug;
 uniform vec2 uWTiling; uniform vec2 uWBumpTiling; uniform vec4 uWBumpSpeed; uniform vec4 uWFoamSpeed; uniform vec4 uWFoamColor; uniform vec3 uWFoam;
@@ -106,23 +112,31 @@ vec2 wNormal(vec2 uv) { vec4 n = texture2D(uWBump, uv); vec2 xy = (vec2(n.a * n.
     vec3 a1 = vec3(n1, sqrt(1.0 - min(1.0, dot(n1, n1)))), a2 = vec3(n2, sqrt(1.0 - min(1.0, dot(n2, n2))));
     nm = normalize(a1 + a2); nrm = nm.xy;
   }
-  float foam = 0.0, dbgF = 0.0, dbgHit = 0.0;
-  if (uWOn > 0.5 && uWHas.y > 0.5) {
-    // the depth read moved on the screen by the normal's xy / w: on the surface, xy times the view's half spans
+  float foam = 0.0, dbgF = 0.0, dbgHit = 0.0, dbgD = 0.0;
+  if ((uWDepthOn > 0.5 || uWOn > 0.5) && uWHas.y > 0.5) {
     vec3 eye = vec3(uWEye.x, uWEye.y, -uWEye.z), fwd = vec3(uWFwd.x, uWFwd.y, -uWFwd.z);
-    vec3 right = vec3(uWRight.x, uWRight.y, -uWRight.z), up = vec3(uWUp.x, uWUp.y, -uWUp.z);
     vec3 P = vWGame;
-    vec3 ray = normalize(P - eye);
     float dSurf = dot(P - eye, fwd);
-    vec3 Pm = P + (right * nrm.x * uWTan.x + up * nrm.y * uWTan.y) * 2.0;   // (uv + xy / w: 2 tan(half fov) cells a unit)
-    vec3 rayM = normalize(Pm - eye);
-    float hit = 1e3;
-    for (int i = 0; i <= W_STEPS; i++) {
-      float tt = -W_SPAN + 2.0 * W_SPAN * float(i) / float(W_STEPS);
-      if (wSolid(Pm + rayM * tt) > 0.5) { hit = tt; break; }
+    float depthBehind = -1.0;
+    if (uWDepthOn > 0.5) {
+      // the frame's depth, read at the pixel moved on the screen by the normal's xy / w
+      vec2 suv = clamp(gl_FragCoord.xy / uWRes + nrm / max(dSurf, 1e-3), vec2(0.001), vec2(0.999));
+      float zn = texture2D(uWDepth, suv).x * 2.0 - 1.0;
+      depthBehind = 2.0 * uWNearFar.x * uWNearFar.y / (uWNearFar.y + uWNearFar.x - zn * (uWNearFar.y - uWNearFar.x));
+    } else {
+      // the cubes' walk: the same move on the surface (xy times the view's half spans)
+      vec3 right = vec3(uWRight.x, uWRight.y, -uWRight.z), up = vec3(uWUp.x, uWUp.y, -uWUp.z);
+      vec3 Pm = P + (right * nrm.x * uWTan.x + up * nrm.y * uWTan.y) * 2.0;   // (uv + xy / w: 2 tan(half fov) cells a unit)
+      vec3 rayM = normalize(Pm - eye);
+      float hit = 1e3;
+      for (int i = 0; i <= W_STEPS; i++) {
+        float tt = -W_SPAN + 2.0 * W_SPAN * float(i) / float(W_STEPS);
+        if (wSolid(Pm + rayM * tt) > 0.5) { hit = tt; break; }
+      }
+      if (hit < 1e2 && hit > -W_SPAN + 1e-3) depthBehind = dot(Pm + rayM * hit - eye, fwd);
     }
-    if (hit < 1e2 && hit > -W_SPAN + 1e-3) {
-      float depthBehind = dot(Pm + rayM * hit - eye, fwd);
+    dbgD = depthBehind - dSurf;
+    if (depthBehind >= 0.0) {
       float f = clamp(uWFoam.y - clamp(abs(depthBehind - dSurf) * uWFoam.x, 0.0, 1.0), 0.0, 1.0);
       dbgF = f; dbgHit = 1.0;
       vec2 fu = vWUv;   // (the foam texture at the main texture's uv, before its tiling: the desktop reads it at the same uv)
@@ -134,7 +148,9 @@ vec2 wNormal(vec2 uv) { vec4 n = texture2D(uWBump, uv); vec2 xy = (vec2(n.a * n.
   vec3 wAlb = diffuseColor.rgb * uWTint.rgb;
   wAlb = mix(wAlb, uWFoamColor.rgb * uWTint.rgb, foam);
   float wSpec = mix(uWSpec, 1.0 - uWFoamColor.a * uWTint.a, foam);
-  diffuseColor.rgb = wAlb;   // (the desktop's specular split and grading: in the measured tint, view/scene.js WATER_PAGE)
+  // (the desktop's specular split and grading: in the measured tint, view/scene.js WATER_PAGE, which is plain water's;
+  // the desktop takes less of the colour away under foam, its shine fading there: the foam keeps that much more)
+  diffuseColor.rgb = wAlb * ((1.0 - wSpec) / max(1e-3, 1.0 - uWSpec));
   diffuseColor.a = 1.0;
   // (the specular: the sun's highlight off the waved normal, and the sky's reflection)
   vec3 wn = normalize(vec3(nm.x, nm.z, nm.y));   // (game axes: u along x, v along z)
@@ -143,6 +159,7 @@ vec2 wNormal(vec2 uv) { vec4 n = texture2D(uWBump, uv); vec2 xy = (vec2(n.a * n.
   float wRough = foam * uWTint.a * uWFoamColor.a;
   float wPow = mix(512.0, 8.0, wRough);
   totalEmissiveRadiance += wSpec * uWSunCol * pow(max(dot(wn, wh), 0.0), wPow) * max(dot(wn, uWSunDir), 0.0) * 4.0;
+  if (uWDebug == 2) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vec3(clamp(dbgD, 0.0, 1.0), clamp(dbgD / 8.0, 0.0, 1.0), clamp(-dbgD, 0.0, 1.0)); }
   if (uWDebug == 1) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vec3(dbgF, dbgHit * 0.5, 0.0); }
 `);   // (three's lambert declares totalEmissiveRadiance before the map: the specular adds to it)
   };

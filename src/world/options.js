@@ -12,6 +12,7 @@ export const CLIENT_OPTIONS_TAG = 80;
 export const OPTION_DEFAULTS = {
   fpsLimit: 0,                // 0: off
   shadowsOff: null,           // null: the page's choice for this device
+  waterFoamOff: null,         // the foam where water meets walls and banks (null: the page's choice: on, off on a slow device)
   gloveMouse: false,          // the game's glove as the mouse pointer (else the system's arrow)
   tooltipShift: false,        // tooltips only while Shift is held
   blockDMs: false,            // private messages ignored (told to the server)
@@ -131,6 +132,9 @@ export const ROWS = {
       label: (W, v) => (v ? fill(W.OptionsFPSLimit, v) : W.OptionsFPSLimitOff) },
     { id: "shadows", kind: "toggle", text: "OgTurnOffShadows", needs: "shadows",
       read: (o, h) => h.shadowsOff?.() ?? !!o.get("shadowsOff"), write: (o, v, h) => { o.set("shadowsOff", !!v); h.setShadowsOff?.(!!v); } },
+    // (the water's foam reads the frame's depth: a copy of it each frame, which a slow device can save)
+    { id: "waterFoam", kind: "toggle", text: "OgTurnOffWaterFoam", needs: "waterFoam",
+      read: (o, h) => h.waterFoamOff?.() ?? !!o.get("waterFoamOff"), write: (o, v, h) => { o.set("waterFoamOff", !!v); h.setWaterFoamOff?.(!!v); } },
   ],
   canvas: [
     { id: "oldFont", text: "UIOldFont", skip: "the page has only the game's current font" },
