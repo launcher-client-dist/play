@@ -53,14 +53,17 @@ export function renderTexture(base, sha) {
 }
 
 // The material of one water sheet: p (its material's numbers), map (its texture), base (the render file's folder), U
-// (waterUniforms, shared)
-export function waterMaterial(p, map, base, U) {
+// (waterUniforms, shared).
+// fall: a waterfall's sheet (the render file's "falls"): the game's waterfall material is the water's with its texture
+// read at the mesh's own uv, moved by the material's uv scroll x time x 0.1 (2.5 turns a second down a waterfall), in
+// place of the world's x and z; the wave, the normal maps, the foam and the shine are the water's.
+export function waterMaterial(p, map, base, U, { fall = false } = {}) {
   const mat = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
-  if (map) { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.needsUpdate = true; }
+  if (map) { map.wrapS = map.wrapT = THREE.RepeatWrapping; if (map.image) map.needsUpdate = true; }   // (a picture still loading updates itself)
   const bump = p.bump ? renderTexture(base, p.bump.tex) : null, foam = p.foam ? renderTexture(base, p.foam.tex) : null;
   const own = {
     uWWave: { value: new THREE.Vector3(p.waveHeight, p.waveFrequency, p.waveSpeed) },
-    uWScroll: { value: new THREE.Vector2(p.scrollX, p.scrollY) },
+    uWScroll: { value: fall ? new THREE.Vector2(...p.uvScroll) : new THREE.Vector2(p.scrollX, p.scrollY) },
     uWTiling: { value: new THREE.Vector2(...(p.main?.tiling || [1, 1])) },
     uWBumpTiling: { value: new THREE.Vector2(...(p.bump?.tiling || [1, 1])) },
     uWBumpSpeed: { value: new THREE.Vector4(...p.bumpSpeed) }, uWFoamSpeed: { value: new THREE.Vector4(...p.foamSpeed) },
@@ -81,11 +84,11 @@ varying vec3 vWGame; varying vec2 vWUv;
     float rise = 0.5 * uWWave.x * (sin(g.x * f + t) + sin(2.2 * g.x * f + 1.3 * t) + sin(0.6 * g.y * f + 2.2 * t) + sin(1.3 * g.y * f + 0.4 * t));
     transformed.y += rise / max(1e-6, length(modelMatrix[1].xyz));
     vWGame = vec3(g.x, wp.y + rise, g.y);
-    vWUv = (g + uWScroll * uWTime) * 0.1;
+    ${fall ? "vWUv = uv + uWScroll * uWTime * 0.1;" : "vWUv = (g + uWScroll * uWTime) * 0.1;"}
   }`).replace("#include <uv_vertex>", `#include <uv_vertex>
   #ifdef USE_MAP
-  vMapUv = ((modelMatrix * vec4(position, 1.0)).xz * vec2(1.0, -1.0) + uWScroll * uWTime) * 0.1 * uWTiling;
-  vMapUv.y = 1.0 - vMapUv.y;
+  ${fall ? "vMapUv = (uv + uWScroll * uWTime * 0.1) * uWTiling;" : `vMapUv = ((modelMatrix * vec4(position, 1.0)).xz * vec2(1.0, -1.0) + uWScroll * uWTime) * 0.1 * uWTiling;
+  vMapUv.y = 1.0 - vMapUv.y;`}
   #endif`);
     s.fragmentShader = `precision highp sampler3D;
 uniform float uWTime; uniform vec4 uWTint; uniform sampler3D uWSolid; uniform vec3 uWOrigin; uniform float uWOn;
@@ -163,7 +166,7 @@ vec2 wNormal(vec2 uv) { vec4 n = texture2D(uWBump, uv); vec2 xy = (vec2(n.a * n.
   if (uWDebug == 1) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vec3(dbgF, dbgHit * 0.5, 0.0); }
 `);   // (three's lambert declares totalEmissiveRadiance before the map: the specular adds to it)
   };
-  mat.customProgramCacheKey = () => "og-water";
+  mat.customProgramCacheKey = () => (fall ? "og-water-fall" : "og-water");
   mat.userData.water = p;
   return mat;
 }

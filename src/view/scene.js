@@ -15,7 +15,8 @@ import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
-import { waterUniforms, waterMaterial, solidBlock, SOLID_W, SOLID_H } from "./water.js";
+import { waterUniforms, waterMaterial, renderTexture, solidBlock, SOLID_W, SOLID_H } from "./water.js";
+import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
 import { createEffects, hasEffect } from "./effects.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
@@ -228,6 +229,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return p;
   }
+  // The waterfalls (view/falls.js: the render file's "falls"): their sheets wear the water's material in its waterfall
+  // way, lit by the torches and reading the foam's depth as the water does; they cast and take no shadow, as the water.
+  const falls = rdoc && rdoc.falls ? createFalls(rdoc, scene, {
+    material: (i, p) => {
+      const m = torchy(waterMaterial(p, renderTexture(rdoc.base, p.main.tex), rdoc.base, wU, { fall: true }));
+      m.onBeforeRender = snapDepth;
+      return m;
+    },
+    setup: (m) => { m.castShadow = false; m.receiveShadow = false; return objLit(m); },
+  }) : null;
   // the solid cubes' texture round the character, built again when it moved 16 cells or the ground changed (at most
   // twice a second)
   function solidFrame() {
@@ -656,6 +667,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function addChunk(ch) {
     addFull(ch);
     torches?.addChunk(ch.key);
+    falls?.addChunk(ch.key);
     const old = meshes.get(ch.key);
     if (old) { groundG.remove(old); dispose(old); }
     let m = null;
@@ -676,6 +688,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   function dropChunk(ch) {
     torches?.dropChunk(ch.key);
+    falls?.dropChunk(ch.key);
     dropLids(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
@@ -1593,6 +1606,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     placePlates();
     placeSun();
     waterFrame();
+    falls?.frame({ x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, camera, _fxLight);
     // (the light look draws no torch models: their flames are left out there, their light kept, or a cave on a phone
     // would be black)
     if (torches) {
@@ -2152,6 +2166,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     setFoamDebug(n) { wU.uWDebug.value = n | 0; },   // (tests: 1 the foam before its threshold in red, a depth found in green; 2 the depth behind minus the surface's: red to 1, green to 8, blue in front)
     // the water's foam on or off (the Options' switch): off, the frame's depth is not copied and no cubes are walked
+    // the waterfalls: their splash on or off (the Options' switch), all of them on or off and what is drawn now (tests)
+    setFalls(on) { falls?.setOn(on); },
+    setFallSplash(on) { falls?.setSplash(on); },
+    fallsNow: () => (falls ? falls.now() : null),
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)

@@ -12,6 +12,7 @@ export const CLIENT_OPTIONS_TAG = 80;
 export const OPTION_DEFAULTS = {
   fpsLimit: 0,                // 0: off
   shadowsOff: null,           // null: the page's choice for this device
+  fallSplashOff: null,        // the splash at a waterfall's foot (null: the page's choice: on, off on a slow device)
   waterFoamOff: null,         // the foam where water meets walls and banks (null: the page's choice: on, off on a slow device)
   gloveMouse: false,          // the game's glove as the mouse pointer (else the system's arrow)
   tooltipShift: false,        // tooltips only while Shift is held
@@ -135,6 +136,10 @@ export const ROWS = {
     // (the water's foam reads the frame's depth: a copy of it each frame, which a slow device can save)
     { id: "waterFoam", kind: "toggle", text: "OgTurnOffWaterFoam", needs: "waterFoam",
       read: (o, h) => h.waterFoamOff?.() ?? !!o.get("waterFoamOff"), write: (o, v, h) => { o.set("waterFoamOff", !!v); h.setWaterFoamOff?.(!!v); } },
+    // (the splash at a waterfall's foot: a few thousand small squares near a big fall, which a slow device can save;
+    // the falling water itself is always drawn)
+    { id: "fallSplash", kind: "toggle", text: "OgTurnOffFallSplash", needs: "fallSplash",
+      read: (o, h) => h.fallSplashOff?.() ?? !!o.get("fallSplashOff"), write: (o, v, h) => { o.set("fallSplashOff", !!v); h.setFallSplashOff?.(!!v); } },
   ],
   canvas: [
     { id: "oldFont", text: "UIOldFont", skip: "the page has only the game's current font" },

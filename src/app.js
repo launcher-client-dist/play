@@ -442,6 +442,7 @@ async function play(cfg, ch) {
   }
   // the HUD and the chat in the game's pieces (the assets site's ui/); without them the plain line stays
   let gameHud = null, uiFont = null, uiMessages = null, bigMap = null, optUi = null, frameDt = 0;
+  view.setFallSplash?.(!(options.get("fallSplashOff") ?? slowDevice()));   // (the waterfalls' splash: the player's choice, else on but on a slow device)
   view.setFoam?.(!(options.get("waterFoamOff") ?? slowDevice()));   // (the water's foam: the player's choice, else on but on a slow device)
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
@@ -593,9 +594,10 @@ async function play(cfg, ch) {
     const layout = window.__og.layout = new PanelLayout({ root, store: inventory.layoutStore, movable: inventory.movable, lang: L, on: () => inventory.floating(),
       onEdit: () => { inventory.dirty = true; } });
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
-      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "waterFoam" ? typeof view.setFoam === "function" && !!view.waterNow?.().on : n === "tooltips" || n === "mouse" ? !TOUCH : n === "touch" ? !!TOUCH : true),
+      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "waterFoam" ? typeof view.setFoam === "function" && !!view.waterNow?.().on : n === "fallSplash" ? !!view.fallsNow?.() : n === "tooltips" || n === "mouse" ? !TOUCH : n === "touch" ? !!TOUCH : true),
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       waterFoamOff: () => options.get("waterFoamOff") ?? slowDevice(), setWaterFoamOff: (off) => view.setFoam?.(!off),
+      fallSplashOff: () => options.get("fallSplashOff") ?? slowDevice(), setFallSplashOff: (off) => view.setFallSplash?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset(),
         // (the walk stick's switch is the Movement option's: shown = "Stick and camera", hidden = "Tap to walk only")
