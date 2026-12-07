@@ -1295,7 +1295,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-right .mk-main { margin-top: auto; height: 48px; flex: none; }
 /* the buy box's buy button: taller than any tab, its whole label on one line in the Market's label font at the labels'
    size (the tabs', "Qty"'s, "Total"'s), as the desktop's: not the title's thick font the other main buttons keep */
-.mk-main.mk-buy { height: 56px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); word-spacing: 2px; text-overflow: clip; }
+.mk-main.mk-buy { height: 56px; padding: 6px 12px 10px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); word-spacing: 2px; text-overflow: clip; }
 .mk-check { display: flex; align-items: center; gap: 10px; }
 .mk-check .mk-bx { width: 24px; height: 26px; flex: none; }
 .mk-boxh { display: flex; align-items: baseline; gap: 8px; }
