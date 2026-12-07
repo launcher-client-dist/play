@@ -501,6 +501,7 @@ async function play(cfg, ch) {
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
     // the Battle List (ui/battle.js): the creatures in reach, a click attacks; B opens it, Space attacks the next one
     battle = window.__og.battle = new BattleList(root, s, fight, { ui, lang: L, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
+      hidden: (c) => sightSeen.get(c.id)?.hidden === true,   // (what the frame's sight rule hides: not drawn, not heard, not targeted)
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } },
       talk: (id) => { talk.start(id); chatBox?.drawWords(); },
       playerMenu: (at) => { if (hasPlayerMenu()) openPlayerMenu(at); } });

@@ -43,11 +43,18 @@ const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 // a key event the window takes: not while typing in a field
 export const typingIn = (t) => !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || !!t.isContentEditable);
 
+// a world's creatures without those `hidden(creature)` names (none given: all of them)
+export function shownOf(world, hidden = null) {
+  const all = [...world.creatures.values()];
+  return hidden ? all.filter((c) => !hidden(c)) : all;
+}
+
 export class BattleList {
   // root: the world's element; s: the GameSession; fight: ui/fight.js's (the attacked one, its notices)
   // attack(id): the page's attack (with the walk into reach); talk(id): an NPC's talk; playerMenu({id, name, x, y}) or null
-  constructor(root, s, fight, { ui, lang = "pt", toolbar = null, touch = false, attack, talk = null, playerMenu = null, say = null, store } = {}) {
+  constructor(root, s, fight, { ui, lang = "pt", toolbar = null, touch = false, attack, talk = null, playerMenu = null, say = null, store, hidden = null } = {}) {
     Object.assign(this, { root, s, fight, ui, lang, touch, attack, talk, playerMenu });
+    this.hidden = hidden;   // hidden(creature) -> true for one the page does not draw (another floor's, behind walls)
     this.W = wordsFor(WORDS, lang);
     this.say = say || ((t) => fight?.toast?.(t));
     try { this.store = store === undefined ? globalThis.localStorage ?? null : store; } catch { this.store = null; }
@@ -172,9 +179,12 @@ export class BattleList {
   me() { return this.s.walker?.predicted?.() || this.s.world.pos; }
   range() { return this.s.world.me?.skills?.range ?? 0; }
   attacked() { return this.fight?.picked ?? this.s.world.target ?? null; }
+  // the creatures the list and the key may take: only those drawn (the desktop's list and its key never take one it
+  // does not show: a rat in the cellar under the floor, one inside a house seen from the street)
+  shownCreatures() { return shownOf(this.s.world, this.hidden); }
   listRows(now = clock()) {
     const me = this.me();
-    return me ? battleRows(this.s.world.creatures.values(), me, this.opts, this.range(), this.seen, now) : [];
+    return me ? battleRows(this.shownCreatures(), me, this.opts, this.range(), this.seen, now) : [];
   }
 
   // the key (Space, the phone's target button): -> the creature attacked, or null ("No target found."). next: never the
@@ -186,7 +196,7 @@ export class BattleList {
     const viaList = this.open && !this.minimized && this.opts.sync;
     const press = () => this.keyMemory.press({
       rows: viaList ? this.listRows() : null,
-      around: viaList ? [] : nearbyOrder(w.creatures.values(), me, this.range()),
+      around: viaList ? [] : nearbyOrder(shownOf(w, this.hidden), me, this.range()),
       me, opts: this.opts, mine: w.me?.conditions ?? 0, shift, now,
     });
     let r = press();
