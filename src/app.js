@@ -18,6 +18,8 @@ import { AssetStore, loadShading, loadRender, loadGrass, loadLids } from "./worl
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { loadUi } from "./ui/font.js";
+import { PlateIcons } from "./ui/plateicons.js";
+import "./net/partybonusrec.js";
 import { wireCursor } from "./ui/cursor.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
@@ -479,12 +481,15 @@ async function play(cfg, ch) {
       bubbles.add(rec.speakerId, rec.text, rec.speakType === 3 ? "yell" : rec.speakType === 2 ? "whisper" : "say", performance.now() / 1000);
     if (talk.active) chatBox?.drawWords();
   });
+  const plateIcons = window.__og.plateIcons = new PlateIcons(root, view, () => s.world, { lang: L, touch: TOUCH });
   let chatBox = null, bannedWords = null;   // (the desktop's family-name word lists, once the ui data came)
   loadUi(assetsBase).then((ui) => {
     uiFont = ui.font;
     uiMessages = ui.messages;
     pointer.setTable?.(ui.cursors, ui.dir);
     view.setFont(ui.font);
+    // the icons beside the name plates' bars (ui/plateicons.js): the PvP skull's picture is the icons' atlas's
+    if (ui.icons) { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => plateIcons.setAtlas(im, ui.icons); im.src = new URL("icons.png", ui.dir).href; }
     window.__og.houses?.setBannedWords(ui.bannedWords);   // (the house window may come first: it asks again when it is built)
     bannedWords = ui.bannedWords;
     gameHud = new Hud(hud, ui, { T, lang: L, tilesBase, cellAt: (x, z) => grid.cellAt(x, z) });
@@ -967,6 +972,7 @@ async function play(cfg, ch) {
       female: w.me.female, health: w.me.health, maxHealth: w.me.maxHealth, mana: w.me.mana, maxMana: w.me.maxMana, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,
       turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, ...outfitWin?.preview() });
     view.syncEntities(list);
+    plateIcons.tick(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
     const lit = [];
     if (w.me.light) lit.push({ key: `c${w.meId}`, id: w.meId, pos: me, ...w.me.light });

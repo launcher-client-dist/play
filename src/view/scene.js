@@ -9,7 +9,7 @@ import { glbJson } from "../world/assets-cache.js";
 import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
 import { liftFor } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
-import { platePixels, plateStack, plateHeight, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
+import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
@@ -1019,14 +1019,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // from it (view/plates.js plateStack: our own mana row lifts our name, as on the desktop).
   const _pp = new THREE.Vector3(), _buf2 = new THREE.Vector2();
   // sp's anchor (where it hangs: `at`, the world point) projected; its size w x h text pixels; dyPx: screen pixels under it
-  function snapSprite(sp, at, w, h, dyPx, dev, perPx) {
+  // (dxPx: screen pixels to its right: an icon beside the bars; the sprite then remembers where it was laid, .userData.at)
+  function snapSprite(sp, at, w, h, dyPx, dev, perPx, dxPx = 0) {
     _pp.copy(at).project(camera);
-    if (_pp.z > 1) return;
+    if (_pp.z > 1) { sp.userData.at = null; return; }
     const W = _buf2.x, H = _buf2.y, wd = w * dev, hd = h * dev;
     const x = ((_pp.x + 1) / 2) * W, y = ((_pp.y + 1) / 2) * H - dyPx * dev;   // (device pixels, y up)
-    const left = Math.round(x - wd / 2), bottom = Math.round(y - hd / 2);
+    const left = Math.round(x + dxPx * dev - wd / 2), bottom = Math.round(y - hd / 2);
     sp.scale.set(wd * perPx, hd * perPx, 1);
     sp.center.set((x - left) / wd, (y + dyPx * dev - bottom) / hd);
+    if (dxPx) sp.userData.at = [left, bottom, wd, hd];
   }
   function placePlates() {
     renderer.getDrawingBufferSize(_buf2);
@@ -1054,6 +1056,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (ll) { ll.position.y = lab.position.y; snapSprite(ll, at, ll.userData.px[0], ll.userData.px[1], st.nameDy - LOOK_GAP * plateSc, dev, perPx); }
       const bb = it.bubble;
       if (bb) { bb.position.y = lab.position.y; snapSprite(bb, at, bb.userData.px[0], bb.userData.px[1], speechDy(plateSc, bb.userData.px[1], bb.userData.lastCap, st.nameDy), dev, perPx); }
+      if (it.icons?.length) {
+        const rows = it.bar?.visible ? it.bar.userData.rows : 0;
+        const where = plateIcons(plateSc, rows, it.icons.map((sp) => sp.userData.icon));
+        it.icons.forEach((sp, i) => { sp.position.y = lab.position.y; snapSprite(sp, at, sp.userData.px[0], sp.userData.px[1], where[i].dy, dev, perPx, where[i].dx); });
+      }
     }
   }
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
@@ -1115,6 +1122,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.barKey = null;
       relabelLook(it);
       rebubble(it);
+      reicon(it);
     }
   }
   function upsert(id, e) {
@@ -1244,6 +1252,43 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // (the plates' step or font changed: the speech drawn again with them)
   function rebubble(it) { if (it.bubbleMake) { try { drawBubble(it); } catch (err) { dropBubble(it); } } }
+  // The icons beside a creature's bars (the PvP skull, our own party bonus), as the desktop draws them by a name:
+  // `make(u)` -> [{key, canvas, w, h, drop}] (w x h and drop in interface pixels: view/plates.js plateIcons; the canvas
+  // drawn for an interface pixel of u buffer pixels), redrawn only when `key` changes; null takes them away. They keep
+  // their size on the screen as the name does, laid on whole pixels with it (placePlates).
+  function dropIcons(it) {
+    for (const sp of it.icons || []) { it.grp.remove(sp); sp.material.map?.dispose(); sp.material.dispose(); }
+    it.icons = null;
+  }
+  function drawIcons(it) {
+    dropIcons(it);
+    if (!it.iconsMake) return;
+    it.icons = (it.iconsMake(plateSc) || []).map((ic) => {
+      const sp = plateSprite(ic.canvas);
+      sp.userData.icon = { key: ic.key, w: ic.w, h: ic.h, drop: ic.drop || 0 };
+      sp.renderOrder = 11;
+      sp.position.y = it.lab.position.y;
+      it.grp.add(sp);
+      return sp;
+    });
+  }
+  function setPlateIcons(id, key, make) {
+    const it = ents.get(id);
+    if (!it || (it.iconsKey ?? null) === (key ?? null)) return;
+    it.iconsKey = key ?? null;
+    it.iconsMake = (key != null && make) || null;
+    try { drawIcons(it); } catch (err) { dropIcons(it); }
+  }
+  function reicon(it) { if (it.iconsMake) { try { drawIcons(it); } catch (err) { dropIcons(it); } } }
+  // a creature's plate icons as laid on the screen: [{key, x, y, w, h}] in CSS pixels from the canvas's top left
+  function plateIconsOf(id) {
+    const it = ents.get(id);
+    if (!it?.icons?.length || !it.grp.visible) return [];
+    renderer.getDrawingBufferSize(_buf2);
+    const r = renderer.getPixelRatio() || 1;
+    return it.icons.filter((sp) => sp.userData.at).map((sp) => { const [l, b, w, h] = sp.userData.at;
+      return { key: sp.userData.icon.key, x: l / r, y: (_buf2.y - b - h) / r, w: w / r, h: h / r, step: plateSc }; });
+  }
   // (tests) the way a drawn model really faces now, read off its posed bones as world/facing.js's restForward reads a
   // model at load (front thighs, toes, head), in game axes (x east, z north), unit; null for a model without them
   const _a = new THREE.Vector3();
@@ -2053,7 +2098,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
-    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
+    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, setPlateIcons, plateIconsOf, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
     setTarget(id, mode = "attack") { targetId = id; targetMode = mode === "select" ? "select" : "attack"; },
     // the target's mark as drawn in the last frame (the tests): its creature, whether it is the picked ring or the
     // attack's outline (and of how many meshes), the colour

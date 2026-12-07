@@ -1,0 +1,175 @@
+// The party's class bonus icon, shown to the player over their own name, beside the PvP skull:
+//   - in a party with the bonus: the heads of the classes that count (2 or 3), and "Party bonus: +15% experience" /
+//     "(3 different classes)";
+//   - in a party without it: one "No party bonus" icon (two heads apart on the dark red back of the game's negative
+//     effects, with their red arrow), and the reason, naming who blocks it;
+//   - in no party: nothing. Never both icons.
+// The server decides all of it (net/partybonusrec.js reads its record); this file turns that into the icon's picture
+// and the tooltip's lines, in the page's own words: the record carries a reason's code and a name, no text.
+// Pure: no page, no canvas.
+
+export const CLASS = { squire: 0, knight: 1, mage: 2, rogue: 3 };
+
+const WORDS = {
+  pt: {
+    bonus: "Bônus de grupo: +{0}% de experiência", classes: "({0} classes diferentes)", none: "Sem bônus de grupo",
+    someone: "Alguém",
+    far: ["{0} está longe demais.", "Todos precisam estar perto do monstro."],
+    dead: ["{0} morreu."],
+    idle: ["{0} não participou (dano ou cura).", "Todos precisam bater ou curar nos últimos 30 segundos."],
+    away: ["{0} está offline."],
+    tester: ["{0} não pode participar (sem dano nem cura)."],
+    too_many: ["Grupo com jogadores demais.", "Máximo de 3 jogadores com classe; o Escudeiro não conta."],
+    one_class: ["Precisa de pelo menos 2 classes diferentes.", "O Escudeiro recebe o bônus, mas não conta como classe."],
+  },
+  en: {
+    bonus: "Party bonus: +{0}% experience", classes: "({0} different classes)", none: "No party bonus",
+    someone: "Someone",
+    far: ["{0} is too far away.", "Everyone must be near the monster."],
+    dead: ["{0} died."],
+    idle: ["{0} did not take part (damage or healing).", "Everyone must hit or heal in the last 30 seconds."],
+    away: ["{0} is offline."],
+    tester: ["{0} cannot take part (no damage, no healing)."],
+    too_many: ["Too many players in the party.", "At most 3 players with a class; the Squire does not count."],
+    one_class: ["It takes at least 2 different classes.", "The Squire gets the bonus, but is not a class."],
+  },
+  es: {
+    bonus: "Bonificación de grupo: +{0}% de experiencia", classes: "({0} clases diferentes)", none: "Sin bonificación de grupo",
+    someone: "Alguien",
+    far: ["{0} está demasiado lejos.", "Todos deben estar cerca del monstruo."],
+    dead: ["{0} murió."],
+    idle: ["{0} no participó (daño o curación).", "Todos deben golpear o curar en los últimos 30 segundos."],
+    away: ["{0} está desconectado."],
+    tester: ["{0} no puede participar (sin daño ni curación)."],
+    too_many: ["Demasiados jugadores en el grupo.", "Máximo de 3 jugadores con clase; el Escudero no cuenta."],
+    one_class: ["Hacen falta al menos 2 clases diferentes.", "El Escudero recibe la bonificación, pero no cuenta como clase."],
+  },
+};
+const fill = (s, ...a) => String(s).replace(/\{(\d)\}/g, (_, i) => String(a[+i] ?? ""));
+export const REASONS = ["far", "dead", "idle", "away", "tester", "too_many", "one_class"];
+
+// the classes an icon draws: the distinct ones that count (never the Squire), in the classes' own order, 3 at most
+export function bonusClasses(classes) {
+  return [...new Set((classes || []).filter((c) => Number.isInteger(c) && c > CLASS.squire && c < 256))].sort((a, b) => a - b).slice(0, 3);
+}
+
+// the record (net/partybonusrec.js's object; null: none came) -> what to show: null (no party: no icon), or
+// {kind: "bonus" | "none", heads: [class...], key, title, lines: [text...]}
+export function partyBonusModel(pb, lang = "en") {
+  if (!pb || !pb.inParty) return null;
+  const W = WORDS[lang] || WORDS.en, heads = bonusClasses(pb.classes);
+  // (a bonus is what the server says it is: a per cent above 0 and no reason; its heads follow the per cent when the
+  // classes' list is short of them)
+  if (pb.percent > 0 && !pb.reason) {
+    return { kind: "bonus", heads, key: `b${pb.percent}:${heads.join(".")}`, title: fill(W.bonus, pb.percent),
+      lines: heads.length ? [fill(W.classes, heads.length)] : [] };
+  }
+  const code = pb.reason?.code, who = (pb.reason?.who || "").trim() || W.someone;
+  const lines = (W[code] || []).map((l) => fill(l, who));
+  return { kind: "none", heads, key: `n${code || ""}:${who}:${heads.join(".")}`, title: W.none, lines };
+}
+
+// ---- the pictures: one letter a pixel, on the condition row's own 11 x 12 tile, in the game's interface colours ----
+const PAL = {
+  // the tile: its outline, top light, fill, bottom shadow
+  A: [30, 23, 18], B: [92, 92, 92], D: [55, 55, 55], C: [17, 14, 14],
+  // the negative effects' tile (dark red) and their red arrow
+  1: [48, 12, 12], 2: [94, 66, 66], 3: [66, 35, 35], P: [125, 0, 65], Q: [170, 20, 60], K: [255, 170, 50], L: [240, 105, 35],
+  E: [217, 227, 242], J: [242, 229, 161],
+  // skin and eyes
+  s: [199, 154, 129], t: [177, 118, 97], e: [165, 190, 205],
+  // the Knight's helm, the Mage's hat, the Rogue's hood
+  k: [89, 137, 203], q: [61, 104, 164], p: [41, 57, 91],
+  m: [215, 45, 45], n: [170, 20, 60], u: [125, 0, 65],
+  g: [15, 165, 105], h: [56, 113, 45], i: [9, 30, 21],
+};
+const TILE = [
+  ".AAAAAAAAA.", "ABBBBBBBBBA", "ABDDDDDDDBA", "ADDDDDDDDDA", "ADDDDDDDDDA", "ADDDDDDDDDA",
+  "ADDDDDDDDDA", "ADDDDDDDDDA", "ADDDDDDDDDA", "ADDDDDDDDDA", "CAAAAAAAAAC", ".CCCCCCCCC.",
+];
+const RED_TILE = [
+  ".111111111.", "12222222221", "12333333321", "13333333331", "13333333331", "13333333331",
+  "13333333331", "13333333331", "13333333331", "13333333331", "C111111111C", ".CCCCCCCCC.",
+];
+// the negative effects' arrow, at the tile's bottom right: [x, y, colour]
+const RED_ARROW = [[6, 7, "P"], [7, 7, "P"], [9, 7, "P"], [10, 7, "P"], [6, 8, "P"], [7, 8, "Q"], [8, 8, "P"], [9, 8, "Q"], [10, 8, "P"],
+  [6, 9, "P"], [7, 9, "L"], [8, 9, "Q"], [9, 9, "K"], [10, 9, "P"], [7, 10, "P"], [8, 10, "E"], [9, 10, "P"], [10, 10, "C"], [8, 11, "P"]];
+// a class's head, 5 x 6 (a class the page has no head for: a bare, fair-haired one)
+const HEADS = {
+  [CLASS.knight]: [".CCC.", "CEkkC", "CkqpC", "CeseC", "CtstC", ".CCC."],
+  [CLASS.mage]: ["..C..", ".CmC.", "CmnuC", "CeseC", "CtstC", ".CCC."],
+  [CLASS.rogue]: [".CCC.", "CgggC", "ChshC", "CeseC", "ChtiC", ".CCC."],
+};
+const PLAIN_HEAD = [".CCC.", "CJKKC", "CKsKC", "CeseC", "CtstC", ".CCC."];
+const BIG_HEAD = {
+  [CLASS.knight]: [".CCCCC.", "CEkkkqC", "CkqqqpC", "CsesesC", "CtssstC", ".CtttC.", "..CCC.."],
+};
+export const ICON_W = 11, ICON_H = 12;
+const headOf = (c) => HEADS[c] || PLAIN_HEAD;
+const stamp = (g, art, ox, oy) => art.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") g[oy + y][ox + x] = ch; }));
+
+// the icon as letters: [12 rows of 11]
+export function partyBonusGrid(model) {
+  const heads = model?.heads || [];
+  if (model?.kind === "bonus") {
+    const g = TILE.map((r) => [...r]);
+    if (heads.length >= 3) { stamp(g, headOf(heads[1]), 1, 1); stamp(g, headOf(heads[2]), 5, 1); stamp(g, headOf(heads[0]), 3, 4); }
+    else if (heads.length === 2) { stamp(g, headOf(heads[0]), 1, 3); stamp(g, headOf(heads[1]), 5, 3); }
+    else if (BIG_HEAD[heads[0]]) stamp(g, BIG_HEAD[heads[0]], 2, 2);
+    else stamp(g, headOf(heads[0]), 3, 3);
+    return g;
+  }
+  // no bonus: two heads pushed apart to the tile's edges (the party's own classes; the Knight and the Rogue when the
+  // record names none), their outer outline the tile's, the red arrow under them
+  const g = RED_TILE.map((r) => [...r]);
+  const a = heads[0] ?? CLASS.knight, b = heads[1] ?? (heads.length ? heads[0] : CLASS.rogue);
+  stamp(g, headOf(a), 0, 1); stamp(g, headOf(b), 6, 1);
+  for (let y = 1; y <= 6; y++) { g[y][0] = "1"; g[y][10] = "1"; }
+  for (const [x, y, ch] of RED_ARROW) g[y][x] = ch;
+  return g;
+}
+
+// the icon's pixels: {w, h, data: RGBA bytes, row by row} (a clear pixel: alpha 0)
+export function partyBonusPixels(model) {
+  const g = partyBonusGrid(model), data = new Uint8ClampedArray(ICON_W * ICON_H * 4);
+  g.forEach((row, y) => row.forEach((ch, x) => {
+    const c = PAL[ch];
+    if (c) data.set([c[0], c[1], c[2], 255], (y * ICON_W + x) * 4);
+  }));
+  return { w: ICON_W, h: ICON_H, data };
+}
+
+// ---- the PvP skull on a name plate: the condition row's white skull without its tile, as the desktop draws it by a
+// name (7 x 8). icon: the row icon's RGBA pixels (11 x 12, row by row) -> {w, h, data}
+export const SKULL_RECT = [2, 1, 7, 8];
+export const BIT_WHITE_SKULL = 1 << 5;   // the condition flags' bit: PvP on
+export function skullPixels(icon, w = ICON_W) {
+  const [x0, y0, sw, sh] = SKULL_RECT, data = new Uint8ClampedArray(sw * sh * 4);
+  // (the tile's own greys round the skull are not the skull)
+  const tile = (r, g, b) => (r === 92 && g === 92 && b === 92) || (r === 55 && g === 55 && b === 55);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+    const i = ((y0 + y) * w + x0 + x) * 4;
+    if (icon[i + 3] < 128 || tile(icon[i], icon[i + 1], icon[i + 2])) continue;
+    data.set([icon[i], icon[i + 1], icon[i + 2], 255], (y * sw + x) * 4);
+  }
+  return { w: sw, h: sh, data };
+}
+
+// the icons beside a player's bars, in the desktop's order: the PvP skull (the white skull's flag), then, on our own
+// plate only, the party bonus icon. flags: the creature's condition flags; model: partyBonusModel's (ours; null: none)
+// -> [{key, kind: "skull" | "bonus", w, h, drop}] (interface pixels; `drop`: view/plates.js plateIcons)
+export function plateIconList(flags, model = null, { skull = true, drop = 3 } = {}) {
+  const out = [];
+  if (skull && ((flags ?? 0) & BIT_WHITE_SKULL)) out.push({ key: "skull", kind: "skull", w: SKULL_RECT[2], h: SKULL_RECT[3], drop: 0 });
+  if (model) out.push({ key: `bonus:${model.key}`, kind: "bonus", w: ICON_W, h: ICON_H, drop });
+  return out;
+}
+
+// where the tooltip's box goes: centred over the icon, its bottom `gap` pixels above it, kept inside the view
+// icon: {x, y, w, h}; box: {w, h}; view: {w, h} -> {left, top}
+export function tipOver(icon, box, view, gap = 5) {
+  const left = Math.max(2, Math.min(view.w - box.w - 2, Math.round(icon.x + icon.w / 2 - box.w / 2)));
+  let top = Math.round(icon.y - gap - box.h);
+  if (top < 2) top = Math.round(icon.y + icon.h + gap);   // (no room over it: under it)
+  return { left, top };
+}

@@ -54,3 +54,22 @@ export function lookBox(cw, ch, u, pixel = true) {
 export const SPEECH_OVER_NAME = 3;
 // (a name's capitals start 5 interface pixels over its canvas's centre)
 export const speechDy = (u, h, lastCap, nameDy) => nameDy - ((5 + SPEECH_OVER_NAME) * u - h / 2 + lastCap);
+
+// The icons beside a plate's bars, as the desktop draws them by a name (measured at 1600x900: the PvP skull 7 x 8
+// interface pixels, the first icon one pixel right of the bars, one pixel between icons, their bottoms level with the
+// bars' bottom). An icon taller than the room under the name (`drop` > 0) hangs that many interface pixels under the
+// bars' bottom instead, so it never reaches the name's row.
+// u: buffer pixels an interface pixel; rows: the bars' rows; icons: [{w, h, drop}] in interface pixels, in order ->
+// each one's centre, in buffer pixels from the plate's point: dx to the right, dy under it (negative: over it)
+export const BAR_W = 25, ICON_GAP = 1;
+export function plateIcons(u, rows, icons) {
+  const bottom = plateStack(u, rows).bottom;
+  let left = (BAR_W / 2 + ICON_GAP) * u;
+  return (icons || []).map((ic) => {
+    const at = { dx: left + (ic.w * u) / 2, dy: bottom + (ic.drop || 0) * u - (ic.h * u) / 2 };
+    left += (ic.w + ICON_GAP) * u;
+    return at;
+  });
+}
+// the party bonus icon's drop: 12 tall against the 9 between our bars' bottom (6 rows) and the name's row
+export const BONUS_DROP = 3;
