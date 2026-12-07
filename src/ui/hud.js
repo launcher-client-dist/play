@@ -123,8 +123,9 @@ export class Hud {
 
     // ---- the target
     this.tName = el("div", "hud-tname");
-    this.tFill = el("div", "hud-fill target");
-    this.target = nineSlice(el("div", "hud-target", this.tName, nineSlice(el("div", "hud-track thin", this.tFill), ui, "field")), ui, "panel");
+    // (the name only: the creature's health is the bar over its head and its Battle List row, as on the desktop, which
+    // has no such panel at all)
+    this.target = nineSlice(el("div", "hud-target", this.tName), ui, "panel");
     this.target.hidden = true;
 
     host.append(this.me, this.target);
@@ -241,7 +242,6 @@ export class Hud {
     if (t) {
       const col = t.kind === "player" ? [140, 200, 255] : t.kind === "npc" ? [126, 224, 126] : [255, 120, 110];
       this.tx.set(this.tName, t.name || "?", { font: "ApogeaLong", scale: 2, color: col });
-      this.tFill.style.width = `${t.maxHealth ? Math.max(0, Math.min(100, (100 * t.health) / t.maxHealth)).toFixed(1) : 0}%`;
     }
     // the minimap (redrawn when the character moved a little, or a tile came in)
     if (!this.floors || !me) return;
