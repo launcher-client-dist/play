@@ -1247,7 +1247,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-seg2 button.on { color: var(--mk-hot); padding: 2px 8px 0; border-width: 6px 4px; }
 /* the buy box's two modes: a small joined control after its label; the chosen one lit, the other dimmed */
 .mk-root { --mk-buybox: 1; }
-.mk-segrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mk-segrow { display: flex; align-items: center; gap: 10px; min-width: 0; word-spacing: 2px; }   /* (the desktop's gap between words in this font, here and on the buy button) */
 .mk-seglb { flex: none; color: var(--mk-dim); }
 .mk-seg2.mk-segc { display: flex; gap: 0; min-width: 0; }
 .mk-segc button { height: 30px; flex: 0 1 auto; padding: 0 12px; line-height: 18px; }
@@ -1295,7 +1295,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-right .mk-main { margin-top: auto; height: 48px; flex: none; }
 /* the buy box's buy button: taller than any tab, its whole label on one line in the Market's label font at the labels'
    size (the tabs', "Qty"'s, "Total"'s), as the desktop's: not the title's thick font the other main buttons keep */
-.mk-main.mk-buy { height: 56px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); word-spacing: normal; text-overflow: clip; }
+.mk-main.mk-buy { height: 56px; font: var(--mk-fs)/var(--mk-lh) var(--font-long); word-spacing: 2px; text-overflow: clip; }
 .mk-check { display: flex; align-items: center; gap: 10px; }
 .mk-check .mk-bx { width: 24px; height: 26px; flex: none; }
 .mk-boxh { display: flex; align-items: baseline; gap: 8px; }
