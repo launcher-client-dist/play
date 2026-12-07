@@ -53,11 +53,9 @@ export const WALK_MOST = 25;        // the Market's button walks to a depot this
 export const WALK_GIVE_UP_MS = 20000;
 export const DEPOT_ANSWER_MS = 3000;   // after the walk ended, the depot's window comes within this, or the Market is not opened
 // the buy box (Browse's foot): its two modes' row and its buy button
-export const BUY_MODES = "bmode", BUY_ACT = "ask:buy", BUY_BIG_CHARS = 26;
+export const BUY_MODES = "bmode", BUY_ACT = "ask:buy";
 // whether a "seg" row is drawn as a labelled segmented control: only the buy box's two modes
 export function segmented(r) { return !!r && r.k === "seg" && r.f[1] === BUY_MODES; }
-// whether the buy button's words fit at the big size (the title's size twice) across the box: up to 26 characters
-export function buyBig(label) { return String(label || "").length <= BUY_BIG_CHARS; }
 export const GOLD = 76, LETTER = 292;   // the gold item (the coin) and the Old Letter (the Inbox's envelope)
 // a list's row height and gap on the board (what a page of it holds), and a depot slot's
 const ROOM = { list: [60, 4], inbox: [64, 6], mine: [66, 8] }, SLOT = [62, 8];
@@ -851,7 +849,7 @@ export class MarketWindow {
   liveButton(r, modal) {
     const buy = r.f[1] === BUY_ACT;
     const b = this.button_(`mk-btn mk-main${r.f[4] === "3E9A52" ? " grn" : ""}${buy ? " mk-buy" : ""}`, "", () => this.request(r.f[1], modal));
-    this.follow(() => { const t = this.form.liveLabel(r, modal); b.textContent = t; if (buy) b.classList.toggle("big", buyBig(t)); });
+    this.follow(() => { b.textContent = this.form.liveLabel(r, modal); });
     b.disabled = r.f[3] !== "1";
     return b;
   }
