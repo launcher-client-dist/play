@@ -52,11 +52,14 @@ export function richParts(s) {
   return out;
 }
 
-// whether a window gets the Loot All button
-export const hasLootAll = (win) => !!win && (win.flags & ON_MAP) !== 0 && LOOT_ALL_TYPES.has(win.itemType);
+// whether a window is of a kind with a Loot All button (a container lying on the map, its item marked so)
+export const lootable = (win) => !!win && (win.flags & ON_MAP) !== 0 && LOOT_ALL_TYPES.has(win.itemType);
+// whether a window gets the Loot All button now: one of that kind that holds something (the desktop shows none on an
+// empty barrel or chest, and shows it as soon as an item lies in it)
+export const hasLootAll = (win) => lootable(win) && (win.items || []).some(Boolean);
 // the first open window with the button, in the order the windows opened (the desktop's key loots that one)
 export function firstLootWindow(windows) {
-  for (const [index, win] of windows) if (hasLootAll(win)) return { index, win };
+  for (const [index, win] of windows) if (lootable(win)) return { index, win };   // (an empty one too: the key closes it)
   return null;
 }
 

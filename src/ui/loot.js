@@ -10,7 +10,7 @@
 // - the server's "You looted ..." line and the lists' own lines show as the central message, as the desktop's.
 import { closeContainerRequest, lootContainerRequest } from "../net/itemrecs.js";
 import { RARITY_FRAME, RARITY_TEXT } from "../world/market.js";
-import { LootLists, MSG_LOOTED, RARITIES, TOGGLE_KEYS, firstLootWindow, hasLootAll, keyDecision, lootWords, fill,
+import { LootLists, MSG_LOOTED, RARITIES, TOGGLE_KEYS, firstLootWindow, hasLootAll, lootable, keyDecision, lootWords, fill,
   lootedParts, readLooted, richParts } from "../world/loot.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { isAltKey } from "../world/look.js";
@@ -79,7 +79,7 @@ export class LootUi {
     // the Options' "Auto-press Loot All" (or the Loot All key held as it opens): a loot window takes its loot at once,
     // as its button would
     if (rec.type === "OpenContainer" && (this.prefs.get("autoPressLoot") || this.lootHeld)) {
-      setTimeout(() => { const win = this.s.world.windows.get(rec.index); if (win && hasLootAll(win)) this.lootAll(rec.index); }, 0);
+      setTimeout(() => { const win = this.s.world.windows.get(rec.index); if (win && lootable(win)) this.lootAll(rec.index); }, 0);
     }
   }
   send(rec) { this.sent.push(rec); this.s.conn?.send([rec]); }

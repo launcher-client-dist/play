@@ -19,7 +19,7 @@ import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } fro
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
 import { revealScroll } from "./reveal.js";
-import { hasLootAll, ON_MAP } from "../world/loot.js";
+import { hasLootAll, lootable, ON_MAP } from "../world/loot.js";
 import { openPlace, anchorBox, MapWindows, ITEM_MIDDLE } from "./anchorwin.js";
 import { fireDrop } from "../world/craft.js";
 import { toSide, SidePlaces, columnAt, zoneWidth, loadSides, saveSides } from "./sidecol.js";
@@ -480,7 +480,7 @@ export class Inventory {
       const bagId = w.inventory.get(SLOT_BACKPACK)?.itemId;
       for (const e of els) {
         const win = w.windows.get(+e.dataset.window);
-        const kind = win && bagId != null && win.containerId === bagId ? "backpack" : win && hasLootAll(win) ? "map" : `bag:${win?.itemType}`;
+        const kind = win && bagId != null && win.containerId === bagId ? "backpack" : win && lootable(win) ? "map" : `bag:${win?.itemType}`;
         this.movable.attach(+e.dataset.window, e, e.querySelector(".inv-head"), kind);
       }
       this.movable.prune(new Set(els.map((e) => +e.dataset.window)));
