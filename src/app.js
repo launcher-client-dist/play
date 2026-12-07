@@ -28,7 +28,7 @@ import { Fight } from "./ui/fight.js";
 import { Inventory } from "./ui/inventory.js";
 import { PanelLayout } from "./ui/panellayout.js";
 import { Tooltips } from "./ui/tooltip.js";
-import { signNote, WORDS as SIGN_WORDS } from "./world/signs.js";
+import { signClick } from "./world/signs.js";
 import "./net/lookrecs.js";   // (the look answers join the table)
 import { MELEE_REACH, leftClickOnCreature } from "./world/fight.js";
 import { CLIENT_VERSION } from "./version.js";
@@ -663,14 +663,12 @@ async function play(cfg, ch) {
   const propUse = window.__og.props = new PropUse({ view, s, routeTo, follower, lang: L, onLink: () => linksPack.refresh(),
     busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return (id != null && s.world.creatures.get(id)?.health !== 0) || view.pickItem(ev.clientX, ev.clientY) != null; },
     signAt: (x, y) => !!houseSign.signUnder(x, y),   // (a house's sign under the pointer: its look, not its door's use)
-    // a map sign's right click: its place goes on the character's map (once: a sign already there says nothing more)
+    // a map sign's right click: the places it names go on the character's map (world/signs.js signClick), each once
     onSign: (g) => {
-      const n = signNote(g, L), mem = talk.mem();
-      if (mem.hasNote(n.id)) return;
-      const note = { title: n.title, pos: n.pos, symbol: 0 };
-      mem.addNote(n.id, note);
-      gameHud?.setNotes(talk.notes()); bigMap?.onNote({ id: n.id, ...note });
-      screenMsg.central((SIGN_WORDS[L] || SIGN_WORDS.en).added);
+      const mem = talk.mem(), r = signClick(g, L, (id) => mem.hasNote(id));
+      for (const p of r.add) { const note = { title: p.title, pos: p.pos, symbol: p.symbol }; mem.addNote(p.id, note); bigMap?.onNote({ id: p.id, ...note }); }
+      if (r.add.length) gameHud?.setNotes(talk.notes());
+      if (r.say === "central") screenMsg.central(r.text); else screenMsg.lower(r.text);
     },
     say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 2500); } });
   window.__og.touchWalk = touchWalk;
