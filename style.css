@@ -620,6 +620,17 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .stats-dock .stats-row, .stats-dock .stats-details { position: relative; display: flex; align-items: center; grid-template-columns: none; min-height: 0; height: calc(12 * var(--px));
   padding: 0 calc(3 * var(--px)); background: rgba(8, 10, 40, 0.42); box-sizing: border-box; }
 .stats-dock .stats-details { background: none; padding-left: calc(2 * var(--px)); }
+.stats-dock.has-syms .stats-row.stats-pvp { padding-left: calc(13 * var(--px)); }
+.stats-dock.has-syms .stats-pvp .stats-pvp-symbol.og-icon { position: absolute; left: calc(2 * var(--px)); top: 50%; transform: translateY(-50%); margin: 0;
+  width: calc(var(--iw) * var(--px)); height: calc(var(--ih) * var(--px));
+  background-size: calc(var(--aw) * var(--px)) calc(var(--ah) * var(--px));
+  background-position: calc(var(--ix) * var(--px) * -1) calc(var(--iy) * var(--px) * -1); }
+/* a row's symbol: one sprite pixel an interface pixel, at the row's own place for it; the words start after it */
+.stats-dock .stats-row.has-sym { padding-left: calc(var(--tx, 13) * var(--px)); }
+.stats-dock .stats-sym.og-icon { position: absolute; left: calc(var(--sx, 2) * var(--px)); top: 50%; transform: translateY(-50%);
+  width: calc(var(--iw) * var(--px)); height: calc(var(--ih) * var(--px));
+  background-size: calc(var(--aw) * var(--px)) calc(var(--ah) * var(--px));
+  background-position: calc(var(--ix) * var(--px) * -1) calc(var(--iy) * var(--px) * -1); }
 .stats-dock .stats-text { flex: 1; font: var(--fs)/1 var(--font-long); color: #fff; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
 .stats-dock .stats-details .stats-text { color: #d2d8e6; }
 .stats-dock .stats-expbar { height: calc(4 * var(--px)); background: #0c0c0c; border: var(--px) solid #3c3a38; border-radius: var(--px); box-sizing: border-box; overflow: hidden; }

@@ -242,11 +242,13 @@ export class StatsSheet {
   // the desktop's panel (dockRows): a mouse's "+" spends at once, as the desktop's
   drawDock(k, p, el) {
     const D = this.D, W = this.W, me = this.s.world.me;
+    const ui = this.options?.ui || null, place = ui?.icons?.statRow || null;
     const bar = el("div", "stats-titlebar");
     const min = el("button", "og-min"); min.type = "button"; min.title = D.minimize; min.onclick = () => { this.minimized = !this.minimized; this.dirty = true; this.draw(); };
     const x = el("button", "og-x"); x.type = "button"; x.title = W.close; x.onclick = () => this.toggle(false);
     bar.append(el("span", "og-icon"), el("span", "stats-title", D.title), min, x);
     this.el.classList.toggle("stats-min", this.minimized);
+    this.el.classList.toggle("has-syms", !!ui?.icons?.stats);   // (the rows carry their symbols: the PVP line's own lines up with them)
     if (this.minimized) { this.el.replaceChildren(bar); return; }
     const parts = [bar];
     if (p > 0) parts.push(el("div", "stats-points on", D.points.replace("{0}", String(p))));
@@ -255,6 +257,16 @@ export class StatsSheet {
     const line = (r) => {
       const row = el("div", "stats-row");
       row.dataset.stat = r.key;
+      // the row's symbol, where the desktop's row draws it (the icons' "stats" group and its row numbers; an icons
+      // file without them: no symbol, the words at the row's edge as before)
+      const sym = ui?.icon?.("stats", r.key);
+      if (sym) {
+        sym.classList.add("stats-sym");
+        sym.style.setProperty("--sx", String(place?.x?.[r.key] ?? 2));
+        row.classList.add("has-sym");
+        row.style.setProperty("--tx", String(place?.text ?? 13));
+        row.append(sym);
+      }
       row.append(el("span", "stats-text", r.text));
       // (no points left, or the stat at its level: the desktop shows no "+")
       if (r.index != null && p > 0 && this.room(r.index) > 0) {
