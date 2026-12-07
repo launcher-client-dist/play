@@ -17,7 +17,11 @@
 // The lines walk the map's cells from one end to the other (a 3D Bresenham line, positions rounded halves to even, the
 // far end not counted); a ramp does not stop them, any other cube does (the desktop also lets an invisible wall through;
 // the page's map counts those with its buried blocks, which stop a line, so they stop it here too).
-// Not followed: the desktop's distance cut on its lowest quality settings (the page has none), and its rules for NPCs.
+// An NPC has its own rule: the level cut the same, no height limit, and under a cover (a cube in the 15 cells over it)
+// it is hidden when the lines from the player, from the camera and straight up from it each cross a cube.
+// The page draws by the same rules (app.js: a creature these hide is not drawn).
+// Not followed: the desktop's distance cut on its lowest quality settings (the page has none), and the few NPCs it shows
+// or hides by a quest's state.
 import { levelsFor, coveredAt } from "../view/levels.js";
 import { eyeAt, tOf } from "../view/deskzoom.js";
 
@@ -106,14 +110,21 @@ export class Sight {
     }
     return false;
   }
-  // a creature (id, pos) the desktop does not show now
-  actorHidden(id, pos) {
+  // a creature (id, pos) the desktop does not show now. npc: an NPC (its own rule: no height limit, and hidden only
+  // when the 15 cells over it hold a cube and the lines from the player, from the camera and straight up from it each
+  // cross one); H: the hidden level in force (the view's own, which knows the roof markers; else by the height alone)
+  actorHidden(id, pos, { npc = false, H = this.level() } = {}) {
     if (!pos) return false;
     if (id != null && id === this.h.target?.()) return false;
     const me = this.h.me?.();
     if (!me) return false;
-    const H = this.level();
     if (H <= pos.y + LEVEL_ADD) return true;
+    if (npc) {
+      const up = (k) => ({ x: pos.x, y: pos.y + k, z: pos.z });
+      if (!this.line(up(1), up(16))) return false;   // open over it
+      const cam = this.h.eye?.();
+      return this.line(me, pos) && !!cam && this.line(cam, pos, H) && this.line(pos, up(32), H);
+    }
     if (Math.abs(pos.y - me.y) > TOO_HIGH) return true;
     const over = { x: pos.x, y: pos.y + 1, z: pos.z };
     if (!this.coverOver(over) || !this.coverOver(pos, H)) return false;

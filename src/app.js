@@ -45,6 +45,7 @@ import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
 // device, phones too, starts as the desktop's best setting (the player's own choice still wins)
 const slowDevice = () => typeof navigator !== "undefined" && ((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2));
 import { wireSound, wireLoginMusic } from "./audio/wire.js";
+import { Sight, eyeOf } from "./audio/hearing.js";
 import { fullscreenButton, holdScreen, canFullscreen, goFullscreen, watchInstall } from "./ui/install.js";
 import { watchPageLeave, closeWarning } from "./ui/pageleave.js";
 import { walkHint } from "./ui/walkhint.js";
@@ -437,6 +438,10 @@ async function play(cfg, ch) {
   const dbg = root.querySelector(".dbg");
   const debug = new URLSearchParams(location.search).has("debug") || cfg.debug === true;
   dbg.hidden = !debug;
+  // the page's sight for what is drawn (the same rules the sounds follow)
+  const SIGHT_MS = 100, sightSeen = new Map();
+  let sightMe = null;
+  const drawSight = new Sight({ cellAt: (x, z) => grid.cellAt(x, z), me: () => sightMe, eye: () => eyeOf(view.S), target: () => s.world.target });
   const bubbles = new BubbleStack();
   const bubbleKeys = new Map();
   // a stock NPC's lines come from its tree on this page (the server sends none): in the chat and over its head
@@ -913,9 +918,24 @@ async function play(cfg, ch) {
     const me = s.walker.predicted() || entered.pos;
     const w = s.world;
     if (w.sideWatch) w.regate(me);   // (a bridge troll is shown on the player's side of its bridge: world/npcgate.js)
-    // the creatures on our floor (one deck down or a cave under us stays out of the picture, as in the game)
-    const list = [...w.creatures.values()].filter((c) => c.pos.y > me.y - 2.5 && c.pos.y < me.y + 3)
-      .map((c) => ({ id: c.id, name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
+    // Which creatures are drawn, as the desktop decides it (audio/hearing.js's Sight: the roof cut, 14 levels, and one
+    // under a cover that walls hide from both us and the camera; an NPC by its own rule). Each is judged again every
+    // SIGHT_MS. Where the map round a creature or round us has not come yet the rule cannot see walls: there the page
+    // keeps its old height filter (our floor only).
+    sightMe = me;
+    const cutH = view.levels ? view.levels().target.hidden : undefined;
+    const known = (p) => !!grid.cellAt(Math.round(p.x), Math.round(p.z));
+    const meKnown = known(me);
+    const hiddenNow = (c) => {
+      const was = sightSeen.get(c.id);
+      if (was && now - was.at < SIGHT_MS) return was.hidden;
+      const hidden = meKnown && known(c.pos) ? drawSight.actorHidden(c.id, c.pos, { npc: c.kind === "npc", H: cutH }) : !(c.pos.y > me.y - 2.5 && c.pos.y < me.y + 3);
+      sightSeen.set(c.id, { at: now - (c.id % 7) * 10, hidden });   // (spread over the frames)
+      return hidden;
+    };
+    if (sightSeen.size > w.creatures.size + 50) for (const id of sightSeen.keys()) if (!w.creatures.has(id)) sightSeen.delete(id);
+    const list = [...w.creatures.values()]
+      .map((c) => ({ id: c.id, hidden: hiddenNow(c), name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale,   // (one of the server's own creatures: world/state.js creatureLook)
         hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0 }));

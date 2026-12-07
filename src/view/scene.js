@@ -1095,6 +1095,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       ents.set(id, it);
     }
     it.target = { ...e.pos };
+    it.cut = e.hidden == null ? null : !!e.hidden;   // (not shown, by the page's sight rules; null: not judged)
     it.slow = !!e.slow;
     setBar(it, e);
     const pc = plateColor(e, it.col);   // (the name follows the health band: drawn again when it moves to another)
@@ -1424,8 +1425,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const k = glideK(dt);
     for (const it of ents.values()) {
       const s = it.shown, t = it.target;
-      // (a creature on a floor the roof cut hides is not drawn, its name, bars and words with it: view/levels.js)
-      const drawn = it.kind === "me" || actorDrawn(t.y, lvStandY, lvTarget.hidden, it.kind === "npc");
+      // (a creature the desktop would not show is not drawn, its name, bars and words with it: one on a floor the roof cut
+      // hides, one behind walls under a cover. The page says which (e.hidden: audio/hearing.js's rules); with no word
+      // from it, the roof cut's own rule: view/levels.js)
+      const drawn = it.kind === "me" || (it.cut != null ? !it.cut : actorDrawn(t.y, lvStandY, lvTarget.hidden, it.kind === "npc"));
       if (it.grp.visible !== drawn) it.grp.visible = drawn;
       const jumped = Math.hypot(t.x - s.x, t.z - s.z) > 3 || Math.abs(t.y - s.y) > 2;   // (a teleport: no glide, no turn)
       // (how far behind, and which way, before this frame's move: a slow screen's frame closes the whole gap at once,
