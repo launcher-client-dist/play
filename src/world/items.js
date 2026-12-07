@@ -20,7 +20,8 @@ export const SLOT_BACKPACK = 3;
 export function itemName(table, type, lang = "en") {
   const it = table && table[String(type)];
   if (!it) return `#${type}`;
-  return it[lang] || it.en;
+  // (an item that teaches a spell carries it after its name, as the desktop writes it: "Green Spellbook: Dash")
+  return it.spell ? `${it[lang] || it.en}: ${it.spell}` : it[lang] || it.en;
 }
 
 // how much of a stack a drag moves: all of it; with Ctrl one; with Shift half (rounded up) -- the page's own split

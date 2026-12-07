@@ -6,7 +6,7 @@
 // the look cache (one request per item or creature newly pointed at, answers kept a little while).
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
-export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA" };
+export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541" };
 // a rarity's weight: Common the table's, then each rarity lighter (Uncommon 0.8 ... Legendary 0.5)
 export const RARITY_WEIGHT = [1, 0.8, 0.7, 0.6, 0.5];
 // the item look's range is shown past the reach every weapon has (inferred: the server's own item tooltip shows it so)
@@ -22,7 +22,7 @@ export const WORDS = {
       armor: "Armor", defense: "Defense", health: "Health", mana: "Mana", hpRegen: "Hp Regen", mpRegen: "Mp Regen" },
     rarity: ["", "Uncommon item.", "Rare item.", "Epic item.", "Legendary item."],
     base: "base", weighs: "It weighs {w}.", container: "Container size:", secondsLeft: "It has {s} seconds left.",
-    open: "[right-click to open]", eat: "[right-click to eat]",
+    open: "[right-click to open]", eat: "[right-click to eat]", learn: "[right-click to learn]", forSale: "This item is for sale for {g} gold.",
     classes: ["Squire", "Knight", "Mage", "Rogue"], he: "He", she: "She",
     seeYourself: "You see yourself. You are a {c}.", seeYourselfFamily: "You are member of the {f}'s house.",
     seePlayer: "You see {n} (Level: {l}). {p} is a {c}.", seePlayerFamily: "{p} is a member of the {f}'s house.",
@@ -34,7 +34,7 @@ export const WORDS = {
       armor: "Armadura", defense: "Defesa", health: "Vida", mana: "Mana", hpRegen: "Regen de Vida", mpRegen: "Regen de Mana" },
     rarity: ["", "Item incomum.", "Item raro.", "Item épico.", "Item lendário."],
     base: "base", weighs: "Pesa {w}.", container: "Tamanho do recipiente:", secondsLeft: "Restam {s} segundos.",
-    open: "[clique direito para abrir]", eat: "[clique direito para comer]",
+    open: "[clique direito para abrir]", eat: "[clique direito para comer]", learn: "[clique direito para aprender]", forSale: "Este item está à venda por {g} moedas de ouro.",
     classes: ["Escudeiro", "Cavaleiro", "Mago", "Ladino"], he: "Ele", she: "Ela",
     seeYourself: "Você se vê. Você é um {c}.", seeYourselfFamily: "Você é membro da casa de {f}.",
     seePlayer: "Você vê {n} (Nível: {l}). {p} é um {c}.", seePlayerFamily: "{p} é membro da casa de {f}.",
@@ -46,7 +46,7 @@ export const WORDS = {
       armor: "Armadura", defense: "Defensa", health: "Vida", mana: "Maná", hpRegen: "Regen. de vida", mpRegen: "Regen. de maná" },
     rarity: ["", "Objeto poco común.", "Objeto raro.", "Objeto épico.", "Objeto legendario."],
     base: "base", weighs: "Pesa {w}.", container: "Tamaño del contenedor:", secondsLeft: "Le quedan {s} segundos.",
-    open: "[clic derecho para abrir]", eat: "[clic derecho para comer]",
+    open: "[clic derecho para abrir]", eat: "[clic derecho para comer]", learn: "[clic derecho para aprender]", forSale: "Este objeto está a la venta por {g} de oro.",
     classes: ["Escudero", "Caballero", "Mago", "Pícaro"], he: "Él", she: "Ella",
     seeYourself: "Te ves a ti mismo. Eres un {c}.", seeYourselfFamily: "Eres miembro de la casa de {f}.",
     seePlayer: "Ves a {n} (Nivel: {l}). {p} es un {c}.", seePlayerFamily: "{p} es miembro de la casa de {f}.",
@@ -75,15 +75,16 @@ const part = (text, color) => ({ text, color });
 
 // An item's tooltip lines. table: the page's item table (items.json); item: {itemType, count, rarity}; look: the
 // server's LookItem answer for it, or null; opts: {lang, touch} (a touch screen shows no right-click hints).
-export function itemTipLines(table, item, look = null, { lang = "en", touch = false } = {}) {
+export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null } = {}) {
   const W = words(lang), row = table?.[String(item.itemType)];
-  const name = row ? row[lang] || row.en : `#${item.itemType}`;
+  // (an item that teaches a spell carries it after its name: two books of one name are told apart by it)
+  const name = row ? (row.spell ? `${row[lang] || row.en}: ${row.spell}` : row[lang] || row.en) : `#${item.itemType}`;
   const rarity = Math.max(0, Math.min(4, look ? look.rarity : item.rarity || 0));
   const count = look ? look.count : item.count ?? 1;
   const out = [line(part(count > 1 ? `${name} (${count})` : name, RARITY_COLOR[rarity]))];
   if (rarity > 0) out.push(line(part(W.rarity[rarity], RARITY_COLOR[rarity])));
   const desc = row?.desc && (typeof row.desc === "string" ? row.desc : row.desc[lang] || row.desc.en);
-  if (desc) out.push(line(part(desc, COLOR.text)));
+  if (desc) for (const d of desc.split("\n")) out.push(line(part(d, COLOR.text)));
   if (look) {
     for (const k of TIP_STATS) {
       let v = look.stats[k];
@@ -109,6 +110,9 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   if (oz != null) out.push(line(part(fill(W.weighs, { w: ounces(oz) }), COLOR.title)));
   if (!touch && row?.bag > 0) out.push(line(part(W.open, COLOR.hint)));
   else if (!touch && row?.food) out.push(line(part(W.eat, COLOR.hint)));
+  else if (!touch && row?.spell) out.push(line(part(W.learn, COLOR.hint)));
+  // (a trader's ware: its price, the tooltip's last line)
+  if (sale != null) out.push(line(part(fill(W.forSale, { g: sale }), COLOR.sale)));
   return out;
 }
 
