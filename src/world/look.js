@@ -7,7 +7,7 @@
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
 export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
-  zero: "#B3B9D1", extra: "#B9BFFB", lessExtra: "#F5A097", fills: "#9FDEFF" };
+  zero: "#B3B9D1", extra: "#B9BFFB", lessExtra: "#F5A097", fills: "#9FDEFF", kind: "#B3B9D1" };
 // a rarity's weight: Common the table's, then each rarity lighter (Uncommon 0.8 ... Legendary 0.5)
 export const RARITY_WEIGHT = [1, 0.8, 0.7, 0.6, 0.5];
 // the item look's range is shown past the reach every weapon has (inferred: the server's own item tooltip shows it so)
@@ -22,7 +22,7 @@ export const WORDS = {
     stats: { range: "Range", damage: "Damage", magic: "Magic", skill: "Ability", moveSpeed: "Movespeed", attackSpeed: "Attackspeed",
       armor: "Armor", defense: "Defense", health: "Health", mana: "Mana", hpRegen: "Hp Regen", mpRegen: "Mp Regen" },
     rarity: ["", "Uncommon item.", "Rare item.", "Epic item.", "Legendary item."],
-    base: "base", weighs: "It weighs {w}.", container: "Container size:", secondsLeft: "It has {s} seconds left.", fills: "Fills you for {s} seconds",
+    base: "base", weighs: "It weighs {w}.", container: "Container size:", secondsLeft: "It has {s} seconds left.", fills: "Fills you for {s} seconds", size: "Size: {n}/10.", ingredient: "[cooking ingredient]",
     open: "[right-click to open]", eat: "[right-click to eat]", learn: "[right-click to learn]", forSale: "This item is for sale for {g} gold.",
     classes: ["Squire", "Knight", "Mage", "Rogue"], he: "He", she: "She",
     seeYourself: "You see yourself. You are a {c}.", seeYourselfFamily: "You are member of the {f}'s house.",
@@ -34,7 +34,7 @@ export const WORDS = {
     stats: { range: "Alcance", damage: "Dano", magic: "Magia", skill: "Habilidade", moveSpeed: "Velocidade", attackSpeed: "Velocidade de Ataque",
       armor: "Armadura", defense: "Defesa", health: "Vida", mana: "Mana", hpRegen: "Regen de Vida", mpRegen: "Regen de Mana" },
     rarity: ["", "Item incomum.", "Item raro.", "Item épico.", "Item lendário."],
-    base: "base", weighs: "Pesa {w}.", container: "Tamanho do recipiente:", secondsLeft: "Restam {s} segundos.", fills: "Sacia você por {s} segundos",
+    base: "base", weighs: "Pesa {w}.", container: "Tamanho do recipiente:", secondsLeft: "Restam {s} segundos.", fills: "Sacia você por {s} segundos", size: "Tamanho: {n}/10.", ingredient: "[ingrediente culinário]",
     open: "[clique direito para abrir]", eat: "[clique direito para comer]", learn: "[clique direito para aprender]", forSale: "Este item está à venda por {g} moedas de ouro.",
     classes: ["Escudeiro", "Cavaleiro", "Mago", "Ladino"], he: "Ele", she: "Ela",
     seeYourself: "Você se vê. Você é um {c}.", seeYourselfFamily: "Você é membro da casa de {f}.",
@@ -46,7 +46,7 @@ export const WORDS = {
     stats: { range: "Alcance", damage: "Daño", magic: "Magia", skill: "Habilidad", moveSpeed: "Velocidad", attackSpeed: "Velocidad de ataque",
       armor: "Armadura", defense: "Defensa", health: "Vida", mana: "Maná", hpRegen: "Regen. de vida", mpRegen: "Regen. de maná" },
     rarity: ["", "Objeto poco común.", "Objeto raro.", "Objeto épico.", "Objeto legendario."],
-    base: "base", weighs: "Pesa {w}.", container: "Tamaño del contenedor:", secondsLeft: "Le quedan {s} segundos.", fills: "Te sacia por {s} segundos",
+    base: "base", weighs: "Pesa {w}.", container: "Tamaño del contenedor:", secondsLeft: "Le quedan {s} segundos.", fills: "Te sacia por {s} segundos", size: "Tamaño: {n}/10.", ingredient: "[ingrediente de cocina]",
     open: "[clic derecho para abrir]", eat: "[clic derecho para comer]", learn: "[clic derecho para aprender]", forSale: "Este objeto está a la venta por {g} de oro.",
     classes: ["Escudero", "Caballero", "Mago", "Pícaro"], he: "Él", she: "Ella",
     seeYourself: "Te ves a ti mismo. Eres un {c}.", seeYourselfFamily: "Eres miembro de la casa de {f}.",
@@ -122,7 +122,7 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   const name = row ? (row.spell ? `${row[lang] || row.en}: ${row.spell}` : row[lang] || row.en) : `#${item.itemType}`;
   const rarity = Math.max(0, Math.min(4, look ? look.rarity : item.rarity || 0));
   const count = look ? look.count : item.count ?? 1;
-  const out = [line(part(count > 1 ? `${name} (${count})` : name, RARITY_COLOR[rarity]))];
+  const out = [line(part(count > 1 ? `${name} x${count}` : name, RARITY_COLOR[rarity]))];
   if (rarity > 0) out.push(line(part(W.rarity[rarity], RARITY_COLOR[rarity])));
   const desc = row?.desc && (typeof row.desc === "string" ? row.desc : row.desc[lang] || row.desc.en);
   if (desc) for (const d of desc.split("\n")) out.push(line(part(d, COLOR.text)));
@@ -151,6 +151,8 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
     if (look.text) out.push(line(part(look.text, COLOR.text)));
     if (look.timer != null && look.timer > 0) out.push(line(part(fill(W.secondsLeft, { s: Math.ceil(look.timer) }), COLOR.text)));
   }
+  // (how much room it takes when held or worn, after its stats)
+  if (row?.size > 0) out.push(line(part(fill(W.size, { n: row.size }), COLOR.title)));
   if (row?.bag > 0) out.push(line(part(`${W.container} `, COLOR.title), part(String(row.bag), COLOR.value)));
   const oz = look ? look.weight : tableWeight(row, item.itemType, rarity, count);
   if (oz != null) out.push(line(part(fill(W.weighs, { w: ounces(oz) }), COLOR.title)));
@@ -159,6 +161,9 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   if (!touch && row?.bag > 0) out.push(line(part(W.open, COLOR.hint)));
   else if (!touch && row?.food) out.push(line(part(W.eat, COLOR.hint)));
   else if (!touch && row?.spell) out.push(line(part(W.learn, COLOR.hint)));
+  if (!touch && row?.tip?.i) out.push(line(part(W.ingredient, COLOR.hint)));
+  // (the item's kind, in brackets: the item table's own words)
+  if (row?.tag) out.push(line(part(`[${row.tag[lang] || row.tag.en}]`, row.tag.c ? COLOR.hint : COLOR.kind)));
   // (a trader's ware: its price, the tooltip's last line)
   if (sale != null) out.push(line(part(fill(W.forSale, { g: sale }), COLOR.sale)));
   return out;
