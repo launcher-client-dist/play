@@ -178,20 +178,31 @@ export function torchLit(s, lights) {
 uniform vec4 uTPGrid; uniform vec2 uTPCellG; uniform sampler2D uTPTex;
 uniform vec4 uTMIdx; uniform vec4 uTMIdx2; uniform vec4 uTMFold[8]; uniform vec3 uTLKs; uniform int uTLDebug;
 `;
-  s.vertexShader = head + `flat varying vec4 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
+  // The pick is made at each PIXEL (its own cell, its own height), never per vertex: a triangle that lies across the line
+  // between two picks was lit whole by one or the other, and the light's edge showed as a row of triangle teeth. All
+  // eight picked lights (the desktop's four per pixel and four per vertex) and the folded rest are worked out per pixel.
+  s.vertexShader = head + `flat varying float vTCode; varying vec3 vTG; varying vec3 vTN; flat varying float vTHasN;
 attribute float aTPiece;
-${GLSL_FOLD}
-ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) * ${PIECE_ROWS} + row); }
 ` + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
-  int tCode = int(aTPiece + 0.5);
-  vTPix = vec4(-1.0); vTVert = vec3(0.0); vTFold = vec3(0.0); vTMode = tCode == 0 ? 0.0 : tCode == 1 ? 2.0 : 1.0;
+  vTCode = aTPiece; vTG = vec3(0.0); vTN = vec3(0.0, 1.0, 0.0); vTHasN = 0.0;
   if (uTLN > 0) {
     vec3 tW = (modelMatrix * vec4(transformed, 1.0)).xyz;
-    vec3 tG = vec3(tW.x, tW.y, -tW.z);   // (game axes)
-    // (a mesh without normals, the light look's flat-shaded blocks: lit as a face turned up, the vertex lights unturned)
+    vTG = vec3(tW.x, tW.y, -tW.z);   // (game axes)
+    // (a mesh without normals, the light look's flat-shaded blocks: lit as a face turned up, its lights unturned)
     bool tHasN = dot(objectNormal, objectNormal) > 0.25;
     vec3 tNW = tHasN ? normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz) : vec3(0.0, 1.0, 0.0);
-    vec3 tN = vec3(tNW.x, tNW.y, -tNW.z);
+    vTN = vec3(tNW.x, tNW.y, -tNW.z); vTHasN = tHasN ? 1.0 : 0.0;
+  }`);
+
+  s.fragmentShader = head + `flat varying float vTCode; varying vec3 vTG; varying vec3 vTN; flat varying float vTHasN;
+${GLSL_FOLD}
+ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) * ${PIECE_ROWS} + row); }
+` + s.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+  vec3 tLin = vec3(0.0);
+  int tCode = int(vTCode + 0.5);
+  float vTMode = tCode == 0 ? 0.0 : tCode == 1 ? 2.0 : 1.0;
+  if (uTLN > 0) {
+    vec3 tG = vTG;
     vec4 i0 = uTMIdx; vec4 i1 = uTMIdx2;
     vec4 f[8] = uTMFold;
     int col = -1;
@@ -213,37 +224,25 @@ ivec2 tPT(int col, int row) { return ivec2(col % ${PIECE_W}, (col / ${PIECE_W}) 
         for (int k = 0; k < 8; k++) f[k] = texelFetch(uTPTex, tPT(col, 2 + k), 0);
       }
     }
-    vTPix = vec4(i0.xy, i1.zw);
-    float vix[4] = float[4](i0.z, i0.w, i1.x, i1.y);
-    vec3 tNV = normalize(transformedNormal);
-    for (int k = 0; k < 4; k++) {
-      if (vix[k] < 0.0) continue;
-      vec4 vp = texelFetch(uTLTex, ivec2(int(vix[k]), 0), 0);
-      vec3 vl = vp.xyz - mvPosition.xyz;
-      float vd2 = dot(vl, vl) / (vp.w * vp.w);
-      if (vd2 >= 1.0) continue;
-      float vedge = 1.0 - smoothstep(0.64, 1.0, vd2);
-      float face = tHasN ? max(dot(tNV, normalize(vl)), 0.0) : 1.0;
-      vTVert += texelFetch(uTLTex, ivec2(int(vix[k]), 1), 0).rgb * (vedge * face / (1.0 + 25.0 * vd2));
+    // (the four the desktop lights per pixel, then the four it lights per vertex: the same light, here per pixel)
+    float tix[8] = float[8](i0.x, i0.y, i1.z, i1.w, i0.z, i0.w, i1.x, i1.y);
+    vec3 tPixL = vec3(0.0), tVertL = vec3(0.0);
+    for (int ti = 0; ti < 8; ti++) {
+      float ix = tix[ti];
+      if (ix < 0.0) continue;
+      vec4 tp = texelFetch(uTLTex, ivec2(int(ix), 0), 0);
+      vec3 tl = tp.xyz + vViewPosition;
+      float td2 = dot(tl, tl) / (tp.w * tp.w);
+      if (td2 >= 1.0) continue;
+      float tat = (1.0 - smoothstep(0.64, 1.0, td2)) / (1.0 + 25.0 * td2);
+      float face = (ti < ${PIXEL_LIGHTS} || vTHasN > 0.5) ? max(dot(normal, normalize(tl)), 0.0) : 1.0;
+      vec3 add = texelFetch(uTLTex, ivec2(int(ix), 1), 0).rgb * (tat * face);
+      if (ti < ${PIXEL_LIGHTS}) tPixL += add; else tVertL += add;
     }
-    vTFold = uTLLevel * tFoldAt(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], tN);
-  }`);
-
-  s.fragmentShader = head + `flat varying vec4 vTPix; varying vec3 vTVert; varying vec3 vTFold; flat varying float vTMode;
-` + s.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-  vec3 tLin = vec3(0.0);
-  for (int ti = 0; ti < ${PIXEL_LIGHTS}; ti++) {
-    float ix = vTPix[ti];
-    if (ix < 0.0 || uTLN == 0) continue;
-    vec4 tp = texelFetch(uTLTex, ivec2(int(ix), 0), 0);
-    vec3 tl = tp.xyz + vViewPosition;
-    float td2 = dot(tl, tl) / (tp.w * tp.w);
-    if (td2 >= 1.0) continue;
-    float tat = (1.0 - smoothstep(0.64, 1.0, td2)) / (1.0 + 25.0 * td2);
-    tLin += texelFetch(uTLTex, ivec2(int(ix), 1), 0).rgb * (tat * max(dot(normal, normalize(tl)), 0.0));
-  }
-  // (the desktop's three parts: pixel, vertex, folded; uTLKs is 1, 1, 1 but in the tests' separation runs)
-  tLin = uTLKs.x * tLin + uTLKs.y * vTVert + uTLKs.z * vTFold;`).replace("#include <opaque_fragment>", `if (uTLN > 0) outgoingLight = pow(pow(max(outgoingLight, vec3(0.0)), vec3(2.2)) + pow(diffuseColor.rgb, vec3(2.2)) * tLin * uTLK, vec3(1.0 / 2.2));
+    vec3 tFoldL = uTLLevel * tFoldAt(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], normalize(vTN));
+    // (the desktop's three parts: pixel, vertex, folded; uTLKs is 1, 1, 1 but in the tests' separation runs)
+    tLin = uTLKs.x * tPixL + uTLKs.y * tVertL + uTLKs.z * tFoldL;
+  }`).replace("#include <opaque_fragment>", `if (uTLN > 0) outgoingLight = pow(pow(max(outgoingLight, vec3(0.0)), vec3(2.2)) + pow(diffuseColor.rgb, vec3(2.2)) * tLin * uTLK, vec3(1.0 / 2.2));
   // (tests: each surface coloured by the piece it takes: grey its own box, red its chunk's ground, green its chunk's
   // underground, blue its cell, magenta a cell outside the grid)
   if (uTLDebug == 1) outgoingLight = vTMode < 0.5 ? vec3(0.6) : vTMode < 1.5 ? vec3(0.9, 0.2, 0.2) : vTMode < 2.5 ? vec3(0.2, 0.3, 0.9) : vTMode < 3.5 ? vec3(0.2, 0.8, 0.2) : vec3(0.9, 0.1, 0.9);
