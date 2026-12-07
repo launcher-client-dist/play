@@ -6,7 +6,8 @@
 // the look cache (one request per item or creature newly pointed at, answers kept a little while).
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
-export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541" };
+export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
+  zero: "#B3B9D1", extra: "#B9BFFB", lessExtra: "#F5A097" };
 // a rarity's weight: Common the table's, then each rarity lighter (Uncommon 0.8 ... Legendary 0.5)
 export const RARITY_WEIGHT = [1, 0.8, 0.7, 0.6, 0.5];
 // the item look's range is shown past the reach every weapon has (inferred: the server's own item tooltip shows it so)
@@ -75,7 +76,47 @@ const part = (text, color) => ({ text, color });
 
 // An item's tooltip lines. table: the page's item table (items.json); item: {itemType, count, rarity}; look: the
 // server's LookItem answer for it, or null; opts: {lang, touch} (a touch screen shows no right-click hints).
-export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null } = {}) {
+// What the character's traits add to an item's stats, as the item's tooltip shows it beside each stat (the game's rule).
+// row: the item's table row (its `tip`: h heavy armor, l light armor, g a large weapon, r a regular weapon, a its
+// swing, o its off-hand kind, n it has a negative stat); base: the item's own stats; traits: {num(trait) the held
+// rank's number (0 when not held), has(trait)}; collector: another held item makes an orb's or an artifact's part Magic.
+// -> {extra: {stat: n}, noNegatives: the item's negative stats count as 0}
+const TR = { oneHand: 1, dual: 6, magicBlade: 19, wellProtected: 20, heavyMetal: 25, carryMight: 34, juggernaut: 37, bow: 70, arsenal: 78,
+  cozy: 89, dressWizardly: 97, damned: 107, block: 108, twoHanded: 158, glove: 163, wizard: 186, mercColors: 201, collector: 206, swing: 216,
+  relic: 229, gemmedHilt: 248 };
+const ARROWS = new Set([44, 466, 557]);
+const percentMore = (v, factor) => Math.ceil(Math.fround(Math.fround(v) * Math.fround(factor))) - v;
+export function traitExtras(row, type, base, traits, { collector = false } = {}) {
+  const x = {}, k = row?.tip || {}, num = (t) => traits?.num(t) || 0, has = (t) => !!traits?.has(t);
+  const add = (stat, n) => { if (n) x[stat] = (x[stat] || 0) + n; };
+  const dmg = base.damage || 0;
+  if (k.g) {
+    if (num(TR.twoHanded)) add("damage", percentMore(dmg, 1 + num(TR.twoHanded) * 0.01));
+    if (has(TR.gemmedHilt)) { add("magic", 3); add("mana", 25); add("mpRegen", 5); }
+  } else if (k.r) {
+    let f = 1;
+    if (num(TR.dual)) f = Math.fround(1 - num(TR.dual) * 0.01);
+    if (num(TR.oneHand)) f = Math.fround(f + num(TR.oneHand) * 0.01);
+    if (f !== 1) add("damage", percentMore(dmg, f));
+  } else if (k.a === 1 || k.a === 24) add("attackSpeed", num(TR.bow));
+  else if (k.a === 2 || k.a === 26) add("attackSpeed", num(TR.wizard) * (k.a === 26 ? 2 : 1));
+  else if (k.a === 28) {
+    if (num(TR.block)) add("defense", percentMore(base.defense || 0, 1 + num(TR.block) * 0.01));
+    add("damage", num(TR.swing));
+  } else if (k.o === 4) add("hpRegen", num(TR.glove));
+  else if (k.o === 2 || k.o === 5) add(collector ? "magic" : "skill", num(TR.collector) * (k.o === 5 ? 2 : 1));
+  if (k.h) { add("health", num(TR.wellProtected)); add("hpRegen", num(TR.carryMight)); add("skill", num(TR.heavyMetal)); }
+  if (k.l) {
+    add("mana", num(TR.cozy));
+    if (num(TR.dressWizardly)) { add("magic", 1); add("mpRegen", num(TR.dressWizardly)); }
+    if (k.n) add("skill", num(TR.mercColors));
+  }
+  if (has(TR.relic)) { if ((base.skill || 0) >= 1) add("skill", 1); if ((base.magic || 0) > 0) add("magic", 1); }
+  if (ARROWS.has(Number(type)) && has(TR.arsenal)) add("damage", 3);
+  return { extra: x, noNegatives: !!((k.h && has(TR.juggernaut)) || (k.l && has(TR.damned)) || (k.g && has(TR.magicBlade))) };
+}
+
+export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null, traits = null, collector = false } = {}) {
   const W = words(lang), row = table?.[String(item.itemType)];
   // (an item that teaches a spell carries it after its name: two books of one name are told apart by it)
   const name = row ? (row.spell ? `${row[lang] || row.en}: ${row.spell}` : row[lang] || row.en) : `#${item.itemType}`;
@@ -86,20 +127,25 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   const desc = row?.desc && (typeof row.desc === "string" ? row.desc : row.desc[lang] || row.desc.en);
   if (desc) for (const d of desc.split("\n")) out.push(line(part(d, COLOR.text)));
   if (look) {
+    // (a stat's line: the item's own number, then what the character's traits add to it; a stat the item has at 0
+    // shows when a trait raises it: "Health: 0+3")
+    const tr = traits ? traitExtras(row, item.itemType, look.stats, traits, { collector }) : { extra: {}, noNegatives: false };
     for (const k of TIP_STATS) {
-      let v = look.stats[k];
-      if (v == null) continue;
+      let v = look.stats[k] ?? 0;
       if (k === "range") v = v > RANGE_SHOWN_FROM ? v - RANGE_SHOWN_FROM : 0;
-      if (!v) continue;
+      const more = k === "range" || k === "moveSpeed" || k === "armor" ? 0 : tr.extra[k] || 0;
+      if (!v && !more) continue;
       const mine = look.classStats?.[k];
       const shown = mine ?? v;
-      const parts = [part(`${W.stats[k]}: `, COLOR.title), part(signed(shown), shown > 0 ? COLOR.value : COLOR.negative)];
+      const zero = !shown || (shown < 0 && tr.noNegatives);
+      const parts = [part(`${W.stats[k]}: `, COLOR.title), zero ? part("0", COLOR.zero) : part(signed(shown), shown > 0 ? COLOR.value : COLOR.negative)];
+      if (more) parts.push(part(signed(more), more > 0 ? COLOR.extra : COLOR.lessExtra));
       if (mine != null) parts.push(part(` (${W.base}: ${v})`, COLOR.base));
       out.push(line(...parts));
     }
     // (a stat only the class gets: no base of its own)
     for (const [k, v] of Object.entries(look.classStats || {})) {
-      if (look.stats[k] != null || !v || !W.stats[k]) continue;
+      if (look.stats[k] != null || tr.extra[k] || !v || !W.stats[k]) continue;
       out.push(line(part(`${W.stats[k]}: `, COLOR.title), part(signed(v), v > 0 ? COLOR.value : COLOR.negative), part(` (${W.base}: 0)`, COLOR.base)));
     }
     if (look.text) out.push(line(part(look.text, COLOR.text)));

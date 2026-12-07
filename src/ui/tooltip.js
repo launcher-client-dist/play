@@ -154,11 +154,20 @@ export class Tooltips {
     if (t.kind === "item") this.looks.ask("item", t.item.itemId, lookItemRequest(t.item.itemId, lookPos(t.at)));
     else this.looks.ask("creature", t.id, lookCreatureRequest(t.id));
   }
+  // the character's traits for an item's stat lines (world/look.js traitExtras): the trait tree's held ranks, and
+  // whether another held item turns an orb's part into Magic (an off-hand item, a staff or a wand in a hand)
+  traitView(item) {
+    const tree = this.traitTree?.();
+    if (!tree) return {};
+    const hands = [4, 6].map((s) => this.s.world.inventory?.get(s)).filter((it) => it && it.itemId !== item?.itemId);
+    const collector = hands.some((it) => { const k = this.items?.[String(it.itemType)]?.tip || {}; return !!k.o || k.a === 2 || k.a === 26; });
+    return { traits: { num: (t) => tree.state(t).current?.number ?? 0, has: (t) => tree.holds(t) }, collector };
+  }
   lines(t) {
     if (t.kind === "prop") return t.lines;
     if (t.kind === "item") {
       const look = t.item.itemId != null ? this.looks.get("item", t.item.itemId) : null;
-      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch, sale: t.sale ?? null });
+      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch, sale: t.sale ?? null, ...this.traitView(t.item) });
     }
     // (its look drawn over its head: no box by the mouse, as the desktop shows none)
     if (t.id === this.lookId && this.looks.get("creature", t.id)) return [];
@@ -196,7 +205,7 @@ export class Tooltips {
   // an item's sheet: the lines in `into`, asked for at once, kept up to date while `into` is shown
   fillSheet(into, item, at) {
     // (the sheet's own head has the name: the lines after it)
-    const draw = () => renderLines(into, itemTipLines(this.items, item, item.itemId != null ? this.looks.get("item", item.itemId) : null, { lang: this.lang, touch: true }).slice(1));
+    const draw = () => renderLines(into, itemTipLines(this.items, item, item.itemId != null ? this.looks.get("item", item.itemId) : null, { lang: this.lang, touch: true, ...this.traitView(item) }).slice(1));
     draw();
     if (item.itemId == null) return;
     this.looks.ask("item", item.itemId, lookItemRequest(item.itemId, lookPos(at)));

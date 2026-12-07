@@ -542,6 +542,7 @@ async function play(cfg, ch) {
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
     stats = window.__og.stats = new StatsSheet(root, s, { lang: L, options: charOpts });
     // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here)
+    tips.traitTree = () => window.__og.traits?.tree || null;
     window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     outfitWin = window.__og.outfit = new OutfitWindow(root, s, view, { lang: L, touch: TOUCH, toolbar: root.querySelector(".toolbar"), toast: (t) => fight?.toast(t) });
