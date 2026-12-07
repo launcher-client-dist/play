@@ -552,6 +552,10 @@ export class Inventory {
     }
     left.replaceChildren(...(equipLeft ? [this.equip] : []), ...over);
     left.hidden = !left.childElementCount;
+    // (more windows than the column has room for: each shows one row of cells, the desktop's own height for a bag's
+    // window, so their titles stay in reach; the rest of a bag scrolls inside its window)
+    left.classList.remove("tight");
+    if (!left.hidden && left.scrollHeight > left.clientHeight + 1) left.classList.add("tight");
     for (const g of left.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
   }
   // ---- a side window moved by its title bar (a desktop's columns; a phone's windows float: ui/movable.js)
