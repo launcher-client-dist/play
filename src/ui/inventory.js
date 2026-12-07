@@ -19,7 +19,8 @@ import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } fro
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
 import { revealScroll } from "./reveal.js";
-import { hasLootAll } from "../world/loot.js";
+import { hasLootAll, ON_MAP } from "../world/loot.js";
+import { openPlace, anchorBox, MapWindows, ITEM_MIDDLE } from "./anchorwin.js";
 import { fireDrop } from "../world/craft.js";
 import { toSide, SidePlaces, columnAt, zoneWidth, loadSides, saveSides } from "./sidecol.js";
 import { isIconized } from "./menu.js";
@@ -176,6 +177,13 @@ export class Inventory {
     this.leftWins.className = "inv-windows-left";
     this.leftWins.hidden = true;
     root.append(this.leftWins);
+    // a desktop: a container that lies in the world (a loot bag, a barrel, a chest) opens on the thing itself and stays
+    // on it, as the desktop's (ui/anchorwin.js); at most two, the oldest closing
+    this.anchored = document.createElement("div");
+    this.anchored.className = "inv-anchored";
+    root.append(this.anchored);
+    this.openAt = new Map();          // a window's index -> where the thing asked to open lies
+    this.mapWins = new MapWindows();
     // a desktop: the Inventory and the container windows are moved between the two columns by their title bars, as the
     // desktop's (ui/sidecol.js); the strip that lights up under the pointer
     this.places = new SidePlaces(loadSides());
@@ -208,7 +216,7 @@ export class Inventory {
       if (hotkeys().matches(ev, "openInventory")) { this.toggle(); ev.preventDefault(); }
     });
     // drags: from a slot or a window (pointerdown on an item), or from the ground (on the canvas over an item)
-    for (const el of [this.panel, this.leftWins, this.depotPanel, this.float]) {
+    for (const el of [this.panel, this.leftWins, this.depotPanel, this.float, this.anchored]) {
       el.addEventListener("pointerdown", (ev) => this.down(ev));
       el.addEventListener("contextmenu", (ev) => this.rightClick(ev));
     }
@@ -315,7 +323,40 @@ export class Inventory {
   use(at, item) { this.send(useRequest(at, item, freeWindow(this.s.world.windows))); }
 
   // ---- drawing (each frame when something changed)
+  // every request that opens a window says where its thing lies (whoever sends it: a bag's click, a barrel's, a chest's)
+  tapOpens() {
+    const c = this.s.conn;
+    if (!c || c === this.tapped || typeof c.send !== "function") return;
+    this.tapped = c;
+    const send = c.send.bind(c);
+    c.send = (recs) => { for (const r of recs || []) { const o = openPlace(r); if (o) this.openAt.set(o.index, o.pos); } return send(recs); };
+  }
+  // a world container's place on the screen: the ground item itself while it lies there, else where its use was sent
+  anchorOf(index, win) {
+    const it = this.s.world.items.get(win.containerId), at = it ? { x: it.pos.x, y: it.pos.y - ITEM_MIDDLE, z: it.pos.z } : this.openAt.get(index);
+    if (!at) return null;
+    try { const p = this.view.project(at.x, at.y, at.z); return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? p : null; } catch { return null; }
+  }
+  // each frame: the world containers' windows on their things (one being carried by its title follows the pointer)
+  placeAnchored() {
+    if (!this.anchored.firstChild) return;
+    const rr = this.root.getBoundingClientRect();
+    for (const e of this.anchored.children) {
+      if (e.classList.contains("side-carried")) continue;
+      const index = +e.dataset.window, win = this.s.world.windows.get(index), p = win && this.anchorOf(index, win);
+      if (!p) { if (!e.style.left) Object.assign(e.style, { left: `${Math.round(rr.width / 2 - e.offsetWidth / 2)}px`, top: `${Math.round(rr.height / 2 - e.offsetHeight)}px` }); continue; }
+      const body = e.querySelector(".inv-body"), above = body ? body.offsetTop + body.offsetHeight : e.offsetHeight;
+      const b = anchorBox(p, e.offsetWidth, above, { w: rr.width, h: rr.height });
+      if (e.style.left !== `${b.left}px`) e.style.left = `${b.left}px`;
+      if (e.style.top !== `${b.top}px`) e.style.top = `${b.top}px`;
+    }
+  }
   draw() {
+    this.tapOpens();
+    this.drawPanels();
+    this.placeAnchored();
+  }
+  drawPanels() {
     const w = this.s.world;
     const bag = w.inventory.get(SLOT_BACKPACK);
     // (the button's own icon until the menu's icon takes its place: ui/menu.js)
@@ -364,6 +405,12 @@ export class Inventory {
       row.append(col({ pt: "Fé:", es: "Fe:", en: "Faith:" }[this.lang] || "Faith:", faith, [170, 245, 220]), col({ pt: "Cap.:", es: "Cap.:", en: "Cap:" }[this.lang] || "Cap:", cap, [255, 255, 255]));
       this.stats.replaceChildren(row);
     }
+    // the world containers: at most two open, the oldest closing (a phone keeps its own floating windows)
+    if (!floatLayout()) {
+      const onMap = [...w.windows].filter(([, win]) => (win.flags & ON_MAP) !== 0 && !isDepotWindow(win)).map(([i, win]) => [i, win.containerId]);
+      for (const i of this.mapWins.see(onMap)) { this.send(closeContainerRequest(i)); w.windows.delete(i); this.scrolls.delete(i); this.folded.delete(i); }
+    }
+    for (const i of [...this.openAt.keys()]) if (!w.windows.has(i) && this.openAt.size > 8) this.openAt.delete(i);
     // the windows the server opened (the depot's in their own panel)
     const els = [], depotEls = [];
     for (const [index, win] of [...w.windows].sort((a, b) => a[0] - b[0])) {
@@ -428,6 +475,7 @@ export class Inventory {
       this.wins.replaceChildren(); this.leftWins.replaceChildren(); this.leftWins.hidden = true;
       if (this.equip.parentElement !== this.panel) this.panel.insertBefore(this.equip, this.wins);   // (a phone: the Inventory in its own panel)
       this.equip.style.order = "";
+      this.anchored.replaceChildren();
       this.float.replaceChildren(...els);
       const bagId = w.inventory.get(SLOT_BACKPACK)?.itemId;
       for (const e of els) {
@@ -444,12 +492,17 @@ export class Inventory {
       for (const e of els) { this.places.see(+e.dataset.window); e.style.order = String(this.places.orderOf(+e.dataset.window)); }
       this.places.keep(new Set(els.map((e) => +e.dataset.window)));
       this.equip.style.order = String(this.places.orderOf("equipment", 1));
-      this.wins.replaceChildren(...els);
-      this.placeColumns(els);
-      this.revealOpened(els);
+      // a world container the player has not put in a column stands on its thing (placeAnchored), not in a column
+      const onThing = (e) => { const win = w.windows.get(+e.dataset.window); return !!win && (win.flags & ON_MAP) !== 0 && this.places.sideOf(+e.dataset.window) == null; };
+      const anch = els.filter(onThing), cols = els.filter((e) => !anch.includes(e));
+      for (const e of anch) { const old = [...this.anchored.children].find((o) => o.dataset.window === e.dataset.window); if (old) { e.style.left = old.style.left; e.style.top = old.style.top; } }
+      this.anchored.replaceChildren(...anch);
+      this.wins.replaceChildren(...cols);
+      this.placeColumns(cols);
+      this.revealOpened(cols);
       if (this.winDrag?.moved) this.winFollow();   // (a window drawn again while it is carried stays under the pointer)
     }
-    for (const g of [...this.wins.querySelectorAll(".inv-grid"), ...this.float.querySelectorAll(".inv-grid")]) g.dispatchEvent(new Event("og-restore"));   // (a window drawn again keeps its scroll)
+    for (const g of [...this.wins.querySelectorAll(".inv-grid"), ...this.float.querySelectorAll(".inv-grid"), ...this.anchored.querySelectorAll(".inv-grid")]) g.dispatchEvent(new Event("og-restore"));   // (a window drawn again keeps its scroll)
     // the depot first, then the inbox (the server's order of the two windows varies)
     const rank = (el) => (isDepot(w.windows.get(+el.dataset.window)) ? 0 : 1);
     depotEls.sort((a, b) => rank(a) - rank(b));

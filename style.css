@@ -399,7 +399,7 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
   border-image: var(--sp-scroll_thumb) 6 2 5 2 fill / calc(6 * var(--px)) calc(2 * var(--px)) calc(5 * var(--px)) calc(2 * var(--px)) stretch; }
 .inv-window .inv-rail > div:hover { filter: brightness(0.96); }
 .inv-window .inv-rail > div:active { filter: brightness(0.79); cursor: grabbing; }
-.inv-window .inv-grid, .inv-panel .inv-window .inv-body .inv-grid, .inv-float .inv-window .inv-body .inv-grid { grid-template-columns: repeat(4, calc(22 * var(--px))); gap: 0; padding: var(--px); justify-content: start;
+.inv-window .inv-grid, .inv-panel .inv-window .inv-body .inv-grid, .inv-float .inv-window .inv-body .inv-grid, .inv-anchored .inv-window .inv-body .inv-grid { grid-template-columns: repeat(4, calc(22 * var(--px))); gap: 0; padding: var(--px); justify-content: start;
   box-sizing: border-box; max-height: calc((5 * 22 + 2 + 11) * var(--px)); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .inv-window .inv-grid::-webkit-scrollbar { display: none; }
 .inv-window .inv-cell { width: calc(22 * var(--px)); height: calc(22 * var(--px)); }
@@ -852,22 +852,22 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .inv-body .inv-grid { flex: 1; }
 .inv-rail { width: 8px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.18); display: grid; align-content: start; padding: 1px; }
 .inv-rail > div { height: 100%; min-height: 20px; background: #6d6b66; border-bottom: 2px solid #3d3c39; }
-.inv-panel .og-x, .inv-float .og-x, .inv-panel .og-min, .inv-float .og-min { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
-.inv-panel .og-min::before, .inv-float .og-min::before { content: "–"; }
-.inv-panel .og-x::before, .inv-float .og-x::before { content: "×"; }
-.inv-panel .inv-body .inv-grid, .inv-float .inv-body .inv-grid { gap: 3px; padding: 2px; }
+.inv-panel .og-x, .inv-float .og-x, .inv-panel .og-min, .inv-float .og-min, .inv-anchored .og-x, .inv-anchored .og-min { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
+.inv-panel .og-min::before, .inv-float .og-min::before, .inv-anchored .og-min::before { content: "–"; }
+.inv-panel .og-x::before, .inv-float .og-x::before, .inv-anchored .og-x::before { content: "×"; }
+.inv-panel .inv-body .inv-grid, .inv-float .inv-body .inv-grid, .inv-anchored .inv-body .inv-grid { gap: 3px; padding: 2px; }
 .inv-stats { justify-items: stretch; }
 .inv-stats .inv-faithcap { width: 100%; }
 .inv-panel .inv-stats { width: 100%; }
 .inv-panel .inv-titlebar, .inv-panel .inv-windows, .inv-panel .equip-win { width: 100%; }
 .inv-body { gap: 2px; }
 .inv-rail { width: 6px; }
-.inv-panel .inv-window, .inv-float .inv-window, .depot-panel .inv-window { box-sizing: border-box; max-width: 100%; }
-.inv-panel .inv-head, .inv-float .inv-head { padding-right: 4px; box-sizing: border-box; }
+.inv-panel .inv-window, .inv-float .inv-window, .depot-panel .inv-window, .inv-anchored .inv-window { box-sizing: border-box; max-width: 100%; }
+.inv-panel .inv-head, .inv-float .inv-head, .inv-anchored .inv-head { padding-right: 4px; box-sizing: border-box; }
 /* darker slots over the translucent body: each doll slot and bag cell a dark, mostly opaque square (75%) with a faint frame */
 .inv-panel .inv-doll .inv-slot { background: rgba(10, 10, 12, 0.75); border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
 .inv-panel .inv-doll .inv-slot.empty { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
-.inv-panel .inv-cell, .inv-float .inv-cell { background: rgba(10, 10, 12, 0.75); }
+.inv-panel .inv-cell, .inv-float .inv-cell, .inv-anchored .inv-cell { background: rgba(10, 10, 12, 0.75); }
 
 /* ---- the phone's HUD: nothing on top of anything ------------------------------------------------------------------
    Small screens (520 px wide, or 500 px tall in landscape): ui/dock.js moves the side buttons (bag, points, depot, friends,
@@ -958,7 +958,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .side-col [data-side="minimap"] { order: 0; } .side-col [data-side="equipment"] { order: 1; }
 .side-col [data-side="battle"] { order: 2; } .side-col [data-side="containers"] { order: 3; }
 .equip-win { display: grid; gap: 8px; justify-items: center; box-sizing: border-box; padding: 4px 6px 6px; background: rgba(12, 12, 14, 0.5); }
-.inv-panel .inv-window, .inv-float .inv-window { box-sizing: border-box; padding: 2px 0 2px; background: rgba(12, 12, 14, 0.5); }   /* (no side padding: the window is 101 interface pixels, its four cells and the scrollbar exactly) */
+.inv-panel .inv-window, .inv-float .inv-window, .inv-anchored .inv-window { box-sizing: border-box; padding: 2px 0 2px; background: rgba(12, 12, 14, 0.5); }   /* (no side padding: the window is 101 interface pixels, its four cells and the scrollbar exactly) */
 .inv-windows { display: grid; gap: 2px; align-content: start; }
 .inv-windows:empty { display: none; }
 .hud-map-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
@@ -987,6 +987,13 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 }
 /* the left column (a desktop): the containers the side column has no room for, as the desktop's second column at the
    screen's left edge under the top bar, above the chat */
+/* a world container's window (a loot bag, a barrel, a chest) on the thing itself, as the desktop's (ui/anchorwin.js) */
+.inv-anchored { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.inv-anchored > .inv-window { position: absolute; pointer-events: auto; }
+/* (one row of cells shows, the rest scrolls, as the desktop's window on a thing) */
+.inv-anchored .inv-window .inv-body .inv-grid { box-sizing: content-box; grid-auto-rows: calc(22 * var(--px)); height: calc(22 * var(--px)); max-height: calc(22 * var(--px)); overflow-y: auto; scrollbar-width: none; }
+.inv-anchored .inv-window .inv-rail { height: calc(22 * var(--px)); }
+.inv-anchored .inv-lootall { display: block; margin: 0 auto; }
 .inv-windows-left { display: none; }
 @media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
   .inv-windows-left:not([hidden]) { position: absolute; left: 10px; top: 52px; z-index: 6; display: grid; gap: 2px; align-content: start;
@@ -2270,8 +2277,8 @@ html.touch .attack-button { display: grid; place-items: center; position: absolu
    takes no touch itself; each window sits where it was placed or dragged, its title bar is the handle */
 .inv-float { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); z-index: 6; pointer-events: none; display: none; }
 .inv-floating .inv-float { display: block; }
-.inv-float > * { pointer-events: auto; }
-.inv-float .inv-window { width: calc(101 * var(--px)); }
+.inv-float > *, .inv-anchored > * { pointer-events: auto; }
+.inv-float .inv-window, .inv-anchored .inv-window { width: calc(101 * var(--px)); }
 .float-handle { touch-action: none; cursor: grab; }
 
 /* ---- the layout edit (ui/panellayout.js): an overlay on each panel to move it, a grip at its corner to resize it */
