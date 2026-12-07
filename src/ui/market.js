@@ -52,6 +52,12 @@ export function answerLine(v) {
 export const WALK_MOST = 25;        // the Market's button walks to a depot this near (cells), no farther
 export const WALK_GIVE_UP_MS = 20000;
 export const DEPOT_ANSWER_MS = 3000;   // after the walk ended, the depot's window comes within this, or the Market is not opened
+// the buy box (Browse's foot): its two modes' row and its buy button
+export const BUY_MODES = "bmode", BUY_ACT = "ask:buy", BUY_BIG_CHARS = 26;
+// whether a "seg" row is drawn as a labelled segmented control: only the buy box's two modes
+export function segmented(r) { return !!r && r.k === "seg" && r.f[1] === BUY_MODES; }
+// whether the buy button's words fit at the big size (the title's size twice) across the box: up to 26 characters
+export function buyBig(label) { return String(label || "").length <= BUY_BIG_CHARS; }
 export const GOLD = 76, LETTER = 292;   // the gold item (the coin) and the Old Letter (the Inbox's envelope)
 // a list's row height and gap on the board (what a page of it holds), and a depot slot's
 const ROOM = { list: [60, 4], inbox: [64, 6], mine: [66, 8] }, SLOT = [62, 8];
@@ -735,7 +741,15 @@ export class MarketWindow {
       if (r.k === "seg") {
         const sg = el("div", "mk-seg2");
         for (const o of options(r.f[3], r.f[2])) sg.append(this.button_(`mk-btn${o.on ? " on" : ""}`, o.label, () => this.request(`${r.f[1]}:${o.id}`)));
-        box.append(sg);
+        if (segmented(r)) {
+          // the buy box's two modes: a small joined control after its label (the server's, when it sends one), so the
+          // chosen mode never reads as the button under it
+          const sr = el("div", "mk-segrow");
+          if (r.f[4]) sr.append(el("span", "mk-seglb", r.f[4]));
+          sg.classList.add("mk-segc");
+          sr.append(sg);
+          box.append(sr);
+        } else box.append(sg);
       } else if (r.k === "h" && depot) {
         const bh = el("div", "mk-boxh");
         bh.append(el("span", "mk-h", r.f[1] || ""), el("span", "mk-r", r.f[2] || ""));
@@ -835,8 +849,9 @@ export class MarketWindow {
     return b;
   }
   liveButton(r, modal) {
-    const b = this.button_(`mk-btn mk-main${r.f[4] === "3E9A52" ? " grn" : ""}`, "", () => this.request(r.f[1], modal));
-    this.follow(() => { b.textContent = this.form.liveLabel(r, modal); });
+    const buy = r.f[1] === BUY_ACT;
+    const b = this.button_(`mk-btn mk-main${r.f[4] === "3E9A52" ? " grn" : ""}${buy ? " mk-buy" : ""}`, "", () => this.request(r.f[1], modal));
+    this.follow(() => { const t = this.form.liveLabel(r, modal); b.textContent = t; if (buy) b.classList.toggle("big", buyBig(t)); });
     b.disabled = r.f[3] !== "1";
     return b;
   }

@@ -1245,6 +1245,16 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-seg2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .mk-seg2 button { height: 36px; padding: 0 6px; border-width: 6px 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; color: var(--mk-dim); }
 .mk-seg2 button.on { color: var(--mk-hot); padding: 2px 8px 0; border-width: 6px 4px; }
+/* the buy box's two modes: a small joined control after its label; the chosen one lit, the other dimmed */
+.mk-root { --mk-buybox: 1; }
+.mk-segrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mk-seglb { flex: none; color: var(--mk-dim); }
+.mk-seg2.mk-segc { display: flex; gap: 0; min-width: 0; }
+.mk-segc button { height: 30px; flex: 0 1 auto; padding: 0 12px; line-height: 18px; }
+.mk-segc button.on { padding: 0 14px; z-index: 1; }
+.mk-segc button + button { margin-left: -2px; }   /* (joined: the two frames share a line) */
+.mk-segc button:not(.on) { filter: brightness(0.7); }
+.mk-segc button:not(.on):hover { filter: none; }
 .mk-frow { display: flex; align-items: center; gap: 6px; }
 .mk-frow .mk-lb { margin-right: 4px; }
 .mk-right .mk-frow .mk-lb { flex: 1; margin: 0; }
@@ -1283,6 +1293,9 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-main.grn:hover:not(:disabled) { filter: hue-rotate(95deg) saturate(0.8) brightness(1.15); }
 .mk-main:disabled { filter: grayscale(1) brightness(0.7); }
 .mk-right .mk-main { margin-top: auto; height: 48px; flex: none; }
+/* the buy box's buy button: taller than any tab, its whole label on one line (the title's size twice while it fits) */
+.mk-main.mk-buy { height: 56px; text-overflow: clip; }
+.mk-main.mk-buy.big { font: var(--mk-fs-big)/38px var(--font-thick); word-spacing: 14px; }
 .mk-check { display: flex; align-items: center; gap: 10px; }
 .mk-check .mk-bx { width: 24px; height: 26px; flex: none; }
 .mk-boxh { display: flex; align-items: baseline; gap: 8px; }
@@ -1502,6 +1515,11 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-compact .mk-right .mk-frow .mk-lb { flex-basis: 100%; }
 .mk-compact .mk-main { height: 54px; }   /* (a finger's size; the desktop's thick words: a main button never reads as a chosen tab) */
 .mk-compact .mk-seg2 button { height: 42px; }   /* (a finger's size) */
+.mk-compact .mk-segrow { flex-wrap: wrap; row-gap: 4px; }
+.mk-compact .mk-seg2.mk-segc { flex: 1 1 100%; }
+.mk-compact .mk-segc button { height: 42px; flex: 1 1 0; padding: 0 6px; }
+.mk-compact .mk-main.mk-buy { height: 58px; }
+.mk-compact .mk-main.mk-buy.big { font: var(--mk-fs-btn)/22px var(--font-thick); word-spacing: 7px; }   /* (a phone's width: the whole label at the small size) */
 .mk-compact .mk-step { width: 40px; height: 38px; text-align: center !important; color: var(--mk-text); font-size: 24px !important; line-height: 22px !important; text-shadow: inherit;
   border: solid #4a4846; border-width: 4px; background: var(--mk-mid); }   /* (a finger's size: the phone's own plain buttons) */
 .mk-compact .mk-num { width: 80px; height: 38px; }
