@@ -116,6 +116,8 @@ export class TouchWalk {
     this.walking = true;
     this.onStart();
   }
+  // the tap the browser may still send for a touch another control took (the stick's, beside its ring): no click
+  swallowTap() { this.swallowUntil = this.now() + SWALLOW_MS; }
   stop() { if (this.walking) this.swallowUntil = this.now() + SWALLOW_MS; this.walking = false; this.finger = null; }
   // the finger with this id turns the camera now (ui/touchcam.js asks, after this one has seen the same press)
   isTurn(id) { return id != null && id === this.turnId; }

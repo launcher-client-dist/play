@@ -641,7 +641,8 @@ async function play(cfg, ch) {
     busy: () => !!stick?.walking }) : null;   // (the stick walking: a finger on the world turns the camera)
   // a phone's on-screen stick (ui/stick.js): a second way to walk, beside the finger held on the ground; it starts a walk as
   // the finger does (the route, the chase and the hint end)
-  const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart() }) : null;
+  const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart(),
+    onClaimEnd: () => touchWalk.swallowTap() }) : null;   // (a touch beside the ring was the stick's: no tap on the ground under it)
   window.__og.stick = stick;
   // a touch device's camera buttons (ui/turnbuttons.js): the desktop's Spin Camera Left / Right steps, tapped or held, beside
   // any walk; the screen layout moves them and may hide them (ui/panellayout.js)
