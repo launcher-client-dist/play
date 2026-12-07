@@ -1051,7 +1051,8 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-root button:focus-visible { outline: 2px solid var(--mk-gold); outline-offset: -2px; }
 .mk-root button:disabled { cursor: default; }
 .mk-root img { image-rendering: pixelated; display: block; }
-.mk-root .og-thick { font: var(--mk-fs-big)/32px var(--font-thick); }
+/* (the thick font is one size in the whole window, the desktop's: the title, an item's name, a card's or a screen's title, the main buttons) */
+.mk-root .og-thick { font: var(--mk-fs-btn)/24px var(--font-thick); word-spacing: 7px; }
 :where(.mk-root) input { font: inherit; color: var(--mk-text); text-shadow: inherit; user-select: text; background: transparent; border: 0; outline: 0;
   width: 100%; min-width: 0; height: 28px; padding: 0; margin: 0; caret-color: var(--mk-text); }
 .mk-root input::placeholder { color: var(--mk-dim2); }
@@ -1105,7 +1106,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   background: rgba(8, 6, 6, 0.55); animation: mkFade 160ms ease-out both; }
 .mk-loading span { padding: 4px 16px; border-style: solid; border-color: #c9a04a; border-width: 10px 10px 14px 10px;
   border-image: var(--sp-button_gold, none) 5 5 7 5 fill / 10px 10px 14px 10px; background: var(--mk-body); background-clip: padding-box;
-  font: var(--mk-fs-big)/24px var(--font-thick); color: var(--mk-cream); }
+  font: var(--mk-fs-btn)/24px var(--font-thick); color: var(--mk-cream); }
 .mk-broken { flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: var(--mk-orange); }
 /* the tabs, the gold, the inbox's room */
 .mk-tabs { height: 44px; flex: none; display: flex; align-items: flex-end; gap: 4px; }
@@ -1162,6 +1163,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-head { display: flex; align-items: center; gap: 16px; }
 .mk-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .mk-nmrow { display: flex; align-items: center; gap: 10px; }
+.mk-root .mk-hname { line-height: 28px; }
 .mk-hname { color: var(--mk-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mk-star { width: 28px; height: 28px; flex: none; display: flex; align-items: center; justify-content: center; }
 .mk-subrow { display: flex; align-items: center; gap: 12px; position: relative; }
@@ -1260,7 +1262,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-cardsblock { display: flex; flex-direction: column; gap: 8px; }
 .mk-cardsblock .mk-h { color: var(--mk-cream); }
 .mk-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.mk-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 10px 8px; text-align: left; }
+.mk-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 10px 8px; text-align: left; }
 .mk-l2 { color: var(--mk-text); }
 .mk-card.on .mk-l2 { color: var(--mk-cream); }
 .mk-l3 { color: var(--mk-dim); }
@@ -1515,7 +1517,6 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
    on the right), a smaller title, so all of it shows without scrolling */
 .mk-compact .mk-dlg-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; padding: 6px 10px 0; }
 .mk-dlg-two .mk-dcol { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.mk-dlg-two .mk-t { font-size: var(--mk-fs-big); line-height: 30px; }
 .mk-dlg-two .mk-btns { margin-top: auto; padding: 6px 0 8px; }
 .mk-dlg-two .mk-dlg .mk-main, .mk-dlg-two .mk-main, .mk-dlg-two .mk-cancel { height: 50px; }
 .mk-dlg-two .mk-mrow2 .mk-lb { white-space: normal; }
