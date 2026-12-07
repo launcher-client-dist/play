@@ -1059,14 +1059,14 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-tab, .mk-pg, .mk-sort, .mk-drop, .mk-seg2 button, .mk-small, .mk-cancel, .mk-move, .mk-card, .mk-box, .mk-lang, .mk-menu, button.mk-after, .mk-pill, .mk-check .mk-bx {
   border-style: solid; border-color: #4a4846; border-width: 12px 6px 10px 6px;
   border-image: var(--sp-panel, none) 6 3 5 3 fill / 12px 6px 10px 6px; background: var(--mk-body); background-clip: padding-box; }
+/* every chosen thing and the main buttons: the desktop's plain wine panel, 2 screen pixels to an art pixel (a dark frame
+   with cut corners, an amber line on top, rust lines on the sides and the bottom, a shadow under it). A box that can be
+   chosen keeps its border widths (12 6 10 6) in both states and only changes the picture, so nothing in it moves. */
 .mk-tab.on, .mk-pill.on, .mk-card.on, .mk-irow.on, .mk-navc.on, .mk-navs.on, .mk-orow.on, .mk-menu button.on, .mk-check.on .mk-bx, .mk-slot.on {
-  border-style: solid; border-color: #c8743a; border-width: 12px 6px 10px 6px; border-image: none;
-  background: var(--mk-wine); background-clip: padding-box; color: var(--mk-hot); box-shadow: inset 0 0 0 2px #8a3a2a; }
-/* the buy box's chosen tab and the main buttons: the desktop's plain wine panel, 2 screen pixels to an art pixel (a dark
-   frame with cut corners, an amber line on top, rust lines on the sides and the bottom, a shadow under it); the padding
-   keeps the text where the grey panel's frame puts it. A green main button is the same panel in its greens. */
+  border-style: solid; border-color: #1e1712; border-width: 12px 6px 10px 6px; border-image: var(--mk-on-frame) 3 2 fill / 6px 4px;
+  background: var(--mk-wine); background-clip: padding-box; color: var(--mk-hot); box-shadow: none; }
+.mk-root { --mk-match: 1; }
 .mk-root { --mk-on-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23110e0e' d='M0 5h7v1h-1v1h-5v-1h-1z'/%3E%3Cpath fill='%231e1712' d='M1 0h5v1h1v4h-1v1h-5v-1h-1v-4h1z'/%3E%3Cpath fill='%23863819' d='M1 1h5v4h-5z'/%3E%3Cpath fill='%23be7415' d='M1 1h5v2h-5z'/%3E%3Cpath fill='%235a1423' d='M2 2h3v2h-3z'/%3E%3C/svg%3E"); }
-.mk-root { --mk-go-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23110e0e' d='M0 5h7v1h-1v1h-5v-1h-1z'/%3E%3Cpath fill='%231e1712' d='M1 0h5v1h1v4h-1v1h-5v-1h-1v-4h1z'/%3E%3Cpath fill='%232b6e3a' d='M1 1h5v4h-5z'/%3E%3Cpath fill='%233e9a52' d='M1 1h5v2h-5z'/%3E%3Cpath fill='%231f4a28' d='M2 2h3v2h-3z'/%3E%3C/svg%3E"); }
 .mk-seg2 button.on, .mk-main {
   border-style: solid; border-color: #1e1712; border-width: 6px 4px; border-image: var(--mk-on-frame) 3 2 fill / 6px 4px;
   background: var(--mk-wine); background-clip: padding-box; color: var(--mk-hot); box-shadow: none; }
@@ -1080,7 +1080,6 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-rule, .mk-navrule { height: 4px; flex: none; margin: 5px 0; box-shadow: inset 0 2px 0 var(--mk-ink), inset 0 4px 0 #5c5c5c; }
 .mk-irow, .mk-navc, .mk-navs { border-style: solid; border-color: transparent; border-width: 12px 6px 10px 6px; background: none; }
 .mk-orow { border-width: 12px 6px 10px 6px; border-image-width: 6px; }
-.mk-orow.on { border-image: none; }
 .mk-irow:not(.on):hover:not(:disabled), .mk-navc:not(.on):hover, .mk-navs:not(.on):hover { border-color: #5a5a5a; border-image: var(--sp-frame, none) 3 / 6px; }
 .mk-btn:hover:not(:disabled), .mk-tab:not(.on):hover { filter: brightness(1.15); }
 .mk-btn:active:not(:disabled) { transform: translateY(2px); }
@@ -1184,7 +1183,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-link:hover { color: var(--mk-gold); }
 .mk-book { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .mk-pills { flex: none; display: flex; align-items: center; gap: 4px; }
-.mk-pill { height: 42px; padding: 0 10px; white-space: nowrap; flex: none; color: var(--mk-dim); }
+.mk-pill { height: 36px; padding: 0 10px; white-space: nowrap; flex: none; color: var(--mk-dim); }
 .mk-pill.on { color: var(--mk-hot); }
 .mk-rule-t { color: var(--mk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mk-offers { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
@@ -1234,7 +1233,8 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-sug.on { background: var(--mk-wine); color: var(--mk-hot); }
 .mk-fhint { color: var(--mk-dim); }
 .mk-main { height: 60px; padding: 6px 12px 4px; font: var(--mk-fs-big)/38px var(--font-thick); text-align: center !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mk-main.grn { border-image-source: var(--mk-go-frame); background: #1f4a28; background-clip: padding-box; }
+.mk-main.grn { filter: hue-rotate(95deg) saturate(0.8); }   /* (the desktop's green: the wine panel turned) */
+.mk-main.grn:hover:not(:disabled) { filter: hue-rotate(95deg) saturate(0.8) brightness(1.15); }
 .mk-main:disabled { filter: grayscale(1) brightness(0.7); }
 .mk-right .mk-main { margin-top: auto; height: 60px; flex: none; }
 /* (the buy box's button, as the desktop's: the chosen tab's panel a little taller, its words in the thick font at the title's size) */
@@ -1442,6 +1442,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-compact .mk-stats { gap: 6px 10px; }
 .mk-compact .mk-book { flex: none; min-height: 0; }
 .mk-compact .mk-pills { flex-wrap: wrap; }
+.mk-compact .mk-pill { height: 42px; }   /* (a finger's size) */
 .mk-compact .mk-rule-t { flex-basis: 100%; white-space: normal; }
 .mk-compact .mk-offers { flex: none; overflow: visible; padding-right: 0; }
 .mk-compact .mk-right .mk-offers { max-height: none; }
