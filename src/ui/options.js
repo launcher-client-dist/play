@@ -174,7 +174,7 @@ export class OptionsWindow {
     this.root.append(panel);
   }
   write(r, v) { this.writing = true; try { r.write(this.opts, v, this.hooks); } finally { this.writing = false; } }
-  // one row: a toggle (its words and a box), a bar (its words with the value and a slider)
+  // one row: a toggle (its words and a box), a bar (its words with the value and a slider), a choice (its words and a button each)
   row(r) {
     const W = this.W, o = this.opts;
     if (r.kind === "toggle") {
@@ -185,6 +185,25 @@ export class OptionsWindow {
       inp.onchange = () => this.write(r, inp.checked);
       lab.append(mk("span", "opt-label og-outline", W[r.text]), inp, mk("span", "og-check-box"));
       return lab;
+    }
+    if (r.kind === "choice") {
+      // its words, then a button for each way (the chosen one pressed)
+      const box = mk("div", `opt-row opt-choice opt-row-${r.id}`);
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", W[r.text] || r.id);
+      const btns = r.choices.map((c) => {
+        const b = mk("button", "og-btn og-btn-small opt-choice-btn", W[c.text] || String(c.value));
+        b.type = "button";
+        b.dataset.value = String(c.value);
+        b.onclick = () => { this.write(r, c.value); draw(); };
+        return b;
+      });
+      const draw = () => { const v = r.read(o, this.hooks); btns.forEach((b, i) => { const on = r.choices[i].value === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); };
+      draw();
+      const row = mk("div", "opt-choice-btns");
+      row.append(...btns);
+      box.append(mk("div", "opt-label og-outline", W[r.text]), row);
+      return box;
     }
     if (r.kind === "bar") {
       const box = mk("div", `opt-row opt-bar opt-row-${r.id}`);

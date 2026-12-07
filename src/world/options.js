@@ -24,6 +24,7 @@ export const OPTION_DEFAULTS = {
   cameraSensitivity: 50,      // the camera's turn speed (0: the drag does not turn it)
   showFpsPing: false,         // the FPS and ping line on the screen
   camStickSnap: true,         // a touch screen's camera stick settles on a 45-degree step when let go (ui/camstick.js)
+  tapWalkOnly: false,         // a touch screen's way to walk: false the stick and the camera (and a tap or a held finger on the ground); true taps only: the walk stick is not shown (ui/stick.js)
   skillArc: true,             // a touch screen held sideways: the spell buttons in an arc round the camera stick (ui/skillarc.js)
   soundVolume: 50,            // Audio Volume, the effects' bar (the desktop's 0.5 at first)
   musicVolume: null,          // Music Volume (null: the page's choice for this device: 30, the desktop's 0.3; 0 on a phone)
@@ -98,6 +99,8 @@ export const clientOptionsRequest = (byte) => [CLIENT_OPTIONS_TAG, Uint8Array.of
 // not shown; a row that needs a switch the page may lack has `needs` (the hooks' has(row) answers).
 // (no quality bar: the page has one look, the desktop's own at its default "Very High", since 2026-12-02)
 const fill = (s, v) => String(s ?? "").replace("{0}", v);
+// a choice between named ways (kind "choice": a button each; choices: [{ value, text }], text a words key)
+const choice = (id, text, opt, choices, extra = {}) => ({ id, kind: "choice", text, choices, read: (o) => o.get(opt), write: (o, v) => o.set(opt, v), opt, ...extra });
 const toggle = (id, text, opt, extra = {}) => ({ id, kind: "toggle", text, read: (o) => !!o.get(opt), write: (o, v) => o.set(opt, !!v), opt, ...extra });
 export const PANES = [
   { id: "quality", title: "UIQualityOptions" },
@@ -157,6 +160,8 @@ export const ROWS = {
     { id: "pathGuide", text: "UIShowPathGuide", skip: "what it changes on the desktop is not known (it is only kept there)" },
     { id: "darkLevel", text: "UIDarkLevelAmount", skip: "the page has no switch for the lower levels' darkness" },
     toggle("showFpsPing", "OgShowFpsPing", "showFpsPing"),
+    // (this page's own: how a touch screen walks: the stick and the camera, or taps on the ground only)
+    choice("movement", "OgMovement", "tapWalkOnly", [{ value: false, text: "OgMoveStick" }, { value: true, text: "OgMoveTap" }], { needs: "touch" }),
     toggle("camStickSnap", "OgCamStickSnap", "camStickSnap", { needs: "touch" }),   // (this page's own: the camera stick of a touch screen)
     toggle("skillArc", "OgSkillArc", "skillArc", { needs: "touch" }),   // (this page's own: the spell buttons round the camera stick)
   ],

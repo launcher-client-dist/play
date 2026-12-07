@@ -97,7 +97,7 @@ export class Stick {
     if (!this.held || e.pointerId !== this.held.id) return;
     this.letGo();
   }
-  // the stick let go (a lift, a cancel, the page hidden): the walk stops
+  // the stick let go (a lift, a cancel, the page hidden, the stick hidden): the walk stops
   letGo() {
     const h = this.held;
     if (!h) return;
@@ -108,6 +108,8 @@ export class Stick {
     this.knob.style.transform = "";
     if (h.claimed) this.onClaimEnd();
   }
+  // the stick not shown (the Movement option's "Tap to walk only"): let go, and no touch is its own
+  setOff(off) { if (off) this.letGo(); this.el.classList.toggle("off", !!off); }
   // a walk by the stick runs (held, and pushed past the dead zone once): a finger on the world then turns the camera
   get walking() { return !!this.held?.started; }
   // each frame: the direction to walk (x east, z north), or null (untouched, or the knob near the centre)

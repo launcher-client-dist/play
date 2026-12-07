@@ -54,9 +54,9 @@ export function validShape(shape, mode, view, min = MIN) {
 }
 
 const T = {
-  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera", camstick: "Joystick da câmera", potions: "Espaços de poção", attack: "Botão de ataque", skills: "Botões de habilidade" },
-  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons", camstick: "Camera stick", potions: "Potion slots", attack: "Attack button", skills: "Skill buttons" },
-  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara", camstick: "Joystick de cámara", potions: "Ranuras de poción", attack: "Botón de ataque", skills: "Botones de habilidad" },
+  pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera", camstick: "Joystick da câmera", walkstick: "Joystick de andar", potions: "Espaços de poção", attack: "Botão de ataque", skills: "Botões de habilidade" },
+  en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons", camstick: "Camera stick", walkstick: "Walk stick", potions: "Potion slots", attack: "Attack button", skills: "Skill buttons" },
+  es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara", camstick: "Joystick de cámara", walkstick: "Joystick de caminar", potions: "Ranuras de poción", attack: "Botón de ataque", skills: "Botones de habilidad" },
 };
 
 export class PanelLayout {

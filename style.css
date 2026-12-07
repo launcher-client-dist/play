@@ -2047,6 +2047,10 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .opt-row { display: flex; align-items: center; gap: calc(3 * var(--px)); min-height: calc(14 * var(--px)); padding: var(--px) calc(4 * var(--px));
   background: rgba(20, 19, 18, 0.85); box-shadow: inset 0 0 0 var(--px) #4a4846; cursor: pointer; }
 .opt-row .opt-label { flex: 1; }
+.opt-choice { flex-wrap: wrap; }
+.opt-choice-btns { display: flex; gap: calc(2 * var(--px)); flex-wrap: wrap; justify-content: flex-end; }
+.opt-choice-btn { opacity: 0.6; }
+.opt-choice-btn.on { opacity: 1; color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 .opt-bar { display: grid; gap: var(--px); justify-items: stretch; text-align: center; cursor: default; padding-bottom: calc(3 * var(--px)); }
 .opt-range { width: 100%; accent-color: #8a8580; cursor: pointer; }
 .opt-more { display: grid; gap: calc(2 * var(--px)); justify-items: center; margin-top: calc(3 * var(--px)); }
@@ -2185,6 +2189,7 @@ html.touch .stick { display: block; position: absolute; z-index: 3; left: 16px; 
   border: 2px solid rgba(255, 255, 255, 0.55); background: radial-gradient(circle, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.38) 100%); opacity: 0.35;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: opacity 0.15s; }
 html.touch .stick.on { opacity: 1; }
+html.touch .stick.off { display: none; }   /* (the Movement option: taps only) */
 .stick-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; transform: translate(-50%, -50%);
   background: rgba(235, 235, 235, 0.75); border: 2px solid rgba(0, 0, 0, 0.5); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); pointer-events: none; }
 @media (max-width: 520px) { html.touch .stick { left: 14px; bottom: calc(124px + var(--conds-h)); width: 108px; height: 108px; } }

@@ -581,7 +581,8 @@ async function play(cfg, ch) {
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset(),
-        hideable: () => [camStick && "camstick", turnButtons && "turn", potionSlots && "potions", attackButton && "attack", skillArc && "skills"].filter(Boolean).map((id) => ({ id, word: layout.W[id], hidden: () => layout.isHidden(id), setHidden: (off) => layout.setHidden(id, off) })) },
+        // (the walk stick's switch is the Movement option's: shown = "Stick and camera", hidden = "Tap to walk only")
+        hideable: () => [...(stick ? [{ id: "walkstick", word: layout.W.walkstick, hidden: () => !!options.get("tapWalkOnly"), setHidden: (off) => options.set("tapWalkOnly", !!off) }] : []), ...[camStick && "camstick", turnButtons && "turn", potionSlots && "potions", attackButton && "attack", skillArc && "skills"].filter(Boolean).map((id) => ({ id, word: layout.W[id], hidden: () => layout.isHidden(id), setHidden: (off) => layout.setHidden(id, off) }))] },
       escapeFree: () => !(fight && (s.world.target != null || fight.picked != null)) } });
     // the menu's buttons as the desktop's icon buttons (ui/menu.js; an assets site without them: the words stay)
     window.__og.menuIcons = menuIcons(root, ui, L);
@@ -644,6 +645,12 @@ async function play(cfg, ch) {
   const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart(),
     onClaimEnd: () => touchWalk.swallowTap() }) : null;   // (a touch beside the ring was the stick's: no tap on the ground under it)
   window.__og.stick = stick;
+  // the Movement option: "Tap to walk only" shows no walk stick (a tap on the ground walks there, a held finger too; the
+  // camera stick and the rest stay)
+  if (stick) {
+    stick.setOff(!!options.get("tapWalkOnly"));
+    options.on((k, v) => { if (k === "tapWalkOnly") stick.setOff(!!v); });
+  }
   // a touch device's camera buttons (ui/turnbuttons.js): the desktop's Spin Camera Left / Right steps, tapped or held, beside
   // any walk; the screen layout moves them and may hide them (ui/panellayout.js)
   const turnButtons = window.__og.turnButtons = TOUCH ? new TurnButtons(root, { lang: L, press: (k, on) => (on ? deskCam.keyDown(k) : deskCam.keyUp(k)) }) : null;
