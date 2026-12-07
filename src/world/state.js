@@ -8,6 +8,7 @@ import { npcShown, gatedBySide } from "./npcgate.js";
 export const NPC_ID_BASE = 50000, MONSTER_ID_BASE = 100000, TIMED_ID_BASE = 900000, SUMMON_ID_BASE = 950000, PARKED_ID_BASE = 5000000;
 
 export const MSG_YOU_ARE_DEAD = 255;
+export const MSG_CHEST_FOUND = 70;  // "You found something in the chest": its one argument is the chest's quest
 export const PVP_ENFORCED = 0x10;   // EnterGame's flags: the world enforces PvP (the desktop's isPvPEnforced)
 const QUEST_OK = 16;                // an NpcDialog reply's "done"
 
@@ -248,6 +249,9 @@ export class World {
   }
   _Message(r) {
     this.messages = [...this.messages.slice(-49), r];
+    // a quest chest opened (its message carries the chest's quest): that quest is held from now on, as on the desktop,
+    // which adds it at this message; the server holds it too
+    if (r.kind === MSG_CHEST_FOUND && r.args?.[0]) { (this.quests ||= new Set()).add(Number(r.args[0][1])); this.regate(); }
     if (r.kind === MSG_YOU_ARE_DEAD) {   // YouAreDead (255): the exp lost, the levels lost, the stats mask, then items
       const v = (i) => (r.args[i] ? r.args[i][1] : 0);
       this.dead = { lostExp: Number(v(0)), levelsLost: Number(v(1)), at: Date.now(), moved: false };
