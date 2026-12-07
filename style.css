@@ -1185,8 +1185,8 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-link:hover { color: var(--mk-gold); }
 .mk-book { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .mk-pills { flex: none; display: flex; align-items: center; gap: 4px; }
-.mk-pill { height: 36px; padding: 0 10px; white-space: nowrap; flex: none; color: var(--mk-dim); }
-.mk-pill.on { color: var(--mk-hot); }
+.mk-pill { height: 36px; padding: 0 10px; border-width: 6px 6px 4px; white-space: nowrap; flex: none; color: var(--mk-dim); }
+.mk-pill.on { color: var(--mk-hot); border-width: 6px 6px 4px; }
 .mk-rule-t { color: var(--mk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mk-offers { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
 .mk-orow { height: 54px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 8px; text-align: left; }
@@ -1215,8 +1215,12 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .mk-num input { text-align: center; }
 .mk-pricef input { text-align: right; color: var(--mk-gold); }
 .mk-num:focus-within, .mk-pricef:focus-within, .mk-search:focus-within { filter: brightness(1.25); }
-.mk-step { width: 28px; height: 30px; flex: none; text-align: center !important; color: var(--mk-text); font-size: 24px !important; line-height: 22px !important;
-  border: solid #4a4846; border-width: 4px; background: var(--mk-mid); }
+/* the - and + of a number field: the desktop's square buttons (11x12 art pixels, 22x24 here), brighter under the pointer */
+.mk-root { --mk-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%231e1712' d='M2 2h7v1h-7zM1 3h1v1h-1zM9 3h1v1h-1zM1 4h1v1h-1zM9 4h1v1h-1zM1 5h1v1h-1zM4 5h3v1h-3zM9 5h1v1h-1zM1 6h1v1h-1zM9 6h1v1h-1zM1 7h1v1h-1zM9 7h1v1h-1zM1 8h1v1h-1zM9 8h1v1h-1zM2 9h7v1h-7z'/%3E%3Cpath fill='%235c5c5c' d='M2 3h7v1h-7zM2 4h1v1h-1zM8 4h1v1h-1zM4 7h3v1h-3z'/%3E%3Cpath fill='%23373737' d='M3 4h5v1h-5zM2 5h2v1h-2zM7 5h2v1h-2zM2 6h2v1h-2zM7 6h2v1h-2zM2 7h2v1h-2zM7 7h2v1h-2zM2 8h7v1h-7z'/%3E%3Cpath fill='%23a5becd' d='M4 6h2v1h-2z'/%3E%3Cpath fill='%2397a2a9' d='M6 6h1v1h-1z'/%3E%3Cpath fill='%23110e0e' d='M1 9h1v1h-1zM9 9h1v1h-1zM2 10h7v1h-7z'/%3E%3C/svg%3E"); --mk-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%231e1712' d='M2 2h7v1h-7zM1 3h1v1h-1zM9 3h1v1h-1zM1 4h1v1h-1zM5 4h1v1h-1zM9 4h1v1h-1zM1 5h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM1 6h1v1h-1zM9 6h1v1h-1zM1 7h1v1h-1zM9 7h1v1h-1zM1 8h1v1h-1zM9 8h1v1h-1zM2 9h7v1h-7z'/%3E%3Cpath fill='%235c5c5c' d='M2 3h7v1h-7zM2 4h1v1h-1zM8 4h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM6 8h1v1h-1z'/%3E%3Cpath fill='%23373737' d='M3 4h2v1h-2zM6 4h2v1h-2zM2 5h2v1h-2zM7 5h2v1h-2zM2 6h2v1h-2zM7 6h2v1h-2zM2 7h2v1h-2zM7 7h2v1h-2zM2 8h4v1h-4zM7 8h2v1h-2z'/%3E%3Cpath fill='%23a5becd' d='M5 5h1v1h-1zM4 6h2v1h-2zM5 7h1v1h-1z'/%3E%3Cpath fill='%2397a2a9' d='M6 6h1v1h-1z'/%3E%3Cpath fill='%23110e0e' d='M1 9h1v1h-1zM9 9h1v1h-1zM2 10h7v1h-7z'/%3E%3C/svg%3E"); }
+.mk-step { width: 22px; height: 24px; flex: none; padding: 0; border: 0; background: center / 22px 24px no-repeat; font-size: 0 !important; color: transparent; text-shadow: none; }
+.mk-step.dec { background-image: var(--mk-minus); }
+.mk-step.inc { background-image: var(--mk-plus); }
+.mk-step:hover:not(:disabled) { filter: brightness(1.25); }
 .mk-after { color: var(--mk-dim); margin-left: 4px; white-space: nowrap; }
 button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text); }
 .mk-sumlb { color: var(--mk-dim); white-space: nowrap; }
@@ -1459,7 +1463,8 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-compact .mk-right .mk-frow .mk-lb { flex-basis: 100%; }
 .mk-compact .mk-main { height: 54px; }   /* (a finger's size; the desktop's thick words: a main button never reads as a chosen tab) */
 .mk-compact .mk-seg2 button { height: 42px; }   /* (a finger's size) */
-.mk-compact .mk-step { width: 40px; height: 38px; }   /* (a finger's size) */
+.mk-compact .mk-step { width: 40px; height: 38px; text-align: center !important; color: var(--mk-text); font-size: 24px !important; line-height: 22px !important; text-shadow: inherit;
+  border: solid #4a4846; border-width: 4px; background: var(--mk-mid); }   /* (a finger's size: the phone's own plain buttons) */
 .mk-compact .mk-num { width: 80px; height: 38px; }
 .mk-compact .mk-pricef { width: 140px; height: 38px; }
 .mk-compact .mk-cards { gap: 6px; }
