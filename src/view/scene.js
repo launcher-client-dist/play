@@ -23,6 +23,7 @@ import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/we
 import { createGrass } from "./grass.js";
 import { yawFor, facingOf, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 import { MARK, markOf, outlineSteps, outlineVertex } from "./targetmark.js";
+import { sparksOf, maxSparks, Sparks, sparkColor, sparkSize, bagGlow } from "./bagfx.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
@@ -1807,7 +1808,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // ---- items on the ground: each one its picture (the client's item sprite, the assets' ui/items/<type>.png) standing
   // up on its cell, turned to the camera. As the desktop's, the picture takes the scene's light (the day's, a cave's, the
   // torches', a carried light): at night it is as dark as the ground it lies on, and in a cave with no light it does
-  // not show. Nothing glows, and nothing lies under it.
+  // not show. Nothing lies under it. A loot bag has its sparkles (view/bagfx.js: small squares that take no light, so
+  // they show in the dark too) and, holding an item of a rarity, that rarity's colour round its picture.
   const groundItems = new Map();   // id -> {mesh, at (game axes), type, pos}
   const iconTex = new Map();       // url -> THREE.Texture
   const texLoader = new THREE.TextureLoader();
@@ -1834,30 +1836,91 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return m;
   }
   const ITEM_SIZE = 0.55, ITEM_UP = 0.32, BAG_SIZE = 0.72;
+  // a bag's sparkles: a few unlit squares, each its own colour and size
+  const sparkGeo = new THREE.PlaneGeometry(1, 1);
+  function sparkMeshes(cfg) {
+    const out = [];
+    for (let i = 0; i < maxSparks(cfg); i++) {
+      const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+      m.visible = false; m.renderOrder = 5;
+      scene.add(m); out.push(m);
+    }
+    return out;
+  }
+  // the rarity's colour round a bag's picture: the picture's own shape, a little larger, in one flat colour, behind it
+  const glowMats = new Map();
+  function glowMaterial(url, color) {
+    const k = `${url}|${color}`;
+    let m = glowMats.get(k);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ map: iconTexture(url), color, transparent: true, opacity: 0.85, alphaTest: 0.3, side: THREE.DoubleSide, depthWrite: false, fog: false, toneMapped: false });
+      m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "diffuseColor.a *= texture2D( map, vMapUv ).a;"); };
+      glowMats.set(k, m);
+    }
+    return m;
+  }
+  const GLOW_GROW = 1.22;
+  function dropExtras(g) {
+    for (const m of g.sparkMeshes || []) { scene.remove(m); m.material.dispose(); }
+    if (g.glow) scene.remove(g.glow);
+    g.sparkMeshes = null; g.sparks = null; g.glow = null;
+  }
   // list: [{id, itemType, pos}]; iconUrl(type) -> the picture's URL or null (none: a small plain square)
   function syncItems(list, iconUrl) {
     const keep = new Set();
     for (const it of list) {
       keep.add(it.id);
       let g = groundItems.get(it.id);
-      if (!g || g.type !== it.itemType) {
-        if (g) scene.remove(g.mesh);
+      if (!g || g.type !== it.itemType || g.rarity !== (it.rarity || 0)) {
+        if (g) { scene.remove(g.mesh); dropExtras(g); }
         const mesh = objLit(new THREE.Mesh(itemGeo, itemMaterial(iconUrl(it.itemType))));
         mesh.scale.set(ITEM_SIZE, ITEM_SIZE, 1);
         mesh.renderOrder = 3;
         scene.add(mesh);   // (beside the mirrored world group: its turn to the camera is a plain rotation)
-        g = { mesh, at: new THREE.Vector3(), type: it.itemType, pos: it.pos };
+        g = { mesh, at: new THREE.Vector3(), type: it.itemType, pos: it.pos, rarity: it.rarity || 0 };
+        const cfg = sparksOf(it.itemType), url = iconUrl(it.itemType), tint = cfg && url ? bagGlow(g.rarity) : null;
+        if (cfg) { g.sparks = new Sparks(cfg); g.sparkMeshes = sparkMeshes(cfg); }
+        if (tint) {
+          g.glow = new THREE.Mesh(itemGeo, glowMaterial(url, tint));
+          g.glow.scale.set(ITEM_SIZE * GLOW_GROW, ITEM_SIZE * GLOW_GROW, 1); g.glow.renderOrder = 2;
+          scene.add(g.glow);
+        }
         groundItems.set(it.id, g);
       }
       g.pos = it.pos;
       g.at.set(it.pos.x, it.pos.y - STAND + ITEM_UP, it.pos.z);
       g.mesh.position.set(g.at.x, g.at.y, -g.at.z);
     }
-    for (const [id, g] of groundItems) if (!keep.has(id)) { scene.remove(g.mesh); groundItems.delete(id); }
+    for (const [id, g] of groundItems) if (!keep.has(id)) { scene.remove(g.mesh); dropExtras(g); groundItems.delete(id); }
     if (bagId != null) placeBag();
   }
   // each frame: the pictures face the camera
-  function itemsFrame() { for (const g of groundItems.values()) g.mesh.quaternion.copy(camera.quaternion); }
+  let sparkClock = 0;
+  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camBack = new THREE.Vector3();
+  function itemsFrame() {
+    const now = performance.now() / 1000, dt = sparkClock ? Math.min(0.1, Math.max(0, now - sparkClock)) : 0;
+    sparkClock = now;
+    camera.matrixWorld.extractBasis(camRight, camUp, camBack);
+    for (const g of groundItems.values()) {
+      g.mesh.quaternion.copy(camera.quaternion);
+      if (g.glow) { g.glow.quaternion.copy(camera.quaternion); g.glow.position.copy(g.mesh.position).addScaledVector(camBack, -0.02); g.glow.scale.set(g.mesh.scale.x * GLOW_GROW, g.mesh.scale.y * GLOW_GROW, 1); }
+      if (!g.sparks) continue;
+      g.sparks.step(dt);
+      const list = g.sparks.list();
+      for (let i = 0; i < g.sparkMeshes.length; i++) {
+        const m = g.sparkMeshes[i], p = list[i];
+        m.visible = !!p;
+        if (!p) continue;
+        // (across and deep along the camera's own axes, up along the world's: the squares always face the screen)
+        m.position.copy(g.mesh.position).addScaledVector(camRight, p.x).addScaledVector(camBack, p.z + 0.05);
+        m.position.y += p.y;
+        m.quaternion.copy(camera.quaternion);
+        const s = g.sparks.cfg.size * sparkSize(p.t), c = sparkColor(p.t);
+        m.scale.set(s, s, 1);
+        m.material.color.setRGB(c[0], c[1], c[2]); m.material.opacity = c[3];
+      }
+    }
+  }
   // the ground item under a screen point (within its picture), or null. prefer(id) -> true for the items a tap should
   // reach first (a touch screen's loot bags, world/lootpick.js): one of those within a slightly wider box wins over
   // anything nearer, so the bones and skulls lying on a bag's spot never hide it
@@ -1941,7 +2004,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0 } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },
