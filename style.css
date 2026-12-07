@@ -609,6 +609,8 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   max-height: none; overflow: visible; padding: 0; border: 0; border-image: none; background: none; box-shadow: none; display: grid; gap: var(--px); z-index: 6; }
 .stats-panel.stats-dock[hidden] { display: none; }
 .stats-dock-open .conn { left: calc(114 * var(--px)); }   /* (the connection mark, clear of the panel and its "+" column) */
+/* the left column of windows starts under the open panel (--stats-bottom: its foot, set by the panel) and lines up with it */
+.stats-dock-open .inv-windows-left:not([hidden]) { left: calc(2 * var(--px)); top: max(52px, var(--stats-bottom, 0px)); max-height: calc(100% - max(52px, var(--stats-bottom, 0px)) - 260px); }
 .stats-dock .stats-titlebar { display: flex; align-items: center; gap: calc(2 * var(--px)); height: calc(12 * var(--px)); }
 .stats-dock .stats-titlebar .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
 .stats-dock .stats-title { flex: 1; font: var(--fs)/1 var(--font-long); color: var(--ink); text-shadow: 1px 1px 0 #000; }

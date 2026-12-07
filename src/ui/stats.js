@@ -11,6 +11,7 @@ import { Writer } from "../net/bytes.js";
 
 import { wordsFor } from "./words.js";
 import { setBadge, isIconized } from "./menu.js";
+import { leftColumnTop } from "./sidecol.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 export const TAG_SPEND_STAT_POINT = 51;
 export const STAT = { health: 0, mana: 1, hpRegen: 2, mpRegen: 3, ability: 4, magic: 5, capacity: 6 };
@@ -158,6 +159,16 @@ export class StatsSheet {
     this.el.hidden = !on;
     this.root.classList?.toggle("stats-dock-open", !!on && this.dock);   // (the connection mark moves clear of the docked panel)
     this.dirty = true; this.draw();
+    this.under();
+  }
+  // the docked panel's foot, told to the page's styles (--stats-bottom on the world element): the left column of
+  // windows starts under it (ui/sidecol.js leftColumnTop), so a bag that opens there stands under the panel
+  under() {
+    const st = this.root.style;
+    if (!st?.setProperty || typeof this.el.getBoundingClientRect !== "function") return;
+    if (!this.dock || !this.open) { st.removeProperty("--stats-bottom"); return; }
+    const r = this.el.getBoundingClientRect(), o = this.root.getBoundingClientRect?.() || { top: 0 };
+    st.setProperty("--stats-bottom", `${leftColumnTop(0, r.bottom - o.top)}px`);
   }
   // a "+" pressed: a finger's adds a pending point, a mouse's spends it at once (the desktop's way)
   press(index, ev) {
@@ -201,7 +212,7 @@ export class StatsSheet {
     this.dirty = false;
     const W = this.W;
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-    if (this.dock) { this.drawDock(k, p, el); return; }
+    if (this.dock) { this.drawDock(k, p, el); this.under(); return; }
     const head = el("div", "stats-head");
     const x = el("button", "og-btn og-btn-small", "×"); x.type = "button"; x.title = W.close; x.onclick = () => this.toggle(false);
     head.append(el("span", "stats-title", W.title), x);

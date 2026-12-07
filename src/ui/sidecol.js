@@ -71,6 +71,12 @@ export class SidePlaces {
   // what is kept for the next visit
   saved() { const e = this.at.get("equipment"); return e?.moved ? { equipment: e.side } : {}; }
 }
+// The left column and the docked Stats panel share the screen's top left: while the panel is open the column starts
+// under it (the panel is the left side's first window: a bag that opens there never covers its rows), GAP_UNDER CSS
+// pixels lower; closed, the column keeps its own top. panelBottom: the panel's foot in the world element (CSS pixels),
+// or null while it is closed.
+export const GAP_UNDER = 2;
+export const leftColumnTop = (own, panelBottom) => (Number.isFinite(panelBottom) ? Math.max(own, Math.ceil(panelBottom) + GAP_UNDER) : own);
 const SIDE_KEY = "og.sidecols";
 export function loadSides(store = globalThis.localStorage) {
   try { return JSON.parse(store?.getItem(SIDE_KEY) || "null"); } catch { return null; }
