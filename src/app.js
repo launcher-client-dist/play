@@ -17,6 +17,7 @@ import { AssetStore, loadShading, loadRender, loadGrass, loadLids } from "./worl
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { loadUi } from "./ui/font.js";
+import { wireCursor } from "./ui/cursor.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
 import { COLORS, messageWords, speakerLine } from "./ui/chat.js";
@@ -107,6 +108,7 @@ import { sorryText } from "./world/bannedwords.js";
 import { wireUpdateNotice } from "./ui/updatenotice.js"; import { cleanUrl } from "./net/update.js";
 
 markDocument();   // (html.touch, html.phone: style.css's touch-sized pieces)
+const pointer = window.__og_pointer = wireCursor({ options: settings(), touch: TOUCH });   // (the mouse pointer: ui/cursor.js)
 watchInstall();   // (the browser's install offer, kept for the login card's "Install app": ui/install.js)
 // the tab closed in the world: out of battle the Logout goes as the page goes, in battle a computer's browser asks first
 // (ui/pageleave.js; the session: window.__og, set when a character enters)
@@ -475,6 +477,7 @@ async function play(cfg, ch) {
   loadUi(assetsBase).then((ui) => {
     uiFont = ui.font;
     uiMessages = ui.messages;
+    pointer.setTable?.(ui.cursors, ui.dir);
     view.setFont(ui.font);
     window.__og.houses?.setBannedWords(ui.bannedWords);   // (the house window may come first: it asks again when it is built)
     bannedWords = ui.bannedWords;

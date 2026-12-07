@@ -12,6 +12,7 @@ export const CLIENT_OPTIONS_TAG = 80;
 export const OPTION_DEFAULTS = {
   fpsLimit: 0,                // 0: off
   shadowsOff: null,           // null: the page's choice for this device
+  gloveMouse: false,          // the game's glove as the mouse pointer (else the system's arrow)
   tooltipShift: false,        // tooltips only while Shift is held
   blockDMs: false,            // private messages ignored (told to the server)
   neverAttackMoving: false,   // swings held while walking (told to the server)
@@ -130,7 +131,7 @@ export const ROWS = {
   ],
   canvas: [
     { id: "oldFont", text: "UIOldFont", skip: "the page has only the game's current font" },
-    { id: "gloveMouse", text: "UIGloveMouse", skip: "the page keeps the browser's own pointer" },
+    toggle("gloveMouse", "UIGloveMouse", "gloveMouse", { needs: "mouse" }),   // (the game's glove as the pointer: ui/cursor.js)
     toggle("tooltipShift", "UIHoldShiftToLook", "tooltipShift", { needs: "tooltips" }),
     { id: "nameplates", text: "UIHideNameplates", skip: "the page has no switch for the name plates" },
     toggle("blockDMs", "UIIgnorePrivateMessages", "blockDMs"),

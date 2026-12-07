@@ -196,7 +196,9 @@ export async function loadUi(base, fetchImpl = (...a) => globalThis.fetch(...a))
   const icons = await fetchImpl(new URL("icons.json", dir).href).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // the desktop's banned-word lists for the house family name: optional, an older site has none (no filter then)
   const bannedWords = await fetchImpl(new URL("bannedwords.json", dir).href).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  return { dir: dir.href, font: new PixelFont(fonts, atlases), sprites, messages, spells, items, bannedWords,
+  // the mouse pointer's pictures and hot spots: optional, an older site has none (the system's arrow then)
+  const cursors = await fetchImpl(new URL("cursors.json", dir).href).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return { dir: dir.href, font: new PixelFont(fonts, atlases), sprites, messages, spells, items, bannedWords, cursors,
     sprite: (n) => new URL(`${n}.png`, dir).href, itemIcon: (t) => new URL(`items/${t}.png`, dir).href,
     icon: icons ? (group, key) => iconEl(icons, new URL("icons.png", dir).href, group, key) : () => null,
     // the raw index (null: an older site), and one rect of it as an element (the players' symbols are lists)

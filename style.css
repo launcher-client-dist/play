@@ -186,7 +186,9 @@ img, canvas { image-rendering: pixelated; }
 /* ---- the world ------------------------------------------------------------------------------------------------- */
 .world { position: fixed; inset: 0; overflow: hidden; }
 .stage { position: absolute; inset: 0; }
-.world-canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.world-canvas { display: block; width: 100%; height: 100%; cursor: default; }
+/* the mouse pointer as the desktop's (ui/cursor.js): one pointer everywhere, the same over the world, a button or an item */
+html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important; }
 .status, .dbg { position: absolute; pointer-events: none; color: var(--ink-dim); }
 .status { left: 50%; top: 88px; transform: translateX(-50%); color: var(--gold); }
 .status:empty { display: none; }
