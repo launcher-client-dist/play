@@ -199,7 +199,11 @@ export async function loadUi(base, fetchImpl = (...a) => globalThis.fetch(...a))
   const bannedWords = await fetchImpl(new URL("bannedwords.json", dir).href).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // the mouse pointer's pictures and hot spots: optional, an older site has none (the system's arrow then)
   const cursors = await fetchImpl(new URL("cursors.json", dir).href).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // the HUD's own pictures (the skill bar's padlock, the Blood Night's moons): their own folder, optional (an older site
+  // has none: the page draws its own stand-ins)
+  const hud = latest.hud ? new URL(latest.hud, root) : null;
   return { dir: dir.href, font: new PixelFont(fonts, atlases), sprites, messages, spells, items, bannedWords, cursors,
+    hudSprite: (n) => (hud ? new URL(`${n}.png`, hud).href : null),
     // (an item's picture; a stack's count picks among the pictures of an item that has several: world/items.js)
     sprite: (n) => new URL(`${n}.png`, dir).href, itemIcon: (t, count = 1) => { const i = countPicture(items, t, count); return new URL(i == null ? `items/${t}.png` : `items/${t}_${i}.png`, dir).href; },
     icon: icons ? (group, key) => iconEl(icons, new URL("icons.png", dir).href, group, key) : () => null,

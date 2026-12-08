@@ -1785,6 +1785,13 @@ html.touch .fish-track { width: 180px; height: 18px; }
 /* the bar while the window is open: every slot, empty ones too, each a target */
 .hotbar.assigning .hot, .hotbar.assigning .hot-btn { cursor: pointer; }
 .hotbar .hot { cursor: pointer; }
+/* (the padlock at the bar's end: the desktop's 10x11 sprite at 2x, shown while the mouse is over the bar) */
+.hot-lock { align-self: center; width: 20px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; visibility: hidden; }
+.hotbar:hover .hot-lock, .hot-lock:focus-visible { visibility: visible; }
+.hot-lock img { width: 20px; height: 22px; image-rendering: pixelated; display: block; pointer-events: none; }
+.hot-lock.bare { border: 2px solid #5a5a5e; border-radius: 2px; background: #2a2a2e; }
+.hot-lock.bare.on { background: #a9b6c2; }
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .hot-lock, .hot-lock img { width: 10px; height: 11px; } }
 .hotbar.assigning .hot.empty, .hotbar.assigning .hot-btn.empty { box-shadow: inset 0 0 0 2px rgba(255, 216, 74, .35); }
 .hotbar .hot.over, .hotbar .hot-btn.over { box-shadow: inset 0 0 0 3px var(--gold); }
 .hot-btn.empty { opacity: .85; }

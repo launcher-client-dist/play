@@ -174,16 +174,20 @@ export function groupLine(group, lang, table = SPELLS) {
 // the page's old bar (its known spells in type order) with the spells the old bar could not hold after them (the ones
 // castable in a protection zone: Heal, Light, Haste...), so no key moves for a current player
 export const BAR_PREFIX = "og.spellbar.";
+// the bar's lock, per character too (the desktop's padlock at the bar's end: locked, a slot is neither taken off nor
+// filled by a drag; a click still casts or uses, the Skills window still assigns)
+export const LOCK_PREFIX = "og.spellbarlock.";
 // a slot's item type (an item slot), else null
 export const itemOf = (slot) => (slot && typeof slot === "object" && Number.isInteger(slot.item) && slot.item > 0 ? slot.item : null);
 // a kept slot read back: a spell type, an item slot, or 0
 const keptSlot = (t) => (Number.isInteger(t) && t > 0 ? t : itemOf(t) ? { item: t.item } : 0);
 export class SpellBar {
   // storage: localStorage-like (or null); table: the spell table
-  constructor(storage = null, table = SPELLS) { this.storage = storage; this.table = table; this.who = null; this.slots = new Array(SLOTS).fill(0); this.kept = false; }
+  constructor(storage = null, table = SPELLS) { this.storage = storage; this.table = table; this.who = null; this.slots = new Array(SLOTS).fill(0); this.kept = false; this.locked = false; }
   // a character came in: its kept bar, else the known spells in order (not kept until the player changes it)
   load(who, known) {
     this.who = who;
+    try { this.locked = this.storage?.getItem(LOCK_PREFIX + who) === "1"; } catch { this.locked = false; }
     let saved = null;
     try { saved = JSON.parse(this.storage?.getItem(BAR_PREFIX + who) || "null"); } catch { saved = null; }
     if (Array.isArray(saved) && saved.length === SLOTS) {
@@ -220,6 +224,12 @@ export class SpellBar {
     this.slots[i] = { item: type };
     this.save();
     return true;
+  }
+  // the padlock: locked or not, kept
+  setLocked(on) {
+    this.locked = !!on;
+    try { this.storage?.setItem(LOCK_PREFIX + this.who, this.locked ? "1" : "0"); } catch { /* no storage */ }
+    return this.locked;
   }
   clear(i) { if (i < 0 || i >= SLOTS || !this.slots[i]) return false; this.slots[i] = 0; this.save(); return true; }
   // a spell just learned: on the first free slot, unless it is on the bar already (null: no room); the bar is kept from

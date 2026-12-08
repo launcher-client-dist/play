@@ -43,6 +43,7 @@ export class Fight {
     this.assigning = false;    // the spell window is open: every slot shows, a click or tap fills it
     this.onSlot = null;        // (i, "click" | "remove"): set by the spell window
     this.onSlotHover = null;   // (i | null, the slot's box)
+    this.onLockHover = null;   // (over, the padlock's box)
     this.seenHits = 0;         // (the tests read these)
     this.seenHeals = 0;
     this.lastHealth = null;
@@ -166,10 +167,20 @@ export class Fight {
     this.lastUse = { item: type, at: Date.now() };
     return rec;
   }
-  // an item dropped from the bag on slot i: that item type goes there (the item itself stays in the bag)
+  // an item dropped from the bag on slot i: that item type goes there (the item itself stays in the bag); a locked bar
+  // refuses it
   dropItem(i, type) {
+    if (this.refuseLocked()) return false;
     if (!this.barModel.setItem(i, type)) return false;
     this.drawBar();
+    return true;
+  }
+  // the padlock (the desktop's, at the bar's end): locked, a right click or a drag onto the bar is refused with the
+  // desktop's line; a click on a slot still casts or uses it
+  toggleLock() { this.barModel.setLocked(!this.barModel.locked); this.drawBar(); return this.barModel.locked; }
+  refuseLocked() {
+    if (!this.barModel.locked) return false;
+    this.screen?.lower(textsFor(this.lang).UnlockSkillbar);   // (the desktop's line just above the bar)
     return true;
   }
   // ---- aiming a line spell (world/aim.js)
@@ -402,7 +413,7 @@ export class Fight {
       slot.addEventListener("mouseleave", () => this.onSlotHover?.(null, null));
       slots.push(slot);
     }
-    this.barEl.replaceChildren(...slots);
+    this.barEl.replaceChildren(...slots, this.lockButton());
     this.barEl.hidden = !this.knowsAny() && !this.assigning && !this.bar.some((b) => b.item);
   }
 }
@@ -416,6 +427,23 @@ Fight.prototype.dressSlot = function (el, face) {
   return el;
 };
 
+// the padlock at the bar's end (shown while the mouse is over the bar, as the desktop's): open or closed, a click turns it
+Fight.prototype.lockButton = function () {
+  const on = this.barModel.locked, b = document.createElement("button");
+  b.type = "button";
+  b.className = `hot-lock${on ? " on" : ""}`;
+  const say = textsFor(this.lang).UILockAbilityBar;
+  b.setAttribute("aria-label", say);
+  b.setAttribute("aria-pressed", String(on));
+  const src = this.ui.hudSprite?.(on ? "lock_closed" : "lock_open");
+  if (src) { const img = document.createElement("img"); img.src = src; img.alt = ""; img.draggable = false; b.append(img); }
+  else b.classList.add("bare");   // (an older assets site: style.css draws a stand-in)
+  b.addEventListener("click", (e) => { e.stopPropagation(); this.toggleLock(); this.onLockHover?.(true, this.barEl.querySelector(".hot-lock")?.getBoundingClientRect()); });
+  b.addEventListener("contextmenu", (e) => e.preventDefault());
+  b.addEventListener("mouseenter", () => this.onLockHover?.(true, b.getBoundingClientRect()));
+  b.addEventListener("mouseleave", () => this.onLockHover?.(false, null));
+  return b;
+};
 // an item's name in the page's language
 Fight.prototype.itemLabel = function (type) { return itemName(this.ui.items || {}, type, this.lang); };
 // a slot's face: a spell's own icon from the atlas (the game's), an item's picture (the bag's), the short name only where

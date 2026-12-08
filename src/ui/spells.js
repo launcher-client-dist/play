@@ -8,7 +8,9 @@
 // Putting a spell on the bar, as the desktop: a click on a slot opens the window for that slot and a click on a spell
 // puts it there; or a click on a spell (outlined) and then on a slot; or a spell dragged onto a slot. A right click on a
 // slot takes its spell off (the desktop's "[right-click to remove]"). An item dragged from the bag onto a slot puts it
-// there (ui/inventory.js); a click on that slot uses one, its tooltip says which item. A finger: tap a spell, then a slot (the bar shows
+// there (ui/inventory.js); its tooltip says which item. A click on a filled slot casts its spell or uses its item (the
+// window closed), on an empty one opens the window for it. The padlock at the bar's end locks the bar: a right click and
+// a drag onto it are refused with the desktop's line, a click still casts, the window still assigns. A finger: tap a spell, then a slot (the bar shows
 // its nine slots while the window is open); a slot opened for has a button to empty it. The bar is kept per character.
 //
 // Learning a spell is the book's own use (a right click or a double tap on the spellbook, as the desktop): the server
@@ -68,6 +70,7 @@ export class SpellWindow {
     root.append(this.tipEl);
     fight.onSlot = (i, how) => this.slotClick(i, how);
     fight.onSlotHover = (i, at) => this.slotTip(i, at);
+    fight.onLockHover = (over, at) => this.lockTip(over, at);
     s.world.on((rec) => this.onRecord(rec));
     addEventListener("keydown", (ev) => {
       if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
@@ -129,12 +132,13 @@ export class SpellWindow {
   slotClick(i, how) {
     const bar = this.fight.barModel;
     if (how === "remove") {
+      if (this.fight.refuseLocked()) return;   // (the desktop's "Unlock your skill bar to do that.")
       if (bar.clear(i)) { this.fight.drawBar(); if (this.open) this.line(fmt(this.W.removed, i + 1)); this.slotTip(i, this._tipAt); }
       return;
     }
     if (this.selected != null) { this.place(i, this.selected); return; }
-    // an item slot: one of its item used (the desktop's click on an item hotkey)
-    if (itemOf(bar.slots[i])) { this.fight.castKey(i + 1); return; }
+    // a filled slot, the window shut: its spell cast or its item used, as its key (the desktop's click, locked or not)
+    if (!this.open && this.fight.bar.some((b) => b.key === i + 1)) { this.fight.castKey(i + 1); return; }
     // no spell picked: the window opens for that slot (as the desktop's click on a slot)
     this.toggle(true, i);
   }
@@ -321,7 +325,7 @@ export class SpellWindow {
         setTimeout(() => { this._dragged = false; }, 0);
         const s = slotAt(u.clientX, u.clientY);
         for (const o of this.fight.barEl.querySelectorAll(".over")) o.classList.remove("over");
-        if (s) { this.forSlot = null; this.place(+s.dataset.slot, type); }
+        if (s && !this.fight.refuseLocked()) { this.forSlot = null; this.place(+s.dataset.slot, type); }
       };
       addEventListener("pointermove", move);
       addEventListener("pointerup", up);
@@ -360,6 +364,16 @@ export class SpellWindow {
     this.tipEl.style.top = `${at.top - box.top - (this.tipEl.offsetHeight || 80) - 8}px`;
   }
   hideTip() { this.tipEl.hidden = true; }
+  // the padlock's tooltip: the desktop's "Lock the Skill Bar." (the same line locked or not)
+  lockTip(over, at) {
+    if (!over || !at || this.touch) { this.hideTip(); return; }
+    this.tipEl.replaceChildren(el("div", "sp-tip-hint", this.T.UILockAbilityBar));
+    this.tipEl.hidden = false;
+    const box = this.root.getBoundingClientRect?.() || { left: 0, top: 0, width: innerWidth };
+    const w = this.tipEl.offsetWidth || 160;
+    this.tipEl.style.left = `${Math.max(8, Math.min(at.left + at.width / 2 - w / 2 - box.left, (box.width || innerWidth) - w - 8))}px`;
+    this.tipEl.style.top = `${at.top - box.top - (this.tipEl.offsetHeight || 30) - 8}px`;
+  }
 }
 
 function slotAt(x, y) {
