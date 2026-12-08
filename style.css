@@ -89,14 +89,25 @@ img, canvas { image-rendering: pixelated; }
 :root[data-look="game"] .og-tab { background: none; }
 .og-tab.on { color: #ffefb0; filter: brightness(1.25); }
 .og-tab:hover { color: var(--ink); }
-.og-x, .og-min { width: calc(9 * var(--px)); height: calc(9 * var(--px)); border: 0; padding: 0; cursor: pointer;
+/* (the sprites are 11 x 12: drawn whole pixels at the page's scale, as the desktop's, so the X keeps its shape) */
+.og-x, .og-min { width: calc(11 * var(--px)); height: calc(12 * var(--px)); border: 0; padding: 0; cursor: pointer;
   background: var(--sp-win_close, none) center / 100% 100% no-repeat; image-rendering: pixelated; flex: none; }
 .og-min { background-image: var(--sp-win_min, none); }
 .og-x:hover, .og-min:hover { filter: brightness(1.35); }
 /* the windows' close button (ui/closex.js): the desktop's small close square, its X in the middle; a finger's: bigger */
 .og-close { display: inline-grid; place-items: center; align-self: center; margin-left: auto; }
-@media (pointer: coarse) { .og-close { width: 32px; height: 32px; } }
+@media (pointer: coarse) { .og-close { width: 33px; height: 36px; } }
 :root:not([data-look="game"]) .og-x::before { content: "×"; }
+/* (with the game's sprites every window's close and minimize squares are the sprites alone, as the desktop's: no grey
+   fill, no typed "×" or "–" over them; the plain-look fallbacks below stay for a page without them) */
+:root[data-look="game"] :is(.hud-mapbox, .stats-dock, .inv-panel, .inv-float, .inv-anchored, .inv-windows-left, .battle-panel,
+  .battle-options, .report-titlebar, .shop-panel) :is(.og-x, .og-min) {
+  width: calc(11 * var(--px)); height: calc(12 * var(--px)); background-color: transparent; font-size: 0; }
+:root[data-look="game"] :is(.hud-mapbox, .stats-dock, .inv-panel, .inv-float, .inv-anchored, .inv-windows-left, .battle-panel,
+  .battle-options, .report-titlebar, .shop-panel) :is(.og-x, .og-min)::before { content: none; }
+/* (a folded window's button unfolds it: the game's "+" square of the same size) */
+:root[data-look="game"] :is(.inv-min .inv-titlebar, .hud-map-min, .battle-min .battle-titlebar, .stats-dock.stats-min) .og-min {
+  background-image: var(--sp-plus, var(--sp-win_min, none)); }
 .og-slot {   /* an item's square (the paper doll, a bag's cells, the HUD's bag button) */
   border-style: solid; border-color: #444; border-width: calc(3 * var(--px));
   border-image: var(--sp-slot, none) 3 fill / calc(3 * var(--px)); background: #2a2928; image-rendering: pixelated;
@@ -228,6 +239,10 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .hud-num canvas { margin-top: 6px; }   /* (the canvas keeps room for descenders under the digits) */
 .hud-mapbox { position: absolute; right: 8px; top: 8px; display: grid; gap: 4px; padding: calc(2 * var(--px)) calc(3 * var(--px)) calc(3 * var(--px));
   background: var(--panel-glass); }
+/* (as the desktop's: its title and map straight over the world, no panel round them; the words outlined to stay read) */
+:root[data-look="game"] .hud-mapbox:not(.side-col > *) { background: none; }
+:root[data-look="game"] .hud-mapbox:not(.side-col > *) :is(.hud-map-title, .hud-floor) {
+  text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000, -2px -2px #000, 2px -2px #000, -2px 2px #000; }
 .hud-map-title { display: flex; align-items: center; gap: 6px; font: var(--fs)/1 var(--font-long); color: var(--ink); }
 .hud-map-title .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
 .hud-map { position: relative; }
