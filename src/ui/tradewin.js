@@ -10,6 +10,7 @@ import { countText } from "../world/items.js";
 
 import { wordsFor } from "./words.js";
 import { itemOptWords } from "../world/itemopts.js";
+import { closeX } from "./closex.js";
 export const TRADE_CELLS = 8;
 export const WORDS = {
   pt: { you: "Você", offer: "Oferecer", cancel: "Cancelar", close: "Fechar", accepted: "aceitou", hint: "Arraste itens da mochila para cá",
@@ -91,7 +92,7 @@ export class TradeWindow {
       return box;
     };
     const head = el("div", "trade-head");
-    head.append(el("span", "trade-title", name), btn("×", () => this.close(), "trade-x"));
+    head.append(el("span", "trade-title", name), closeX(() => this.close(), { cls: "trade-x" }));
     const sides = el("div", "trade-sides");
     sides.append(side(W.you, t.mine, true, t.accepted), side(name, t.theirs, false, t.partnerAccepted));
     const acts = el("div", "trade-acts");

@@ -15,6 +15,7 @@ import { unlockTrait, resetTraits, MSG_TRAITS_RESET, MSG_CANT_RESET_TRAITS, TRAI
 import { setBadge, isIconized } from "./menu.js";
 import { wordsFor } from "./words.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { closeX } from "./closex.js";
 
 export const COMPACT_QUERY = "(max-width: 767px), (max-height: 500px) and (orientation: landscape)";
 const LONG_PRESS_MS = 450;
@@ -180,8 +181,7 @@ export class TraitWindow {
     const reset = btn(`og-btn og-btn-small tr-reset${sprite ? " tr-reset-icon" : ""}`, sprite ? null : T.reset, () => this.askReset());
     if (sprite) reset.append(this.icon(sprite, 1.5));
     reset.title = T.reset; reset.setAttribute("aria-label", T.reset);
-    const x = btn("og-btn og-btn-small tr-x", "×", () => this.toggle(false));
-    x.title = W.close; x.setAttribute("aria-label", W.close);
+    const x = closeX(() => this.toggle(false), { cls: "tr-x", title: W.close });
     // (a phone: the points in the head, beside reset and close; a wider window: the title there, the points under it)
     if (this.compactNow) head.append(el("span", "tr-title", T.title), this.pointsEl, reset, x);
     else head.append(el("span", "tr-title", T.title), el("span", "tr-gap"), reset, x);

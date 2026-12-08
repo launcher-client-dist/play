@@ -93,6 +93,9 @@ img, canvas { image-rendering: pixelated; }
   background: var(--sp-win_close, none) center / 100% 100% no-repeat; image-rendering: pixelated; flex: none; }
 .og-min { background-image: var(--sp-win_min, none); }
 .og-x:hover, .og-min:hover { filter: brightness(1.35); }
+/* the windows' close button (ui/closex.js): the desktop's small close square, its X in the middle; a finger's: bigger */
+.og-close { display: inline-grid; place-items: center; align-self: center; margin-left: auto; }
+@media (pointer: coarse) { .og-close { width: 32px; height: 32px; } }
 :root:not([data-look="game"]) .og-x::before { content: "×"; }
 .og-slot {   /* an item's square (the paper doll, a bag's cells, the HUD's bag button) */
   border-style: solid; border-color: #444; border-width: calc(3 * var(--px));
@@ -1614,8 +1617,8 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .tr-gap { flex: 1 1 auto; }
 .tr-title { min-width: 0; line-height: 1.25; padding-top: 2px; }
 .tr-points.on { color: var(--gold); }
-.tr-reset, .tr-x { flex: none; min-height: 36px; }
-.tr-x { min-width: 40px; }
+.tr-reset { flex: none; min-height: 36px; }
+.tr-x { flex: none; }
 .tr-view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; cursor: grab; touch-action: none;
   background: radial-gradient(ellipse at center, rgba(40, 44, 58, .55), rgba(8, 9, 12, .92)); border: 2px solid var(--edge-dark); }
 .tr-view.dragging { cursor: grabbing; }
@@ -1667,7 +1670,6 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .tr-compact .tr-title { display: none; }
 .tr-compact .tr-points { flex: 1 1 auto; font-size: 17px; }
 .tr-reset-icon { padding: 0; border: 0; border-image: none; background: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
-.tr-compact .tr-x { min-width: 44px; min-height: 40px; }
 .tr-tabs { flex: none; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
 .tr-tabs::-webkit-scrollbar { display: none; }
 .tr-tab { flex: 1 1 0; min-width: 30px; max-width: 52px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
@@ -1748,7 +1750,7 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .sp-head { display: flex; align-items: center; gap: 10px; flex: none; min-height: 36px; }
 .sp-title { color: var(--ink); font: var(--fs-thick)/1 var(--font-thick); white-space: nowrap; margin: 0 auto; padding-left: 40px; }
 .sp-gap { display: none; }
-.sp-x { flex: none; min-width: 40px; min-height: 36px; }
+.sp-x { flex: none; }
 .sp-tabs { flex: none; display: flex; gap: 6px; flex-wrap: wrap; }
 .sp-tab { flex: 1 1 0; min-width: 0; min-height: 36px; justify-content: center; gap: 6px; border: 2px solid var(--edge-dark);
   background: rgba(0, 0, 0, .35); font: 16px/1.05 var(--font-thick); white-space: normal; text-align: center; overflow: hidden; padding: 2px 6px; }
@@ -1804,7 +1806,6 @@ html.touch .fish-track { width: 180px; height: 18px; }
 /* a phone: the window from the top of the screen down to the bar, the rows tighter */
 .sp-win.sp-compact { top: 4px; width: calc(100% - 8px); max-height: calc(100% - 4px - 150px); padding: 4px 6px 6px; font-size: 17px; }
 .sp-compact .sp-title { font-size: 22px; padding-left: 44px; }
-.sp-compact .sp-x { min-width: 44px; min-height: 40px; }
 .sp-compact .sp-tab { font-size: 15px; line-height: 1.05; min-height: 40px; padding: 2px 4px; white-space: normal; text-align: center; overflow: visible; }
 .sp-compact .sp-group { font-size: 14px; padding: 5px 6px; white-space: normal; }
 .sp-compact .sp-count { display: none; }

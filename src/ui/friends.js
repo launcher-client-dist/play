@@ -7,6 +7,7 @@ import { openChatTabRequest } from "../net/dialogrecs.js";
 
 import { wordsFor } from "./words.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { closeX } from "./closex.js";
 export const WORDS = {
   pt: { title: "Amigos", button: "Amigos (Y)", add: "Adicionar", name: "Nome", message: "Mensagem", remove: "Remover", none: "Nenhum amigo ainda." },
   en: { title: "Friends", button: "Friends (Y)", add: "Add", name: "Name", message: "Message", remove: "Remove", none: "No friends yet." },
@@ -51,7 +52,7 @@ export class FriendsPanel {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const btn = (label, fn, cls = "") => { const b = el("button", `og-btn og-btn-small ${cls}`, label); b.type = "button"; b.onclick = fn; return b; };
     const head = el("div", "friends-head");
-    head.append(el("span", "friends-title", W.title), btn("×", () => this.toggle(false)));
+    head.append(el("span", "friends-title", W.title), closeX(() => this.toggle(false), { cls: "friends-x" }));
     const list = el("div", "friends-list");
     const names = [...this.social.friends].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
     if (!names.length) list.append(el("div", "friends-none", W.none));

@@ -15,6 +15,7 @@ import { Writer } from "../net/bytes.js";
 import { pvpOn } from "../world/houses.js";
 import { registerServer } from "../net/records.js";
 import { MONSTER_DESC } from "../world/actors.data.js";
+import { closeX } from "./closex.js";
 
 export const TAG_PVP_TOGGLE = 53;
 export const pvpToggle = () => [TAG_PVP_TOGGLE, new Writer().done()];
@@ -158,7 +159,7 @@ export class CharOptions {
     const win = el("div", "deaths-panel og-panel");
     win.setAttribute("role", "dialog");
     const head = el("div", "deaths-head");
-    const x = el("button", "og-btn og-btn-small", "×"); x.type = "button"; x.title = this.W.no; x.onclick = () => this.closeDeaths();
+    const x = closeX(() => this.closeDeaths(), { cls: "deaths-x", title: this.W.no });
     head.append(el("span", "deaths-title og-outline", plain(this.W.deaths)), x);
     this.deathsList = el("div", "deaths-list og-well");
     win.append(head, this.deathsList);

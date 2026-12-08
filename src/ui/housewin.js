@@ -8,6 +8,7 @@ import { stateOf, actionsOf, missingOf, daysLeft, stamp, guestName, guestsOf, si
 
 import { wordsFor } from "./words.js";
 import { makeFilter, sorryText } from "../world/bannedwords.js";
+import { closeX } from "./closex.js";
 export const WORDS = {
   pt: { close: "Fechar", free: "Livre", rentedBy: "Alugada por", you: "Você é o inquilino", guestOf: "Você é convidado desta casa", price: "Aluguel",
     gold: "ouro", voucher: "Voucher de Casa", days: "dias", times: "Já foi alugada", timesUnit: "vez(es)", paidUntil: "Pago até", left: "faltam",
@@ -128,8 +129,7 @@ export class HouseWindow {
     const btn = (label, fn, cls = "", disabled = false) => { const b = el("button", `og-btn og-btn-small ${cls}`, label); b.type = "button"; b.onclick = fn; b.disabled = disabled; return b; };
     const row = (k, v, cls = "") => { const r = el("div", `house-row ${cls}`); r.append(el("span", "house-k", k), el("span", "house-v", v)); return r; };
     const head = el("div", "house-head");
-    head.append(el("span", "house-title", i.name), btn("×", () => this.close(), "house-close"));
-    head.querySelector(".house-close").title = W.close;
+    head.append(el("span", "house-title", i.name), closeX(() => this.close(), { cls: "house-close", title: W.close }));
     const body = el("div", "house-body");
     if (i.description) body.append(el("div", "house-desc", i.description));
     const status = el("div", `house-status house-${st}`);

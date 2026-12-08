@@ -9,6 +9,7 @@
 import { skillBook, skillStats, FLAG, COLORS, NO_CARD } from "../net/skillrecs.js";
 
 import { wordsFor } from "./words.js";
+import { closeX } from "./closex.js";
 // the game's rich text in the server's words (TextMeshPro tags): `<#RRGGBB>` / `<color=#RRGGBB>` ... `</color>`, `<b>`,
 // `<i>`; any other tag dropped, the text kept. -> the nodes to append (never HTML: the text goes in as text)
 export function richNodes(text) {
@@ -141,7 +142,7 @@ export class SkillPanel {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.append(...richNodes(String(text))); return e; };
     const btn = (label, fn, cls = "") => { const b = el("button", `og-btn og-btn-small ${cls}`, label); b.type = "button"; b.onclick = fn; return b; };
     const head = el("div", "skills-head");
-    head.append(el("span", "skills-title", list?.title || W.button), btn("×", () => this.toggle(false), "skills-x"));
+    head.append(el("span", "skills-title", list?.title || W.button), closeX(() => this.toggle(false), { cls: "skills-x" }));
     const side = el("div", "skills-list");
     for (const sk of list?.skills || []) {
       const b = el("button", `skills-pick${sk.skill === this.picked ? " on" : ""}${sk.active ? "" : " soon"}`);

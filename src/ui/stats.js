@@ -13,6 +13,7 @@ import { wordsFor } from "./words.js";
 import { setBadge, isIconized } from "./menu.js";
 import { leftColumnTop } from "./sidecol.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { closeX } from "./closex.js";
 export const TAG_SPEND_STAT_POINT = 51;
 export const STAT = { health: 0, mana: 1, hpRegen: 2, mpRegen: 3, ability: 4, magic: 5, capacity: 6 };
 export const spendStatPoint = (index) => [TAG_SPEND_STAT_POINT, new Writer().u8(index).done()];
@@ -214,7 +215,7 @@ export class StatsSheet {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     if (this.dock) { this.drawDock(k, p, el); this.under(); return; }
     const head = el("div", "stats-head");
-    const x = el("button", "og-btn og-btn-small", "×"); x.type = "button"; x.title = W.close; x.onclick = () => this.toggle(false);
+    const x = closeX(() => this.toggle(false), { cls: "stats-x", title: W.close });
     head.append(el("span", "stats-title", W.title), x);
     const pts = el("div", `stats-points${p > 0 ? " on" : ""}`, `${W.points}: ${p}`);
     const list = el("div", "stats-list");

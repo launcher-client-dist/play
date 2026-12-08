@@ -20,6 +20,7 @@ import { SPELLS, TABS, TAB_KEYS, OWN_TAB, SLOTS, COLOR, textsFor, tabGroups, tab
 import { messageText } from "./chat.js";
 import { setBadge } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
+import { closeX } from "./closex.js";
 
 export const COMPACT_QUERY = "(max-width: 767px), (max-height: 500px) and (orientation: landscape)";
 export const MSG = { justLearn: 40, cantLearn: 41, notSkilledToLearn: 80 };
@@ -167,9 +168,7 @@ export class SpellWindow {
     this.win.setAttribute("role", "dialog");
     this.win.setAttribute("aria-label", T.UIAbilities);
     const head = el("div", "sp-head");
-    const x = el("button", "og-btn og-btn-small sp-x", "×");
-    x.type = "button"; x.title = W.close; x.setAttribute("aria-label", W.close);
-    x.onclick = () => this.toggle(false);
+    const x = closeX(() => this.toggle(false), { cls: "sp-x", title: W.close });
     head.append(el("span", "sp-title", T.UIAbilities), el("span", "sp-gap"), x);
     this.tabsEl = el("div", "sp-tabs");
     this.tabsEl.setAttribute("role", "tablist");
