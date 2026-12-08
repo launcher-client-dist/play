@@ -1,8 +1,9 @@
 // A touch screen's stop button: shown while the character attacks, walks after its target or follows a player, a press
 // ends them all (the desktop's Escape / Cancel Attack: the attack off on the server, the walk after it stopped). A tap
 // on the ground keeps the desktop's rule (it walks there and stops the chase, the attack goes on), so a ranged character
-// can still walk away shooting; this button is the way out. It stands right above the attack button, the same place
-// upright and sideways, and follows that button when the screen layout edit moves it.
+// can still walk away shooting; this button is the way out. It stands right above the attack button (the same rule
+// upright and sideways), stepped left along that row past whatever would sit under it (the menu's column, the camera's
+// turn buttons), and follows the attack button when the screen layout edit moves it.
 
 const WORDS = {
   pt: { name: "Parar", tip: "Parar o ataque e de seguir" },
@@ -17,7 +18,7 @@ export const QUIET_MS = 1500;   // after a press: hidden while the server's answ
 
 // where the stop button goes: centred over the attack button's box `a` ({x, y, w, h}), GAP above it; below it when
 // there is no room above (the screen's top); moved left, clear of any box of `avoid` it would cover (the menu's column
-// beside the attack button on an upright phone) -> {left, top}
+// beside the attack button on an upright phone, the camera's turn buttons beside it on a phone on its side) -> {left, top}
 export function stopPlace(a, size, { top = 4, avoid = [] } = {}) {
   let left = Math.round(a.x + a.w / 2 - size / 2);
   let y = Math.round(a.y - GAP - size);
@@ -30,8 +31,8 @@ export function stopPlace(a, size, { top = 4, avoid = [] } = {}) {
 export class StopButton {
   // root: the world's element; busy(): whether there is something to stop (an attack, a chase, a follow); stop(): stop
   // it all; anchor(): the attack button's element (null: none)
-  // avoid(): the elements it must not cover (default: the menu column's buttons)
-  constructor(root, { busy = () => false, stop = () => {}, anchor = () => null, avoid = () => root.querySelectorAll?.(".dock > :not([hidden])") || [], lang = "pt",
+  // avoid(): the elements it must not cover (default: the menu column's buttons, the camera's turn buttons)
+  constructor(root, { busy = () => false, stop = () => {}, anchor = () => null, avoid = () => root.querySelectorAll?.(".dock > :not([hidden]), .turn-buttons .turn-btn") || [], lang = "pt",
     now = () => performance.now() } = {}) {
     Object.assign(this, { busy, stop, anchor, avoid, now });
     this.quietUntil = 0;
