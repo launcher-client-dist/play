@@ -13,10 +13,11 @@ export const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orienta
 // the column's order, top to bottom (the classes the windows give their buttons)
 export const SIDE = ["inv-button", "bag-button", "near-button", "battle-button", "chat-toggle", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only; bag-button: the backpack in one tap, ui/inventory.js)
 // the buttons beside the column, out of its flow (the column keeps its height, so the windows keep their places): the
-// Loot button, level with the target button at its left (ui/lootbutton.js)
-export const BESIDE = { "lootbag-button": "near-button" };
+// Loot button, level with the target button at its left (ui/lootbutton.js); the ranking's trophy, level with the
+// equipment button at its left (the desktop shows it in its top bar, never folded: ui/rank.js)
+export const BESIDE = { "lootbag-button": "near-button", "rank-button": "inv-button" };
 // the menu's list, top to bottom
-export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "rank-button", "market-button", "look", "fs-button", "feedback-button", "leave"];
+export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "market-button", "look", "fs-button", "feedback-button", "leave"];
 // the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the
 // Minimap's, as a phone folds its minimap with a tap on it and opens it with its own "Mapa" button (ui/hud.js)
 export const PUT_AWAY = ["minimap-button"];

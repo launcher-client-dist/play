@@ -1916,6 +1916,9 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .dock > .lootbag-button { position: absolute; right: calc(100% + 6px); bottom: auto; }   /* (a phone: left of the target button, out of the column's flow: ui/dock.js BESIDE) */
 .lootbag-button.menu-icon { display: grid; place-items: center; }
 .lootbag-button .menu-label { display: none; }
+/* a phone: the ranking's trophy left of the equipment button, out of the column's flow (ui/dock.js BESIDE), its icon alone */
+.dock > .rank-button { position: absolute; right: calc(100% + 6px); width: 44px; height: 44px; display: inline-flex; justify-content: center; align-items: center; }
+.dock > .rank-button.menu-icon .menu-label { display: none; }
 .lootbag-button .og-icon-item { width: 32px; height: 32px; image-rendering: pixelated; }
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
   .dock > .battle-button.menu-icon { width: 44px; height: 44px; display: inline-flex; justify-content: center; align-items: center; position: relative; }
