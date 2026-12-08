@@ -62,6 +62,7 @@ import { CamStick } from "./ui/camstick.js";
 import { PotionSlots } from "./ui/potionslots.js";
 import { SkillArc, LANDSCAPE as ARC_LANDSCAPE } from "./ui/skillarc.js";
 import { AttackButton } from "./ui/attackbutton.js";
+import { StopButton } from "./ui/stopbutton.js";
 import { DeskCam } from "./ui/deskcam.js";
 import { BigMap } from "./ui/bigmap.js";
 import { openMap2 } from "./view/map2gl.js";
@@ -550,6 +551,9 @@ async function play(cfg, ch) {
       options.on((k) => { if (k === "skillArc") skillArc.apply(); });
       attackButton = window.__og.attackButton = new AttackButton(root, { lang: L, target: () => battle?.autoTarget(false, undefined, { next: true }),
         cancel: () => fight?.stop(), attacking: () => s.world.target != null || fight?.picked != null });
+      // the stop button over it (ui/stopbutton.js): while attacking, walking after the target or following a player
+      stopButton = window.__og.stopButton = new StopButton(root, { lang: L, anchor: () => attackButton?.el || null,
+        busy: () => s.world.target != null || fight?.picked != null || chase || follow.active, stop: () => stopAll("button") });
     }
     // the stats window's PvP line and its buttons (ui/charopts.js: the PvP swap)
     const charOpts = window.__og.charOpts = new CharOptions(root, s, { lang: L, ui,
@@ -608,10 +612,19 @@ async function play(cfg, ch) {
   }).catch((e) => console.warn("ui:", e.message));
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
-  let potionSlots = null, skillArc = null, attackButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
+  let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
   let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
+  // everything that walks after a creature or attacks it, stopped (the desktop's Escape and Cancel Attack, a phone's stop
+  // button): the attack off on the server (the same request again: its toggle), the chase and a player-follow ended
+  function stopAll(why) {
+    if (fight && (s.world.target != null || fight.picked != null)) fight.stop();
+    const following = follow.active;
+    if (following) follow.stop(why);
+    if (follower.active && (following || (chase && chaseWalk))) follower.stop(why);   // (the walk after it too, as Escape's)
+    chase = false; chaseWalk = false;
+  }
   view.canvas.addEventListener("mousemove", (ev) => { mouse = [ev.clientX, ev.clientY]; });
   function cursor() {
     const p = mouse && view.pick(mouse[0], mouse[1], standable);
@@ -640,6 +653,10 @@ async function play(cfg, ch) {
     if (ev.target instanceof HTMLInputElement) return;
     const a = moveOf(ev);
     if (a) { held.set(codeOfEvent(ev), a); follow.stop("keys"); follower.stop("keys"); chase = false; depotUse.cancel(); houseSign.cancel(); propUse.cancel(); fishUi?.cancel(); ev.preventDefault(); }
+    // Escape and the Cancel Attack key also end a player-follow (the attack's own end is ui/fight.js's); the Escape
+    // that ends one opens nothing else (the Options)
+    // (the attack itself is left to ui/fight.js's own key: one toggle sent, not two)
+    if (follow.active && ((ev.key === "Escape" && !ev.defaultPrevented) || keys().matches(ev, "cancelAttack"))) { follow.stop("escape"); if (follower.active) follower.stop("escape"); chase = false; ev.preventDefault(); }
     // the Spin Camera keys (Z / C by default): the camera's eased 45-degree steps
     if (keys().matches(ev, "spinLeft")) { spun.set(codeOfEvent(ev), "q"); deskCam.keyDown("q"); } else if (keys().matches(ev, "spinRight")) { spun.set(codeOfEvent(ev), "e"); deskCam.keyDown("e"); }
   });
@@ -936,7 +953,7 @@ async function play(cfg, ch) {
       }
     }
     follow.tick();
-    attackButton?.draw(); skillArc?.check();
+    attackButton?.draw(); stopButton?.draw(); skillArc?.check();
     follower.tick(s.walker.predicted());
     depotUse.tick(now);
     marketWin?.tick(now);

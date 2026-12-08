@@ -14,7 +14,7 @@ export const RING = 52;                      // from a ring to the next
 export const RINGS = 5;                      // (nine spells fit on a phone held sideways)
 export const LANDSCAPE = "(max-height: 500px) and (orientation: landscape)";
 // what the arc keeps clear of (each one shown)
-export const AVOID = [".dock", ".hud-mapbox", ".hud-me", ".attack-button", ".turn-buttons", ".potion-slots", ".stick", ".cam-stick", ".lootbag-button", ".boss-bar"];
+export const AVOID = [".dock", ".hud-mapbox", ".hud-me", ".attack-button", ".stop-button", ".turn-buttons", ".potion-slots", ".stick", ".cam-stick", ".lootbag-button", ".boss-bar"];
 
 const keyOf = (m) => (m ? JSON.stringify([m.screen, m.centre, m.avoid].flat().map((r) => Object.values(r).map(Math.round))) : "");
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
