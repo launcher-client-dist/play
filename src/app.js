@@ -505,7 +505,7 @@ async function play(cfg, ch) {
       cam: { S: view.S, desk: () => window.__og.deskCam } });
     // the map's cubes (the assets site's cells; none there or no WebGL: the flat map stays), for the big map and the minimap
     openMap2(assetsBase, { slow: slowDevice(), phone: PHONE }).then((r) => { if (r) { window.__og.map2 = r; bigMap.setMap2(r); gameHud.setMap2?.(r); } });
-    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH, options });
+    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, cellAt: groundCellAt, touch: TOUCH, options });
     window.__og.fight = fight;
     fight.screen = screenMsg;
     // the server's messages on the screen, where the desktop draws each (ui/screenmsg.js); the ones a window of the page
@@ -630,6 +630,11 @@ async function play(cfg, ch) {
   function cursor() {
     const p = mouse && view.pick(mouse[0], mouse[1], standable);
     return p ? { x: Math.round(p.x), y: p.y + STAND, z: Math.round(p.z) } : null;
+  }
+  // the cell under a screen point (a spell aimed at a cell: its mark and its cast): {x, y: its ground's top, z}
+  function groundCellAt(clientX, clientY) {
+    const p = view.pick(clientX, clientY, standable);
+    return p ? { x: Math.round(p.x), y: p.y, z: Math.round(p.z) } : null;
   }
 
   // ---- input

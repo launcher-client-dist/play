@@ -35,6 +35,20 @@ export function payRefusal(type, sp, world) {
   return Number.isFinite(health) && health > cost * 2 ? null : "NotEnoughHealth";
 }
 
+// A spell aimed at a cell (Conjure Fire...) is aimed the same way on the desktop: its Skill key shows a mark on the cell
+// under the mouse (the cell the pointer's ray meets on the ground, following the mouse), and the left button's release
+// (or the key let go, with Smartcast) casts at that cell; a selected target changes nothing. The mark: a pale blue square
+// ring round the cell's middle, the ground showing between it and a filled square inside (the desktop's, at 1600x900).
+// The record's point (CastGridDirectSpell): the cell's x and z, and its height half a cell under the ground's top (the
+// floor cube's middle: the desktop sends -5.5 over ground whose top is -5, where a character stands at -4.2).
+export const GRID_RGB = [155, 173, 203];
+// the mark's squares, as half-sides in cells: the ring's outer and inner edges, the filled square inside
+export const GRID_MARK = [0.47, 0.36, 0.235];
+// a standing height (a creature's, the character's) down to the floor cube's middle: the stand (0.8) and half a cell
+export const GRID_DOWN = 1.3;
+export const gridCastPoint = (cell) => ({ x: cell.x, y: cell.y - 0.5, z: cell.z });
+export const aimsAtCell = (sp) => !!sp && sp.kind === "grid";
+
 // the strip's look: the texture's colour (an 8 x 8 diagonal line, the rest clear) and its middle's place along it
 export const STRIP_RGB = [165, 190, 205];
 export const STRIP_TEX = 8;
@@ -95,17 +109,18 @@ export const facingFrom = (actor) => (actor && Number.isFinite(actor.rot) ? faci
 
 // The aim's state (the input's rules, no DOM): start / cancel / release / keyUp answer what to do.
 export class Aim {
-  constructor() { this.spell = null; this.key = null; this.strip = null; }
+  constructor() { this.spell = null; this.key = null; this.strip = null; this.grid = false; }
   get on() { return this.spell != null; }
-  // a Skill key `key` (1..9) pressed with its spell: true when an aim started (an aimed spell with a strip)
+  // a Skill key `key` (1..9) pressed with its spell: true when an aim started (an aimed spell with a strip, or a spell
+  // aimed at a cell: its mark)
   start(sp, key) {
     this.cancel();
-    const strip = stripOf(sp);
-    if (!strip) return false;
-    Object.assign(this, { spell: sp, key, strip });
+    const strip = stripOf(sp), grid = !strip && aimsAtCell(sp);
+    if (!strip && !grid) return false;
+    Object.assign(this, { spell: sp, key, strip, grid });
     return true;
   }
-  cancel() { const was = this.on; this.spell = null; this.key = null; this.strip = null; return was; }
+  cancel() { const was = this.on; this.spell = null; this.key = null; this.strip = null; this.grid = false; return was; }
   // the left button let go: the spell to cast (the aim ends), or null
   release() { if (!this.on) return null; const sp = this.spell; this.cancel(); return sp; }
   // a Skill key let go: with Smartcast on and the left button not held, the spell to cast (its own key only), else null

@@ -1,7 +1,7 @@
 // The fight on the page: the server's fight records shown (the damage numbers over heads, the swing / damaged / spell /
 // death clips, the effects and projectiles, the attack ring, the death screen), and the player's fight input sent
 // (a click attacks, Esc stops, keys 1-9 cast the hotbar's spells or use its items; a line spell's key aims it first: the
-// strip on the ground, world/aim.js's rule). world/fight.js holds the rules; this file the DOM.
+// strip on the ground, world/aim.js's rule; a spell aimed at a cell: the mark on the cell under the mouse). world/fight.js holds the rules; this file the DOM.
 // The hotbar's nine slots are the player's own (world/spells.js's SpellBar, kept per character); ui/spells.js's window
 // fills them (it sets onSlot / onSlotHover and `assigning` while it is open); an item dragged from the bag onto a slot
 // puts that item type there (ui/inventory.js calls dropItem): its key uses one, as the desktop's item hotkey.
@@ -14,9 +14,9 @@ import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
 import { itemUse, iconOf } from "./potionslots.js";
 import { itemName } from "../world/items.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
-import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
-import { castAimingSpell } from "../net/records.js";
-import { AimStrip } from "./aim.js";
+import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, aimsAtCell, gridCastPoint, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
+import { castAimingSpell, castGridDirectSpell } from "../net/records.js";
+import { AimStrip, GridMark } from "./aim.js";
 
 const MSG_NOT_ENOUGH_MANA = 60;
 export const SHORT_SLOTS = 4;            // the desktop's bar before its expand button: slots 1-4
@@ -26,10 +26,11 @@ export class Fight {
   // view: view/scene.js; s: the GameSession; ui: loadUi()'s (fonts, sprites, messages, spells); hud: ui/hud.js's
   // touch: a finger is the pointer: the hotbar is made of big buttons (a tap casts, a long press names the spell)
   // options: world/options.js's (Smartcast)
-  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, touch = false, options = null } = {}) {
-    Object.assign(this, { view, s, ui, hud, T, lang, cursor, touch, options });
-    this.aim = new Aim();      // a line spell being aimed (world/aim.js)
+  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, cellAt = () => null, touch = false, options = null } = {}) {
+    Object.assign(this, { view, s, ui, hud, T, lang, cursor, cellAt, touch, options });
+    this.aim = new Aim();      // a line spell, or a spell aimed at a cell, being aimed (world/aim.js)
     this.aimStrip = new AimStrip(view);
+    this.gridMark = new GridMark(view);   // (cellAt(x, y): the cell under a screen point, {x, y: its ground's top, z})
     this.aimXY = null;         // the pointer (CSS pixels) the strip follows
     this.aimAt = null;         // the ground point it aims at now
     this.buttons = 0;          // the mouse buttons held
@@ -154,7 +155,7 @@ export class Fight {
     this.cancelAim();
     if (!sp || this.s.world.dead) return null;
     if (sp.item) return this.useItem(sp.item);
-    if (stripOf(sp) && !(tap && TAP_CASTS)) return this.startAim(sp, n) ? "aim" : null;
+    if ((stripOf(sp) || aimsAtCell(sp)) && !(tap && TAP_CASTS)) return this.startAim(sp, n) ? "aim" : null;
     if (stripOf(sp)) return this.tapCast(sp);
     const w = this.s.world, t = w.target != null ? w.creatures.get(w.target) : null;
     const req = castRequest(sp, { target: t && t.pos, cursor: this.cursor(), me: this.s.walker.predicted() });
@@ -216,6 +217,12 @@ export class Fight {
   followAim() {
     const me = this.s.walker.predicted();
     if (!me || !this.aim.on) return;
+    if (this.aim.grid) {   // (the cell under the pointer; the last one kept while the pointer is off the ground)
+      const c = this.aimXY ? this.cellAt(this.aimXY[0], this.aimXY[1]) : null;
+      if (c) this.aimAt = c;
+      if (this.aimAt) this.gridMark.show(this.aimAt);
+      return;
+    }
     const p = this.aimXY && this.view?.pickPlane ? this.view.pickPlane(this.aimXY[0], this.aimXY[1], me.y - PLANE_DOWN) : null;
     if (p) this.aimAt = p;
     if (this.aimAt) this.aimStrip.show(me, this.aimAt, this.aim.strip, me.y);
@@ -223,15 +230,19 @@ export class Fight {
   cancelAim() {
     const was = this.aim.cancel();
     this.aimStrip.hide();
+    this.gridMark.hide();
     this.aimAt = null;
     return was;
   }
-  // the aimed spell cast at a ground point: its record (CastAimingSpell), the cooldown hint
+  // the aimed spell cast at a ground point: its record (CastAimingSpell; a spell aimed at a cell: CastGridDirectSpell at
+  // the cell's floor cube), the cooldown hint
   fireAim(sp, at) {
     this.aimStrip.hide();
+    this.gridMark.hide();
     const me = this.s.walker.predicted();
     if (!me || !at || this.s.world.dead) return null;
-    const pos = castPoint(at, me), req = castAimingSpell(sp.type, pos);
+    const grid = aimsAtCell(sp) && !stripOf(sp);
+    const pos = grid ? gridCastPoint(at) : castPoint(at, me), req = grid ? castGridDirectSpell(sp.type, pos) : castAimingSpell(sp.type, pos);
     this.s.conn.send([req]);
     this.lastCast = { type: sp.type, at: Date.now(), pos };
     this.cd.start(sp);
@@ -542,7 +553,8 @@ Fight.prototype.drawTouchBar = function () {
     else b.dataset.item = String(sp.item);
     // a tap casts (as the key does: at the target, else at the cell last touched, else at our feet; a line spell toward
     // the target, else ahead); held LONG_MS it names the spell instead and casts nothing. A line spell's drag out of the
-    // button aims it: the strip follows the finger, lifting it casts there, lifting it back on the button casts nothing.
+    // button aims it: the strip follows the finger, lifting it casts there, lifting it back on the button casts nothing;
+    // a spell aimed at a cell the same, its mark on the cell under the finger.
     let timer = 0, long = false, id = null, dragging = false;
     const inside = (e) => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
     const away = (e) => { const r = b.getBoundingClientRect(); return Math.max(r.left - e.clientX, e.clientX - r.right, r.top - e.clientY, e.clientY - r.bottom) > DRAG_PX; };
@@ -554,7 +566,7 @@ Fight.prototype.drawTouchBar = function () {
       e.preventDefault();
     });
     b.addEventListener("pointermove", (e) => {
-      if (e.pointerId !== id || long || !stripOf(sp)) return;
+      if (e.pointerId !== id || long || !(stripOf(sp) || aimsAtCell(sp))) return;
       if (!dragging && away(e)) {
         clearTimeout(timer);
         this.cancelAim();

@@ -4,7 +4,7 @@
 // clear: rows of diagonal dashes; along both long sides a line one screen pixel wide. As on the desktop it shows over the
 // world's walls and blocks (a band at the waist would otherwise hide in every trench), in the texture's own colour.
 import * as THREE from "three";
-import { STRIP_RGB, STRIP_TEX, stripCorners } from "../world/aim.js";
+import { GRID_MARK, GRID_RGB, STRIP_RGB, STRIP_TEX, stripCorners } from "../world/aim.js";
 
 // the texture: an 8 x 8 picture with one diagonal line (from its bottom left to its top right), the rest clear
 export function stripTexture() {
@@ -62,6 +62,47 @@ export class AimStrip {
     this.mesh.geometry.computeBoundingSphere();
     this.mesh.visible = true;
     this.last = { me: { x: me.x, z: me.z }, at: { x: at.x, z: at.z }, y, strip, corners: c };
+  }
+  hide() { this.mesh.visible = false; }
+  get shown() { return this.mesh.visible; }
+}
+
+// The mark on the cell a spell is aimed at (world/aim.js GRID_MARK): a square ring and a filled square inside it, flat on
+// the cell's ground, in the desktop's pale blue, shown over the world as the strip is.
+export function gridMarkGeometry([outer, ring, inner] = GRID_MARK) {
+  const quads = [
+    [-outer, -outer, outer, -ring], [-outer, ring, outer, outer],   // (the ring's two long sides along x)
+    [-outer, -ring, -ring, ring], [ring, -ring, outer, ring],       // (its two short sides between them)
+    [-inner, -inner, inner, inner],                                 // (the filled square)
+  ];
+  const pos = [], idx = [];
+  quads.forEach(([x0, z0, x1, z1], i) => {
+    pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1);
+    idx.push(4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  return g;
+}
+export class GridMark {
+  constructor(view) {
+    this.view = view;
+    const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+    m.color.setRGB(...GRID_RGB.map((c) => c / 255));
+    this.mesh = new THREE.Mesh(gridMarkGeometry(), m);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+    this.mesh.visible = false;
+    this.added = false;
+    this.last = null;
+  }
+  // shown on the cell {x, y: its ground's top, z} (game axes)
+  show(cell) {
+    if (!this.added && this.view?.addWorld) { this.view.addWorld(this.mesh); this.added = true; }
+    this.mesh.position.set(cell.x, cell.y + 0.02, cell.z);
+    this.mesh.visible = true;
+    this.last = { x: cell.x, y: cell.y, z: cell.z };
   }
   hide() { this.mesh.visible = false; }
   get shown() { return this.mesh.visible; }
