@@ -1548,7 +1548,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
   .dock .menu-list > :is(.bag-button, .spells-button, .fs-button)::before { content: ""; position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
     box-sizing: border-box; width: 42px; height: 45px; border: 6px solid #444; border-image: var(--sp-slot, none) 3 fill / 6px; image-rendering: pixelated; pointer-events: none; }
   .dock .menu-list > .bag-button > :first-child { position: relative; width: 28px; height: 28px; margin: 8px 0 9px; object-fit: contain; image-rendering: pixelated; }
-  .dock .menu-list > .spells-button .menu-glyph { position: relative; --icon-k: 0.875; margin: 8px 0 9px; }
+  .dock .menu-list > .spells-button .menu-glyph { position: relative; --icon-k: calc(28 / var(--iw)); margin: 8px 0 9px; }   /* (a spell's picture 28 px wide, as the backpack's) */
   .dock .menu-list > .fs-button .fs-icon { position: relative; margin: 15px 0 16px; }
   .dock .menu-list > .bag-button::after { content: attr(aria-label); display: block; }
 }
