@@ -65,7 +65,7 @@ export class SpellWindow {
     this.host.hidden = true;
     root.append(this.host);
     // the bar's tooltip (the desktop's, above the bar: a slot's spell, or "No skill assigned")
-    this.tipEl = el("div", "sp-tip og-panel");
+    this.tipEl = el("div", "sp-tip og-tipbox");
     this.tipEl.hidden = true;
     root.append(this.tipEl);
     fight.onSlot = (i, how) => this.slotClick(i, how);

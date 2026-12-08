@@ -113,7 +113,7 @@ export class CharOptions {
     if (sym) { sym.classList.add("stats-pvp-symbol"); name.append(sym); }
     name.append(rich(on ? W.pvpOn : W.pvpOff));
     row.title = plain(on ? W.pvpOnDesc : W.pvpOffDesc);
-    const tip = el("div", "stats-pvp-tip og-panel");
+    const tip = el("div", "stats-pvp-tip og-tipbox");
     tip.append(rich(on ? W.pvpOnDesc : W.pvpOffDesc));
     tip.hidden = !this.tipOpen;
     row.addEventListener("click", () => { this.tipOpen = !this.tipOpen; tip.hidden = !this.tipOpen; });

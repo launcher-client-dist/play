@@ -471,7 +471,7 @@ export class TraitWindow {
     if (!this.open || !this.win) return;
     this.line(""); // a tooltip opening clears the line under the board (an older refusal no longer stands beside it)
     const W = this.W, t = this.tree, st = t.state(base), [title, text] = this.T.traits[base] || [String(base), ""];
-    const tip = this.tipEl || el("div", "tr-tip og-panel");
+    const tip = this.tipEl || el("div", "tr-tip og-tipbox");
     tip.replaceChildren();
     const nm = el("div", "tr-tip-name", title); nm.style.color = LOOK_COLOR[st.look];
     tip.append(nm);

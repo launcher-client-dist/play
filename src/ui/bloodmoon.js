@@ -23,7 +23,7 @@ export class BloodMoon {
     this.img.draggable = false;
     this.el.append(this.img);
     this.tipEl = document.createElement("div");
-    this.tipEl.className = "blood-tip og-panel";
+    this.tipEl.className = "blood-tip og-tipbox";
     this.tipEl.hidden = true;
     root.append(this.el, this.tipEl);
     this.over = false;

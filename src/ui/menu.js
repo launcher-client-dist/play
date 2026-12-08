@@ -87,7 +87,8 @@ export function spriteIcon(ui, name) {
 
 export const menuWords = (lang) => MENU_WORDS[lang] || MENU_WORDS.en;
 export const menuName = (key, lang) => menuWords(lang)[key] ?? key;
-export const tipFor = (key, name) => { const k = hotkeyOf(key); return k ? `${name} (${k})` : name; };
+// (as the desktop's top bar: the name, and the key in brackets on a line under it)
+export const tipFor = (key, name) => { const k = hotkeyOf(key); return k ? `${name}\n[${k}]` : name; };
 // every drawn button's tooltip again (a key set in the Options)
 export function refreshTips(root = typeof document !== "undefined" ? document : null) {
   for (const b of root?.querySelectorAll?.("[data-menu]") || []) b.dataset.tip = tipFor(b.dataset.menu, b.getAttribute("aria-label") || b.dataset.menu);

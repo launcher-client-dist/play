@@ -49,6 +49,11 @@ img, canvas { image-rendering: pixelated; }
   background: #3a3937; image-rendering: pixelated;
 }
 :root[data-look="game"] .og-panel, :root[data-look="game"] .og-btn { background: none; }
+/* the desktop's tooltip and notice band (measured on its client at 1600x900: near-black, about 80 % opaque, no border,
+   no frame, about 4 x 8 px round the text, white lines centred): every hover tooltip and notice wears it */
+:root { --tip-bg: rgba(5, 5, 5, 0.8); }
+.og-tipbox, :root[data-look="game"] .og-tipbox { background: var(--tip-bg); border: 0; border-image: none; border-radius: 0; box-shadow: none;
+  padding: 4px 8px; color: #fff; text-align: center; }
 .og-well {
   border-style: solid; border-color: #121110;
   border-width: calc(4 * var(--px)) calc(8 * var(--px)) calc(7 * var(--px)) calc(3 * var(--px));
@@ -484,8 +489,7 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .hot-cd { position: absolute; left: 0; right: 0; top: 0; height: 0; background: rgba(0, 0, 0, 0.62); pointer-events: none; }
 .hot-btn.cooling { filter: saturate(0.5); }
 .hot-tip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(118px + var(--conds-h)); z-index: 12; padding: 4px 10px; max-width: calc(100vw - 24px); white-space: nowrap;
-  color: var(--ink); font: var(--fs)/1.2 var(--font-long); background: var(--panel); border: 2px solid var(--edge); pointer-events: none;
-  text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
+  color: #fff; font: var(--fs)/1.2 var(--font-long); background: var(--tip-bg); border: 0; pointer-events: none; text-align: center; }
 .hot-tip[hidden] { display: none; }
 @media (max-width: 520px) { .hotbar.touch { bottom: calc(64px + var(--conds-h)); } }
 /* (a tablet, or any wider touch screen: right of the open chat, above the bars) */
@@ -1386,7 +1390,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-dlg .mk-cancel { height: 44px; text-align: center; }
 .mk-dlg .mk-main { transition: filter 300ms ease; }   /* (the desktop's: the buy button's panel and font beside a grey button of the same height) */
 /* the item's tooltip: a dark box beside the picture, its lines centred in their colours */
-.mk-tip { position: absolute; z-index: 20; width: 320px; padding: 8px 10px; background: #050508; background-clip: padding-box; color: #f8f8f8; text-align: center; pointer-events: none; animation: mkFade 120ms ease-out; }
+.mk-tip { position: absolute; z-index: 20; width: 320px; padding: 8px 10px; background: var(--tip-bg); background-clip: padding-box; color: #f8f8f8; text-align: center; pointer-events: none; animation: mkFade 120ms ease-out; }
 .mk-sellto { display: flex; align-items: baseline; gap: 8px; min-height: 24px; }
 .mk-sellto .mk-lb { color: var(--mk-good); }
 .mk-sellto .mk-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1417,9 +1421,10 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 /* the name on hover or keyboard focus, under the button (the buttons on the right: their right edges aligned) */
 @media (hover: hover) {
   .menu-icon[data-tip]:hover::after, .menu-icon[data-tip]:focus-visible::after {
-    content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; white-space: nowrap; pointer-events: none;
-    padding: 3px 7px; font: var(--fs)/1 var(--font-long); color: var(--ink); background: rgba(20, 19, 18, 0.92);
-    border: 1px solid var(--edge-dark); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+    content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30; white-space: pre; pointer-events: none;
+    padding: 4px 8px; font: calc(var(--fs-thick) / 2)/1.3 var(--font-thick); text-align: center; color: #fff; background: var(--tip-bg); border: 0; box-shadow: none; }
+  /* (as the desktop's: the name, its key "[I]" under it, centred under the button; the bar's first button's from its left edge) */
+  .toolbar > .menu-icon:first-child[data-tip]:hover::after { left: 0; transform: none; }
 }
 /* the phone: the menu button in the column (a 44 px square like the bag's); the list it opens left of the column, its top
    level with the menu button's (the bag's square and a gap above), over the world and the chat only; two columns sideways,
@@ -1718,8 +1723,8 @@ html.touch .fish-track { width: 180px; height: 18px; }
 
 /* ---- the tooltips (ui/tooltip.js): a dark box by the mouse, its lines centred in their colours, as the desktop's;
    on a touch screen the look card by the finger, and the item sheet's lines under its head ---- */
-.og-tip { position: absolute; z-index: 40; width: max-content; max-width: min(340px, calc(100% - 8px)); padding: 6px 10px; background: rgba(5, 5, 8, 0.94);
-  border: 1px solid #2a2a34; border-radius: 2px; color: #d8e0e8; font: 18px/1.25 var(--font-long); text-align: center;
+.og-tip { position: absolute; z-index: 40; width: max-content; max-width: min(340px, calc(100% - 8px)); padding: 4px 8px; background: var(--tip-bg);
+  border: 0; border-radius: 0; color: #fff; font: 18px/1.25 var(--font-long); text-align: center;
   pointer-events: none; white-space: pre-line; overflow-wrap: anywhere; }
 .og-tip[hidden] { display: none; }
 .og-tip > .og-tip-line:first-child { font-size: 20px; }
@@ -1778,8 +1783,8 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .sp-foot { flex: none; display: flex; justify-content: center; }
 .sp-foot .og-btn { min-height: 40px; }
 .sp-ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; opacity: .9; }
-.sp-tip { position: absolute; z-index: 40; width: min(520px, calc(100% - 16px)); padding: 6px 10px; display: grid; gap: 4px; pointer-events: none;
-  font: 17px/1.2 var(--font-long); background: rgba(16, 15, 14, .94); }
+.sp-tip { position: absolute; z-index: 40; width: max-content; max-width: min(520px, calc(100% - 16px)); padding: 4px 8px; display: grid; gap: 4px; pointer-events: none;
+  font: 17px/1.2 var(--font-long); }
 .sp-tip-title { font: 19px/1.1 var(--font-thick); text-align: center; }
 .sp-tip-hint { color: #dae0ea; text-align: center; }
 /* the bar while the window is open: every slot, empty ones too, each a target */
@@ -2446,7 +2451,7 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .blood-moon img { width: 42px; height: 42px; image-rendering: pixelated; display: block; pointer-events: none; }
 .blood-moon.bare { border-radius: 50%; background: #4a6a96; box-shadow: inset 0 0 0 3px #1c2438; }
 .blood-moon.bare.on { background: #a0283c; box-shadow: inset 0 0 0 3px #f0d070; }
-.blood-tip { position: absolute; z-index: 13; padding: 6px 12px; text-align: center; white-space: nowrap; max-width: calc(100vw - 16px); pointer-events: none;
+.blood-tip { position: absolute; z-index: 13; padding: 4px 8px; text-align: center; white-space: nowrap; width: max-content; box-sizing: border-box; max-width: calc(100vw - 16px); pointer-events: none;
   color: #fff; font: var(--fs)/1.1 var(--font-long); }
 .blood-tip[hidden] { display: none; }
 .blood-tip b { display: block; font: calc(var(--fs-thick) / 2)/1.4 var(--font-thick); }   /* (Thick at 1x: the desktop's title) */
