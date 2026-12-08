@@ -18,6 +18,15 @@ export const PAGE_TEXT = {
   144: { pt: "A porta está trancada.", en: "The door is locked.", es: "La puerta está cerrada con llave." },   // (a house's door, for who is not its renter or guest)
 };
 
+// A level gained (LevelUp, 90): the server's arguments are the old level, the new one and the stat points gained; the
+// table's line ends "...level {1}.{2}", where the desktop puts its own second line with those points (its words in its
+// three languages), not the number itself: "You advanced from level 9 to level 10." and under it "You gained 3 stat
+// points to spend." (The desktop leaves that second line out with its "Hide beginner tips" option on; the page has no
+// such tips.)
+export const MSG_LEVEL_UP = 90;
+export const GAINED_STATS = { en: "\nYou gained {0} stat points to spend.", pt: "\nVocê ganhou {0} pontos de atributo para gastar.",
+  es: "\nHas ganado {0} puntos de atributo para gastar." };
+
 // the chat's colours (the line's kind)
 export const COLORS = { say: [255, 236, 128], whisper: [200, 200, 215], yell: [255, 150, 90], private: [140, 200, 255],
   channel: [180, 220, 255], system: [255, 255, 255], refusal: [255, 120, 110] };
@@ -28,6 +37,8 @@ export function messageText(rec, table, lang = "pt") {
   const vals = (rec.args || []).map(([, v]) => (typeof v === "bigint" ? v.toString() : v));
   if (rec.kind === MSG_SERVER_WRITTEN) return vals.find((v) => typeof v === "string") ?? "";
   const tpl = m && (m[lang] || m.en);
+  // (the points' line in the language of the line it ends: a language the table lacks reads the English line)
+  if (rec.kind === MSG_LEVEL_UP) vals[2] = vals[2] == null ? "" : (GAINED_STATS[m?.[lang] ? lang : "en"] || GAINED_STATS.en).replace("{0}", vals[2]);
   if (!tpl) return m ? `${m.name}${vals.length ? " " + vals.join(" ") : ""}` : `Message ${rec.kind}${vals.length ? " " + vals.join(" ") : ""}`;
   return tpl.replace(/\{(\d+)\}/g, (_, i) => (vals[+i] ?? `{${i}}`));
 }
