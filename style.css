@@ -1807,7 +1807,7 @@ html.touch .fish-track { width: 180px; height: 18px; }
   max-height: calc(100% - 56px - 190px); pointer-events: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 8px;
   color: var(--ink); font: 18px/1.2 var(--font-long); user-select: none; }
 .sp-head { display: flex; align-items: center; gap: 10px; flex: none; min-height: 36px; }
-.sp-title { color: var(--ink); font: var(--fs-thick)/1 var(--font-thick); white-space: nowrap; margin: 0 auto; padding-left: 40px; }
+.sp-title { color: var(--ink); font: 20px/1 var(--font-long); white-space: nowrap; margin: 0 auto; padding-left: 40px; }
 .sp-gap { display: none; }
 .sp-x { flex: none; }
 .sp-tabs { flex: none; display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1831,13 +1831,13 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .sp-icon-name { font: 18px/1 var(--font-thick); color: var(--gold); }
 .sp-card { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
 .sp-top { display: flex; align-items: baseline; gap: 8px; }
-.sp-line-text { flex: 1 1 auto; min-width: 0; }
-.sp-name { font: 19px/1.15 var(--font-thick); }
+.sp-line-text { flex: 1 1 auto; min-width: 0; font: bold var(--fs)/1.05 var(--font-long); letter-spacing: 1.5px; }   /* (the desktop's heading line: the body's face and size, in bold) */
+.sp-name { font: inherit; }
 .sp-meta, .sp-cost { color: #dae0ea; }
-.sp-school { flex: none; color: #f9a31b; font-size: 17px; white-space: nowrap; }
+.sp-school { flex: none; color: #f9a31b; font: var(--fs)/1.05 var(--font-long); white-space: nowrap; }
 .sp-key { flex: none; min-width: 22px; text-align: center; color: #111; background: var(--gold); font: 15px/20px var(--font-thick); }
 .sp-desc { color: #fff; }
-.sp-formula, .sp-buff, .sp-needs { font-size: 17px; }
+.sp-desc, .sp-formula, .sp-buff, .sp-needs { font: var(--fs)/18px var(--font-long); }   /* (the desktop's: the page's text size, 18 px apart) */
 .sp-empty { padding: 18px 10px; text-align: center; color: var(--ink-dim); }
 .sp-line { flex: none; min-height: 22px; color: var(--ink-dim); text-align: center; }
 .sp-line.bad { color: #ff9a6a; } .sp-line.good { color: var(--ok); }
@@ -1845,8 +1845,8 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .sp-foot .og-btn { min-height: 40px; }
 .sp-ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; opacity: .9; }
 .sp-tip { position: absolute; z-index: 40; width: max-content; max-width: min(520px, calc(100% - 16px)); padding: 4px 8px; display: grid; gap: 4px; pointer-events: none;
-  font: 17px/1.2 var(--font-long); }
-.sp-tip-title { font: 19px/1.1 var(--font-thick); text-align: center; }
+  font: var(--fs)/18px var(--font-long); }
+.sp-tip-title { font: bold var(--fs)/1.1 var(--font-long); letter-spacing: 1.5px; text-align: center; }
 .sp-tip-hint { color: #dae0ea; text-align: center; }
 /* the bar while the window is open: every slot, empty ones too, each a target */
 .hotbar.assigning .hot, .hotbar.assigning .hot-btn { cursor: pointer; }
@@ -1872,6 +1872,7 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .sp-compact .sp-icon { width: 36px; height: 36px; }
 .sp-compact .sp-school { font-size: 15px; }
 .sp-compact .sp-formula, .sp-compact .sp-buff, .sp-compact .sp-needs { font-size: 15px; }
+.sp-compact .sp-line-text { font-size: 17px; letter-spacing: 0.5px; }
 @media (max-height: 500px) and (orientation: landscape) {
   .sp-win.sp-compact { max-height: calc(100% - 4px - 112px); left: 8px; right: var(--side-r, 8px); width: auto; transform: none; }
   .sp-compact .sp-desc { font-size: 15px; }
