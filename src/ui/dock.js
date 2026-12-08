@@ -45,7 +45,7 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
   button.setAttribute?.("aria-controls", "og-menu-list");
   button.append(Object.assign(document.createElement("span"), { className: "menu-badge", hidden: true }));
   const list = document.createElement("div");
-  list.className = "menu-list og-panel";
+  list.className = "menu-list";   // (the Options window's look: style.css)
   list.id = "og-menu-list";
   list.hidden = true;
   const words = GROUP_WORDS[lang] || GROUP_WORDS.en;

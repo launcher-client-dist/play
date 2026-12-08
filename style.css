@@ -1509,7 +1509,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 }
 /* the phone: a short column (the menu button, the Options, the target button with the Loot button at its left, the depot's
    button beside a depot), 44 px squares; the menu button opens the sheet: every other button a tile (its icon at 3x over its
-   name), in three groups, over the world. Upright: across the screen under the menu button, four tiles a row, each group
+   name), in three groups, over the world, on the desktop's dark band (no frame). Upright: across the screen under the menu button, four tiles a row, each group
    under its heading; sideways: left of the column, seven a row (one group a row, no headings), so all of them fit. The
    sheet scrolls inside itself when a screen is too short. test: e2e/phone_layout.mjs, e2e/web_menu.mjs */
 .menu-button { display: none; }
@@ -1527,10 +1527,11 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
   .dock > .depot-go.menu-icon .menu-label, .dock > .look.menu-icon .menu-label { display: none; }
   .dock > .menu-list { position: fixed; z-index: 9; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px 2px; align-content: start; padding: 6px; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--tip-bg, rgba(5, 5, 5, 0.8)); border: 0; border-image: none; box-shadow: none;   /* (the desktop's band, as its tooltips: near-black, the world faintly through, no frame) */
     left: 8px; right: 8px; top: 232px; max-height: calc(100% - 232px - var(--bars-clear, 62px)); }   /* (under the menu button: the column's top, 180 px, its square and a gap) */
   .dock > .menu-list[hidden] { display: none; }
-  .dock .menu-list > .menu-group { display: block; grid-column: 1 / -1; padding: 4px 2px 3px; font: calc(var(--fs) - 2px)/1 var(--font-long);
-    color: var(--ink-dim); border-bottom: 2px solid rgba(255, 255, 255, 0.08); }
+  .dock .menu-list > .menu-group { display: block; grid-column: 1 / -1; padding: 6px 4px 2px; font: calc(var(--fs) - 2px)/1 var(--font-long);
+    color: var(--ink-dim); background: none; border: 0; }
   .dock .menu-list > :not(.menu-group) { left: auto; right: auto; top: auto; bottom: auto; margin: 0; transform: none; width: auto; height: auto;
     min-width: 0; min-height: 66px; display: grid; justify-items: center; align-content: start; gap: 3px; padding: 4px 0 2px;
     border: 0; border-image: none; background: none; box-shadow: none; white-space: normal; text-align: center;
