@@ -34,7 +34,7 @@ import { PanelLayout } from "./ui/panellayout.js";
 import { Tooltips } from "./ui/tooltip.js";
 import { signClick } from "./world/signs.js";
 import "./net/lookrecs.js";   // (the look answers join the table)
-import { MELEE_REACH, leftClickOnCreature } from "./world/fight.js";
+import { chaseWalks, reachDistance, leftClickOnCreature } from "./world/fight.js";
 import { CLIENT_VERSION } from "./version.js";
 import { versionTicket, STATUS_OUTDATED } from "./net/ticket.js";
 import { Screens } from "./ui/login.js";
@@ -615,6 +615,7 @@ async function play(cfg, ch) {
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
   let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
+  const CHASE_REROUTE_MS = 350;   // a chase's route again this often while the target is out of reach (it may be walking off)
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
   // everything that walks after a creature or attacks it, stopped (the desktop's Escape and Cancel Attack, a phone's stop
   // button): the attack off on the server (the same request again: its toggle), the chase and a player-follow ended
@@ -931,7 +932,7 @@ async function play(cfg, ch) {
     const d = keyDir() || stick?.dir() || (touchWalk ? touchWalk.dir(s.walker.predicted()) : null);
     if (d) s.walker.setDir(d[0], d[1]);
     else if (!follower.active) s.walker.setDir(0, 0);
-    // chase: the attacked creature out of a swing's reach -> a route to it, again every 0.7 s while it moves
+    // chase: the attacked creature out of our reach -> a route to it, again every CHASE_REROUTE_MS while it moves
     // (the creature picked until the server's SetTarget answers; its 0, the creature gone, or our death end the chase)
     // the page walks only to a target the server confirmed (SetTarget): an attack refused (a protection zone, PvP off)
     // never moves us; while the answer is pending the chase waits, and its end stops the walk it started
@@ -943,9 +944,10 @@ async function play(cfg, ch) {
       if (chaseWalk && follower.active) follower.stop("chase over");
       chaseWalk = false;
     } else if (tgt && meNow) {
-      const far = Math.hypot(tgt.pos.x - meNow.x, tgt.pos.z - meNow.z);
-      if (far <= MELEE_REACH) { if (follower.active) follower.stop("in reach"); }
-      else if (now - chaseAt > 700) {
+      // (as the desktop: into the character's own reach, a bow's from afar; world/fight.js chaseWalks)
+      const far = reachDistance(meNow, tgt);
+      if (!chaseWalks(meNow, tgt, w0.me.skills)) { if (follower.active) follower.stop("in reach"); }
+      else if (now - chaseAt > CHASE_REROUTE_MS) {
         chaseAt = now;
         const route = routeTo(meNow, { x: Math.round(tgt.pos.x), z: Math.round(tgt.pos.z), y: tgt.pos.y });
         if (route && route.path.length) { follower.go(corners(route.path)); chaseWalk = true; }

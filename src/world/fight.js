@@ -93,6 +93,20 @@ export const CORPSE_MS = 4000, CORPSE_CELLS = 1.5;
 // chase: within this many cells of the target, the page stops walking to it (a melee swing reaches 1 cell, diagonals)
 export const MELEE_REACH = 1.45;
 
+// The chase as the desktop walks it: the character's own reach, its range stat over ten cells (the stats record's
+// `range`: 13 bare-handed, a bow's 60), measured as the server measures a swing (the larger axis to a creature, straight
+// to a player); the walk stops this far inside it, as the desktop's does (1.3 -> 0.95, 6 -> 5.65), and starts again
+// once the target is out of that.
+export const DEFAULT_RANGE = 13;
+export const REACH_INSIDE = 0.35;
+export const reachOf = (skills) => (Number(skills?.range) > 0 ? Number(skills.range) : DEFAULT_RANGE) / 10;
+export const reachDistance = (me, c) => {
+  const dx = Math.abs(c.pos.x - me.x), dz = Math.abs(c.pos.z - me.z);
+  return c.kind === "player" ? Math.hypot(dx, dz) : Math.max(dx, dz);
+};
+// -> whether the chase should walk now: the target farther than the reach less REACH_INSIDE
+export const chaseWalks = (me, c, skills) => reachDistance(me, c) > reachOf(skills) - REACH_INSIDE;
+
 // The colour of a creature's health bar by its percentage: colour bands at
 // 75/50/35/25/15/10/5 %, with the desktop's eight colours (green at the top, dark red at the bottom).
 export const HEALTH_BANDS = [[75, "#6ac322"], [50, "#9cdb43"], [35, "#bcdd35"], [25, "#ffd541"], [15, "#f9a31b"], [10, "#fa6a0a"], [5, "#df3e23"], [0, "#73172d"]];
