@@ -1917,9 +1917,10 @@ html.touch .fish-track { width: 180px; height: 18px; }
    rows of a name in the health band's colour over its bar, the attacked one framed red; its options to the left of it.
    A phone: a sheet above the spell bar, the target button in the side column. */
 .battle-panel { position: absolute; right: 10px; top: 334px; width: 268px; max-height: min(40%, 320px); z-index: 6; display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto; gap: 4px; padding: 6px; box-sizing: border-box; }
+  grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px; box-sizing: border-box; }
 .battle-panel.og-panel { border: 0; border-image: none; background: rgba(12, 12, 14, 0.5); }
-.battle-titlebar { display: flex; align-items: center; gap: 6px; }
+/* (the title row as wide as the window, never wider: a long title ends in "..." and its minimize and close stay in it) */
+.battle-titlebar { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .battle-titlebar .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
 .battle-title { flex: 1; font: var(--fs)/1 var(--font-long); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .battle-panel .og-x, .battle-panel .og-min, .battle-options .og-x { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
