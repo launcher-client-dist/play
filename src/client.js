@@ -20,6 +20,7 @@ export const noticeWanted = (config) => (config.noticeSubprotocol ?? config.noti
 // a refusal notice in words for the page's error line (the page shows its update screen itself for client_outdated)
 export function refusalText(n) {
   if (n.reason === "client_outdated") return `client_outdated: this version is older than the server's minimum ${n.min_client || ""}`.trim();
+  if (n.reason === "world_closed") return `world_closed: the character's world ${n.world || ""} is closed`.trim();
   return `refused: ${n.reason || "no reason given"}`;
 }
 

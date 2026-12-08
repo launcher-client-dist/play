@@ -4,6 +4,7 @@ import { Reconnector } from "./net/reconnect.js";
 import { connState, connWords } from "./net/unstable.js";
 import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
+import { openWorlds, isClosed, worldClosedText } from "./net/worlds.js";
 import { checkSignup } from "./net/signup.js";
 import { Grid, worldBases } from "./world/grid.js";
 import { findPath, corners, layerNear, stepTo, diagTo, PathFollower } from "./world/path.js";
@@ -240,11 +241,14 @@ const CHARACTER_DELETE = true;
 // a new character while the account has a free slot; none: the new-character form first.
 // `again` (the character that left the login queue): the list the last sign-in gave, shown again without a new sign-in
 // (a single character too: the list, not straight back into the line), that character picked.
-let signedIn = null;   // the last sign-in's {api, chars, slots}
-async function pickCharacter(cfg, creds, { again = null } = {}) {
+// A character of a closed world (net/worlds.js: not in the world list, or a world the server refused as closed, `shut`) is
+// greyed in the list and never played: one such character alone shows the list too, with its notice. `shut`: {world, name}
+// from the server's "world_closed" refusal: signed in again, the list, that character picked, its notice shown.
+let signedIn = null;   // the last sign-in's {api, chars, slots, worlds, shut}
+async function pickCharacter(cfg, creds, { again = null, shut = null } = {}) {
   if (cfg.mode === "direct") return creds;
-  let api, chars, slots;
-  if (again && signedIn) ({ api, chars, slots } = signedIn);
+  let api, chars, slots, worlds;
+  if (again && signedIn) ({ api, chars, slots, worlds, shut } = signedIn);
   else {
     api = new LoginApi(cfg.loginUrl);
     let r;
@@ -253,14 +257,20 @@ async function pickCharacter(cfg, creds, { again = null } = {}) {
     if (!r || r.StatusCode !== 0) throw Object.assign(new Error(`Signin: ${r ? r.StatusCode : "?"}`), { code: r ? r.StatusCode : null });
     slots = Number.isFinite(r.CharacterSlots) ? r.CharacterSlots : Infinity;
     chars = (await api.characters()) || [];
+    // (the world list: the open worlds; asked once here, the new-character form uses it too; none: nothing greyed)
+    worlds = (await api.worlds().catch(() => null)) || [];
   }
-  signedIn = { api, chars, slots };
-  if (chars.length === 1 && !again) return { ...creds, name: chars[0].Name, id: chars[0].Id, world: chars[0].World };
+  signedIn = { api, chars, slots, worlds, shut };
+  const open = openWorlds(worlds), shutWorlds = new Set(shut?.world ? [shut.world] : []);
+  // (the refused character itself is closed even when neither the world list nor the notice names its world: never a loop)
+  const closed = (c) => isClosed(c, open, shutWorlds) || (!!shut && c.Name === shut.name);
+  if (chars.length === 1 && !again && !closed(chars[0])) return { ...creds, name: chars[0].Name, id: chars[0].Id, world: chars[0].World };
   return new Promise((resolve, reject) => {
-    const enter = (c) => { signedIn = { api, chars, slots }; resolve({ ...creds, name: c.Name, id: c.Id, world: c.World }); };
+    const enter = (c) => { signedIn = { api, chars, slots, worlds, shut }; resolve({ ...creds, name: c.Name, id: c.Id, world: c.World }); };
     const list = (notice = "", chosen = 0) => screens.characters(chars, enter,
       { notice, chosen, onCreate: chars.length < slots ? () => form() : null, slots, onDelete: CHARACTER_DELETE ? remove : null,
-        onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })) });
+        onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })),
+        closed, closedNote: (c) => worldClosedText(W, c.World || shut?.world || "?", open) });
     // a character deleted (the desktop's route, once per confirm): the list read again, or the first-character form when
     // none is left; a refusal -> {error} for the dialog (a refused sign-in token ends the session, as creating does)
     const remove = async (c, password) => {
@@ -279,9 +289,9 @@ async function pickCharacter(cfg, creds, { again = null } = {}) {
     };
     // back from the form: to the list, or (no character yet) to the login
     const back = () => (chars.length ? list() : reject(Object.assign(new Error("back to the login"), { back: true })));
-    let worlds = null, busy = false;
+    let busy = false;
     const form = async (error = "", keep = {}) => {
-      if (!worlds) worlds = (await api.worlds().catch(() => null)) || [];
+      if (!worlds.length) worlds = (await api.worlds().catch(() => null)) || [];
       screens.newCharacter({ worlds, error, keep, notice: chars.length ? "" : W.firstChar, onBack: back, onSubmit: create });
     };
     // one request at a time; the name asked first (as the desktop does), then the character made, then the list read again
@@ -308,7 +318,10 @@ async function pickCharacter(cfg, creds, { again = null } = {}) {
         form(loginError({ http, name: e.name, message: e.message }, LANG, null, charWords).text, keep);
       } finally { busy = false; }
     };
-    if (chars.length) list("", again ? Math.max(0, chars.findIndex((c) => c.Id === again.id)) : 0); else form();
+    // (the list opens on the character back from the queue, else on the refused one, else on the first of an open world)
+    const at = again ? chars.findIndex((c) => c.Id === again.id)
+      : shut ? chars.findIndex((c) => c.Name === shut.name) : chars.findIndex((c) => !closed(c));
+    if (chars.length) list("", Math.max(at, 0)); else form();
   });
 }
 
@@ -323,10 +336,11 @@ async function main() {
   const outdatedScreen = () => screens.outdated();
   if (await outdated(cfg)) { outdatedScreen(); return; }
   window.__og_login_music ||= wireLoginMusic(settings(), { assetsBase: cfg.assetsBase, phone: PHONE });   // (the login screen's song: audio/wire.js)
-  const go = async (creds, err) => {
+  const go = async (creds, shut = null) => {
+    let ch = null;
     try {
       screens.status(W.connecting);
-      let ch = await pickCharacter(cfg, creds);
+      ch = await pickCharacter(cfg, creds, { shut });
       for (;;) {
         screens.status(W.entering);
         try {
@@ -345,12 +359,19 @@ async function main() {
       console.warn(e);
       // the server's refusal notice (noticeSubprotocol on and agreed): an outdated client gets the update screen
       if (e.notice && e.notice.reason === "client_outdated") { window.__og_refused = e.notice; outdatedScreen(); return; }
+      // a character of a closed world (the season's frozen one): back to the list (signed in again), that character
+      // greyed and picked with its notice; never entered again by itself
+      if (e.notice && e.notice.reason === "world_closed" && ch && cfg.mode !== "direct") {
+        window.__og_refused = e.notice;
+        go(creds, { world: e.notice.world || ch.world || "", name: ch.name });
+        return;
+      }
+      if (e.notice && e.notice.reason === "world_closed") { showLogin({ error: worldClosedText(W, e.notice.world || "?", []) }); return; }
       // the failure in the game's own words (ui/words.js), never a raw code
       const why = loginError(e, LANG, uiPack?.messages);
       if (why.key === "outdated") { outdatedScreen(); return; }
       showLogin({ error: why.text });
     }
-    void err;
   };
   // the login screen, with the way to a new account when the page talks to a login service
   // the server rules first, as the desktop shows them on its login scene (ui/rulesgate.js; only with the login service)
@@ -987,8 +1008,17 @@ async function play(cfg, ch) {
   const netBanner = $("#netbanner");
   const back = new Reconnector({
     attempt: async () => { await s.reenter(); watchEnd(); return true; },
+    // the server's refusal notice (a closed world, an old client) is final: no retry changes it (the desktop's rule too)
+    final: (e) => !!e?.notice,
     onState: (st) => {
-      window.__og_net = { ...st, downs: back?.downs, backs: back?.backs };
+      window.__og_net = { ...st, error: undefined, notice: st.error?.notice, downs: back?.downs, backs: back?.backs };
+      if (st.state === "stopped") {
+        netBanner.hidden = true;
+        const n = st.error.notice;
+        if (n.reason === "client_outdated") { window.__og_refused = n; ended = { outdated: true }; return; }
+        ended = n.reason === "world_closed" ? worldClosedText(W, n.world || ch.world || "?", []) : (st.error.message || "refused");
+        return;
+      }
       if (st.state === "up") {
         netBanner.replaceChildren(h("span", {}, T.back));
         setTimeout(() => { if (back.state === "up") netBanner.hidden = true; }, 2500);
@@ -1060,7 +1090,7 @@ async function play(cfg, ch) {
   function frameOnce(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (ended) { root.hidden = true; screens.ended(ended); return; }
+    if (ended) { root.hidden = true; if (ended.outdated) screens.outdated(); else screens.ended(ended); return; }
     if (now - blankAt > 1000) { blankAt = now; worldCheck(now); }
     if (!loading.done) loading.update(view.stats(), grid.chunks.size);
     closeWarn?.update(s.world);

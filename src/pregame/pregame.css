@@ -237,6 +237,15 @@
 .og-l1 .l1-char.on .l1-fig-img { max-height: 330px; bottom: 10px; }
 .og-l1 .l1-char.on .l1-fig-img.l1-fig-icon, .og-l1 .l1-char.on .l1-fig-img.l1-fig-none { height: min(120px, calc(100% - 14px)); }
 .og-l1 .l1-char.on .l1-name { font-size: 24px; }
+/* a character of a closed world (a season's frozen one): greyed, still pickable (its notice shows), Play sends nothing */
+.og-l1 .l1-char.l1-closed .l1-fig-img { filter: grayscale(1) brightness(0.6) drop-shadow(0 12px 12px rgba(0, 0, 0, 0.6)); }
+.og-l1 .l1-char.l1-closed .l1-name, .og-l1 .l1-char.l1-closed .l1-cls { opacity: 0.55; }
+.og-l1 .l1-char.l1-closed .l1-line { color: #9fb6d9; }
+.og-l1 .l1-char.l1-closed.on { border-color: var(--l1-border-strong); box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.9); }
+.og-l1 .l1-char.l1-closed .l1-sel { background: var(--l1-surface-3); color: var(--l1-text); }
+.og-l1 .og-charsel .l1-msg[hidden] { display: none; }
+.og-l1 .og-charsel .og-error.l1-world-note { margin: 0 0 16px; width: auto; max-width: 100%; text-align: center; }
+.og-l1 .l1-play.l1-off { filter: grayscale(1); opacity: 0.5; cursor: not-allowed; }
 /* the empty slot (a free slot: the way to a new character) */
 .og-l1 .og-textbtn.l1-empty { display: grid; grid-template-rows: none; place-content: center; justify-items: center; gap: 6px; text-align: center;
   border: 2px dashed var(--l1-border-strong); background: rgba(16, 18, 22, 0.6); color: var(--l1-heading); text-decoration: none; text-shadow: none;
@@ -335,7 +344,7 @@
   .og-l1 .og-charsel.l1-s2 { margin: 0 auto; }
   .og-l1 .l1-s2-h { font-size: 22px; }
   .og-l1 .l1-sub.l1-s2-sub { display: block; margin: 2px 0 8px; font-size: 13px; }
-  .og-l1 .og-charsel .og-notice.l1-msg { margin: 0 0 8px; padding: 4px 10px; font-size: 12.5px; }
+  .og-l1 .og-charsel .og-notice.l1-msg, .og-l1 .og-charsel .og-error.l1-world-note { margin: 0 0 8px; padding: 4px 10px; font-size: 12.5px; }
   .og-l1 .l1-cards { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end; gap: 10px; }
   .og-l1 .l1-char.on { grid-column: auto; order: 0; }
   .og-l1 .og-textbtn.l1-empty { grid-column: auto; height: 176px; display: grid; place-content: center; justify-items: center; gap: 4px; padding: 0 8px; text-align: center; }
@@ -631,7 +640,7 @@
   .og-l1.l1-list .og-charsel > :not(.l1-cards) { flex: none; }
   .og-l1 .l1-s2-h { font-size: 18px; }
   .og-l1 .l1-sub.l1-s2-sub { margin: 1px 0 4px; font-size: 12px; }
-  .og-l1 .og-charsel .og-notice.l1-msg { margin: 0 0 4px; padding: 2px 8px; font-size: 11.5px; }
+  .og-l1 .og-charsel .og-notice.l1-msg, .og-l1 .og-charsel .og-error.l1-world-note { margin: 0 0 4px; padding: 2px 8px; font-size: 11.5px; }
   .og-l1.l1-list .l1-cards { flex: 1 1 auto; min-height: 0; width: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch;
     overflow-y: auto; overscroll-behavior: contain; padding: 2px 2px 4px; box-sizing: border-box; }
   .og-l1.l1-list .l1-char, .og-l1.l1-list .og-textbtn.l1-empty { height: auto; min-height: 0; }

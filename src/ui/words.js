@@ -89,6 +89,9 @@ export const WORDS = {
     queueFull: "Servidor está cheio.", queuePos: "Você está atualmente na posição #{0} da fila.",
     seasonWait: "A temporada ainda não começou.", opensIn: "Yggdrasil abre em {0}",
     together: "Todos entram juntos ao meio-dia (horário de Brasília).", canWait: "Você pode esperar aqui.", enteringNow: "Entrando...",
+    // a character of a closed world (the season): its card greyed, this hint on its line, the notice when it is picked or refused
+    worldFrozen: "{0}: congelado", worldClosed: "Este personagem está no mundo {0}, congelado durante a temporada. Crie um personagem em {1}.",
+    worldClosedNew: "Este personagem está no mundo {0}, congelado durante a temporada. Crie um personagem novo.",
   },
   en: {
     login: "Login", account: "Account:", password: "Password:", character: "Character:", charId: "Id:", remember: "Remember my account",
@@ -142,6 +145,8 @@ export const WORDS = {
     queueFull: "Server is full.", queuePos: "You are currently placed at position #{0} in the queue.",
     seasonWait: "The season has not started yet.", opensIn: "Yggdrasil opens in {0}",
     together: "Everyone enters together at noon (Brasília time).", canWait: "You can wait here.", enteringNow: "Entering...",
+    worldFrozen: "{0}: frozen", worldClosed: "This character is in the world {0}, frozen during the season. Create a character in {1}.",
+    worldClosedNew: "This character is in the world {0}, frozen during the season. Create a new character.",
   },
   es: {
     login: "Entrar", account: "Cuenta:", password: "Contraseña:", character: "Personaje:", charId: "Id:", remember: "Recordar mi cuenta",
@@ -195,6 +200,8 @@ export const WORDS = {
     queueFull: "El servidor está lleno.", queuePos: "Estás en la posición #{0} de la fila.",
     seasonWait: "La temporada aún no comenzó.", opensIn: "Yggdrasil abre en {0}",
     together: "Todos entran juntos al mediodía (hora de Brasilia).", canWait: "Puedes esperar aquí.", enteringNow: "Entrando...",
+    worldFrozen: "{0}: congelado", worldClosed: "Este personaje está en el mundo {0}, congelado durante la temporada. Crea un personaje en {1}.",
+    worldClosedNew: "Este personaje está en el mundo {0}, congelado durante la temporada. Crea un personaje nuevo.",
   },
   zh: {
     login: "登录", account: "账号：", password: "密码：", character: "角色：", charId: "ID：", remember: "记住我的账号",
@@ -246,6 +253,8 @@ export const WORDS = {
     queueFull: "服务器已满。", queuePos: "你目前排在队列中的第 #{0} 位。",
     seasonWait: "赛季尚未开始。", opensIn: "Yggdrasil 将在 {0} 后开放",
     together: "所有人将在中午（巴西利亚时间）一起进入。", canWait: "你可以在这里等待。", enteringNow: "正在进入……",
+    worldFrozen: "{0}：已冻结", worldClosed: "此角色位于 {0} 世界，该世界在赛季期间已冻结。请在 {1} 创建角色。",
+    worldClosedNew: "此角色位于 {0} 世界，该世界在赛季期间已冻结。请创建一个新角色。",
   },
 };
 
