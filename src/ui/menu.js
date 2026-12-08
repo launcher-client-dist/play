@@ -9,6 +9,7 @@ import { BIGMAP } from "../world/bigmap.data.js";
 import { keys } from "../world/hotkeys.js";
 import { OUTFIT } from "../world/outfit.data.js";
 import { RANK } from "../world/rank.data.js";
+import { TOPBAR } from "../world/topbar.data.js";
 
 // each button by its class -> the icon's key
 export const MENU_KEYS = {
@@ -43,9 +44,12 @@ export const hotkeyOf = (key) => (HOTKEY_ACTIONS[key] ? keys().label(HOTKEY_ACTI
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
 export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Interface_8"],   // (the auto-target key: the game's reticle)
   minimap: ["sprites", "Interface_9"] };   // (an atlas before the menu's own "minimap": the same desktop button in its sprites group)
-// a button whose icon is one of the interface's own sprites (sprites.json): the Battle List's is its window's title icon
-// (the atlas has not the desktop's own Battle List button yet)
-export const ICON_SPRITE = { battle: "win_icon" };
+// a mouse's top bar draws the desktop's own button where a finger's menu shows another picture: the spell window's is the
+// desktop bar's Abilities button (the reticle), a phone's list keeps a spell's picture (its reticle is the target button's)
+export const ICON_MOUSE = { spells: ["sprites", "Interface_8"] };
+// a button whose icon is one of the interface's own sprites (sprites.json); none left: the Battle List's is the desktop's
+// own button now (ICON_URL)
+export const ICON_SPRITE = {};
 // a button whose icon, on an atlas without its own, is an item's picture: the Inventory's is the Simple Bag (the page's
 // bag button before the atlas had the desktop's helmet)
 export const ICON_ITEM = { inventory: 99, loot: 36 };   // (the Loot button: a Loot Bag's own icon)
@@ -54,6 +58,7 @@ export const ICON_ITEM = { inventory: 99, loot: 36 };   // (the Loot button: a L
 // [atlas w, atlas h]]
 const outfitBar = OUTFIT.sprites?.rects?.bar;
 export const ICON_URL = { overworld: [BIGMAP.button.atlas, BIGMAP.button.size],
+  battle: [TOPBAR.battle.atlas, TOPBAR.battle.size], traitsLit: [TOPBAR.traitsLit.atlas, TOPBAR.traitsLit.size],   // (world/topbar.data.js)
   rank: [RANK.atlas, RANK.button.slice(2), RANK.button.slice(0, 2), RANK.size],   // (the top bar's trophy: world/rank.data.js)
   ...(outfitBar ? { outfit: [OUTFIT.sprites.atlas, outfitBar.slice(2), outfitBar.slice(0, 2), OUTFIT.sprites.size] } : {}) };
 export function urlIcon(key) {
@@ -142,17 +147,37 @@ export function iconize(b, key, iconFor, name) {
   return true;
 }
 
+// the top bar's two pairs of brackets (style.css places them by order: the desktop's buttons between the first pair, the
+// page's own between the second); made once, only with the icons (a bar of words keeps no brackets)
+export function barBrackets(bar) {
+  if (!bar || typeof document === "undefined" || bar.querySelector(":scope > .bar-bracket")) return false;
+  for (const c of ["g1 l", "g1 r", "g2 l", "g2 r"]) {
+    const e = document.createElement("span");
+    e.className = `bar-bracket ${c}`;
+    e.setAttribute("aria-hidden", "true");
+    bar.append(e);
+  }
+  return true;
+}
+
 // every menu button in the world's element -> its icon (ui: loadUi()'s, with icon(group, key)); -> how many were drawn
 export function menuIcons(root, ui, lang) {
   if (!ui?.icon || !ui.icon("menu", "menu")) return 0;   // (an assets site without the menu's icons: every button as before)
   if (!root._tipsWatched) { root._tipsWatched = true; keys().on(() => refreshTips(root)); }
   let n = 0;
+  const mouse = !globalThis.document?.documentElement?.classList?.contains?.("touch");
   for (const [cls, key] of Object.entries(MENU_KEYS)) {
     for (const b of root.querySelectorAll(`.${cls}`)) {
       const name = key === "look" ? b.textContent.trim() || menuName("lookLight", lang) : menuName(key, lang);
-      if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null)
-        || (ICON_ITEM[k] ? itemIcon(ui, ICON_ITEM[k]) : null) || urlIcon(k), name)) n++;
+      if (iconize(b, key, (k) => (mouse && ICON_MOUSE[k] ? ui.icon(...ICON_MOUSE[k]) : null) || ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null)
+        || (ICON_ITEM[k] ? itemIcon(ui, ICON_ITEM[k]) : null) || urlIcon(k), name)) {
+        n++;
+        // the trait tree's button: the desktop's lit one beside it, shown instead while points wait (style.css)
+        const lit = key === "traits" ? urlIcon("traitsLit") : null;
+        if (lit) { lit.classList.add("menu-glyph", "menu-glyph-lit"); lit.setAttribute("aria-hidden", "true"); b.firstChild.after(lit); }
+      }
     }
   }
+  if (n) barBrackets(root.querySelector?.(".toolbar"));
   return n;
 }

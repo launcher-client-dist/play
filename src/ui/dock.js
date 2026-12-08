@@ -1,23 +1,33 @@
 // The phone's side column and its menu (style.css, "the phone's HUD"). On a small screen (520 px wide, or 500 px tall in
-// landscape) the bag, the chat button (with the count of lines missed while it is folded), the menu button and the depot's button
-// (shown only beside a depot) stand in one `.dock` at the
-// screen's right, clear of the chat; every other menu button (friends, quests, professions, stats, traits, the Market, the
-// look, full screen, feedback, leave) - made by its own window, in the toolbar or straight in the world - folds into the menu's list,
-// closed at the start. A tap on the menu button opens the list (each button with its icon and its name); a tap on one of
-// its buttons does what that button does and closes the list, as do a tap outside it and Escape. The menu button carries
-// a mark while something folded inside wants a look (the chat's missed lines, points to spend). On a bigger window every
-// button goes back to the place it was made in: the desktop's layout is untouched.
+// landscape) a short column stands at the screen's right, under the minimap (upright) or left of it (sideways): the menu
+// button, the Options (the Escape menu, kept on its own), the auto-target button with the Loot button level with it at its
+// left, and the depot's button (shown only beside a depot). Every other menu button - the character's windows, the game's,
+// the system's: made by its own window, in the toolbar or straight in the world - folds into the menu's sheet, closed at
+// the start: a tap on the menu button opens it (each button a tile, its icon over its name, in three groups); a tap on one
+// does what that button does and closes the sheet, as do a tap outside it and Escape. The menu button carries a mark while
+// something folded inside wants a look (the chat's missed lines, points to spend). On a bigger window every button goes back
+// to the place it was made in: the desktop's layout is untouched.
 import { menuName, setBadge } from "./menu.js";
 
 export const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orientation: landscape)";
-// the column's order, top to bottom (the classes the windows give their buttons)
-export const SIDE = ["inv-button", "bag-button", "near-button", "battle-button", "chat-toggle", "menu-button", "depot-go"];   // (near-button: the Battle List's target key, a phone only; bag-button: the backpack in one tap, ui/inventory.js)
+// the column's order, top to bottom (the classes the windows give their buttons); near-button: the auto-target key's, a phone only
+export const SIDE = ["menu-button", "look", "near-button", "depot-go"];
 // the buttons beside the column, out of its flow (the column keeps its height, so the windows keep their places): the
-// Loot button, level with the target button at its left (ui/lootbutton.js); the ranking's trophy, level with the
-// equipment button at its left (the desktop shows it in its top bar, never folded: ui/rank.js)
-export const BESIDE = { "lootbag-button": "near-button", "rank-button": "inv-button" };
-// the menu's list, top to bottom
-export const MENU_ITEMS = ["friends-button", "bigmap-button", "quests-button", "skills-button", "spells-button", "stats-button", "traits-button", "outfit-button", "market-button", "look", "fs-button", "feedback-button", "leave"];
+// Loot button, level with the target button at its left (ui/lootbutton.js)
+export const BESIDE = { "lootbag-button": "near-button" };
+// the menu's sheet, in groups, each group's buttons in order (bag-button: the backpack in one tap, ui/inventory.js)
+export const MENU_GROUPS = [
+  ["character", ["inv-button", "bag-button", "stats-button", "traits-button", "spells-button", "outfit-button", "skills-button"]],
+  ["game", ["battle-button", "chat-toggle", "friends-button", "rank-button", "bigmap-button", "quests-button", "market-button"]],
+  ["system", ["fs-button", "feedback-button", "leave"]],
+];
+export const MENU_ITEMS = MENU_GROUPS.flatMap(([, list]) => list);
+// the groups' headings
+export const GROUP_WORDS = {
+  pt: { character: "Personagem", game: "Jogo", system: "Sistema" },
+  en: { character: "Character", game: "Game", system: "System" },
+  es: { character: "Personaje", game: "Juego", system: "Sistema" },
+};
 // the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the
 // Minimap's, as a phone folds its minimap with a tap on it and opens it with its own "Mapa" button (ui/hud.js)
 export const PUT_AWAY = ["minimap-button"];
@@ -38,6 +48,13 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
   list.className = "menu-list og-panel";
   list.id = "og-menu-list";
   list.hidden = true;
+  const words = GROUP_WORDS[lang] || GROUP_WORDS.en;
+  const heads = new Map(MENU_GROUPS.map(([g]) => {
+    const h = document.createElement("div");
+    h.className = `menu-group menu-group-${g}`;
+    h.textContent = words[g];
+    return [g, h];
+  }));
   const away = document.createElement("div");
   away.className = "dock-away";
   away.hidden = true;
@@ -54,10 +71,10 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
     document.addEventListener("pointerdown", (ev) => { if (isOpen() && !dock.contains(ev.target)) open(false); }, true);
     document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && isOpen()) { open(false); button.focus?.(); ev.preventDefault?.(); } });
   }
-  // the menu button's mark: a "+" while there are points to spend (the chat's missed lines are a number on its own column button)
+  // the menu button's mark: the folded chat's missed lines (a number), else a "+" while there are points to spend
   const mark = () => {
     const on = !!small?.matches;
-    const missed = 0;   // (the chat's missed lines show on the chat's own button in the column)
+    const missed = on ? +(list.querySelector(".chat-toggle")?.dataset?.missed || 0) : 0;
     const points = on && !![".stats-button", ".traits-button"].some((c) => list.querySelector(c)?.dataset?.badge);
     setBadge(button, missed ? String(Math.min(missed, 99)) : points ? "+" : "");
     button.classList?.toggle("news", !!(missed || points));
@@ -77,11 +94,12 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
       for (const c of SIDE) gather(c, dock);
       for (const c of Object.keys(BESIDE)) gather(c, dock);
       dock.append(list);
-      for (const c of MENU_ITEMS) gather(c, list);
+      for (const [g, items] of MENU_GROUPS) { list.append(heads.get(g)); for (const c of items) gather(c, list); }
       dock.append(away);
       for (const c of PUT_AWAY) gather(c, away);
     } else {
       open(false);
+      for (const h of heads.values()) h.remove?.();
       for (const [b, h] of [...home].reverse()) {
         if (b.parentElement !== dock && b.parentElement !== list && b.parentElement !== away) continue;
         if (h.next && h.next.parentElement === h.parent) h.parent.insertBefore(b, h.next); else h.parent.append(b);

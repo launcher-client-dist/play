@@ -1465,12 +1465,34 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .toolbar > .menu-icon { position: relative; }   /* (the tooltip's and the mark's anchor; the buttons on the right are placed absolutely already) */
 .menu-icon .og-icon-menu { --icon-k: 2; }
 .menu-icon .menu-label, .fs-button .menu-label { display: none; white-space: nowrap; }
-.toolbar > .menu-icon { width: 36px; height: 36px; justify-content: center; }
+/* the top bar as the desktop's: every button is the desktop's framed square at 2x (28x30) with no frame, backdrop or shadow
+   of its own, 4 px apart, in the desktop's order (Options, Minimap, Stats, Inventory, Battle List, VIP, Overworld, Skill
+   Tree, Outfit, Leaderboard, Market) between the HUD's brackets; the page's own buttons, which the desktop's bar has not
+   (the spells, the professions, the quests, the feedback, leave), follow in a second pair of brackets (ui/menu.js barBrackets) */
+.toolbar > .menu-icon { width: 28px; height: 30px; justify-content: center; }
 .toolbar { align-items: center; }
-.toolbar > * { order: 10; }
-.toolbar > .look, .toolbar > .leave { order: 0; }
-.toolbar > .minimap-button { order: 1; } .toolbar > .stats-button { order: 2; } .toolbar > .inv-button { order: 3; }
-.toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; } .toolbar > .traits-button { order: 7; }
+.toolbar > * { order: 18; }
+.toolbar > .look { order: 0; } .toolbar > .minimap-button { order: 1; } .toolbar > .stats-button { order: 2; }
+.toolbar > .inv-button { order: 3; } .toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; }
+.toolbar > .bigmap-button { order: 6; } .toolbar > .traits-button { order: 7; } .toolbar > .outfit-button { order: 8; }
+.toolbar > .rank-button { order: 9; } .toolbar > .market-button { order: 10; }
+.toolbar > .spells-button { order: 13; } .toolbar > .skills-button { order: 14; } .toolbar > .quests-button { order: 15; }
+.toolbar > .feedback-button { order: 16; } .toolbar > .leave { order: 17; }
+.bar-bracket { flex: none; width: calc(5 * var(--px)); height: calc(19 * var(--px)); pointer-events: none;
+  background: var(--sp-bracket, none) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.bar-bracket.r { transform: scaleX(-1); }
+.bar-bracket.g1.l { order: -1; } .bar-bracket.g1.r { order: 11; } .bar-bracket.g2.l { order: 12; margin-left: 4px; } .bar-bracket.g2.r { order: 19; }
+.toolbar > .inv-button.menu-icon { border: 0; border-image: none; background: none; box-shadow: none; padding: 0; }
+.toolbar > .menu-icon .menu-badge { right: -5px; top: -6px; min-width: 10px; padding: 0 2px; font-size: 12px; line-height: 12px; }
+/* the trait tree's button lit while points wait (the desktop's mark: its "!" and a light edge), no number */
+.menu-glyph-lit { display: none; }
+.toolbar > .traits-button:not([data-badge=""])[data-badge] .menu-glyph-lit { display: block; }
+.toolbar > .traits-button:not([data-badge=""])[data-badge] .menu-glyph:not(.menu-glyph-lit),
+.toolbar > .traits-button .menu-badge { display: none; }
+@media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
+  .toolbar:has(> .bar-bracket) { left: 2px; top: 4px; gap: 4px; }   /* (the desktop's: the first bracket at the edge, the buttons 8 px down) */
+}
+@media (max-width: 800px), (max-height: 500px) and (orientation: landscape) { .bar-bracket { display: none; } }   /* (a tablet's bar wraps; a phone's buttons are in its column and its menu) */
 .og-icon-item { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }   /* (a button's item picture: ui/menu.js ICON_ITEM) */
 /* the gold "+" of the points to spend, the menu's mark: a small number on the icon's corner */
 .menu-badge { position: absolute; right: -4px; top: -4px; min-width: 16px; padding: 0 3px; font: 16px/16px var(--font-long);
@@ -1483,52 +1505,50 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
     content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30; white-space: pre; pointer-events: none;
     padding: 4px 8px; font: calc(var(--fs-thick) / 2)/1.3 var(--font-thick); text-align: center; color: #fff; background: var(--tip-bg); border: 0; box-shadow: none; }
   /* (as the desktop's: the name, its key "[I]" under it, centred under the button; the bar's first button's from its left edge) */
-  .toolbar > .menu-icon:first-child[data-tip]:hover::after { left: 0; transform: none; }
+  .toolbar > .look.menu-icon[data-tip]:hover::after { left: 0; transform: none; }
 }
-/* the phone: the menu button in the column (a 44 px square like the bag's); the list it opens left of the column, its top
-   level with the menu button's (the bag's square and a gap above), over the world and the chat only; two columns sideways,
-   where the screen is short */
+/* the phone: a short column (the menu button, the Options, the target button with the Loot button at its left, the depot's
+   button beside a depot), 44 px squares; the menu button opens the sheet: every other button a tile (its icon at 3x over its
+   name), in three groups, over the world. Upright: across the screen under the menu button, four tiles a row, each group
+   under its heading; sideways: left of the column, seven a row (one group a row, no headings), so all of them fit. The
+   sheet scrolls inside itself when a screen is too short. test: e2e/phone_layout.mjs, e2e/web_menu.mjs */
 .menu-button { display: none; }
-/* a phone's bag button (ui/inventory.js): the backpack's window in one tap, in the side column under the equipment's; none elsewhere */
+/* a phone's bag button (ui/inventory.js): the backpack's window in one tap, a tile of the menu's sheet; none elsewhere */
 .bag-button { display: none; }
+.menu-group { display: none; }
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
-  .dock > .bag-button:not([hidden]) { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background-color: transparent; }
-  .dock > .bag-button.on { filter: brightness(0.75); }
-}
-@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  .dock .bag-button:not([hidden]) { display: grid; place-items: center; padding: 0; background-color: transparent; }
+  .dock .bag-button.on { filter: brightness(0.75); }
   .dock > .menu-button { display: inline-flex; min-width: 44px; min-height: 44px; }
-  .dock > .menu-button.menu-icon, .dock > .depot-go.menu-icon { width: 44px; height: 44px; justify-content: center; }
+  .dock > .menu-button.menu-icon, .dock > .depot-go.menu-icon, .dock > .look.menu-icon { width: 44px; height: 44px; justify-content: center; }
   .dock > .menu-button.on { filter: brightness(1.3); }
   .dock > .menu-button:not(.menu-icon) { padding-right: calc(3 * var(--px) + 8px); }   /* (the word, before the icons come: room for its mark) */
-  .dock > .menu-button, .dock > .depot-go.menu-icon, .dock .menu-list > .menu-icon { position: relative; }
-  .dock > .depot-go.menu-icon .menu-label, .dock > .inv-button.menu-icon .menu-label { display: none; }
-  .dock > .inv-button.menu-icon { width: 44px; height: 44px; justify-content: center; position: relative; }
-  .dock > .menu-list { position: absolute; top: 50px; right: calc(100% + 6px); z-index: 9; width: max-content; display: flex; flex-direction: column;
-    gap: 2px; padding: 6px; max-height: calc(100vh - 300px); overflow-y: auto; overscroll-behavior: contain; }
+  .dock > .menu-button, .dock > .depot-go.menu-icon, .dock > .look.menu-icon, .dock .menu-list > * { position: relative; }
+  .dock > .depot-go.menu-icon .menu-label, .dock > .look.menu-icon .menu-label { display: none; }
+  .dock > .menu-list { position: fixed; z-index: 9; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 2px; align-content: start; padding: 6px; overflow-y: auto; overscroll-behavior: contain;
+    left: 8px; right: 8px; top: 232px; max-height: calc(100% - 232px - var(--bars-clear, 62px)); }   /* (under the menu button: the column's top, 180 px, its square and a gap) */
   .dock > .menu-list[hidden] { display: none; }
-  .dock .menu-list > * { position: static; left: auto; right: auto; top: auto; bottom: auto; margin: 0; transform: none; width: 100%;
-    justify-content: flex-start; white-space: nowrap; text-align: left; }
-  .dock .menu-list > .menu-icon { min-height: 36px; padding: 0 8px 0 2px; gap: 10px; }
-  .dock .menu-list > .menu-icon .menu-label, .dock .menu-list > .fs-button .menu-label { display: inline; }
-  .dock .menu-list > .fs-button { gap: 10px; }
-  .dock .menu-list > .fs-button .fs-icon { margin: 0 7px; }   /* (its 14 px corners in the 28 px of an icon) */
+  .dock .menu-list > .menu-group { display: block; grid-column: 1 / -1; padding: 4px 2px 3px; font: calc(var(--fs) - 2px)/1 var(--font-long);
+    color: var(--ink-dim); border-bottom: 2px solid rgba(255, 255, 255, 0.08); }
+  .dock .menu-list > :not(.menu-group) { left: auto; right: auto; top: auto; bottom: auto; margin: 0; transform: none; width: auto; height: auto;
+    min-width: 0; min-height: 66px; display: grid; justify-items: center; align-content: start; gap: 3px; padding: 4px 0 2px;
+    border: 0; border-image: none; background: none; box-shadow: none; white-space: normal; text-align: center;
+    font: calc(var(--fs) - 2px)/1.05 var(--font-long); color: var(--ink); }
+  .dock .menu-list > .menu-icon .menu-glyph { --icon-k: 3; }
+  .dock .menu-list > .menu-icon .og-icon-item.menu-glyph { width: 42px; height: 42px; }
+  .dock .menu-list > .menu-icon .og-icon-spells.menu-glyph { --icon-k: 1.3; }
+  .dock .menu-list > .menu-icon .menu-label, .dock .menu-list > .fs-button .menu-label { display: block; overflow-wrap: anywhere; }
+  .dock .menu-list > .fs-button .fs-icon { margin: 8px 0; }
+  .dock .menu-list > .menu-icon .menu-badge, .dock .menu-list > .menu-icon .chat-badge { left: calc(50% + 12px); right: auto; top: 0; }
   .dock .menu-list > .menu-icon:hover::after, .dock .menu-list > .menu-icon:focus-visible::after { content: none; }
-  .dock .menu-list .feedback-button { width: 100%; white-space: nowrap; padding: 0 8px 0 2px; font-size: var(--fs); line-height: 1; }
+  .dock .menu-list > :active { filter: brightness(0.82); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .dock > .menu-list { display: grid; grid-template-columns: auto auto; grid-auto-rows: 36px; column-gap: 8px; max-height: calc(100vh - 130px); }
-  #world:has(.hud-cond) .dock > .menu-list { max-height: calc(100vh - 130px - 30px); grid-auto-rows: 30px; }   /* (the condition row over the bars: 24 px icons, 6 px gaps; seven rows of 30 px, Leave across both columns, still fit) */
-  #world:has(.hud-cond) .dock .menu-list > *, #world:has(.hud-cond) .dock .menu-list > .menu-icon { min-height: 0; }
-  .dock > .menu-list:has(> :nth-child(13)) { grid-template-columns: auto auto auto; }   /* (more than two columns hold: three; the chat's button stands in the column, so the list is one shorter than it was) */
-}
-/* an upright phone: the list ends above the health and mana bars (its top 50 px under the column's, which is 180 px down;
-   the bars 62 px tall with their gap), and when its rows do not fit at 36 px each one shrinks (to 28 px at the least),
-   so every button, Leave the last, stays inside the list whatever their number. test: e2e/phone_layout.mjs (1b-menu-open) */
-@media (max-width: 520px) {
-  .dock > .menu-list { max-height: calc(100vh - 180px - 50px - 62px); }
-  #world:has(.hud-cond) .dock > .menu-list { max-height: calc(100vh - 180px - 50px - 62px - 30px); }   /* (and the condition row over them: */
-  #world:has(.hud-cond) .dock .menu-list > *, #world:has(.hud-cond) .dock .menu-list > .menu-icon { min-height: 26px; }   /* 14 rows fit a 360x740 at 26 px) */
-  .dock .menu-list > *, .dock .menu-list > .menu-icon { flex: 0 1 36px; min-height: 28px; }
+  .dock > .menu-list { grid-template-columns: repeat(7, minmax(0, 1fr)); left: 8px; right: var(--side-r, 246px); top: 8px;
+    max-height: calc(100% - 8px - var(--bars-clear, 60px)); }
+  .dock .menu-list > .menu-group { display: none; }
+  .dock .menu-list > :not(.menu-group) { min-height: 62px; }
 }
 /* ---- the Market on a phone (ui/market.js COMPACT_QUERY: under 768 px wide, or a landscape phone): the window fills
    the screen, the tabs are a strip that scrolls sideways, one pane at a time with a back bar, the item's form pinned
@@ -1932,14 +1952,7 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .dock > .lootbag-button { position: absolute; right: calc(100% + 6px); bottom: auto; }   /* (a phone: left of the target button, out of the column's flow: ui/dock.js BESIDE) */
 .lootbag-button.menu-icon { display: grid; place-items: center; }
 .lootbag-button .menu-label { display: none; }
-/* a phone: the ranking's trophy left of the equipment button, out of the column's flow (ui/dock.js BESIDE), its icon alone */
-.dock > .rank-button { position: absolute; right: calc(100% + 6px); width: 44px; height: 44px; display: inline-flex; justify-content: center; align-items: center; }
-.dock > .rank-button.menu-icon .menu-label { display: none; }
 .lootbag-button .og-icon-item { width: 32px; height: 32px; image-rendering: pixelated; }
-@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
-  .dock > .battle-button.menu-icon { width: 44px; height: 44px; display: inline-flex; justify-content: center; align-items: center; position: relative; }
-  .dock > .battle-button.menu-icon .menu-label { display: none; }
-}
 html.touch .battle-row { min-height: 40px; align-content: center; }
 @media (max-width: 520px) {
   .battle-panel { left: 6px; right: var(--side-r, 94px); top: auto; bottom: 140px; width: auto; max-height: 30%; }   /* (above the touch spell bar: 64 px up, 48 px buttons in a framed bar) */
@@ -2074,7 +2087,6 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
    message over it). Measured on the desktop at 1600 x 900: the title over the top centre, the compass's words about
    370 / 350 px from the centre, "Level:" on the left, "World Position:" under the bottom centre, the "Tracked Notations"
    side 296 px wide on the right. ------------------------------------------------------------------------------------- */
-.toolbar > .bigmap-button { order: 6; }
 .bigmap { position: fixed; inset: 0; z-index: 20; background: #160d0d; overflow: hidden; touch-action: none; user-select: none; }
 .bigmap.fade::after { content: ""; position: absolute; inset: 0; background: #000; pointer-events: none; animation: bigmap-fade 0.2s linear forwards; }
 @keyframes bigmap-fade { from { opacity: 1; } to { opacity: 0; } }
