@@ -4,7 +4,7 @@
 // - an emitter gives off its bursts (a count, repeated a number of times an interval apart) and its steady rate for as
 //   long as it lasts, once;
 // - a particle is born in the emitter's shape laid flat on the ground: on a ring's edge (or inside it), in a donut's
-//   tube, in a dome;
+//   tube, in a dome, on the side of an upright cylinder at any height along it;
 // - along its life it rises, moves away from the middle and turns round the upright line through the middle by the
 //   emitter's speeds, each a curve over the life; its size and colour follow their own curves;
 // - a particle with a trail leaves a ribbon behind it, as long as a share of its life; a particle of size 0 shows only
@@ -67,6 +67,11 @@ export function bornAt(shape, rand) {
     const r = R * Math.sqrt(1 - shape.thickness + shape.thickness * rand());
     return [Math.cos(a) * r, shape.up, Math.sin(a) * r];
   }
+  if (shape.type === "cylinder") {
+    // (an upright cylinder hanging from its place down its length: on its side when the thickness is 0, at any height)
+    const r = R * Math.sqrt(1 - shape.thickness + shape.thickness * rand());
+    return [Math.cos(a) * r, shape.up - (shape.length || 0) * rand(), Math.sin(a) * r];
+  }
   if (shape.type === "donut") {
     // (a ring of the radius with a tube round it: on the tube's skin when the thickness is 0)
     const b = rand() * 2 * Math.PI, tr = shape.tube * (shape.thickness ? Math.sqrt(rand()) : 1), r = R + Math.cos(b) * tr;
@@ -96,12 +101,15 @@ export function particlesOf(em, rand = Math.random) {
 export function placeAt(em, p, u) {
   const t = tables(em), out = sumAt(t.out, u) * p.life, turn = sumAt(t.round, u) * p.life, up = sumAt(t.up, u) * p.life;
   let [x, y, z] = p.at;
-  const d = Math.hypot(x, y - em.shape.up, z) || 1;
+  // (a cylinder's particles move out level, from the upright line through its middle)
+  const mid = em.shape.type === "cylinder" ? y : em.shape.up;
+  const d = Math.hypot(x, y - mid, z) || 1;
   // (away from the middle, along the line from it to where it was born)
   x += (x / d) * out; z += (z / d) * out;
-  const dy = ((y - em.shape.up) / d) * out;
+  const dy = ((y - mid) / d) * out;
   const c = Math.cos(turn), s = Math.sin(turn);
-  const n = em.noise ? em.noise * u : 0;   // (a small sway that grows along the life)
+  // (a small sway that grows along the life: the noise is a speed, so a short-lived particle sways less)
+  const n = em.noise ? em.noise * u * p.life : 0;
   return [x * c - z * s + n * Math.sin(p.seed * 40 + u * 9), y + dy + up, x * s + z * c + n * Math.cos(p.seed * 23 + u * 7)];
 }
 
