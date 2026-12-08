@@ -2473,7 +2473,6 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .dock-left .inv-window .inv-rail { display: none !important; }
 .dock-wins .inv-window.inv-folded .inv-body, .dock-wins .inv-window.inv-folded .inv-lootall { display: none; }
 .dock-wins .dock-picked { outline: 2px solid var(--mk-orange, #f07a72); outline-offset: -2px; }
-.mk-dempty { flex: 1; }
 .mk-dhints { flex: none; display: flex; flex-direction: column; gap: 4px; color: var(--mk-dim); }
 .mk-dhints .mk-hint { white-space: normal; }
 .mk-strip { width: 100%; height: 112px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px; box-sizing: border-box;

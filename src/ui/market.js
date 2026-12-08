@@ -960,8 +960,6 @@ export class MarketWindow {
     hr.append(el("span", "mk-h", rh?.f[1] || ""), el("span", "mk-cnt", rh && rh.f[2] !== "-" ? rh.f[2] || "" : ""));
     right.append(hr);
     if (this.inv) { left.append(this.inv.dockL); right.append(this.inv.dockR); }
-    this.dockEmpty = el("div", "mk-center mk-dempty", rh && rh.f[2] !== "-" ? rh.f[2] || "" : "");
-    right.append(this.dockEmpty);
     const hints = el("div", "mk-dhints");
     for (const r of rr) if (r.k === "hint") hints.append(el("span", "mk-hint", r.f[2] || ""));
     right.append(hints);
@@ -982,7 +980,6 @@ export class MarketWindow {
   }
   dockDrawn() {
     if (this.dockCount) this.dockCount.textContent = this.depotCount();
-    if (this.dockEmpty) this.dockEmpty.hidden = !!this.inv?.dockR.childElementCount;
   }
   pickItem(it) {
     this.pickedId = it.itemId;
