@@ -1555,7 +1555,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 @media (max-height: 500px) and (orientation: landscape) {
   .dock > .menu-list { grid-template-columns: repeat(7, minmax(0, 1fr)); left: 8px; right: var(--side-r, 246px); top: 8px;
     max-height: calc(100% - 8px - var(--bars-clear, 60px)); }
-  .dock .menu-list > .menu-group { display: none; }
+  .dock .menu-list > .menu-group { height: 0; padding: 0; border: 0; font-size: 0; margin-bottom: -4px; overflow: hidden; }   /* (no heading: each group still starts its own row) */
   .dock .menu-list > :not(.menu-group) { min-height: 62px; }
 }
 /* ---- the Market on a phone (ui/market.js COMPACT_QUERY: under 768 px wide, or a landscape phone): the window fills
