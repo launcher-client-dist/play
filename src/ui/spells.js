@@ -71,7 +71,7 @@ export class SpellWindow {
     root.append(this.tipEl);
     fight.onSlot = (i, how) => this.slotClick(i, how);
     fight.onSlotHover = (i, at) => this.slotTip(i, at);
-    fight.onLockHover = (over, at) => this.lockTip(over, at);
+    fight.onLockHover = (over, at, kind) => this.lockTip(over, at, kind);
     s.world.on((rec) => this.onRecord(rec));
     addEventListener("keydown", (ev) => {
       if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
@@ -364,9 +364,10 @@ export class SpellWindow {
   }
   hideTip() { this.tipEl.hidden = true; }
   // the padlock's tooltip: the desktop's "Lock the Skill Bar." (the same line locked or not)
-  lockTip(over, at) {
+  // the bar's padlock and its expand button (kind "expand"): their desktop lines
+  lockTip(over, at, kind = "lock") {
     if (!over || !at || this.touch) { this.hideTip(); return; }
-    this.tipEl.replaceChildren(el("div", "sp-tip-hint", this.T.UILockAbilityBar));
+    this.tipEl.replaceChildren(el("div", "sp-tip-hint", kind === "expand" ? (this.T.UIExpandAbilities || "Expand Skills.") : this.T.UILockAbilityBar));
     this.tipEl.hidden = false;
     const box = this.root.getBoundingClientRect?.() || { left: 0, top: 0, width: innerWidth };
     const w = this.tipEl.offsetWidth || 160;

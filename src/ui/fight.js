@@ -18,7 +18,9 @@ import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, FLASH_S, PLA
 import { castAimingSpell } from "../net/records.js";
 import { AimStrip } from "./aim.js";
 
-const MSG_NOT_ENOUGH_MANA = 60;   // (the client has no text for it: the page's own line)
+const MSG_NOT_ENOUGH_MANA = 60;
+export const SHORT_SLOTS = 4;            // the desktop's bar before its expand button: slots 1-4
+const EXPAND_KEY = "og.barExpanded";   // (the client has no text for it: the page's own line)
 
 export class Fight {
   // view: view/scene.js; s: the GameSession; ui: loadUi()'s (fonts, sprites, messages, spells); hud: ui/hud.js's
@@ -40,6 +42,9 @@ export class Fight {
     let store = null;
     try { store = globalThis.localStorage ?? null; } catch { store = null; }
     this.barModel = new SpellBar(store, this.spells);
+    // the desktop's bar shows its first four slots until its expand button shows all nine (kept on this device)
+    this.store = store;
+    try { this.expanded = store?.getItem?.(EXPAND_KEY) === "1"; } catch { this.expanded = false; }
     this.assigning = false;    // the spell window is open: every slot shows, a click or tap fills it
     this.onSlot = null;        // (i, "click" | "remove"): set by the spell window
     this.onSlotHover = null;   // (i | null, the slot's box)
@@ -53,7 +58,8 @@ export class Fight {
     this.deathEl.hidden = true;
     root.append(this.deathEl);
     // the hotbar
-    this.barEl = nineSlice(document.createElement("div"), ui, "panel");
+    // (a mouse's bar: no panel, between the desktop's brackets, style.css; a finger's: its panel)
+    this.barEl = touch ? nineSlice(document.createElement("div"), ui, "panel") : document.createElement("div");
     this.barEl.className = touch ? "hotbar touch" : "hotbar";
     root.append(this.barEl);
     if (touch) {   // the name and cost of the spell under a long press
@@ -392,7 +398,9 @@ export class Fight {
     this.barEl.classList.toggle("assigning", this.assigning);
     if (this.touch) { this.drawTouchBar(); return; }
     const slots = [];
-    for (let n = 1; n <= SLOTS; n++) {
+    const shown = this.expanded ? SLOTS : SHORT_SLOTS;
+    this.barEl.classList.toggle("expanded", this.expanded);
+    for (let n = 1; n <= shown; n++) {
       const sp = this.bar.find((b) => b.key === n);
       const slot = document.createElement("div");
       slot.className = `hot${sp ? (sp.item ? " item" : "") : " empty"}`;
@@ -401,9 +409,9 @@ export class Fight {
       slot.dataset.slot = String(n - 1);
       const k = document.createElement("span");
       k.className = "hot-key";
-      k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
-      slot.append(k);
+      k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 2, color: [255, 255, 255] }));   // (the desktop's: white, bottom left, over the icon)
       if (face) slot.append(face);
+      slot.append(k);
       if (sp?.item) slot.dataset.item = String(sp.item);
       // a click: the slot's item used, else the spell window for this slot (or the picked spell put here); a right click
       // takes its spell or item off
@@ -413,7 +421,10 @@ export class Fight {
       slot.addEventListener("mouseleave", () => this.onSlotHover?.(null, null));
       slots.push(slot);
     }
-    this.barEl.replaceChildren(...slots, this.lockButton());
+    const side = document.createElement("div");
+    side.className = "hot-side";
+    side.append(this.expandButton(), this.lockButton());
+    this.barEl.replaceChildren(...slots, side);
     this.barEl.hidden = !this.knowsAny() && !this.assigning && !this.bar.some((b) => b.item);
   }
 }
@@ -441,6 +452,27 @@ Fight.prototype.lockButton = function () {
   b.addEventListener("click", (e) => { e.stopPropagation(); this.toggleLock(); this.onLockHover?.(true, this.barEl.querySelector(".hot-lock")?.getBoundingClientRect()); });
   b.addEventListener("contextmenu", (e) => e.preventDefault());
   b.addEventListener("mouseenter", () => this.onLockHover?.(true, b.getBoundingClientRect()));
+  b.addEventListener("mouseleave", () => this.onLockHover?.(false, null));
+  return b;
+};
+// the expand button over the padlock (shown with it while the mouse is over the bar): all nine slots, or the first four
+Fight.prototype.expandButton = function () {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `hot-expand${this.expanded ? " on" : ""}`;
+  b.textContent = this.expanded ? "<" : ">";
+  const say = textsFor(this.lang).UIExpandAbilities || "Expand Skills.";
+  b.setAttribute("aria-label", say);
+  b.setAttribute("aria-pressed", String(!!this.expanded));
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    this.expanded = !this.expanded;
+    try { this.store?.setItem?.(EXPAND_KEY, this.expanded ? "1" : "0"); } catch { /* fine */ }
+    this.drawBar();
+    this.onLockHover?.(true, this.barEl.querySelector(".hot-expand")?.getBoundingClientRect(), "expand");
+  });
+  b.addEventListener("contextmenu", (e) => e.preventDefault());
+  b.addEventListener("mouseenter", () => this.onLockHover?.(true, b.getBoundingClientRect(), "expand"));
   b.addEventListener("mouseleave", () => this.onLockHover?.(false, null));
   return b;
 };

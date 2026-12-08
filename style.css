@@ -325,6 +325,20 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
    edge is 3 of those 5) */
 .hotbar { position: absolute; left: 50%; bottom: 94px; transform: translateX(-50%); display: flex; gap: 10px; padding: 0 4px; }
 .hot { position: relative; width: 44px; height: 46px; display: grid; place-items: center; }
+/* the mouse's bar as the desktop's: no panel, its slots between the HUD's brackets, a faint band while the mouse is over
+   it, the slot's key white at its bottom left; its expand button over its padlock right of the right bracket (both shown
+   while the mouse is over the bar); slots 1-4, all nine once expanded */
+.hotbar:not(.touch) { padding: 3px calc(9 * var(--px)); align-items: center; }
+.hotbar:not(.touch)::before, .hotbar:not(.touch)::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(5 * var(--px));
+  background: var(--sp-bracket, none) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; }
+.hotbar:not(.touch)::before { left: 0; } .hotbar:not(.touch)::after { right: 0; transform: scaleX(-1); }
+.hotbar:not(.touch):hover { background: rgba(0, 0, 0, 0.22); }
+.hotbar:not(.touch) .hot-key { left: 2px; top: auto; bottom: 0; }
+.hot-side { position: absolute; left: calc(100% + 4px); top: 2px; bottom: 2px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+.hot-expand { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; cursor: pointer; visibility: hidden;
+  color: #cfd6de; font: 14px/1 var(--font-long); background: #2a2a2e; border: 2px solid #5a5a5e; border-radius: 2px; }
+.hotbar:hover .hot-expand, .hot-expand:focus-visible { visibility: visible; }
+.hot-expand:hover { filter: brightness(1.3); }
 .hot.empty { opacity: 0.5; }
 .hot-key { position: absolute; left: 3px; top: 2px; z-index: 1; }
 .hot-name { max-width: 44px; overflow: hidden; }
