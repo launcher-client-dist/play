@@ -1903,7 +1903,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const flashGeo = new THREE.SphereGeometry(0.5, 16, 10);
   function flash(pos, color = "#ffd24a", size = 1) {
     const m = new THREE.Mesh(flashGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false }));
-    m.position.set(pos.x, pos.y - STAND + 0.6, pos.z);
+    m.position.set(pos.x, groundOfEffect(pos.y) + 0.6, pos.z);
     m.scale.setScalar(0.2 * size);
     markG.add(m);
     fx.push({ kind: "flash", obj: m, t: 0, life: 0.45, size });
@@ -2084,7 +2084,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // (a monster back at its spot, the pulses before it) -> true; any other type: false (the caller's placeholder flash)
   const effects = createEffects(scene);
   const _fxLight = new THREE.Color();
-  function effect(type, pos) { return hasEffect(type) && effects.spawn(type, { x: pos.x, y: pos.y - STAND, z: pos.z }); }
+  // an effect's ground: its place is a standing height (a creature's, ours: the stand above the ground), or for a spell
+  // aimed at a cell the cell's floor cube middle (half a cell under its top, as the desktop sends it: a height ending in .5)
+  function groundOfEffect(y) { return Math.abs(y + 0.5 - Math.round(y + 0.5)) < 0.02 ? y + 0.5 : y - STAND; }
+  function effect(type, pos) { return hasEffect(type) && effects.spawn(type, { x: pos.x, y: groundOfEffect(pos.y), z: pos.z }); }
   const fx = [];
   function fxFrame(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
