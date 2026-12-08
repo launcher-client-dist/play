@@ -732,14 +732,38 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .trade-count { position: absolute; right: -2px; bottom: -3px; font: 12px/1 var(--font-long); color: #fff; text-shadow: 1px 1px 0 #000; pointer-events: none; }
 .trade-acts { display: flex; justify-content: center; } .trade-hint { color: var(--ink-dim); text-align: center; }
 .friends-button { min-width: 0; }
-.friends-panel { position: absolute; left: 10px; top: calc(120px + var(--upd-friends, 0px)); z-index: 7; width: 260px; display: grid; gap: 6px; padding: 10px; color: var(--ink);
-  font: var(--fs)/1.2 var(--font-long); max-height: calc(100% - 240px); overflow-y: auto; }
-.friends-head { display: flex; align-items: center; } .friends-title { flex: 1; color: var(--gold); }
-.friends-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.friends-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; } .friends-row.on .friends-dot { background: #4cd964; }
-.friends-name { flex: 1; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; cursor: pointer; padding: 4px 0; }
-.friends-acts { display: flex; gap: 6px; width: 100%; padding-left: 14px; }
-.friends-add { display: flex; gap: 6px; } .friends-add input { flex: 1; min-width: 0; font: var(--fs)/1 var(--font-long); }
+/* the friends list as the desktop's VIP List (measured at 1600x900: 200 px wide under the top bar, the title over the
+   world (no panel), the names in a near-black list with a 2 px grey edge, 28 px rows, the name in the HUD's font, salmon
+   while offline and green online, its round dot at the row's right); a name's menu (or Add New VIP) beside the list */
+.friends-panel { position: absolute; left: 4px; top: calc(46px + var(--upd-friends, 0px)); z-index: 7; width: 200px; display: grid; gap: 2px; color: var(--ink);
+  font: var(--fs)/1.2 var(--font-long); }
+.friends-head { display: flex; align-items: center; gap: 4px; height: 22px; }
+.friends-head .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.friends-title { flex: 1; color: #fff; white-space: nowrap; }
+.friends-head .og-x, .friends-head .og-min { margin-left: 0; }
+.friends-box { position: relative; border: 2px solid #373737; background: rgb(17, 14, 14); }
+.friends-box[hidden] { display: none; }
+.friends-list { display: grid; max-height: calc(8 * 28px); overflow-y: auto; padding-bottom: 22px; }
+.friends-row { display: flex; align-items: center; height: 28px; padding: 0 6px; }
+.friends-row.picked { background: rgba(255, 255, 255, 0.08); }
+.friends-name { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: rgb(196, 124, 112); font: inherit; cursor: pointer; padding: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.friends-row.on .friends-name { color: #7ee07e; }
+.friends-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c44a74 0, #7a1430 70%); }
+.friends-row.on .friends-dot { background: radial-gradient(circle at 35% 30%, #7cf2a4 0, #23a55a 60%, #0e4d2a 100%); }
+.friends-none { padding: 4px 6px; color: var(--ink-dim); font-size: 16px; }
+.friends-addbtn { position: absolute; left: 2px; bottom: 2px; width: 20px; height: 18px; padding: 0; cursor: pointer; border: 2px solid #5a5a5e; border-radius: 2px;
+  background: #2a2a2e; color: #cfd6de; font: 14px/1 var(--font-long); }
+.friends-addbtn::before { content: "+"; }
+.friends-addbtn:hover { filter: brightness(1.3); }
+.friends-menu, .friends-add { position: absolute; left: calc(100% + 6px); top: 0; width: max-content; min-width: 200px; max-width: calc(100vw - 230px); display: grid; gap: 3px; }
+.friends-add { min-width: 236px; }
+.friends-menu-head { display: flex; align-items: center; gap: 4px; height: 22px; }
+/* (the desktop's: the name and the options in the HUD's small long font, one line each, as wide as the longest) */
+.friends-menu-title { flex: 1; text-align: center; color: #fff; font: var(--fs)/1.3 var(--font-long); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.friends-menu .og-btn, .friends-add .og-btn { width: 100%; min-height: 0; padding: 2px 10px; font: var(--fs)/1.2 var(--font-long); white-space: nowrap; }
+.friends-add .og-input { font: var(--fs)/1.2 var(--font-long); padding: 2px 6px; }
+.friends-add .og-field { min-width: 0; } .friends-add .og-btn { justify-self: center; width: auto; min-width: 120px; }
 /* a phone with a trade open: the bag's window alone beside it (no paper doll, no stats line); the offers side by side */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
   .trade-open .inv-panel.has-bags .inv-doll, .trade-open .inv-panel.has-bags .inv-stats { display: none; }
@@ -750,11 +774,14 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   /* (upright: the toolbar's second row sits over the picked player's box: the button goes under the bag's instead) */
   .friends-button { position: absolute; right: 8px; top: 234px; z-index: 5; }
   .trade-panel { top: auto; bottom: 8px; }
-  .friends-panel { left: 6px; right: 6px; width: auto; top: auto; bottom: 8px; max-height: 50%; }
+  .friends-panel { left: 6px; right: 6px; width: auto; top: auto; bottom: 8px; max-height: 50%; overflow-y: auto; }
+  /* (upright: no room beside the list: the name's menu and the Add box under it, the full width) */
+  .friends-menu, .friends-add { position: static; width: auto; min-width: 0; max-width: none; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .trade-panel { top: 8px; left: 8px; transform: none; width: 380px; max-height: calc(100% - 16px); overflow-y: auto; }   /* (left: the bag's window is on the right) */
   .friends-panel { top: 8px; max-height: calc(100% - 16px); }
+  .friends-list { max-height: calc(100vh - 90px); }
 }
 
 /* ---- a house's sign window (ui/housewin.js): the name, who rents it, the buttons; for the owner the guests */

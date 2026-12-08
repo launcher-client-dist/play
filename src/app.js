@@ -571,7 +571,7 @@ async function play(cfg, ch) {
     inventory.trade = { get open() { return !!(shop?.open || trade.open); }, add: (at, item, count) => (shop?.open ? shop.add(at, item, count) : trade.add(at, item, count)) };
     window.__og.playerMenu = new SocialMenu(root, s, social, { grid, lang: L, follow, ui, toast: (t) => fight?.toast(t),
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } } });
-    friends = window.__og.friends = new FriendsPanel(root, root.querySelector(".toolbar"), s, social, { lang: L });
+    friends = window.__og.friends = new FriendsPanel(root, root.querySelector(".toolbar"), s, social, { lang: L, report: (n) => window.__og.playerMenu?.report?.show(n) });
     window.__og.social = social;
     fishItems = { items: ui.items || {}, itemIcon: ui.itemIcon };   // (the catch's card: its picture and name)
     if (fishUi) Object.assign(fishUi, fishItems);
