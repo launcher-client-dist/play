@@ -3,6 +3,8 @@
 // - a blue moon from one game hour before the start (the warning, "...Countdown: mm:ss" to the start);
 // - a red moon while it runs ("...Time Left: mm:ss"), the desktop's own length: 7 game hours from the start;
 // - nothing otherwise;
+// - apart from it, every night the night symbol (a dark moon with a light crescent) right of the Blood Night's place, from
+//   22:00 to 04:00 game time (measured on the desktop: shown at 22:00, 23:00, 03:58; not at 21:58 or 04:00), no tooltip;
 // - the tooltip's lines for a character under level 15 are the "Under15" ones;
 // - a time as the desktop writes it: mm:ss, or hh:mm:ss from an hour, each part two digits, rounded down.
 import { BLOOD_TEXTS } from "./bloodmoon.data.js";
@@ -20,6 +22,15 @@ export function bloodState(ev, now) {
   if (now >= ev.start && now < end) return { phase: "on", left: (end - now) / 1000 };
   if (now < ev.start && ev.start - now <= WARN_TICKS) return { phase: "warn", left: (ev.start - now) / 1000 };
   return null;
+}
+
+// the night symbol's hours: from NIGHT_FROM (included) to NIGHT_TO (excluded), over midnight
+export const NIGHT_FROM = 22, NIGHT_TO = 4;
+// whether the night symbol shows at the clock's ticks `now` (null before a clock: no)
+export function nightShown(now) {
+  if (now == null || !Number.isFinite(now)) return false;
+  const day = 24 * TICKS_PER_HOUR, h = (((now % day) + day) % day) / TICKS_PER_HOUR;
+  return h >= NIGHT_FROM || h < NIGHT_TO;
 }
 
 const two = (n) => String(n).padStart(2, "0");
