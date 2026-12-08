@@ -63,6 +63,8 @@ export function dockSideButtons(root, small = typeof matchMedia === "function" ?
     list.hidden = !on;
     button.setAttribute?.("aria-expanded", String(!!on));
     button.classList?.toggle("on", !!on);
+    // the page's floating lines (the walk hint, the closing warning) step aside while the sheet is open (style.css)
+    globalThis.document?.documentElement?.classList?.toggle?.("menu-open", !!on);
   };
   button.onclick = () => open(!isOpen());
   // a button of the list does its own work (its handler runs first), then the list closes

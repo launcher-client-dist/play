@@ -2302,6 +2302,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   animation: walk-hint-in 0.8s ease-out both; }
 /* (a panel or a dialog over it: it steps aside) */
 .walk-hint[hidden] { display: none; }
+:root.menu-open :is(.walk-hint, .close-warn) { visibility: hidden; }   /* (the menu's sheet open: no line through its band, ui/dock.js) */
 @keyframes walk-hint-in { from { opacity: 0; } to { opacity: 0.8; } }
 @media (prefers-reduced-motion: reduce) { .walk-hint { animation: none; } }
 
