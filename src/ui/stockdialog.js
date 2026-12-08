@@ -69,9 +69,10 @@ export class StockDialog {
     return this._play(g);
   }
 
-  // a line the player says (a typed word or a suggestion): lower-cased, then the desktop's matching order
+  // a line the player says (a typed word or a suggestion): lower-cased, runs of spaces made one and the ends trimmed (a
+  // doubled space would miss a phrase keyword), then the desktop's matching order
   input(line) {
-    const l = String(line).toLowerCase();
+    const l = String(line).toLowerCase().replace(/\s+/g, " ").trim();
     const bye = this.roots[GROUP.farewell];
     if (bye != null && this.nodes[bye].words.some((w) => l.includes(w))) return this._play(bye);
     if (this.cur == null) return result();
