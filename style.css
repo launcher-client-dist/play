@@ -2429,3 +2429,14 @@ html.touch .attack-button { display: grid; place-items: center; position: absolu
 }
 /* (sideways: right of the floating bag's place at the left edge, clear of the buttons and the minimap on the right) */
 @media (max-height: 500px) and (orientation: landscape) { .shop-panel { left: 212px; top: 8px; } }
+/* the Blood Night's moon left of the minimap (ui/bloodmoon.js): the desktop's 21x21 sprite at 2x; its tooltip under it */
+.blood-moon { position: absolute; z-index: 6; width: 42px; height: 42px; pointer-events: auto; }
+.blood-moon[hidden] { display: none; }
+.blood-moon img { width: 42px; height: 42px; image-rendering: pixelated; display: block; pointer-events: none; }
+.blood-moon.bare { border-radius: 50%; background: #4a6a96; box-shadow: inset 0 0 0 3px #1c2438; }
+.blood-moon.bare.on { background: #a0283c; box-shadow: inset 0 0 0 3px #f0d070; }
+.blood-tip { position: absolute; z-index: 13; padding: 6px 12px; text-align: center; white-space: nowrap; max-width: calc(100vw - 16px); pointer-events: none;
+  color: #fff; font: var(--fs)/1.1 var(--font-long); }
+.blood-tip[hidden] { display: none; }
+.blood-tip b { display: block; font: calc(var(--fs-thick) / 2)/1.4 var(--font-thick); }   /* (Thick at 1x: the desktop's title) */
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .blood-moon, .blood-moon img { width: 21px; height: 21px; } .blood-tip { white-space: normal; } }

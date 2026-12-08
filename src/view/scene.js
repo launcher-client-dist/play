@@ -1454,6 +1454,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
   function frame(dt) {
     lightNow.dt = dt;
+    blood.k = Math.min(1, Math.max(0, blood.k + (blood.on ? dt : -dt)));   // (the Blood Night's red, in and out over a second)
     grass?.tick(dt);
     if (lidSwing.size) tickLids(dt);
     if ((caveClock -= dt) <= 0) {
@@ -1603,6 +1604,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     hemi.groundColor.setRGB(PAGE_SKY[0] * PAGE_GROUND_K[0] * eq[0], PAGE_SKY[1] * PAGE_GROUND_K[1] * eq[1], PAGE_SKY[2] * PAGE_GROUND_K[2] * eq[2]);
     sun.color.setRGB(PAGE_SUN[0] * sn[0], PAGE_SUN[1] * sn[1], PAGE_SUN[2] * sn[2]);
     sun.color.multiplyScalar(sunState.sunK);
+    // a Blood Night: the light a little redder (PLACEHOLDER: fitted to the desktop's pixels at night, red up and green and
+    // blue down a few percent; the desktop's own rule for it is not known)
+    if (blood.k > 0) for (const c of [hemi.color, hemi.groundColor, sun.color]) c.setRGB(c.r * (1 + (BLOOD_LIGHT[0] - 1) * blood.k), c.g * (1 + (BLOOD_LIGHT[1] - 1) * blood.k), c.b * (1 + (BLOOD_LIGHT[2] - 1) * blood.k));
     hemi.intensity = Math.PI; sun.intensity = Math.PI;
     if (covered) {   // (the earlier light: the page's own sky, ground and sun, from its own side)
       hemi.color.set(0xffffff); hemi.groundColor.set(0x8a929c); hemi.intensity = 0.62 * Math.PI;
@@ -1611,6 +1615,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
   }
   const lightNow = { colors: null, dt: 0 };
+  // the Blood Night's share of the red light (0..1), eased toward its target over about a second
+  const blood = { k: 0, on: false };
+  const BLOOD_LIGHT = [1.06, 0.96, 0.92], BLOOD_WATER = [1.12, 0.9, 0.97];
   let torchForce = null, waterLook = true;
   const _wf = new THREE.Vector3();
   function waterFrame() {
@@ -1629,7 +1636,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     wU.uWSunDir.value.set(-d[0], -d[1], -d[2]);
     wU.uWSunCol.value.copy(sun.color);
     wU.uWSky.value.copy(hemi.color);
-    wU.uWTint.value.set(w[0] * WATER_PAGE[0], w[1] * WATER_PAGE[1], w[2] * WATER_PAGE[2], w[3] ?? 1);
+    const bw = (i) => 1 + (BLOOD_WATER[i] - 1) * blood.k;   // (a Blood Night's water: redder too)
+    wU.uWTint.value.set(w[0] * WATER_PAGE[0] * bw(0), w[1] * WATER_PAGE[1] * bw(1), w[2] * WATER_PAGE[2] * bw(2), w[3] ?? 1);
   }
   if (rdoc) { hemi.intensity = Math.PI; sun.intensity = Math.PI; }
 
@@ -2106,6 +2114,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: solid.off ? 0 : 1, depth: wU.uWDepthOn.value, depthOk: foamDepth.ok, cubes: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
     setHour(h) { sunState.hour = h == null || !Number.isFinite(h) ? null : h; },
+    // a Blood Night running or not (ui/bloodmoon.js): the light turns a little red; bloodK(): its share now (the tests)
+    setBlood(on) { blood.on = !!on; },
+    bloodK: () => blood.k,
     // the sun's shadows on or off (a phone's default: off); only with the render file
     setShadows(on) { sunState.shadows = !!(rdoc && on); renderer.shadowMap.enabled = sunState.shadows; sun.castShadow = sunState.shadows; },
     sunNow: () => ({ on: !!rdoc, shadows: sunState.shadows, hour: sunState.hour, cave: sunState.cave, count: sunState.count, share: sunState.share, sunK: sunState.sunK, travel: [...sunState.travel], strength: sunState.strength,

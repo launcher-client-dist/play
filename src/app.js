@@ -101,6 +101,7 @@ import { wireOptions } from "./ui/options.js"; import { settings } from "./world
 import { isTrader } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 import { GameClock } from "./net/clockrec.js";
+import { BloodMoon } from "./ui/bloodmoon.js";
 import { hourOf } from "./view/light.js";
 import { LootButton } from "./ui/lootbutton.js";
 import { sittingHolds, sitBlocked } from "./world/sitpose.js";
@@ -372,6 +373,9 @@ async function play(cfg, ch) {
   const s = new GameSession(cfg, { log, lang: GAME_LANG });
   const options = window.__og_options = settings(); s.enterOptions = options.byte();   // (world/options.js: kept in this browser; the login carries its byte)
   const gameClock = new GameClock(s.world);   // (the game's hour: the sun, the light and the torches)
+  // the world event (the Blood Night's window) comes right after the login, before the HUD: kept from the first record
+  let worldEvent = null;
+  s.world.on((rec) => { if (rec.type === "GlobalEvent") worldEvent = rec; });
   const social = new Social(s.world);   // (world/social.js: from the first record: the friends list comes with the login)
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
@@ -501,6 +505,8 @@ async function play(cfg, ch) {
     // answers itself (the loot's line, a report's answer, a refused attack, no mana, a house's guests) are left to it
     s.world.on((rec) => { if (rec.type === "Message" && !MSG_OWN.has(rec.kind)) showMessage(screenMsg, MSG_SHOW, rec.kind, messageWords(rec, ui.messages, L)); });
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
+    // the Blood Night's moon left of the minimap, its tooltip, the red light (ui/bloodmoon.js)
+    window.__og.bloodMoon = new BloodMoon(root, s, { ui, lang: L, clock: gameClock, view, anchor: () => gameHud?.mapBox, touch: TOUCH, ev: worldEvent });
     // the Battle List (ui/battle.js): the creatures in reach, a click attacks; B opens it, Space attacks the next one
     battle = window.__og.battle = new BattleList(root, s, fight, { ui, lang: L, toolbar: root.querySelector(".toolbar"), touch: TOUCH,
       hidden: (c) => sightSeen.get(c.id)?.hidden === true,   // (what the frame's sight rule hides: not drawn, not heard, not targeted)
