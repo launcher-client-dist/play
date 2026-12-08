@@ -1537,12 +1537,20 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
     font: calc(var(--fs) - 2px)/1.05 var(--font-long); color: var(--ink); }
   .dock .menu-list > .menu-icon .menu-glyph { --icon-k: 3; }
   .dock .menu-list > .menu-icon .og-icon-item.menu-glyph { width: 42px; height: 42px; }
-  .dock .menu-list > .menu-icon .og-icon-spells.menu-glyph { --icon-k: 1.3; }
   .dock .menu-list > .menu-icon .menu-label, .dock .menu-list > .fs-button .menu-label { display: block; overflow-wrap: anywhere; }
   .dock .menu-list > .fs-button .fs-icon { margin: 8px 0; }
   .dock .menu-list > .menu-icon .menu-badge, .dock .menu-list > .menu-icon .chat-badge { left: calc(50% + 12px); right: auto; top: 0; }
   .dock .menu-list > .menu-icon:hover::after, .dock .menu-list > .menu-icon:focus-visible::after { content: none; }
   .dock .menu-list > :active { filter: brightness(0.82); }
+  .dock .menu-list > * .menu-label { white-space: normal; }
+  /* the tiles whose picture is no framed button (the backpack's own item, a spell's picture, the full screen's corners): the
+     game's slot frame behind it, the size of a framed button, so every tile reads alike; the backpack's name under it */
+  .dock .menu-list > :is(.bag-button, .spells-button, .fs-button)::before { content: ""; position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+    box-sizing: border-box; width: 42px; height: 45px; border: 6px solid #444; border-image: var(--sp-slot, none) 3 fill / 6px; image-rendering: pixelated; pointer-events: none; }
+  .dock .menu-list > .bag-button > :first-child { position: relative; width: 28px; height: 28px; margin: 8px 0 9px; object-fit: contain; image-rendering: pixelated; }
+  .dock .menu-list > .spells-button .menu-glyph { position: relative; --icon-k: 0.875; margin: 8px 0 9px; }
+  .dock .menu-list > .fs-button .fs-icon { position: relative; margin: 15px 0 16px; }
+  .dock .menu-list > .bag-button::after { content: attr(aria-label); display: block; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .dock > .menu-list { grid-template-columns: repeat(7, minmax(0, 1fr)); left: 8px; right: var(--side-r, 246px); top: 8px;
