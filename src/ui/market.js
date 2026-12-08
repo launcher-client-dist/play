@@ -15,15 +15,16 @@
 // there, opens the depot, then the Market; farther, a line says to go to one.
 import { parseView, inPane, options, cardOptions, richText, fmt, typedDigits, stepped, itemKey, rgb, MarketForm,
   ConfirmWait, Busy, escapeStep, RARITY_TEXT, RARITY_FRAME, SEARCH_MS, CAPS_MS, CAP_MOST, CONFIRM_ACTS, BUSY_GIVE_UP_MS } from "../world/market.js";
-import { isDepotWindow, isDepot, nearestDepot } from "../world/depot.js";
+import { isDepotWindow, isDepot, nearestDepot, cellsOf } from "../world/depot.js";
 import { wordsFor } from "./words.js";
 
 export const BOARD_W = 1240, BOARD_H = 880, FIT = 0.94;
 // A phone (narrow, or a landscape phone): the window fills the screen and shows one pane at a time, the item's form
 // pinned at the bottom of its pane, a confirm over the whole screen, an item's tooltip on a long press
 export const COMPACT_QUERY = "(max-width: 767px), (max-height: 500px) and (orientation: landscape)";
-export const PANES = { three: ["nav", "list", "detail"], two: ["left", "right"] };
-export const FIRST_PANE = { three: "list", two: "left" };
+export const PANES = { three: ["nav", "list", "detail"], two: ["left", "right"], dock: ["left", "right"] };
+export const FIRST_PANE = { three: "list", two: "left", dock: "left" };
+export const DOCK_ASK_MS = 5000;   // after a depot's open was sent, its window comes within this to open the Market on Depot
 export const LONG_PRESS_MS = 450;
 // an upright phone's tabs: shorter words, so all five fit the width (the Market's language: the server has en and pt)
 export const SHORT_TABS = {
@@ -100,8 +101,13 @@ export class MarketWindow {
   // root: the world's element; link: net/marketrecs.js's MarketLink; ui: loadUi()'s (itemIcon); items: the item table
   // (which types have a picture); depotUse: ui/depotuse.js's (the walk to a depot); toolbar: where the button goes;
   // s: the GameSession (its position, its windows); say(text): a short status line of the page's
-  constructor(root, link, { ui = null, items = {}, depotUse = null, toolbar = null, s = null, say = () => {}, lang = "pt", now = () => performance.now() } = {}) {
+  constructor(root, link, { ui = null, items = {}, depotUse = null, inventory = null, toolbar = null, s = null, say = () => {}, lang = "pt", now = () => performance.now() } = {}) {
     Object.assign(this, { root, link, ui, items, depotUse, s, say, now });
+    this.inv = inventory;        // ui/inventory.js: its depot and bag windows drawn in the Depot tab
+    // the depot opened from the world (a chest's use, the Depot button): the Market opens on its Depot tab, shown only when
+    // the server answers with the depot docked in it (else closed unseen, and not asked again on this connection)
+    this.dockAsked = null; this.autoDock = false; this.noDock = false; this.pickedId = null;
+    if (depotUse) depotUse.onOpen = () => { this.dockAsked = this.now(); };
     this.W = wordsFor(WORDS, lang);
     this.pageLang = lang;
     this.form = new MarketForm();
@@ -139,7 +145,7 @@ export class MarketWindow {
     this.button.hidden = !link.served;
     this.button.onclick = () => this.press();
     (toolbar || root).append(this.button);
-    link.onServed = (on) => { this.button.hidden = !on; if (!on) this.hide(); };
+    link.onServed = (on) => { this.button.hidden = !on; this.noDock = false; if (!on) this.hide(); };
     link.onView = (text) => this.onView(text);
     // Escape, before the page's own keys (a field of ours, then the menu, then the confirm, then the window)
     this._keys = (ev) => {
@@ -199,7 +205,8 @@ export class MarketWindow {
     this.render();
   }
   hide() {
-    this.shown = false; this.want = false; this.pendingDepot = null;
+    this.shown = false; this.want = false; this.pendingDepot = null; this.autoDock = false;
+    this.inv?.setDock(null); this.dockCount = null;
     this.downOn = null; this.renderOwed = false;
     this.host.hidden = true;
     this.busy.answered();
@@ -225,6 +232,10 @@ export class MarketWindow {
     if (v.ack != null && v.ack === this.pressRid) { this.pressRid = null; console.info(answerLine(v)); }
     this.busy.answered();
     if (v.state !== "open") { this.view = v; this.hide(); return; }
+    if (this.autoDock && !this.shown) {   // (the depot's own open: shown only as the docked Depot tab)
+      this.autoDock = false;
+      if (v.layout !== "dock") { this.noDock = true; this.want = false; this.link.request("close"); console.info("market: no docked Depot tab from this server"); return; }
+    }
     if (!this.shown && !this.want) { this.link.request("close"); return; }   // (a view for a window we closed: no more, please)
     // the last action's answer stays until the next press: a view the server pushes unasked (the depot changed) has none
     if (v.status) this.keptStatus = v.status; else if (this.keptStatus) v.status = this.keptStatus;
@@ -254,8 +265,18 @@ export class MarketWindow {
     return rid;
   }
 
+  // the Market on its Depot tab, asked quietly: the window shows with the answer (onView)
+  openDock() {
+    this.pendingDepot = null; this.want = true; this.autoDock = true;
+    this.request("tab:sell", false, true);
+  }
   // each frame: the veil and its give-up, a confirm's wait that ended, the walk to a depot
   tick(now = this.now()) {
+    if (this.dockAsked != null) {
+      // (the Market's own button walks there too: it opens the Market as it was, not this)
+      if (this.shown || this.want || now - this.dockAsked > DOCK_ASK_MS) this.dockAsked = null;
+      else if (!this.pendingDepot && !this.noDock && this.link.served && this.depotOpen()) { this.dockAsked = null; this.openDock(); }
+    }
     const pd = this.pendingDepot;
     if (pd) {
       // (the walk's own open goes when it arrives; the depot's window comes with the server's answer a moment later: the
@@ -387,11 +408,22 @@ export class MarketWindow {
     const body = el("div", "mk-body");
     if (v.layout === "three") this.browse(body);
     else if (v.layout === "two") this.depot(body);
+    else if (v.layout === "dock") this.dockTab(body);
     else if (v.rows.some((r) => !r.modal && (r.k === "xrow" || r.k === "meter"))) this.inbox(body);
     else this.full(body);
     this.panes(body);
     this.board.append(body, this.statusBar());
+    this.syncDock();
     if (v.rows.some((r) => r.modal)) this.confirm();
+  }
+  // the inventory's windows docked while the Depot tab shows, given back otherwise
+  syncDock() {
+    if (!this.inv) return;
+    const on = this.shown && this.view?.layout === "dock";
+    if (!on) { this.inv.setDock(null); return; }
+    if (!this.inv.dock) this.inv.setDock({ pick: (it) => this.pickItem(it), picked: this.pickedId, onDraw: () => this.dockDrawn(), onBag: () => { if (this.compact) this.showPane("right"); } });
+    this.inv.dock.picked = this.pickedId;
+    this.inv.markPicked();
   }
   button_(cls, text, onclick) {
     const b = el("button", cls, text);
@@ -913,6 +945,82 @@ export class MarketWindow {
     this.pinFoot(right, main);
     body.append(right);
   }
+  // ---- Depot, with the depot docked (`layout dock`): the depot's window on the left, the bags opened from it on the
+  // right (both drawn by ui/inventory.js, moved here), the strip at the bottom: the item picked in either and its cards
+  dockTab(body) {
+    const v = this.view, left = el("div", "mk-dleft"), right = el("div", "mk-dright");
+    left.dataset.paneName = "left"; right.dataset.paneName = "right";
+    body.classList.add("mk-dock");
+    const lh = inPane(v, "left").find((r) => r.k === "h"), rr = inPane(v, "right"), rh = rr.find((r) => r.k === "h");
+    const hl = el("div", "mk-hrow"), cnt = el("span", "mk-cnt", this.depotCount());
+    hl.append(el("span", "mk-h", lh?.f[1] || ""), cnt);
+    this.dockCount = cnt;
+    left.append(hl);
+    const hr = el("div", "mk-hrow");
+    hr.append(el("span", "mk-h", rh?.f[1] || ""), el("span", "mk-cnt", rh && rh.f[2] !== "-" ? rh.f[2] || "" : ""));
+    right.append(hr);
+    if (this.inv) { left.append(this.inv.dockL); right.append(this.inv.dockR); }
+    this.dockEmpty = el("div", "mk-center mk-dempty", rh && rh.f[2] !== "-" ? rh.f[2] || "" : "");
+    right.append(this.dockEmpty);
+    const hints = el("div", "mk-dhints");
+    for (const r of rr) if (r.k === "hint") hints.append(el("span", "mk-hint", r.f[2] || ""));
+    right.append(hints);
+    // a phone: one pane at a time, switched here; the strip stays pinned under them
+    if (this.compact) {
+      const sw = el("div", "mk-dswitch"), now = this.paneNow();
+      sw.append(this.button_(`mk-btn${now === "left" ? " on" : ""}`, lh?.f[1] || "", () => this.showPane("left")),
+        this.button_(`mk-btn${now === "right" ? " on" : ""}`, rh?.f[1] || "", () => this.showPane("right")));
+      body.append(sw);
+    }
+    body.append(left, right, this.strip());
+    this.dockDrawn();
+  }
+  // "17 / 48": the depot's items and its cells, as its window has them now
+  depotCount() {
+    const d = [...this.windows().values()].find(isDepot);
+    return d ? `${d.items.filter(Boolean).length} / ${cellsOf(d, 0)}` : "";
+  }
+  dockDrawn() {
+    if (this.dockCount) this.dockCount.textContent = this.depotCount();
+    if (this.dockEmpty) this.dockEmpty.hidden = !!this.inv?.dockR.childElementCount;
+  }
+  pickItem(it) {
+    this.pickedId = it.itemId;
+    if (this.inv?.dock) { this.inv.dock.picked = it.itemId; this.inv.markPicked(); }
+    this.request(`pick:${it.itemId}`);
+  }
+  strip() {
+    const rows = inPane(this.view, "strip"), s = el("div", "mk-strip"), ic = rows.findIndex((r) => r.k === "icon");
+    if (ic < 0) {
+      this.pickedId = null;
+      s.append(el("div", "mk-center mk-shint", rows.find((r) => r.k === "hint")?.f[2] || ""));
+      return s;
+    }
+    const r = rows[ic];
+    s.append(this.withTip(this.ibox(r.f[1], 72, 50, RARITY_FRAME[itemKey(r.f[1]).rarity].slice(1)), this.tipsAfter(rows, ic)));
+    const col = el("div", "mk-col mk-sname"), ti = rows.find((x) => x.k === "ititle"), sub = rows.slice(ic + 1).find((x) => x.k === "hint");
+    if (ti) col.append(el("span", "mk-hname og-thick", ti.f[2] || ""));
+    if (sub && sub.f[1] && sub.f[1] !== "-") { const w = el("span", "mk-sub mk-why", sub.f[2] || ""); w.style.color = rgb(sub.f[1], "#F07A72"); col.append(w); }
+    else if (sub) col.append(this.rarityLine(sub, r.f[1]));
+    s.append(col);
+    const stats = rows.filter((x) => x.k === "stat").slice(0, 3);
+    if (stats.length) {
+      const sb = el("div", "mk-stats");
+      stats.forEach((x, k) => {
+        if (k) sb.append(el("div", "mk-vd"));
+        const d = el("div", "mk-stat"), vr = el("span", "mk-vrow");
+        d.append(el("span", "mk-lb", x.f[1] || ""));
+        vr.append(el("span", k === 0 ? "mk-big" : k === 1 ? "mk-mid" : "mk-grn", x.f[2] || ""));
+        if (x.f[3] === "1" && k === 0) vr.append(this.coin(28));
+        if (x.f[4]) { const nt = el("span", "mk-note", x.f[4]); nt.style.color = rgb(x.f[5], "#8C8C8C"); vr.append(nt); }
+        d.append(vr); sb.append(d);
+      });
+      s.append(sb);
+    }
+    const cards = rows.find((x) => x.k === "cards");
+    if (cards) s.append(this.cards(cards));
+    return s;
+  }
   slot(r) {
     const on = r.f[5] === "1", b = this.button_(`mk-slot${on ? " on" : ""}`, "", () => this.request(r.f[1]));
     b.append(this.icon(r.f[2], 40));
@@ -1047,8 +1155,42 @@ export class MarketWindow {
   }
 
   // ---- the confirm -------------------------------------------------------------------------------------------------
+  // a confirm that holds a form (the docked Depot tab's Sell now / List it): the item's row, today's form box, Back on the
+  // left and the form's own button on the right; its fields are the confirm's own
+  confirmForm(rows) {
+    const v = this.view, veil = el("div", "mk-veil"), dlg = el("div", "mk-dlg mk-dlgform"), rest = [];
+    dlg.setAttribute("role", "alertdialog");
+    dlg.append(el("span", "mk-t og-thick", v.modal?.title || ""));
+    let back = null, afterItem = false;
+    for (const r of rows) {
+      if (r.k === "irow") {
+        const it = el("div", "mk-item"), c = el("div", "mk-col");
+        it.append(this.ibox(r.f[2], 60, 40, r.f[3]));
+        const rr = el("span", "mk-rar", r.f[5] || "");
+        rr.style.color = RARITY_TEXT[itemKey(r.f[2]).rarity];
+        c.append(el("span", "mk-line", String(r.f[4] || "").replace(" x ", " × ")), rr);
+        it.append(c);
+        dlg.append(it);
+        afterItem = true;
+      } else if (r.k === "rule" && afterItem) { afterItem = false; dlg.append(el("div", "mk-rule")); }
+      else if (r.k === "btn" && r.f[1] === "modal:close") back = r;
+      else { afterItem = false; rest.push(r); }
+    }
+    const tmp = el("div");
+    tmp.append(this.formBox(rest, true, true));
+    const main = tmp.querySelector(":scope > .mk-main");
+    if (main) main.remove();
+    dlg.append(...tmp.childNodes);
+    const bb = el("div", "mk-btns");
+    if (back) bb.append(this.button_("mk-btn mk-cancel", back.f[2] || "", () => this.request("modal:close", true)));
+    if (main) bb.append(main);
+    dlg.append(bb);
+    veil.append(dlg);
+    this.board.append(veil);
+  }
   confirm() {
     const v = this.view, veil = el("div", "mk-veil"), dlg = el("div", "mk-dlg"), rows = inPane(v, "", true), btns = [];
+    if (rows.some((r) => r.k === "num" || r.k === "live")) { this.confirmForm(rows); return; }
     dlg.setAttribute("role", "alertdialog");
     dlg.append(el("span", "mk-t og-thick", v.modal?.title || ""));
     // (a phone on its side: two columns, so the whole confirm shows without scrolling: what is bought and what it means

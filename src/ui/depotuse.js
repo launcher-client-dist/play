@@ -26,6 +26,7 @@ export class DepotUse {
     this.W = wordsFor(WORDS, lang);
     this.pending = null;   // {chest, spot, at}: walking to a spot to open that chest
     this.sent = [];        // (the tests read the requests sent)
+    this.onOpen = null;    // called when an open is sent (ui/market.js: the Market opens on its Depot tab with the depot)
     view.canvas.addEventListener("contextmenu", (ev) => { if (this.chestUnder(ev.clientX, ev.clientY)) { ev.preventDefault(); this.click(ev.clientX, ev.clientY); } });
     if (root) {
       this.button = document.createElement("button");
@@ -100,7 +101,7 @@ export class DepotUse {
     if (!near) { this.say(this.W.none); return null; }
     return this.use(near.chest);
   }
-  send(rec) { this.sent.push(rec); this.s.conn.send([rec]); }
+  send(rec) { this.sent.push(rec); this.s.conn.send([rec]); this.onOpen?.(); }
 
   // each frame: a walk that reached its spot (the server's own position on it, nothing still on its way) opens the
   // depot; the button shows while a depot is near and none is open
