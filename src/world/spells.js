@@ -23,7 +23,7 @@ export const SLOTS = 9;
 // the desktop's colours: the name (gold), the cost and cooldown line, the cost the player can't pay, the formula's parts,
 // the buff line, the needs line, the school
 export const COLOR = { name: "#ffd541", line: "#dae0ea", short: "#fa6a0a", base: "#fff4b6", damage: "#ffb0a8", magic: "#cf80cd",
-  buff: "#a0dfff", needs: "#dae0ea", school: "#f9a31b", text: "#ffffff" };
+  buff: "#a0dfff", needs: "#dae0ea", school: "#f9a31b", text: "#ffffff", item: "#a0dfff" };   // (item: an item hotkey's item name)
 
 export const textsFor = (lang) => SPELL_TEXTS[lang] || SPELL_TEXTS.en;
 export const fill = (tpl, ...args) => String(tpl ?? "").replace(/\{(\d+)\}/g, (m, i) => (args[+i] ?? m));
@@ -169,10 +169,15 @@ export function groupLine(group, lang, table = SPELLS) {
   return fill(T.SkillSharedCooldown, T[key], num(cd));
 }
 
-// ---- the hotbar: nine slots, each a spell type or 0, kept per character (the browser's storage); a character with
-// nothing kept gets the page's old bar (its known spells in type order) with the spells the old bar could not hold after
-// them (the ones castable in a protection zone: Heal, Light, Haste...), so no key moves for a current player
+// ---- the hotbar: nine slots, each a spell type, an item ({item: type}: the desktop's item hotkey, a carried item of
+// that type used wherever it lies) or 0, kept per character (the browser's storage); a character with nothing kept gets
+// the page's old bar (its known spells in type order) with the spells the old bar could not hold after them (the ones
+// castable in a protection zone: Heal, Light, Haste...), so no key moves for a current player
 export const BAR_PREFIX = "og.spellbar.";
+// a slot's item type (an item slot), else null
+export const itemOf = (slot) => (slot && typeof slot === "object" && Number.isInteger(slot.item) && slot.item > 0 ? slot.item : null);
+// a kept slot read back: a spell type, an item slot, or 0
+const keptSlot = (t) => (Number.isInteger(t) && t > 0 ? t : itemOf(t) ? { item: t.item } : 0);
 export class SpellBar {
   // storage: localStorage-like (or null); table: the spell table
   constructor(storage = null, table = SPELLS) { this.storage = storage; this.table = table; this.who = null; this.slots = new Array(SLOTS).fill(0); this.kept = false; }
@@ -182,7 +187,7 @@ export class SpellBar {
     let saved = null;
     try { saved = JSON.parse(this.storage?.getItem(BAR_PREFIX + who) || "null"); } catch { saved = null; }
     if (Array.isArray(saved) && saved.length === SLOTS) {
-      this.slots = saved.map((t) => (Number.isInteger(t) && t > 0 ? t : 0));
+      this.slots = saved.map(keptSlot);
       this.kept = true;
     } else {
       this.slots = new Array(SLOTS).fill(0);
@@ -206,6 +211,16 @@ export class SpellBar {
     this.save();
     return true;
   }
+  // an item type put on slot i (an item dragged from the bag: the item stays there; the slot uses one of that type);
+  // the same type on another slot moves here
+  setItem(i, type) {
+    if (i < 0 || i >= SLOTS || !Number.isInteger(type) || type <= 0) return false;
+    const was = this.slots.findIndex((s) => itemOf(s) === type);
+    if (was >= 0 && was !== i) this.slots[was] = 0;
+    this.slots[i] = { item: type };
+    this.save();
+    return true;
+  }
   clear(i) { if (i < 0 || i >= SLOTS || !this.slots[i]) return false; this.slots[i] = 0; this.save(); return true; }
   // a spell just learned: on the first free slot, unless it is on the bar already (null: no room); the bar is kept from
   // then on (a reload would otherwise sort it again)
@@ -217,10 +232,15 @@ export class SpellBar {
     this.save();
     return i;
   }
-  // the bar's entries for the fight: [{key 1..9, type, ...the spell}], only the slots with a spell the player knows
+  // the bar's entries for the fight: [{key 1..9, type, ...the spell}] for the slots with a spell the player knows, and
+  // [{key, item: type}] for the item slots
   entries(known) {
     const out = [];
-    this.slots.forEach((t, i) => { if (t && known.has(t) && this.table[t]) out.push({ key: i + 1, type: t, ...this.table[t] }); });
+    this.slots.forEach((t, i) => {
+      const it = itemOf(t);
+      if (it) out.push({ key: i + 1, item: it });
+      else if (t && known.has(t) && this.table[t]) out.push({ key: i + 1, type: t, ...this.table[t] });
+    });
     return out;
   }
 }

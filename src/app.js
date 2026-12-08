@@ -519,6 +519,7 @@ async function play(cfg, ch) {
     // the items' names in the page's language (Spanish too: the items' table has it)
     const itemLang = L;
     inventory = window.__og.inventory = new Inventory(root, view, s, ui, { lang: itemLang, T, standable, STAND });
+    inventory.onHotbar = (i, type) => fight.dropItem(i, type);   // (an item dragged onto the spell bar)
     // the tooltips (ui/tooltip.js): items and creatures under the mouse, Alt for the look; a phone: the sheet and the card
     tips = window.__og.tips = new Tooltips(root, s, view, { items: ui.items || {}, lang: itemLang, touch: TOUCH, inventory });
     inventory.tips = tips;

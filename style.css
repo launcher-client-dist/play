@@ -1061,6 +1061,10 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   background-size: calc(var(--aw) * var(--icon-k) * 1px) calc(var(--ah) * var(--icon-k) * 1px);
   background-position: calc(var(--ix) * var(--icon-k) * -1px) calc(var(--iy) * var(--icon-k) * -1px); }
 .hot-icon { pointer-events: none; }
+/* (an item on a bar slot: its bag picture on the slot's frame, as the desktop's item hotkey) */
+.hot-item { pointer-events: none; display: grid; place-items: center; }
+.hot-item img { width: 32px; height: 32px; image-rendering: pixelated; display: block; }
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .hot .hot-item img { width: 18px; height: 18px; } }
 .hot-btn .hot-icon, .hot .hot-icon { position: relative; }
 /* (an icon is the slot, as the desktop's: no frame, its corner on the slot's corner, edge to edge (ui/fight.js dressSlot)) */
 .hot.iconed, .hot-btn.iconed { border: 0; }

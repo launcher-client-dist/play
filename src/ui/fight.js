@@ -1,15 +1,18 @@
 // The fight on the page: the server's fight records shown (the damage numbers over heads, the swing / damaged / spell /
 // death clips, the effects and projectiles, the attack ring, the death screen), and the player's fight input sent
-// (a click attacks, Esc stops, keys 1-9 cast the hotbar's spells; a line spell's key aims it first: the strip on the
-// ground, world/aim.js's rule). world/fight.js holds the rules; this file the DOM.
+// (a click attacks, Esc stops, keys 1-9 cast the hotbar's spells or use its items; a line spell's key aims it first: the
+// strip on the ground, world/aim.js's rule). world/fight.js holds the rules; this file the DOM.
 // The hotbar's nine slots are the player's own (world/spells.js's SpellBar, kept per character); ui/spells.js's window
-// fills them (it sets onSlot / onSlotHover and `assigning` while it is open).
+// fills them (it sets onSlot / onSlotHover and `assigning` while it is open); an item dragged from the bag onto a slot
+// puts that item type there (ui/inventory.js calls dropItem): its key uses one, as the desktop's item hotkey.
 import { stayOpen } from "../world/lids.js";
 import { ANIM, CLIP_OF, DAMAGE_OUTLINE, HEAL_RGB, QUIET_EFFECTS, attackRequest, castRequest, healOf, hitView,
   ATTACK_ANSWER_MS, MSG_NOT_IN_PZ, CORPSE_MS, CORPSE_CELLS, Cooldowns } from "../world/fight.js";
 import { LONG_MS } from "./touchwalk.js";
 import { nineSlice } from "./hud.js";
 import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
+import { itemUse, iconOf } from "./potionslots.js";
+import { itemName } from "../world/items.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
 import { castAimingSpell } from "../net/records.js";
@@ -143,6 +146,7 @@ export class Fight {
     const sp = this.bar.find((b) => b.key === n);
     this.cancelAim();
     if (!sp || this.s.world.dead) return null;
+    if (sp.item) return this.useItem(sp.item);
     if (stripOf(sp) && !(tap && TAP_CASTS)) return this.startAim(sp, n) ? "aim" : null;
     if (stripOf(sp)) return this.tapCast(sp);
     const w = this.s.world, t = w.target != null ? w.creatures.get(w.target) : null;
@@ -153,6 +157,20 @@ export class Fight {
     this.cd.start(sp);
     this.cooling();
     return req;
+  }
+  // an item slot's use: the desktop's item hotkey (the server uses a carried item of that type wherever it lies, and
+  // answers with the count held or "not found")
+  useItem(type) {
+    const rec = itemUse(type, this.s.world.windows);
+    this.s.conn.send([rec]);
+    this.lastUse = { item: type, at: Date.now() };
+    return rec;
+  }
+  // an item dropped from the bag on slot i: that item type goes there (the item itself stays in the bag)
+  dropItem(i, type) {
+    if (!this.barModel.setItem(i, type)) return false;
+    this.drawBar();
+    return true;
   }
   // ---- aiming a line spell (world/aim.js)
   // the desktop's own refusals before a line spell's strip: the mana (or health) it costs, its cooldown (the page's
@@ -228,6 +246,7 @@ export class Fight {
     const step = () => {
       let any = false;
       for (const b of this.bar) {
+        if (b.item) continue;   // (an item's exhaustion is the server's: no spell cooldown on it)
         const el = this.btn && this.btn.get(b.type);
         if (!el) continue;
         const c = this.cd.of(b);
@@ -245,7 +264,7 @@ export class Fight {
     if (!this.tipEl) return;
     clearTimeout(this._tipT);
     if (!on) { this._tipT = setTimeout(() => { this.tipEl.hidden = true; }, 900); return; }
-    this.tipEl.textContent = `${sp.name} · ${sp.mana}`;
+    this.tipEl.textContent = sp.item ? this.itemLabel(sp.item) : `${sp.name} · ${sp.mana}`;
     this.tipEl.hidden = false;
   }
 
@@ -365,7 +384,7 @@ export class Fight {
     for (let n = 1; n <= SLOTS; n++) {
       const sp = this.bar.find((b) => b.key === n);
       const slot = document.createElement("div");
-      slot.className = `hot${sp ? "" : " empty"}`;
+      slot.className = `hot${sp ? (sp.item ? " item" : "") : " empty"}`;
       const face = sp ? this.spellFace(sp) : null;
       this.dressSlot(slot, face);
       slot.dataset.slot = String(n - 1);
@@ -374,7 +393,9 @@ export class Fight {
       k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
       slot.append(k);
       if (face) slot.append(face);
-      // a click: the spell window for this slot (or the picked spell put here); a right click takes its spell off
+      if (sp?.item) slot.dataset.item = String(sp.item);
+      // a click: the slot's item used, else the spell window for this slot (or the picked spell put here); a right click
+      // takes its spell or item off
       slot.addEventListener("click", () => this.onSlot?.(n - 1, "click"));
       slot.addEventListener("contextmenu", (e) => { e.preventDefault(); this.onSlot?.(n - 1, "remove"); });
       slot.addEventListener("mouseenter", () => this.onSlotHover?.(n - 1, slot.getBoundingClientRect()));
@@ -382,7 +403,7 @@ export class Fight {
       slots.push(slot);
     }
     this.barEl.replaceChildren(...slots);
-    this.barEl.hidden = !this.knowsAny() && !this.assigning;
+    this.barEl.hidden = !this.knowsAny() && !this.assigning && !this.bar.some((b) => b.item);
   }
 }
 
@@ -395,8 +416,20 @@ Fight.prototype.dressSlot = function (el, face) {
   return el;
 };
 
-// a spell's face on a slot: its own icon from the atlas (the game's), the short name only where the atlas has none
+// an item's name in the page's language
+Fight.prototype.itemLabel = function (type) { return itemName(this.ui.items || {}, type, this.lang); };
+// a slot's face: a spell's own icon from the atlas (the game's), an item's picture (the bag's), the short name only where
+// there is no picture
 Fight.prototype.spellFace = function (sp) {
+  if (sp.item) {
+    const pic = iconOf(this.ui, sp.item);
+    // (on the slot's frame, as the desktop draws an item)
+    if (pic) { const w = document.createElement("span"); w.className = "hot-item"; w.append(pic); return w; }
+    const nm = document.createElement("span");
+    nm.className = "hot-name";
+    nm.append(this.ui.font.text(abbrev(this.itemLabel(sp.item)), { font: "ApogeaLong", scale: 1, color: [255, 255, 255] }));
+    return nm;
+  }
   const ic = this.ui.icon?.("spells", sp.type);
   if (ic) { ic.classList.add("hot-icon"); return ic; }
   const nm = document.createElement("span");
@@ -418,7 +451,7 @@ Fight.prototype.drawTouchBar = function () {
       const face = sp ? this.spellFace(sp) : null;
       this.dressSlot(b, face);
       b.dataset.slot = String(n - 1);
-      b.setAttribute("aria-label", sp ? `${n}: ${sp.name}` : String(n));
+      b.setAttribute("aria-label", sp ? `${n}: ${sp.item ? this.itemLabel(sp.item) : sp.name}` : String(n));
       const k = document.createElement("span");
       k.className = "hot-key";
       k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
@@ -436,7 +469,7 @@ Fight.prototype.drawTouchBar = function () {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "hot-btn";
-    b.setAttribute("aria-label", `${sp.name} (${sp.mana})`);
+    b.setAttribute("aria-label", sp.item ? this.itemLabel(sp.item) : `${sp.name} (${sp.mana})`);
     const shade = document.createElement("span");   // the cooldown: a shade that shrinks from the top as it runs out
     shade.className = "hot-cd";
     const nm = this.spellFace(sp);
@@ -445,7 +478,8 @@ Fight.prototype.drawTouchBar = function () {
     k.className = "hot-key";
     k.append(this.ui.font.text(String(sp.key), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
     b.append(shade, k, nm);
-    this.btn.set(sp.type, b);
+    if (!sp.item) this.btn.set(sp.type, b);
+    else b.dataset.item = String(sp.item);
     // a tap casts (as the key does: at the target, else at the cell last touched, else at our feet; a line spell toward
     // the target, else ahead); held LONG_MS it names the spell instead and casts nothing. A line spell's drag out of the
     // button aims it: the strip follows the finger, lifting it casts there, lifting it back on the button casts nothing.

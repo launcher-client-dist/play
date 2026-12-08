@@ -867,6 +867,8 @@ export class Inventory {
     if (!to) return;
     const count = d.typed ? Math.max(1, Math.min(+d.typed, d.item.count ?? 1)) : moveCount(d.item.count ?? 1, d.mods);
     if (to.kind === "trade") { if (d.from.kind !== "ground") this.trade?.add(d.from, d.item, count); return; }
+    // onto the spell bar: a carried item's type goes on that slot (the item stays where it is; ui/fight.js)
+    if (to.kind === "hotbar") { if (d.from.kind !== "ground") this.onHotbar?.(to.slot, d.item.itemType); return; }
     this.moveTo(d.from, d.item, to, count);
   }
   // where a drop lands: an equipment slot, a window's cell (or the window: the server's choice of slot), the ground
@@ -874,6 +876,8 @@ export class Inventory {
     const el = document.elementFromPoint(x, y);
     if (!el) return null;
     if (el.closest('[data-trade="mine"]')) return { kind: "trade" };   // (our side of a trade: ui/tradewin.js)
+    const bar = el.closest(".hotbar [data-slot]");   // (a spell bar slot: not an equipment slot)
+    if (bar) return { kind: "hotbar", slot: +bar.dataset.slot };
     const slot = el.closest("[data-slot]");
     if (slot) return { kind: "slot", slot: +slot.dataset.slot };
     // a cell: its index when it holds an item (onto a stack they join; onto a bag, into it), else 255 (the server's

@@ -21,6 +21,8 @@ export const isUsable = (type) => USABLE.has(type);
 
 // the item hotkey's use of a type (the request the desktop's hotbar sends for an item)
 export const hotkeyUse = (type, index = 0) => rightClickItem(0, type, index, QUEST_NONE, { x: HOTKEY_X, y: 0, z: 0 });
+// the same use from a spell bar's item slot (ui/fight.js): a bag that a use would open goes to the first free window
+export const itemUse = (type, windows) => hotkeyUse(type, freeWindow(windows));
 
 // the slots kept per character: [type | null, ...]
 const keyOf = (name) => `og.potions.${name || "?"}`;
@@ -67,7 +69,7 @@ const WORDS = {
 };
 
 // an item's icon (the assets' picture: ui.itemIcon gives its address), or null
-function iconOf(ui, type) {
+export function iconOf(ui, type) {
   if (!ui.items?.[String(type)]?.icon || !ui.itemIcon) return null;
   const src = ui.itemIcon(type);
   if (typeof src !== "string") return src || null;

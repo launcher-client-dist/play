@@ -7,13 +7,14 @@
 //
 // Putting a spell on the bar, as the desktop: a click on a slot opens the window for that slot and a click on a spell
 // puts it there; or a click on a spell (outlined) and then on a slot; or a spell dragged onto a slot. A right click on a
-// slot takes its spell off (the desktop's "[right-click to remove]"). A finger: tap a spell, then a slot (the bar shows
+// slot takes its spell off (the desktop's "[right-click to remove]"). An item dragged from the bag onto a slot puts it
+// there (ui/inventory.js); a click on that slot uses one, its tooltip says which item. A finger: tap a spell, then a slot (the bar shows
 // its nine slots while the window is open); a slot opened for has a button to empty it. The bar is kept per character.
 //
 // Learning a spell is the book's own use (a right click or a double tap on the spellbook, as the desktop): the server
 // answers with the spell learned (the window shows it at once, the chat says "Learned spell: X.") or its own refusal
 // line (already known, not skilled enough), shown here too.
-import { SPELLS, TABS, TAB_KEYS, OWN_TAB, SLOTS, COLOR, textsFor, tabGroups, tabOf, rowView, groupLine, casterOf } from "../world/spells.js";
+import { SPELLS, TABS, TAB_KEYS, OWN_TAB, SLOTS, COLOR, textsFor, tabGroups, tabOf, rowView, groupLine, casterOf, itemOf } from "../world/spells.js";
 import { messageText } from "./chat.js";
 import { setBadge } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
@@ -132,6 +133,8 @@ export class SpellWindow {
       return;
     }
     if (this.selected != null) { this.place(i, this.selected); return; }
+    // an item slot: one of its item used (the desktop's click on an item hotkey)
+    if (itemOf(bar.slots[i])) { this.fight.castKey(i + 1); return; }
     // no spell picked: the window opens for that slot (as the desktop's click on a slot)
     this.toggle(true, i);
   }
@@ -331,7 +334,16 @@ export class SpellWindow {
     if (i == null || !at || this.touch) { this.hideTip(); return; }
     const t = this.fight.barModel.slots[i];
     const parts = [];
-    if (t && SPELLS[t]) {
+    const it = itemOf(t);
+    if (it) {
+      // (the desktop's "This hotkey will use the item {0}.", the name in its light blue)
+      const [before, after = ""] = this.T.SkillHotkeyWillUseItem.split("{0}");
+      const line = el("div", "sp-tip-item");
+      const name = el("span", "sp-tip-item-name", this.fight.itemLabel(it));
+      name.style.color = COLOR.item;
+      line.append(before, name, after);
+      parts.push(line, el("div", "sp-tip-hint", this.T.SkillRightClickToRemove.trim()));
+    } else if (t && SPELLS[t]) {
       const v = rowView(t, casterOf(this.s.world), this.lang, { ownDesc: this.ownDesc.get(t) || null });
       parts.push(this.card(v));
       parts.push(el("div", "sp-tip-hint", this.T.SkillRightClickToRemove.trim()));
