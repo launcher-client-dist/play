@@ -19,6 +19,8 @@ import { waterUniforms, waterMaterial, renderTexture, solidBlock, SOLID_W, SOLID
 import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
 import { createEffects, hasEffect } from "./effects.js";
+import { createOrbs } from "./orbs.js";
+import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
 import { createGrass } from "./grass.js";
@@ -1603,6 +1605,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // (the lit effects take the sky's and the sun's light, as the torches' lit flames do; never over their own colour)
     _fxLight.copy(hemi.color).add(sun.color); _fxLight.setRGB(Math.min(1, _fxLight.r), Math.min(1, _fxLight.g), Math.min(1, _fxLight.b));
     effects.frame(dt, camera, _fxLight);
+    orbs.frame(orbHolders(), dt, camera, _fxLight);
     placePlates();
     placeSun();
     waterFrame();
@@ -2084,6 +2087,26 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // (a monster back at its spot, the pulses before it) -> true; any other type: false (the caller's placeholder flash)
   const effects = createEffects(scene);
   const _fxLight = new THREE.Color();
+  // the orb followers (view/orbs.js): every character shown holding an orb, its head where its model's head bone is
+  // drawn this frame (game axes), its facing, its hands and whether an attack clip plays
+  const orbs = createOrbs(scene);
+  const _head = new THREE.Vector3();
+  function orbHolders() {
+    const out = [];
+    for (const [id, it] of ents) {
+      const a = it.actor;
+      if (!a || a.dead || !it.hands || !holdsOrb(it.hands[0], it.hands[1]) || it.grp.visible === false) continue;
+      if (a.headOf !== a.root) {   // (the model's head bone, the desktop's own one; found again when the model changes)
+        a.headOf = a.root; a.headBone = null;
+        a.root.traverse((n) => { if (!a.headBone && HEAD_BONE.test(n.name || "")) a.headBone = n; });
+      }
+      if (a.headBone) a.headBone.getWorldPosition(_head);
+      else it.grp.localToWorld(_head.set(0, 1.5, 0));   // (no head bone: a cell and a half over the feet)
+      out.push({ key: id, actorType: it.actorType, head: [_head.x, _head.y, -_head.z], facing: facingOf(it.grp.rotation.y, it.restAt),
+        left: it.hands[0], right: it.hands[1], attacking: /Attack/.test(a.once?.name || "") });
+    }
+    return out;
+  }
   // an effect's ground: its place is a standing height (a creature's, ours: the stand above the ground), or for a spell
   // aimed at a cell the cell's floor cube middle (half a cell under its top, as the desktop sends it: a height ending in .5)
   function groundOfEffect(y) { return Math.abs(y + 0.5 - Math.round(y + 0.5)) < 0.02 ? y + 0.5 : y - STAND; }
@@ -2280,6 +2303,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     // (tests) the weapons' tables once their files came; a player's held models shown or hidden
     weaponsDoc: () => kit?.doc || null,
+    // (tests) the orb followers now: [{key, kind, at (game axes), bob, hold, dots, extra, bone (the head bone's name)}] and
+    // the squares drawn
+    orbsNow: () => ({ orbs: orbs.state().map((o) => ({ ...o, bone: ents.get(o.key)?.actor?.headBone?.name ?? null })), squares: orbs.squares() }),
     showHeld(id, on) { for (const h of ents.get(id)?.actor?.held || []) h.visible = !!on; },
     // a character's skill action (world/actionanim.js stateOf: {state, seq, phase}) or null: the clip it holds while it stands
     setAction(id, spec) {
