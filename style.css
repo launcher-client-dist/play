@@ -2159,9 +2159,10 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   max-width: calc(100vw - 16px); max-height: calc(100% - 16px); box-sizing: border-box; overflow: auto;
   background: var(--panel-glass, rgba(30, 29, 28, 0.86)); color: var(--ink); font: var(--fs)/1.2 var(--font-long); }
 .opt-win[hidden] { display: none; }
-.opt-close { position: absolute; left: calc(2 * var(--px)); top: calc(2 * var(--px)); }
-:root.touch .opt-close { width: 32px; height: 32px; }
-.opt-nav { display: grid; align-content: start; gap: calc(2 * var(--px)); width: calc(118 * var(--px)); }
+.opt-close { position: absolute; left: calc(5 * var(--px)); top: calc(6 * var(--px) + (var(--fs) * 1.2 - 12 * var(--px)) / 2); }
+:root.touch .opt-close { width: 32px; height: 32px; top: calc(6 * var(--px) + (var(--fs) * 1.2 - 32px) / 2); }
+/* (the close X sits on the panes' title row, the column starts under it, level with the panes' first row, as the desktop's) */
+.opt-nav { display: grid; align-content: start; gap: calc(2 * var(--px)); width: calc(118 * var(--px)); margin-top: calc(var(--fs) * 1.2 + 3 * var(--px)); }
 .opt-nav .og-btn { width: 100%; box-sizing: border-box; white-space: nowrap; font: var(--fs)/1 var(--font-long); min-height: calc(17 * var(--px)); padding: 0 calc(2 * var(--px)); }
 .opt-nav .og-btn.on, .opt-more .og-btn.on, .opt-hk-tabs .og-tab.on { color: #9aa6d8; filter: brightness(0.92); }
 .opt-fps { padding: calc(2 * var(--px)) calc(4 * var(--px)); color: var(--ink); white-space: pre; }
@@ -2206,6 +2207,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .fps-line[hidden] { display: none; }
 @media (max-width: 1000px) {
   .opt-win { grid-template-columns: 1fr; width: calc(100vw - 16px); }
+  .opt-close, :root.touch .opt-close { left: calc(2 * var(--px)); top: calc(2 * var(--px)); }
   .opt-nav { width: auto; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 26px; }
   .opt-nav .og-btn { white-space: normal; line-height: 1.1; }
   .opt-body { flex-direction: column; align-items: stretch; }
