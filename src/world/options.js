@@ -22,6 +22,7 @@ export const OPTION_DEFAULTS = {
   autoPressLoot: false,       // a corpse's window takes its loot as it opens
   smartcast: false,           // a line spell is cast when its key is let go (else by the left button)
   moveUpDrop: false,          // Move Up from the top bag drops the item at the feet (told to the server)
+  noSpellAim: false,          // Disable Spell Aim Assist: kept as the desktop's (measured there: no change to where a spell goes)
   invertScroll: false,        // the camera's drag turns the other way
   cameraSensitivity: 50,      // the camera's turn speed (0: the drag does not turn it)
   showFpsPing: false,         // the FPS and ping line on the screen
@@ -157,7 +158,9 @@ export const ROWS = {
     toggle("dontFollowOnAttack", "UINeverAttackFollow", "dontFollowOnAttack"),
     toggle("autoPressLoot", "UIAutoLootPress", "autoPressLoot", { needs: "loot" }),
     toggle("moveUpDrop", "UIMoveUpDrop", "moveUpDrop", { needs: "mouse" }),   // (Move Up is a mouse's Alt + click)
-    { id: "spellAim", text: "UIDisableSpellAim", skip: "the page's spells aimed at a cell cast at once (no aiming of those yet); a line spell has no assist" },
+    // (the desktop's: shown and kept; in its sandbox it changed neither the cast's point nor the aim's look, for cell and
+    // line spells, a still or a walking target, a target picked or not: kept here the same, with nothing to change)
+    toggle("spellAim", "UIDisableSpellAim", "noSpellAim"),
   ],
   other: [
     toggle("invertScroll", "UIInvertCamera", "invertScroll"),   // (the mouse's right-drag, and a touch screen's turn finger: ui/touchcam.js)
