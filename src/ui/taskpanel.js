@@ -197,6 +197,7 @@ export class TaskPanel {
   // a press by its act (tab:<id>, tabs:±1, turn:<id>, claim:<card>, claim:chest, select:<card>, ask:yes|no): the panel's
   // own, or the line sent (a claim, a start)
   press(act) {
+    if (this.g?.compact) this.look.hideStatus();   // (a phone: any press puts the last answer away; the next one shows its own)
     const line = this.look.press(act, this.now());
     if (act.startsWith("tab:")) this.scroll = 0;
     if (line) this.send(line);
@@ -291,7 +292,7 @@ export class TaskPanel {
     return v?.status && this.look.statusShown(this.now()) ? { text: v.status, ok: !!v.statusOk } : null;
   }
   // a phone: the answer whole, over the board's foot (above the chest's bar; sideways over the cards' pane), as many lines
-  // as it needs; a tap puts it away
+  // as it needs; a tap goes through it to what is under it (a card's button never blocked) and puts it away
   toast(g) {
     const a = this.answer();
     if (!a) return;
@@ -300,7 +301,6 @@ export class TaskPanel {
     const x = g.upright ? 10 : g.grid.x;   // (sideways over the cards' pane: the chest's column and its button stay free)
     t.style.left = `${x}px`; t.style.width = `${g.w - 10 - x}px`;
     t.style.bottom = `${12 + (g.sticky ? g.cbh + 12 + 8 : 0)}px`; t.style.minHeight = `${g.tu}px`;
-    t.addEventListener("click", (ev) => { ev.stopPropagation(); this.look.hideStatus(); this.render(); });
     this.board.append(t);
   }
   // a phone with the chest ready: its button again at the board's foot, where a thumb is (the banner's stays)
