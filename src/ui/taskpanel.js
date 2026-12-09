@@ -134,8 +134,13 @@ export class TaskPanel {
     };
     addEventListener("keydown", this._keys, true);
     addEventListener("resize", () => this.render());
-    // a phone's back (the gesture, the system button): it closes the panel (an entry of its own while it shows), not the game
-    addEventListener("popstate", () => { if (this.shown && this.backEntry) { this.backEntry = false; this.close(); } });
+    // a phone's back (the gesture, the system button): it closes the panel (an entry of its own while it shows), not the
+    // game; with the question up it is the question's no, as Escape (the panel stays, its entry taken again)
+    addEventListener("popstate", () => {
+      if (!this.shown || !this.backEntry) return;
+      if (this.look.asking()) { this.press("ask:no"); try { history.pushState({ ogTasks: 1 }, ""); } catch { /* */ } return; }
+      this.backEntry = false; this.close();
+    });
   }
   take() { this.look.take(this.tasks.view(), this.now()); }
   // the button's name: the server's title for the panel once it sent one
