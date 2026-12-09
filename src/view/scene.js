@@ -871,14 +871,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
     const rest = modelRest(bones, playerBody);
     // where the feet hang at rest, from the lowest foot, toe or root bone (world/lift.js: the exported creatures hang 0.75 low)
-    // A model with no such bone: one with no skin (a floating eye or wisp, a crystal, a chest) by its model child's own
-    // offset, as the desktop seats it whatever its shape (world/lift.js childDrop: a wisp's light floats over it); a
-    // skinned one (a cube, a worm, a snake: its rest pose hangs far under that child until its clip lifts it) by the
-    // bottom of its posed vertices. (The box above is a skinned mesh's cached one, ~0 before its first frame, and left
-    // such a body sunk 0.75 under the floor.)
-    let feet = Infinity, skinned = false;
-    root.traverse((n) => { if (n.isSkinnedMesh) skinned = true; if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
-    if (!Number.isFinite(feet) && !skinned) feet = childDrop(root);
+    // A model with no such bone by its model child's own offset, as the desktop seats it whatever its shape (world/lift.js
+    // childDrop): a wisp's light floats over the floor, and a big worm or a snake stands half under it, risen out of the
+    // ground; only a model with no such child by the bottom of its posed vertices. (The box above is a skinned mesh's
+    // cached one, ~0 before its first frame, and left such a body sunk 0.75 under the floor.)
+    let feet = Infinity;
+    root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
+    if (!Number.isFinite(feet)) feet = childDrop(root);
     if (!Number.isFinite(feet)) feet = restBottom(file, root, sized ? e.scale : 1);
     const hung = Number.isFinite(feet) ? feet : (Number.isFinite(box.min.y) ? box.min.y : 0);
     const lift = liftFor(hung);
