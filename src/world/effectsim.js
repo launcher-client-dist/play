@@ -130,7 +130,7 @@ export function particlesOf(em, rand = Math.random) {
 }
 
 // where a particle is a share u (0..1) of its life after its birth: [x, y, z] from the effect's middle
-export function placeAt(em, p, u) {
+export function placeAt(em, p, u, own = true) {
   const t = tables(em), out = sumAt(t.out, u) * p.life, turn = sumAt(t.round, u) * p.life, up = sumAt(t.up, u) * p.life;
   let [x, y, z] = p.at;
   // (a cylinder's particles move out level, from the upright line through its middle)
@@ -141,7 +141,7 @@ export function placeAt(em, p, u) {
   const dy = ((y - mid) / d) * out;
   const c = Math.cos(turn), s = Math.sin(turn);
   // (a small sway that grows along the life: the noise is a speed, so a short-lived particle sways less)
-  const n = em.noise ? sumAt(t.noise, u) * p.life : 0, ahead = em.ahead ? sumAt(t.ahead, u) * p.life : 0;
+  const n = em.noise && own ? sumAt(t.noise, u) * p.life : 0, ahead = em.ahead ? sumAt(t.ahead, u) * p.life : 0;
   return [x * c - z * s + n * Math.sin(p.seed * 40 + u * 9), y + dy + up, x * s + z * c + ahead + n * Math.cos(p.seed * 23 + u * 7)];
 }
 
@@ -224,4 +224,66 @@ export function countOf(effect) {
   let n = 0;
   for (const em of effect.emitters) n += particlesOf(em, () => 0.5).length;
   return n;
+}
+
+// ---- a creature's own particles (ACTOR_FX: the Wisp's glow, its sparks while it moves), running as long as it is there
+// The particles an emitter gives off in a step of dt seconds ending at `now`, while its place went from `from` to `to`
+// ([x, y, z], game axes; `from` null: it just came), by time (its rate) and by the way it went (so many a cell; a jump of
+// more than JUMP cells gives none), each born in its shape round its place at that moment of the step and left in the
+// world there. `carry` keeps the step's fractions ({time, way}). -> [{t0, life, size, centre, at, seed}]
+export const JUMP = 3;
+export function carriedStep(em, carry, now, dt, from, to, rand = Math.random) {
+  const moved = from ? Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) : 0;
+  carry.time = (carry.time || 0) + dt * (em.rate || 0);
+  carry.way = (carry.way || 0) + (moved <= JUMP ? moved * (em.perCell || 0) : 0);
+  const n1 = Math.floor(carry.time), n2 = Math.floor(carry.way);
+  carry.time -= n1; carry.way -= n2;
+  const out = [], [lo, hi] = em.sizeSpan || [em.size, em.size];
+  for (let i = 0; i < n1 + n2; i++) {
+    // (spread evenly over the step: when and where along it)
+    const f = i < n1 ? (i + 1) / n1 : (i - n1 + 1) / n2;
+    const centre = from && moved <= JUMP ? [0, 1, 2].map((k) => from[k] + (to[k] - from[k]) * f) : to.slice();
+    const t0 = now - dt * (1 - f), at = bornAt(em.shape, rand);
+    // (the noise's push where and when it was born: the same for its neighbours, so the stream drifts, it does not spread)
+    const push = em.field ? fieldAt(centre[0] + at[0], centre[1] + at[1], centre[2] + at[2], t0, em.field) : null;
+    out.push({ t0, life: em.life[0] + (em.life[1] - em.life[0]) * rand(), size: lo + (hi - lo) * rand(), centre, at, seed: rand(), push });
+  }
+  return out;
+}
+
+// A smooth noise field in the world, each of its three parts between -1 and 1 (most of it within ±0.4, nought on the
+// whole cells), changing over about 1/freq cells and moving on at `scroll` a second: gradient noise, a repeatable random
+// slope at each lattice point, blended smoothly between them
+const hash = (i, j, k, c) => {
+  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 2147483647) + Math.imul(c, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+};
+const EDGES = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]];
+const fade = (x) => x * x * x * (x * (x * 6 - 15) + 10);
+function valueAt(x, y, z, c) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), fx = x - i, fy = y - j, fz = z - k;
+  const u = fade(fx), v = fade(fy), w = fade(fz), mix = (a, b, s) => a + (b - a) * s;
+  const at = (a, b, d) => { const g = EDGES[hash(i + a, j + b, k + d, c) % 12]; return g[0] * (fx - a) + g[1] * (fy - b) + g[2] * (fz - d); };
+  return Math.max(-1, Math.min(1, mix(mix(mix(at(0, 0, 0), at(1, 0, 0), u), mix(at(0, 1, 0), at(1, 1, 0), u), v),
+    mix(mix(at(0, 0, 1), at(1, 0, 1), u), mix(at(0, 1, 1), at(1, 1, 1), u), v), w)));
+}
+export function fieldAt(x, y, z, time, field) {
+  const f = field.freq || 1, s = (field.scroll || 0) * time;
+  return [0, 1, 2].map((c) => valueAt(x * f + s, y * f, z * f + s * 0.7, c));
+}
+// a carried particle at `now`: null before its birth and after its life, else {at (game axes), size, color}: moved out
+// from where it was born, up and swaying by the emitter's speeds, pulled down by its gravity
+export function carriedAt(em, p, now) {
+  const age = now - p.t0;
+  if (age < 0 || age >= p.life) return null;
+  const u = age / p.life, col = colorAt(em.color, u);
+  if (col[3] < ALPHA_CLIP) return null;
+  const size = p.size * (em.sizeOverLife ? em.sizeOverLife.k * curveAt(em.sizeOverLife.keys, u) : 1);
+  if (size <= 0) return null;
+  // (its own sway only without a field; with one, the field's push where it was born, by the noise's strength so far)
+  const [x, y, z] = placeAt(em, p, u, !p.push);
+  const n = p.push ? sumAt(tables(em).noise, u) * p.life : 0, q = p.push || [0, 0, 0];
+  return { at: [p.centre[0] + x + q[0] * n, p.centre[1] + y + q[1] * n - 0.5 * (em.gravity || 0) * age * age, p.centre[2] + z + q[2] * n],
+    size, color: [col[0], col[1], col[2]] };
 }

@@ -19,7 +19,7 @@ import { waterUniforms, waterMaterial, renderTexture, solidBlock, SOLID_W, SOLID
 import { upOutOfWater } from "./watermath.js";
 import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
-import { createEffects, hasEffect, hasProjectile } from "./effects.js";
+import { createEffects, hasEffect, hasProjectile, carriedOf } from "./effects.js";
 import { createOrbs } from "./orbs.js";
 import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
@@ -1632,6 +1632,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     itemsFrame();
     // (the lit effects take the sky's and the sun's light, as the torches' lit flames do; never over their own colour)
     _fxLight.copy(hemi.color).add(sun.color); _fxLight.setRGB(Math.min(1, _fxLight.r), Math.min(1, _fxLight.g), Math.min(1, _fxLight.b));
+    // (the creatures that carry their own particles, the Wisp's glow: each shown one's origin, its model's, this frame)
+    for (const [id, it] of ents) {
+      const root = it.actor?.root;
+      if (!root || !it.grp.visible || it.actor.dead || !carriedOf(it.actorType)) continue;
+      root.getWorldPosition(_carry);
+      effects.carry(id, it.actorType, { x: _carry.x, y: _carry.y, z: -_carry.z });
+    }
     effects.frame(dt, camera, _fxLight);
     orbs.frame(orbHolders(), dt, camera, _fxLight);
     placePlates();
@@ -2119,7 +2126,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the desktop's own particle effects (view/effects.js): an Effect whose type the page has the desktop's emitters for
   // (a monster back at its spot, the pulses before it) -> true; any other type: false (the caller's placeholder flash)
   const effects = createEffects(scene);
-  const _fxLight = new THREE.Color();
+  const _fxLight = new THREE.Color(), _carry = new THREE.Vector3();
   // the orb followers (view/orbs.js): every character shown holding an orb, its head where its model's head bone is
   // drawn this frame (game axes), its facing, its hands and whether an attack clip plays
   const orbs = createOrbs(scene);
