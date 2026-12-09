@@ -877,14 +877,18 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // childDrop): a wisp's light floats over the floor, and a big worm or a snake stands half under it, risen out of the
     // ground; only a model with no such child by the bottom of its posed vertices. (The box above is a skinned mesh's
     // cached one, ~0 before its first frame, and left such a body sunk 0.75 under the floor.)
-    let feet = Infinity;
-    root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
-    if (!Number.isFinite(feet)) feet = childDrop(root);
+    let feet = Infinity, skinned = false;
+    root.traverse((n) => { if (n.isSkinnedMesh) skinned = true; if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
+    const footless = !Number.isFinite(feet);
+    if (footless) feet = childDrop(root);
     if (!Number.isFinite(feet)) feet = restBottom(file, root, sized ? e.scale : 1);
     const hung = Number.isFinite(feet) ? feet : (Number.isFinite(box.min.y) ? box.min.y : 0);
     const lift = liftFor(hung);
+    // (a skinned body seated by its child, half under the floor, keeps its name plate where it was over its posed bottom:
+    // that is where the desktop shows it, over the head, not sunk with the body: a big worm's 4.2, a Rotwurm's 2.5)
+    const plateLift = footless && skinned && Number.isFinite(childDrop(root)) ? liftFor(restBottom(file, root, sized ? e.scale : 1)) : lift;
     root.position.y = lift;
-    const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + lift;
+    const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + plateLift;
     return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
       drawnTop: drawnTop == null ? null : drawnTop + lift };
   }
