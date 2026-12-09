@@ -8,7 +8,7 @@
 // temple, not a mark at the sign). One new place: "A new location has been added to your map." in the middle of the
 // screen; several: "New locations have been added..."; none new, or a sign that names none: the lower line "No
 // tracks to add!". Nothing goes to the server.
-import { SIGNS, SIGN_TEXTS, SIGN_PT, SIGN_ES, SIGN_TRACKS, TRACKS, TRACK_PT, TRACK_ES } from "./signs.data.js";
+import { SIGNS, SIGN_TEXTS, SIGN_PT, SIGN_ES, SIGN_ZH, SIGN_TRACKS, TRACKS, TRACK_PT, TRACK_ES, TRACK_ZH } from "./signs.data.js";
 
 export const SIGN = 0, TOMB = 1;
 export const SIGN_REACH = 1.5;   // cells (on x and z) a sign is used from; farther, the walk comes first
@@ -20,8 +20,10 @@ export const WORDS = {
     addedMany: "Novas localizações foram adicionadas ao seu mapa.", noTracks: "Nenhum rastro para adicionar!" },
   es: { reads: "El letrero dice:", add: "[clic derecho para agregar al mapa]", tomb: "En la lápida está escrito:", added: "Se agregó una nueva ubicación a tu mapa.",
     addedMany: "Se agregaron nuevas ubicaciones a tu mapa.", noTracks: "¡No hay marcas para agregar!" },
+  zh: { reads: "告示牌上写着：", add: "[右键添加到地图]", tomb: "墓碑上写着：", added: "地图上新增了一个地点。",
+    addedMany: "地图上新增了一些地点。", noTracks: "没有可添加的标记！" },
 };
-const TR = { pt: SIGN_PT, es: SIGN_ES }, PLACE_TR = { pt: TRACK_PT, es: TRACK_ES };
+const TR = { pt: SIGN_PT, es: SIGN_ES, zh: SIGN_ZH }, PLACE_TR = { pt: TRACK_PT, es: TRACK_ES, zh: TRACK_ZH };
 
 let LIST = null;
 // {x, y, z, kind, text: the text's index, row: its row in the data (the places it adds go by it)}

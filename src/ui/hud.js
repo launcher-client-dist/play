@@ -129,12 +129,12 @@ export class Hud {
     this.map = nineSlice(el("div", "hud-map", this.mapCanvas, compass("n"), compass("s"), compass("w"), compass("e")), ui, "frame");
     // (the client's "Minimapa" window: its icon and title over the frame, its minimize and close, as every window of the
     // desktop's side column)
-    const mapName = lang === "pt" ? "Minimapa" : lang === "es" ? "Minimapa" : "Minimap";
+    const mapName = lang === "pt" ? "Minimapa" : lang === "es" ? "Minimapa" : lang === "zh" ? "小地图" : "Minimap";
     const icon = el("span", "og-icon"), title = el("div", "hud-map-title og-outline", icon, el("span", "hud-map-name", mapName));
     const mapMin = el("button", "og-min"), mapX = el("button", "og-x");
     mapMin.type = mapX.type = "button";
-    mapMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[lang] || "Minimize";
-    mapX.title = T.close || { pt: "Fechar", es: "Cerrar", en: "Close" }[lang] || "Close";
+    mapMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize", zh: "最小化" }[lang] || "Minimize";
+    mapX.title = T.close || { pt: "Fechar", es: "Cerrar", en: "Close", zh: "关闭" }[lang] || "Close";
     mapMin.onclick = (ev) => { ev.stopPropagation(); this.mapBox.classList.toggle("hud-map-min"); };
     mapX.onclick = (ev) => { ev.stopPropagation(); this.showMap(false); };
     title.append(mapMin, mapX);
@@ -149,7 +149,7 @@ export class Hud {
     // (a phone) keeps its own way: a tap on the map folds it to a small "Mapa" button. The choice is remembered in this
     // browser.
     this.small = typeof matchMedia === "function" ? matchMedia("(max-width: 520px), (max-height: 500px) and (orientation: landscape)") : null;
-    this.mapToggle = el("button", "map-toggle og-btn og-btn-small og-outline", lang === "pt" || lang === "es" ? "Mapa" : "Map");
+    this.mapToggle = el("button", "map-toggle og-btn og-btn-small og-outline", lang === "pt" || lang === "es" ? "Mapa" : lang === "zh" ? "地图" : "Map");
     this.mapToggle.type = "button";
     this.mapToggle.onclick = () => this.showMap(true);
     this.mapBox.addEventListener("click", () => { if (this.small?.matches) this.showMap(false); });

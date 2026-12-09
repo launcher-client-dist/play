@@ -10,6 +10,7 @@ export const WORDS = {
   pt: { button: "Missões", title: "Missões", chest: "Baús", npc: "NPCs", all: "Todas", none: "Nenhuma missão aqui.", onMap: "Marcada no mapa", earlier: (n) => n === 1 ? "1 missão anterior" : `${n} missões anteriores` },
   en: { button: "Quests", title: "Quests", chest: "Chests", npc: "NPCs", all: "All", none: "No quests here.", onMap: "Marked on the map", earlier: (n) => n === 1 ? "1 earlier quest" : `${n} earlier quests` },
   es: { button: "Misiones", title: "Misiones", chest: "Cofres", npc: "NPCs", all: "Todas", none: "No hay misiones aquí.", onMap: "Marcada en el mapa", earlier: (n) => n === 1 ? "1 misión anterior" : `${n} misiones anteriores` },
+  zh: { button: "任务", title: "任务", chest: "宝箱", npc: "NPC", all: "全部", none: "这里没有任务。", onMap: "已在地图上标记", earlier: (n) => `${n} 个更早的任务` },
 };
 
 export class QuestPanel {

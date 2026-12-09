@@ -28,7 +28,8 @@ const OPTS_KEY = "og.bigmap.opts";
 const TWIST_DEG = 8, PINCH_PART = 0.06;   // two fingers: a twist under this many degrees or a spread change under this share does nothing yet
 // the desktop's own texts for the two settings the cube map adds
 const WORDS2 = { en: { sync: "Sync Rotation:", scale: "Map Icon Scale: {0}" }, pt: { sync: "Sincronizar Rotação:", scale: "Escala de Ícone do Mapa: {0}" },
-  es: { sync: "Sincronizar Giro:", scale: "Escala de Íconos: {0}" } };
+  es: { sync: "Sincronizar Giro:", scale: "Escala de Íconos: {0}" },
+  zh: { sync: "同步旋转：", scale: "地图图标缩放：{0}" } };
 const sheet = (url) => { const i = new Image(); i.src = url; return i; };
 const ATLAS_W = Math.max(...BIGMAP.symbols.rects.map((r) => r[0] + r[2]));
 // a symbol's picture at 2x as a DOM element (the list's rows, the New Notation window's grid)

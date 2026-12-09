@@ -19,6 +19,10 @@ export const WORDS = {
     later: "Después", update: "Actualizar", cancel: "Cancelar", again: "Sal del combate y pulsa Actualizar de nuevo.",
     leaving: "Saliendo…", leavingLine: "Guardando tu personaje y saliendo del juego.", updating: "Actualizando…", updatingLine: "La página se recarga en un momento.",
     noAnswer: "El servidor no respondió. Inténtalo de nuevo." },
+  zh: { title: "游戏有新版本可用", short: "新版本", line: "更新后即可体验新内容。你的角色将离开游戏，页面会重新加载。",
+    later: "稍后", update: "更新", cancel: "取消", again: "请先脱离战斗，再按一次“更新”。",
+    leaving: "正在离开……", leavingLine: "正在保存你的角色并离开游戏。", updating: "正在更新……", updatingLine: "页面马上会重新加载。",
+    noAnswer: "服务器没有响应。请再试一次。" },
 };
 
 // what a state shows: the lines ([class, text]) and the buttons ([key, text, gold])

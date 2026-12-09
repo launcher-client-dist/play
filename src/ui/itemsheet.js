@@ -20,6 +20,8 @@ export const WORDS = {
     all: "All", half: "Half", one: "1", pick: "Tap where to put it", cancel: "Cancel", amount: "Amount" },
   es: { use: "Usar", toDepot: "Al depósito", toBag: "A la mochila", where: "Elegir dónde", close: "Cerrar",
     all: "Todo", half: "Mitad", one: "1", pick: "Toca dónde ponerlo", cancel: "Cancelar", amount: "Cantidad" },
+  zh: { use: "使用", toDepot: "放入仓库", toBag: "放入背包", where: "选择位置", close: "关闭",
+    all: "全部", half: "一半", one: "1", pick: "点击放置的位置", cancel: "取消", amount: "数量" },
 };
 
 // the amount a sheet starts with and keeps in range (1..count)

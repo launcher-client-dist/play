@@ -31,6 +31,10 @@ export const WORDS = {
     mana: "Maná", magic: "Magia", damage: "Daño", moveSpeed: "Vel. de Mov.", ability: "Habilidad", attackSpeed: "Vel. de Ataque",
     hpRegen: "Regen. de Vida", mpRegen: "Regen. de Maná", range: "Alcance", armor: "Armadura", defense: "Defensa", capacity: "Capacidad",
     close: "Cerrar", spent: "Gastados" },
+  zh: { confirm: "确认", cancel: "取消", pending: "待确认", title: "属性", button: "属性 (K)", points: "可分配点数", level: "等级", exp: "经验", health: "生命",
+    mana: "法力", magic: "法术强度", damage: "伤害", moveSpeed: "移动速度", ability: "武技", attackSpeed: "攻击速度",
+    hpRegen: "生命恢复", mpRegen: "法力恢复", range: "射程", armor: "护甲", defense: "防御", capacity: "负重",
+    close: "关闭", spent: "已分配" },
 };
 
 // ---- the desktop's Stats panel (a mouse's; a finger keeps the sheet below): a small panel docked at the screen's top
@@ -54,6 +58,11 @@ export const DOCK_WORDS = {
     attackSpeed: "Vel. de Ataque: {0}", hpRegen: "Regen. de Vida: {0}", mpRegen: "Regen. de Maná: {0}", range: "Alcance: {0}", armor: "Armadura: {0}",
     defense: "Defensa: {0}", capacity: "Capacidad: {0}/{1}", yourClass: "Tu Clase: {0}", classes: ["Escudero", "Caballero", "Mago", "Pícaro"],
     minimize: "Minimizar", fold: "Detalles" },
+  zh: { title: "属性", points: "可用点数：{0}！", details: "详情", level: "等级：{0}", exp: "经验：{0}", health: "生命：{0}/{1}",
+    mana: "法力：{0}/{1}", magic: "法术强度：{0}", damage: "伤害：{0}", moveSpeed: "移动速度：{0}", ability: "武技：{0}",
+    attackSpeed: "攻击速度：{0}", hpRegen: "生命恢复：{0}", mpRegen: "法力恢复：{0}", range: "射程：{0}", armor: "护甲：{0}",
+    defense: "防御：{0}", capacity: "负重：{0}/{1}", yourClass: "你的职业：{0}", classes: ["侍从", "骑士", "法师", "盗贼"],
+    minimize: "最小化", fold: "详情" },
 };
 const fill = (text, ...v) => text.replace(/\{(\d)\}/g, (_, i) => String(v[+i] ?? ""));
 // the experience a level starts at (the game's curve: level L from round((0.025 (L-1)^2 + 2) x 50 (L-1)^2)), and how far

@@ -33,6 +33,9 @@ export const MENU_WORDS = {
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", loot: "Saquear", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
     minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es"), rank: RANK.words.es.UILeaderboard },
+  zh: { menu: "菜单", leave: "离开", chat: "聊天", stats: "属性", traits: "天赋", spells: "技能", friends: "好友", skills: "专业", quests: "任务", market: "市场",
+    depot: "仓库", feedback: FEEDBACK_WORDS.zh, fullscreen: "全屏", battle: "战斗列表", target: "自动目标", loot: "拾取", lookLight: "简洁画面", lookFull: "完整画面",
+    minimap: "小地图", inventory: "背包", overworld: BIGMAP.words.zh?.UIOverworld || "世界地图", outfit: outfitName("zh"), rank: RANK.words.zh?.UILeaderboard || "排行榜" },
 };
 // the keys that open the same windows (shown in the tooltip after the name): the player's own keys (world/hotkeys.js,
 // set in the Options), and the page's own fixed one (the professions)

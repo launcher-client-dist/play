@@ -6,6 +6,7 @@ export const FEEDBACK_WORDS = {
   pt: "Reportar bug / Feedback",
   en: "Report a bug / Feedback",
   es: "Reportar un error / Comentarios",
+  zh: "报告错误 / 反馈",
 };
 
 export const feedbackLabel = (lang) => FEEDBACK_WORDS[lang] || FEEDBACK_WORDS.en;

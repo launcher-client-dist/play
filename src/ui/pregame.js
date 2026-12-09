@@ -7,6 +7,7 @@ export const LANGS = [
   { lang: "pt", param: "pt-BR", label: "PT" },
   { lang: "en", param: "en", label: "EN" },
   { lang: "es", param: "es", label: "ES" },
+  { lang: "zh", param: "zh-CN", label: "中文" },
 ];
 
 // the desktop game's page (the site's download button, its size and requirements)

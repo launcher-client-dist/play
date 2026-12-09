@@ -28,6 +28,12 @@
   --hp: #2fbe3b; --hp-dark: #1f8a29; --mana: #3659c9; --mana-dark: #253f96; --target: #d8433a; --target-dark: #962c26;
   --bg: #07080a;
 }
+/* the page in Chinese (ui/cjk.js declares "OG Noto Sans SC" then, for the CJK ranges only): the game's fonts keep every
+   letter and digit they have, the Chinese comes from that font, then the system's Chinese fonts */
+:root[lang="zh-CN"] {
+  --font-long: "Opengea Long", "OG Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-thick: "Opengea Thick", "OG Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: var(--fs)/1.15 var(--font-long); }
 body { -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset; text-rendering: optimizeSpeed; }

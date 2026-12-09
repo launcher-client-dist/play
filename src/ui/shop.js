@@ -31,6 +31,10 @@ export const WORDS = {
     quickGold: "Mover Oro Rápido", close: "Cerrar", gold: "Oro", done: "Listo.", amount: "Cantidad",
     errors: { gold: "Oro insuficiente.", room: "No hay espacio en la mochila.", weight: "Demasiado peso.",
       dontSell: "No vende eso.", dontBuy: "No compra eso.", price: "El precio cambió.", amount: "Se agotaron las existencias.", item: "Objeto no encontrado." } },
+  zh: { you: "你", offer: "提出交易", hint: "[Shift + 鼠标左键快速移动]", touchHint: "点击背包中的物品来出售",
+    quickGold: "快速移动金币", close: "关闭", gold: "金币", done: "完成。", amount: "数量",
+    errors: { gold: "金币不足。", room: "背包没有空间。", weight: "太重了。",
+      dontSell: "这里不卖这个。", dontBuy: "这里不收这个。", price: "价格已变动。", amount: "已售罄。", item: "未找到该物品。" } },
 };
 
 // What the NPC's grid shows for what lies in "You" (no DOM). offered: [{item, count}]; table: prices()'s.

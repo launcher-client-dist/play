@@ -27,6 +27,7 @@ export const GROUP_WORDS = {
   pt: { character: "Personagem", game: "Jogo", system: "Sistema" },
   en: { character: "Character", game: "Game", system: "System" },
   es: { character: "Personaje", game: "Juego", system: "Sistema" },
+  zh: { character: "角色", game: "游戏", system: "系统" },
 };
 // the top bar's buttons a phone does without (put away while the screen is small, back in the bar on a bigger one): the
 // Minimap's, as a phone folds its minimap with a tap on it and opens it with its own "Mapa" button (ui/hud.js)

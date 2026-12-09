@@ -11,8 +11,8 @@ import { RANK } from "../world/rank.data.js";
 import { closeX } from "./closex.js";
 
 // the desktop's own texts (src/world/rank.data.js, from its EnumTranslations) and the close button's name
-const CLOSE = { en: "Close", pt: "Fechar", es: "Cerrar" };
-export const WORDS = Object.fromEntries(["en", "pt", "es"].map((l) => [l, { ...RANK.words[l], close: CLOSE[l] }]));
+const CLOSE = { en: "Close", pt: "Fechar", es: "Cerrar", zh: "关闭" };
+export const WORDS = Object.fromEntries(["en", "pt", "es", "zh"].map((l) => [l, { ...RANK.words[l], close: CLOSE[l] }]));
 // the tabs' two rows, as the desktop lays them out
 const TAB_ROWS = [["all", "frags"], ["knights", "mages", "rogues"]];
 

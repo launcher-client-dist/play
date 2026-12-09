@@ -18,7 +18,11 @@ export const CLASS_FAIL_SHIFT = { 120: 4 };
 export const TRADE_OFFER_MS = 500;                                   // root 21: 0.5 s after the trade window's items change
 
 // the words an NPC's tree may use for its quests, per language (a button only for a word the tree itself has)
-export const QUEST_WORDS = { en: ["quest", "quests", "mission", "missions"], pt: ["missão", "missao", "missões", "missoes", "quest", "quests"], es: ["misión", "mision", "misiones", "quest", "quests"] };
+export const QUEST_WORDS = { en: ["quest", "quests", "mission", "missions"], pt: ["missão", "missao", "missões", "missoes", "quest", "quests"], es: ["misión", "mision", "misiones", "quest", "quests"],
+  zh: ["任务", "quest", "quests"] };
+// the farewell button's word per language: a word the tree's farewell node has (a Chinese tree carries the game's
+// Chinese keyword beside the English one: world/zhtexts.js)
+export const BYE_WORD = { zh: "再见" };
 
 export const result = () => ({ lines: [], send: [], ended: false, notes: [], central: [], lower: [], later: [], trade: false, log: [] });
 const linesOf = (text) => String(text || "").split("\n");
@@ -96,7 +100,9 @@ export class StockDialog {
     // a suggestion that already speaks of quests ("Any quest I could do?", "Alguma missão ...") is the quest button
     const set = this._questSet();
     const has = sug.some((x) => String(x).toLowerCase().split(/[^\p{L}]+/u).some((w) => set.includes(w)));
-    return [...new Set([...sug, ...(q && !has ? [q] : []), "bye"])];
+    const z = BYE_WORD[String(this.ctx.lang || "en").slice(0, 2).toLowerCase()];
+    const bye = z && this.nodes.some((n) => (n.words || []).includes(z)) ? z : "bye";
+    return [...new Set([...sug, ...(q && !has ? [q] : []), bye])];
   }
   _questSet() { return QUEST_WORDS[String(this.ctx.lang || "en").slice(0, 2).toLowerCase()] || QUEST_WORDS.en; }
   // the NPC's own word for its quests, in the talk's language (null: the tree has none)

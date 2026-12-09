@@ -45,6 +45,13 @@ export const WORDS = {
     hintTablet: "Arrastra para mover, + y − para acercar; toca un talento para aprenderlo, mantén pulsado para verlo", charges: "disponibles", resetGo: "Reiniciar",
     branches: { sword: "Espada", axe: "Hacha", glove: "Guantes", orb: "Orbe", dagger: "Daga", staff: "Bastón", bow: "Arco",
       shield: "Escudo", heavyarmor: "Armadura pesada", lightarmor: "Armadura ligera" } },
+  zh: { button: "天赋", close: "关闭", learn: "学习", cancel: "取消", rank: "等级", needs: "需要",
+    excludes: "不能与之同时选择", refused: "无法学习。", zoomIn: "放大", zoomOut: "缩小",
+    hintDesk: "拖动来移动，滚动鼠标滚轮来缩放；把鼠标悬停在天赋上查看说明，点击学习",
+    hintPhone: "点击天赋来学习；长按查看说明",
+    hintTablet: "拖动来移动，用 + 和 − 缩放；点击天赋来学习，长按查看说明", charges: "可用", resetGo: "重置",
+    branches: { sword: "剑", axe: "斧", glove: "手套", orb: "法球", dagger: "匕首", staff: "法杖", bow: "弓",
+      shield: "盾", heavyarmor: "重甲", lightarmor: "轻甲" } },
 };
 
 // the icons' size in screen pixels per art pixel for a spacing k (a desktop: grows with the zoom up to 2; a phone: bigger
@@ -79,7 +86,7 @@ export class TraitWindow {
   constructor(root, s, { ui, lang = "pt", toolbar = null, send = (recs) => s.conn.send(recs), fetchImpl = (...a) => fetch(...a),
     say = () => {} } = {}) {
     Object.assign(this, { root, s, ui, send, say });
-    this.lang = lang === "pt" || lang === "es" ? lang : "en";
+    this.lang = lang === "pt" || lang === "es" || lang === "zh" ? lang : "en";
     this.W = wordsFor(WORDS, this.lang);
     this.sent = [];
     this.tree = null;

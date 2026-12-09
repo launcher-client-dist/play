@@ -31,6 +31,11 @@ export const WORDS = {
     friendAdd: "Agregar amigo", friendRemove: "Quitar amigo", attack: "Atacar", invited: "{0} te invita a su grupo.",
     wishes: "{0} quiere comerciar.", ignore: "Ignorar", close: "Cerrar",
     follow: "Seguir a {0}", report: "Reportar Jugador", mute: "Silenciar", muted: "{0} ahora está silenciado.", unmuted: "{0} ya no está silenciado." },
+  zh: { message: "私信", copy: "复制名称", trade: "发起交易", tradeJoin: "加入交易", partyInvite: "邀请入队",
+    partyAccept: "接受组队", partyRefuse: "拒绝组队", partyLeave: "离开队伍", partyKick: "移出队伍",
+    friendAdd: "添加好友", friendRemove: "删除好友", attack: "攻击", invited: "{0}邀请你加入其队伍。",
+    wishes: "{0}想与你交易。", ignore: "忽略", close: "关闭",
+    follow: "跟随{0}", report: "举报玩家", mute: "屏蔽", muted: "已屏蔽{0}。", unmuted: "已取消屏蔽{0}。" },
 };
 
 export class SocialMenu {

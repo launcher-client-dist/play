@@ -15,6 +15,7 @@ export const WORDS = {
   pt: {"title": "Lista VIP", "addTip": "Adicionar novo jogador à lista VIP.", "addTitle": "Adicionar Novo VIP", "name": "Digite o Nome do Jogador...", "add": "Adicionar", "message": "Mensagem para {0}", "copy": "Copiar Nome", "report": "Denunciar Jogador", "remove": "Remover Vip", "none": "Nenhum amigo ainda.", "button": "Lista VIP (Y)"},
   en: {"title": "VIP List", "addTip": "Add new player to VIP list.", "addTitle": "Add New VIP", "name": "Enter Player Name...", "add": "Add", "message": "Message {0}", "copy": "Copy Name", "report": "Report Player", "remove": "Remove Vip", "none": "No friends yet.", "button": "VIP List (Y)"},
   es: {"title": "Lista VIP", "addTip": "Agrega un jugador a la lista VIP.", "addTitle": "Agregar Nuevo VIP", "name": "Nombre del Jugador...", "add": "Agregar", "message": "Mensaje a {0}", "copy": "Copiar Nombre", "report": "Reportar Jugador", "remove": "Quitar VIP", "none": "Aún no tienes amigos.", "button": "Lista VIP (Y)"},
+  zh: {"title": "VIP列表", "addTip": "将新玩家加入VIP列表。", "addTitle": "添加新VIP", "name": "输入玩家名称……", "add": "添加", "message": "私信{0}", "copy": "复制名称", "report": "举报玩家", "remove": "移出VIP", "none": "还没有好友。", "button": "VIP列表 (Y)"},
 };
 
 const fill = (t, v) => String(t).replace("{0}", v);

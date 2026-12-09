@@ -47,6 +47,7 @@ export const WORDS = {
   pt: { button: "Profissões", hint: "Profissões (Ctrl+G)", level: "Nível", close: "Fechar", rewards: "Recompensas", stats: "Estatísticas", back: "Voltar", loading: "Carregando…" },
   en: { button: "Professions", hint: "Professions (Ctrl+G)", level: "Level", close: "Close", rewards: "Rewards", stats: "Statistics", back: "Back", loading: "Loading…" },
   es: { button: "Profesiones", hint: "Profesiones (Ctrl+G)", level: "Nivel", close: "Cerrar", rewards: "Recompensas", stats: "Estadísticas", back: "Volver", loading: "Cargando…" },
+  zh: { button: "专业", hint: "专业 (Ctrl+G)", level: "等级", close: "关闭", rewards: "奖励", stats: "统计", back: "返回", loading: "加载中……" },
 };
 
 export class SkillPanel {

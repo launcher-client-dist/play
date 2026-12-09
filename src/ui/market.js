@@ -67,6 +67,8 @@ export const WORDS = {
     loading: "Loading...", noAnswer: "No answer from the server. Try again.", broken: "Something went wrong.", retry: "Retry", close: "Close", back: "Back", categories: "Categories" },
   es: { button: "Mercado", title: "Abrir el Mercado (en un depósito)", goDepot: "Ve a un depósito para abrir el Mercado",
     loading: "Cargando...", noAnswer: "Sin respuesta del servidor. Inténtalo de nuevo.", broken: "Algo salió mal.", retry: "Reintentar", close: "Cerrar", back: "Volver", categories: "Categorías" },
+  zh: { button: "市场", title: "打开市场（在仓库）", goDepot: "前往仓库以打开市场",
+    loading: "加载中……", noAnswer: "服务器没有响应。请再试一次。", broken: "出错了。", retry: "重试", close: "关闭", back: "返回", categories: "分类" },
 };
 
 // ---- small DOM pieces ------------------------------------------------------------------------------------------------
@@ -291,7 +293,7 @@ export class MarketWindow {
   // the window's own words: in the Market's language (the view's), else the page's
   words() {
     const l = this.view?.lang;
-    return l === "pt" ? WORDS.pt : l === "en" ? (this.pageLang === "es" ? WORDS.es : WORDS.en) : this.W;
+    return l === "pt" ? WORDS.pt : l === "en" ? (this.pageLang === "es" || this.pageLang === "zh" ? wordsFor(WORDS, this.pageLang) : WORDS.en) : this.W;
   }
   escape() {
     const field = this.board.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement;

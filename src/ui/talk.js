@@ -15,7 +15,7 @@ import { ERR_OK, itemsKey } from "./npcscript.js";
 export const GREETING = "hi", FAREWELL = "bye", TRADE = "trade";
 // a trade word: with no tree (the live server sends a stock NPC's tree to the page only from its NPC-dialogs branch) the
 // word opens a trader's shop, as its trade node does on the desktop
-export const TRADE_WORD = /\b(trade|negociar|comerciar|comprar|vender|troca)\b/i;
+export const TRADE_WORD = /\b(trade|negociar|comerciar|comprar|vender|troca)\b|交易/i;
 export const TALK_RANGE = 5;          // cells: farther than this from the NPC the talk ends (the desktop's: on at 5.0, over at 5.5)
 export const TALK_IDLE_MS = 30000;    // nothing said for this long ends the talk (the desktop's: about half a minute)
 export const SCRIPT_WAIT_MS = 2000;   // how long a greeting waits for the NpcScript of an NPC whose tree has scripted text
@@ -32,6 +32,7 @@ export const CLASS_CHANGED_TEXT = {
   en: "You are now a {0}.\nIf this is your first character, you will gain a free Stat and Trait reset.",
   "pt-BR": "Você agora é um {0}.\nSe este é seu primeiro personagem, você receberá um reset gratuito de atributos e habilidades.",
   es: "Ahora eres un {0}.\nSi es tu primer personaje, recibirás un reinicio gratuito de Atributos y Talentos.",
+  zh: "你现在是一名{0}。\n如果这是你的第一个角色，你将获得一次免费的属性和天赋重置。",
 };
 export const classChangedText = (lang, classType) =>
   (CLASS_CHANGED_TEXT[lang] ?? CLASS_CHANGED_TEXT[String(lang).slice(0, 2) === "pt" ? "pt-BR" : "en"]).replace("{0}", CLASS_NAME[classType] ?? String(classType));

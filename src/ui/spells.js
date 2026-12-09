@@ -38,6 +38,10 @@ export const WORDS = {
     pick: "Haz clic en un hechizo y luego en una ranura de la barra, o arrástralo allí.", pickFinger: "Toca un hechizo y luego una ranura de la barra.",
     forSlot: "Elige el hechizo de la ranura {0}.", removeSlot: "Vaciar la ranura {0}", placed: "{0} en la ranura {1}.", removed: "Ranura {0} vacía.",
     addHint: "Haz clic para agregar un hechizo." },
+  zh: { emptyTab: "此分页中还没有学会的法术。", close: "关闭", empty: "还没有学会任何法术。使用法术书来学习。",
+    pick: "点击一个法术，再点击快捷栏的栏位，或把它拖过去。", pickFinger: "点击一个法术，再点击快捷栏的栏位。",
+    forSlot: "选择栏位 {0} 的法术。", removeSlot: "清空栏位 {0}", placed: "{0} 已放入栏位 {1}。", removed: "栏位 {0} 已清空。",
+    addHint: "点击以添加法术。" },
 };
 const DRAG_PX = 6;
 
@@ -49,7 +53,7 @@ export class SpellWindow {
   // skills: world/skills.js's (it keeps our own tab's name and descriptions, which come before this window exists)
   constructor(root, s, fight, { ui = null, lang = "pt", toolbar = null, touch = false, say = () => {}, skills = null } = {}) {
     Object.assign(this, { root, s, fight, ui, touch, say, skills });
-    this.lang = lang === "pt" || lang === "es" ? lang : "en";
+    this.lang = lang === "pt" || lang === "es" || lang === "zh" ? lang : "en";
     this.T = textsFor(this.lang);
     this.W = WORDS[this.lang];
     this.tab = 0;

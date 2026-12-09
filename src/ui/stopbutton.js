@@ -9,6 +9,7 @@ const WORDS = {
   pt: { name: "Parar", tip: "Parar o ataque e de seguir" },
   en: { name: "Stop", tip: "Stop attacking and following" },
   es: { name: "Parar", tip: "Dejar de atacar y de seguir" },
+  zh: { name: "停止", tip: "停止攻击和跟随" },
 };
 // a hand held up, drawn with the attack button's strokes
 const HAND = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 17V9.5a1.8 1.8 0 0 1 3.6 0V15M13.6 15V7a1.8 1.8 0 0 1 3.6 0v8M17.2 15V8a1.8 1.8 0 0 1 3.6 0v8M20.8 16v-4.5a1.8 1.8 0 0 1 3.6 0V19c0 5-3.4 9-8.4 9-3.6 0-5.6-1.6-7.4-4.4L5.4 19a1.9 1.9 0 0 1 3.1-2.1L10 19" /></svg>';

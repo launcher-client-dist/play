@@ -19,6 +19,8 @@ export const WORDS = {
     done: "Trade done.", cancelled: "Trade cancelled.", failed: "The trade failed." },
   es: { you: "Tú", offer: "Ofrecer", cancel: "Cancelar", close: "Cerrar", accepted: "aceptó", hint: "Arrastra objetos de la mochila aquí",
     done: "Comercio hecho.", cancelled: "Comercio cancelado.", failed: "El comercio falló." },
+  zh: { you: "你", offer: "发起交易", cancel: "取消", close: "关闭", accepted: "已接受", hint: "把背包里的物品拖到这里",
+    done: "交易完成。", cancelled: "交易已取消。", failed: "交易失败。" },
 };
 // where an item lies, as TradeAddItem carries it (the moves' positions: a window's slot, an equipment slot)
 export const posOf = (at) => (at.kind === "slot" ? slotPos(at.slot) : windowPos(at.index, at.slot ?? 255));

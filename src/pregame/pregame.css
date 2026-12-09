@@ -16,6 +16,12 @@
   color: var(--l1-text); font: 16px/1.55 Rubik, "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: auto;
 }
+/* the page in Chinese: the same faces for letters and digits, the Chinese from ui/cjk.js's font, then the system's */
+:root[lang="zh-CN"] .og-l1, :root[lang="zh-CN"] .og-l1 * {
+  font-family: Rubik, "OG Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; }
+:root[lang="zh-CN"] .og-l1 .l1-logo-text, :root[lang="zh-CN"] .og-l1 .l1-h, :root[lang="zh-CN"] .og-l1 .l1-toplogo-text,
+:root[lang="zh-CN"] .og-l1 .l1-fig-none, :root[lang="zh-CN"] .og-l1 .l1-rule-n {
+  font-family: "Pixelify Sans", "OG Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", monospace; }
 .og-l1 img { image-rendering: auto; display: block; }
 .og-l1 a { color: inherit; text-decoration: none; }
 

@@ -3,7 +3,7 @@
 // keeps that it was seen). Storage refused or full: the line shows each time until the first walk of that visit.
 export const WALK_HINT = "og.walkHint";
 export const WALK_WORDS = { pt: "Use o joystick ou segure o dedo no chão para andar", en: "Use the stick or hold your finger on the ground to walk",
-  es: "Usa el joystick o mantén el dedo en el suelo para caminar" };
+  es: "Usa el joystick o mantén el dedo en el suelo para caminar", zh: "使用摇杆或在地面上按住手指来行走" };
 
 const storage = (s) => { try { return s === undefined ? globalThis.localStorage : s; } catch { return null; } };
 export function hintSeen(store) {

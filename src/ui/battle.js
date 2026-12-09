@@ -31,6 +31,11 @@ export const WORDS = {
     sync: "Sincronizar objetivo automático:", players: "Mostrar jugadores:", monsters: "Mostrar monstruos:", npcs: "Mostrar NPCs:",
     pvp: "Mostrar PVP:", party: "Mostrar grupo:", sortHealthUp: "Ordenar vida ascendente:", sortHealthDown: "Ordenar vida descendente:",
     sortDistanceUp: "Ordenar distancia ascendente:", sortDistanceDown: "Ordenar distancia descendente:" },
+  zh: { button: "战斗", title: "战斗列表", options: "战斗列表选项", none: "未找到目标。",
+    target: "目标", targetName: "自动目标", close: "关闭", minimize: "最小化",
+    sync: "同步自动目标：", players: "显示玩家：", monsters: "显示怪物：", npcs: "显示NPC：",
+    pvp: "显示PvP：", party: "显示队伍：", sortHealthUp: "按血量升序：", sortHealthDown: "按血量降序：",
+    sortDistanceUp: "按距离升序：", sortDistanceDown: "按距离降序：" },
 };
 const OPTION_WORD = (key, sort) => (sort == null ? key : `${key}${sort === SORT_UP ? "Up" : "Down"}`);
 

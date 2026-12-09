@@ -27,6 +27,10 @@ export const WORDS = {
     crowbar: "[clic derecho para interactuar, necesita palanca]", setSpawn: "[clic derecho para fijar un nuevo punto de reaparición]", open: "[clic derecho para abrir]",
     depot: "Un depósito.\nGuarda tus objetos de forma segura aquí.\n[clic derecho para abrir]", cook: "[clic derecho para cocinar el ingrediente en mano]",
     fill: "[clic derecho para llenar de agua el contenedor en mano]", forge: "[forja dos objetos iguales con lingotes]", oneWay: "[un solo sentido]" },
+  zh: { interact: "[右键点击互动]", rope: "[右键点击互动，需要绳子]", shovel: "[右键点击互动，需要铲子]",
+    crowbar: "[右键点击互动，需要撬棍]", setSpawn: "[右键点击设置新的出生点]", open: "[右键点击打开]",
+    depot: "一个仓库。\n在这里安全存放你的物品。\n[右键点击打开]", cook: "[右键点击，烹饪手中的食材]",
+    fill: "[右键点击，给手中的容器装水]", forge: "[用锭锻造两件相同的物品]", oneWay: "[单向]" },
 };
 
 // the hint's lines: [{parts: [{text, color}]}] (ui/tooltip.js draws them); key: WORDS's; oneWay: the last line

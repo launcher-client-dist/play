@@ -44,6 +44,17 @@ const WORDS = {
     too_many: ["Demasiados jugadores en el grupo.", "Máximo de 3 jugadores con clase; el Escudero no cuenta."],
     one_class: ["Hacen falta al menos 2 clases diferentes.", "El Escudero recibe la bonificación, pero no cuenta como clase."],
   },
+  zh: {
+    bonus: "队伍加成：+{0}% 经验", classes: "（{0} 个不同职业）", none: "没有队伍加成",
+    someone: "某人",
+    far: ["{0} 距离太远。", "所有人都必须在怪物附近。"],
+    dead: ["{0} 死亡了。"],
+    idle: ["{0} 没有参与（伤害或治疗）。", "所有人都必须在最近 30 秒内攻击或治疗。"],
+    away: ["{0} 已离线。"],
+    tester: ["{0} 不能参与（没有伤害，没有治疗）。"],
+    too_many: ["队伍中的玩家太多。", "最多 3 名有职业的玩家；侍从不计算在内。"],
+    one_class: ["至少需要 2 个不同的职业。", "侍从可以获得加成，但不算一个职业。"],
+  },
 };
 const fill = (s, ...a) => String(s).replace(/\{(\d)\}/g, (_, i) => String(a[+i] ?? ""));
 export const REASONS = ["far", "dead", "idle", "away", "tester", "too_many", "one_class"];

@@ -10,7 +10,7 @@ import { itemTextRequest, SLOT_X } from "../net/itemrecs.js";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 // the game's book translations, fetched the first time a book is read in that language
-const BOOK_TABLES = { pt: () => import("../data/books.pt.js"), es: () => import("../data/books.es.js") };
+const BOOK_TABLES = { pt: () => import("../data/books.pt.js"), es: () => import("../data/books.es.js"), zh: () => import("../data/books.zh.js") };
 
 export class BookWindow {
   // root: the world's element; s: the GameSession; name(type): an item's name; view: view/scene.js (project());

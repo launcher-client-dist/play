@@ -23,6 +23,8 @@ export const WORDS = {
     setSpawn: "[right-click to set new spawn point]" },
   es: { noWay: "No hay camino hasta allí", oneWay: "Tienes un mal presentimiento sobre esto.", slippery: "La escalera está resbaladiza.",
     setSpawn: "[clic derecho para fijar un nuevo punto de reaparición]" },
+  zh: { noWay: "无法到达那里", oneWay: "你对此有种不祥的预感。", slippery: "梯子很滑。",
+    setSpawn: "[右键设为新的出生点]" },
 };
 export const TIP_RGB = "#DAE0EA";   // the desktop's colour for a prop's hint line
 

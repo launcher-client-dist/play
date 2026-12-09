@@ -13,6 +13,7 @@ const WORDS = {
   pt: { left: "Girar câmera à esquerda", right: "Girar câmera à direita" },
   en: { left: "Spin camera left", right: "Spin camera right" },
   es: { left: "Girar cámara a la izq.", right: "Girar cámara a la der." },
+  zh: { left: "镜头向左转", right: "镜头向右转" },
 };
 // the arrows drawn on them (a curved arrow each way)
 const ARROW = {

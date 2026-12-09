@@ -2,6 +2,7 @@
 // and ground items in view. `apply(rec)` takes a record object from net/records.js; listeners hear each change.
 import { mergeTimers, effectClocks } from "./conditions.js";
 import { npcShown, gatedBySide } from "./npcgate.js";
+import { zhRecord } from "./zhtexts.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -51,7 +52,8 @@ export class World {
     this.items = new Map();     // id -> {id, itemType, pos, count}
     this.messages = [];         // the last 50 Message records
     this.listeners = new Set();
-    this.counts = {};           // record type -> how many came
+    this.zh = null;             // a Chinese page: the game's Chinese texts (world/zhtexts.js) the records are shown through
+    this.counts = {};          // record type -> how many came
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
     this.spells = new Set();    // the spells we know (EnterGame, KnownSpell)
     this.dead = null;           // {lostExp, levelsLost, at, moved}: from YouAreDead (255) to alive again at the temple
@@ -68,12 +70,14 @@ export class World {
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  // everything known cleared for a new login (a reconnect), its listeners kept (the page's views stay subscribed)
-  reset() { const keep = this.listeners; Object.assign(this, new World()); this.listeners = keep; }
+  // everything known cleared for a new login (a reconnect), its listeners and the Chinese table kept (the page's views
+  // stay subscribed)
+  reset() { const keep = this.listeners, zh = this.zh; Object.assign(this, new World()); this.listeners = keep; this.zh = zh; }
   emit(ev) { for (const fn of this.listeners) fn(ev); }
 
   apply(rec) {
     this.counts[rec.type] = (this.counts[rec.type] || 0) + 1;
+    if (this.zh) zhRecord(rec, this.zh, this);   // (a Chinese page: the server's English texts in the game's Chinese)
     const h = this["_" + rec.type];
     if (h) h.call(this, rec);
     this.emit(rec);

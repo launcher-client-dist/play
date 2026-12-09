@@ -16,6 +16,7 @@ export const WORDS = {
   pt: { button: "Depósito", title: "Ir ao depósito mais perto", noWay: "Sem caminho até o depósito", none: "Nenhum depósito perto" },
   en: { button: "Depot", title: "Walk to the nearest depot", noWay: "No way to the depot", none: "No depot nearby" },
   es: { button: "Depósito", title: "Ir al depósito más cercano", noWay: "No hay camino al depósito", none: "No hay un depósito cerca" },
+  zh: { button: "仓库", title: "走到最近的仓库", noWay: "无法到达仓库", none: "附近没有仓库" },
 };
 
 export class DepotUse {

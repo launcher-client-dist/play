@@ -15,6 +15,7 @@ export const WORDS = {
   pt: { noWay: "Sem caminho até a placa" },
   en: { noWay: "No way to the sign" },
   es: { noWay: "No hay camino al letrero" },
+  zh: { noWay: "无法到达告示牌" },
 };
 
 export class HouseSign {

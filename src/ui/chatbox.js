@@ -13,6 +13,7 @@ import { lineLinks, linksOnRows } from "./links.js";
 import { confirmLink, openTab } from "./linkconfirm.js";
 import { mutes } from "../world/mutes.js";
 import { isSitLine } from "../world/sitpose.js";
+import { BYE_WORD } from "./stockdialog.js";
 
 // a finger held this long on a chat line brings Copiar
 export const LONG_PRESS_MS = 550, AFTER_LONG_PRESS_MS = 1500;
@@ -97,6 +98,7 @@ export const CHAT_COMMANDS = {
   pt: { title: "Comandos", list: [["/sit", "Sentar"], ["/pos", "Posição"], ["/discord", "Discord"]] },
   en: { title: "Commands", list: [["/sit", "Sit"], ["/pos", "Position"], ["/discord", "Discord"]] },
   es: { title: "Comandos", list: [["/sit", "Sentarse"], ["/pos", "Posición"], ["/discord", "Discord"]] },
+  zh: { title: "命令", list: [["/sit", "坐下"], ["/pos", "位置"], ["/discord", "Discord"]] },
 };
 
 // a keyword with the game's colour marks (<#RRGGBB> colours what follows, up to </color> or the end) -> [{text, color}]
@@ -163,6 +165,7 @@ export class ChatBox {
   label(t) {
     const W = { pt: { local: "Local", event: "Evento", global: "Global", trade: "Comércio", guild: "Guilda", npc: "NPC" },
       es: { local: "Local", event: "Evento", global: "Global", trade: "Comercio", guild: "Gremio", npc: "NPC" },
+      zh: { local: "本地", event: "事件", global: "世界", trade: "交易", guild: "公会", npc: "NPC" },
       en: { local: "Local", event: "Event", global: "Global", trade: "Trade", guild: "Guild", npc: "NPC" } }[this.lang] || {};
     return t.label ?? W[t.id] ?? t.id;
   }
@@ -340,7 +343,7 @@ export class ChatBox {
   }
   copyButton(row, text) {
     this.log.querySelector(".chat-copy-btn")?.remove();
-    const b = el("button", "chat-copy-btn og-btn og-btn-small og-outline", { pt: "Copiar", es: "Copiar", en: "Copy" }[this.lang] || "Copy");
+    const b = el("button", "chat-copy-btn og-btn og-btn-small og-outline", { pt: "Copiar", es: "Copiar", en: "Copy", zh: "复制" }[this.lang] || "Copy");
     b.type = "button";
     b.onclick = async (ev) => {
       ev.stopPropagation();
@@ -375,7 +378,7 @@ export class ChatBox {
       return b;
     });
     const plus = el("button", "chat-tab plus", "+");
-    plus.title = { pt: "Abrir canal", es: "Abrir un canal", en: "Open a channel" }[this.lang] || "Open a channel";
+    plus.title = { pt: "Abrir canal", es: "Abrir un canal", en: "Open a channel", zh: "打开频道" }[this.lang] || "Open a channel";
     plus.onclick = () => this.toggleMenu(plus);
     this.bar.replaceChildren(...items, plus);
     if (this.menu) this.bar.append(this.menu);
@@ -416,7 +419,7 @@ export class ChatBox {
         b.append(sp);
       }
       b.dataset.word = wordPlain(w);
-      b.onclick = () => { if (w === "bye") { this.talk.stop(true); this.drawWords(); } else this.talk.say(wordPlain(w)); };   // (a farewell ends the talk: its buttons go with it)
+      b.onclick = () => { if (w === "bye" || Object.values(BYE_WORD).includes(w)) { this.talk.stop(true); this.drawWords(); } else this.talk.say(wordPlain(w)); };   // (a farewell ends the talk: its buttons go with it)
       return b;
     }));
   }

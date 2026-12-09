@@ -18,6 +18,8 @@ export const TAP_WORDS = {
     howMany: "How many?", all: "All", ok: "OK" },
   es: { hint: "Toca dónde va", cancel: "Cancelar", equip: "Equipar", toBackpack: "A la mochila", drop: "Soltar en el suelo",
     howMany: "¿Cuántos?", all: "Todo", ok: "OK" },
+  zh: { hint: "点击放置的位置", cancel: "取消", equip: "装备", toBackpack: "放入背包", drop: "丢在地上",
+    howMany: "数量？", all: "全部", ok: "确定" },
 };
 
 // taps move items only for a finger on a touch device (a mouse, or a finger on a page with a mouse as its main

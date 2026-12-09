@@ -18,6 +18,8 @@ import { AssetStore, loadShading, loadRender, loadGrass, loadLids } from "./worl
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { loadUi } from "./ui/font.js";
+import { useCjkFont, cjkReady } from "./ui/cjk.js";
+import { loadZhTexts } from "./world/zhtexts.js";
 import { PlateIcons } from "./ui/plateicons.js";
 import "./net/partybonusrec.js";
 import { wireCursor } from "./ui/cursor.js";
@@ -42,7 +44,7 @@ import { Screens } from "./ui/login.js";
 import { rulesGate } from "./ui/rulesgate.js";
 import { receipt as rulesReceipt } from "./net/rules.js";
 import { loadLook } from "./ui/look.js";
-import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES } from "./ui/words.js";
+import { WORDS, pageLang, wordsFor, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES, HTML_LANG } from "./ui/words.js";
 import { checkName } from "./net/charname.js";
 import { Loading } from "./ui/loading.js";
 import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
@@ -120,16 +122,19 @@ watchInstall();   // (the browser's install offer, kept for the login card's "In
 // (ui/pageleave.js; the session: window.__og, set when a character enters)
 watchPageLeave(() => window.__og?.session, { touch: TOUCH });
 
-// the page's language: ?lang=pt-BR|es|en (as the game's below), else the browser's
+// the page's language: ?lang=pt-BR|es|en|zh-CN (as the game's below), else the browser's
 const L = pageLang();
+useCjkFont(L);   // (Chinese: the CJK font declared; any other language never fetches it)
 // a newer build of the page while it is open (net/update.js, ui/updatenotice.js): the notice, its Logout, the reload.
 // The address the reload used (?v=<build>) is put back as it was.
 { const clean = cleanUrl(location.href); if (clean) history.replaceState(history.state, "", clean); }
 const updater = window.__og_update = wireUpdateNotice({ lang: L, session: () => window.__og?.session, configUrl: configUrl(location.search, location.href),
   refusal: () => messageWords({ type: "Message", kind: MSG_CANT_LOGOUT }, uiPack?.messages, L) || "" });
-document.documentElement.lang = { pt: "pt-BR", es: "es", en: "en" }[L];
-// the game's language for the NPCs' trees (EnterGame's): ?lang=pt-BR|es|en, else the browser's
+document.documentElement.lang = HTML_LANG[L];
+// the game's language for the NPCs' trees (EnterGame's): ?lang=pt-BR|es|en, else the browser's. The server has no
+// Chinese trees: a Chinese page asks for the English ones and shows them in Chinese (world/zhtexts.js)
 const GAME_LANG = gameLang(new URLSearchParams(location.search).get("lang") || navigator.language || "pt");
+const ZH_TEXTS = L === "zh" ? loadZhTexts() : null;   // (fetched while the login shows)
 const T = {
   pt: { title: "Opengea", login: "Conta", password: "Senha", character: "Personagem", charId: "Id do personagem", enter: "Entrar",
     connecting: "Conectando…", entering: "Entrando no mundo…", noConfig: "Em breve no navegador.",
@@ -170,6 +175,19 @@ const T = {
     outdated: "Esta versión del juego está desactualizada.", outdatedHow: "Recarga la página para jugar con la versión nueva.",
     reload: "Recargar la página", outdatedHard: "Si sigue apareciendo, espera unos minutos o usa Ctrl+F5.", updated: "El juego se actualizó: recarga la página.",
     turn: "Gira el celular", turnWhy: "El juego está hecho para la pantalla horizontal.", stayPortrait: "Jugar en vertical", fullscreen: "Pantalla completa" },
+  zh: { title: "Opengea", login: "账号", password: "密码", character: "角色", charId: "角色 ID", enter: "登录",
+    connecting: "正在连接……", entering: "正在进入世界……", noConfig: "即将登陆浏览器。",
+    choose: "选择角色", leave: "离开",
+    ended: "已断开连接", again: "重新进入", reconnecting: "连接中断。正在重新连接……", nextIn: "下次尝试：",
+    unstable: "连接不稳定", safe: "安全", connGood: "连接稳定", connSlow: "连接缓慢", connNone: "正在测量连接……",
+    back: "已重新连接。", gaveUp: "无法重新连接。", tryAgain: "重试", loading: "正在加载地图……", noRoute: "无法到达那里",
+    level: "等级", floor: "楼层", surface: "地表", chatHint: "Enter：说话 · #y 喊话 · *名字* 私聊",
+    noMana: "法力不足。", notInPz: "你不能在这里攻击。",
+    inventory: "背包 (I)", armor: "护甲", defense: "防御", damage: "伤害", weight: "重量", close: "关闭", up: "返回", lostExp: "失去的经验：{0}", lostLevels: "失去的等级：{0}",
+    toTemple: "正在返回神殿……", atTemple: "已在神殿。正在复活……",
+    outdated: "此游戏版本已过期。", outdatedHow: "刷新页面即可玩到新版本。",
+    reload: "刷新页面", outdatedHard: "如果仍然出现，请等几分钟或按 Ctrl+F5。", updated: "游戏已更新：请刷新页面。",
+    turn: "请横置手机", turnWhy: "游戏为横屏设计。", stayPortrait: "竖屏游玩", fullscreen: "全屏" },
 }[L];
 
 const $ = (sel) => document.querySelector(sel);
@@ -198,8 +216,8 @@ async function loadConfig() {
 // the screens before the world (ui/login.js: the real client's title and login look) in the page's language
 const LANG = pageLang();
 const screens = new Screens(document.getElementById("screen"), LANG);
-const W = WORDS[LANG] || WORDS.en;
-let uiPack = null;   // the game's UI pack (ui/look.js), once it came: its messages give the server's refusals their words
+const W = wordsFor(WORDS, LANG);
+let uiPack = null;  // the game's UI pack (ui/look.js), once it came: its messages give the server's refusals their words
 // the world links' pack (world/links.js): asked for at once, so it is in by the time the world shows; none yet: no
 // links, and it tries again
 const linksPack = new LinksPack();
@@ -375,6 +393,7 @@ function updateBanner(why) {
 async function play(cfg, ch) {
   const log = (t) => console.log(t);
   const s = new GameSession(cfg, { log, lang: GAME_LANG });
+  if (L === "zh") s.world.zh = await ZH_TEXTS;   // (before the first record: the server's English trees shown in Chinese)
   const options = window.__og_options = settings(); s.enterOptions = options.byte();   // (world/options.js: kept in this browser; the login carries its byte)
   const gameClock = new GameClock(s.world);   // (the game's hour: the sun, the light and the torches)
   // the world event (the Blood Night's window) comes right after the login, before the HUD: kept from the first record
@@ -473,8 +492,8 @@ async function play(cfg, ch) {
     onTrade: (id) => shop?.show(id),   // a trade node (or, with no tree, the trade word): the NPC's shop window (ui/shop.js)
     trader: isTrader,
     // the scripts' outputs (ui/npcscript.js): a central message (the toast), the lower one (a system line), a map note
-    // (the minimap draws them), in the trees' language
-    lang: GAME_LANG,
+    // (the minimap draws them), in the trees' language (a Chinese page: its English trees shown in Chinese)
+    lang: L === "zh" ? "zh" : GAME_LANG,
     onCentral: (text) => screenMsg.central(text),
     onLower: (text) => { screenMsg.lower(text); chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }); },
     onNote: (n) => { gameHud?.setNotes(talk.notes()); bigMap?.onNote(n); },
@@ -491,7 +510,8 @@ async function play(cfg, ch) {
   });
   const plateIcons = window.__og.plateIcons = new PlateIcons(view, () => s.world);
   let chatBox = null, bannedWords = null;   // (the desktop's family-name word lists, once the ui data came)
-  loadUi(assetsBase).then((ui) => {
+  // (in Chinese the CJK font first, a few seconds at most: the canvas text drawn now keeps the face it was drawn with)
+  Promise.all([loadUi(assetsBase), Promise.race([cjkReady(), new Promise((ok) => setTimeout(ok, 4000))])]).then(([ui]) => {
     uiFont = ui.font;
     uiMessages = ui.messages;
     pointer.setTable?.(ui.cursors, ui.dir);

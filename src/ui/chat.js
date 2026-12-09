@@ -75,7 +75,8 @@ export function messageWords(rec, table, lang = "pt") {
 }
 
 // the desktop's own words for the Event tab's two prefixes (EnumTranslations EventEvent, EventBattle)
-const PREFIX = { en: { event: "(Event)", battle: "(Battle)" }, pt: { event: "(Evento)", battle: "(Batalha)" }, es: { event: "(Evento)", battle: "(Batalla)" } };
+const PREFIX = { en: { event: "(Event)", battle: "(Battle)" }, pt: { event: "(Evento)", battle: "(Batalha)" }, es: { event: "(Evento)", battle: "(Batalla)" },
+  zh: { event: "（事件）", battle: "（战斗）" } };
 export const prefix = (lang, k) => (PREFIX[lang] || PREFIX.en)[k];
 
 // a damage record as the desktop's Event tab shows it: "(Battle) Rat dealt 4 physical damage to you." (to us), "(Battle) You
@@ -85,17 +86,19 @@ export function battleLine(rec, { world, lang = "pt" }) {
   const toMe = rec.targetId === world.meId, byMe = rec.attackerId === world.meId;
   if (!rec.damage || (!toMe && !byMe)) return null;
   const name = (id) => world.creatures.get(id)?.name;
-  const kind = rec.element === 0 ? { pt: "físico", es: "físico", en: "physical" }[lang] || "physical" : { pt: "mágico", es: "mágico", en: "magical" }[lang] || "magical";
+  const kind = rec.element === 0 ? { pt: "físico", es: "físico", en: "physical", zh: "物理" }[lang] || "physical" : { pt: "mágico", es: "mágico", en: "magical", zh: "魔法" }[lang] || "magical";
   let text;
   if (toMe) {
     const who = name(rec.attackerId);
     text = lang === "pt" ? `${who || "Algo"} causou ${rec.damage} de dano ${kind} em você.`
       : lang === "es" ? `${who || "Algo"} te causó ${rec.damage} de daño ${kind}.`
+      : lang === "zh" ? `${who || "某物"}对你造成了${rec.damage}点${kind}伤害。`
       : who ? `${who} dealt ${rec.damage} ${kind} damage to you.` : `Something dealt ${rec.damage} ${kind} damage to you.`;
   } else {
     const who = name(rec.targetId) || "?";
     text = lang === "pt" ? `Você causou ${rec.damage} de dano ${kind} em ${who}.`
-      : lang === "es" ? `Causaste ${rec.damage} de daño ${kind} a ${who}.` : `You dealt ${rec.damage} ${kind} damage to ${who}.`;
+      : lang === "es" ? `Causaste ${rec.damage} de daño ${kind} a ${who}.`
+      : lang === "zh" ? `你对${who}造成了${rec.damage}点${kind}伤害。` : `You dealt ${rec.damage} ${kind} damage to ${who}.`;
   }
   return { kind: "event", from: null, text: `${prefix(lang, "battle")} ${text}`, color: COLORS.system };
 }

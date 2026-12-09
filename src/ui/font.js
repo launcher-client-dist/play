@@ -4,6 +4,7 @@
 // word space 2 (ApogeaLong) or 4 (ApogeaThick) atlas px. Name plates and chat: ApogeaLong at 2x; titles and numbers:
 // ApogeaThick.
 import { countPicture } from "../world/items.js";
+import { hasCjk, canvasFamilies } from "./cjk.js";
 
 const SPACE = { ApogeaLong: 2, ApogeaThick: 4, Apogea: 2 };
 const CAP = { ApogeaLong: 7, ApogeaThick: 10, Apogea: 6 };
@@ -41,6 +42,7 @@ export class PixelFont {
   // the width of the canvas text() makes for s (what a wrapped row must fit in): the same glyph cases, the same padding
   textWidth(s, { font = "ApogeaLong", scale = 2 } = {}) {
     s = normalize(s);
+    if (hasCjk(s)) return this.mixedLayout(s, font, scale).W;
     if ([...s].some((ch) => ch !== " " && !this.glyph(font, ch))) {
       const px = Math.round(((CAP[font] ?? 7) + 3) * scale), probe = canvasOf(1, 1).getContext("2d");
       probe.font = `${px}px system-ui, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif`;
@@ -78,7 +80,9 @@ export class PixelFont {
   text(s, { font = "ApogeaLong", scale = 2, color = [255, 255, 255], outline = null, corners = true, marks = null, trim = false } = {}) {
     const norm = marks?.length ? normalizedAt(s) : null;
     s = normalize(s);
-    // a character no font has (Chinese, emoji...): the whole line in the system font, the same size and outline
+    // Chinese: the game's letters and digits in its pixel font, the Chinese runs in the CJK font (ui/cjk.js), one outline
+    if (hasCjk(s)) return this.mixedText(s, { font, scale, color, outline, corners, marks: norm && marks.map((k) => ({ ...k, from: norm[k.from], to: norm[k.to] })) });
+    // another character no font has (emoji...): the whole line in the system font, the same size and outline
     if ([...s].some((ch) => ch !== " " && !this.glyph(font, ch))) return systemText(s, { font, scale, color, outline, marks: norm && marks.map((k) => ({ ...k, from: norm[k.from], to: norm[k.to] })) });
     const { m: small, w: sw, h: sh, asc } = this.mask(s, font);
     const pad = 2, W = sw * scale + 2 * pad, H = sh * scale + 2 * pad;
@@ -125,6 +129,92 @@ export class PixelFont {
     return c;
   }
   advOf(s, font) { let w = 0; for (const ch of s) w += this.adv(font, ch); return w; }
+
+  // a line with Chinese in it: where each piece goes. Runs of letters the pixel font has (and spaces) and runs of the
+  // others (drawn in the CJK font), each run's x, the canvas size, the baseline (the pixel text's, lowered when the CJK
+  // font's ascent needs the room) and xAt: the x of every UTF-16 offset of s (the end's included)
+  mixedLayout(s, font, scale) {
+    const pad = 2, asc = (CAP[font] ?? 7) + 2, desc = DESC[font] ?? 5;
+    const px = Math.max(12, Math.round(((CAP[font] ?? 7) + 3) * scale));
+    const css = `${px}px ${canvasFamilies()}`;
+    const probe = canvasOf(1, 1).getContext("2d");
+    probe.font = css;
+    const runs = [], xAt = [];
+    let x = pad + scale, i = 0;   // (the pixel mask's pen starts one atlas px in)
+    for (const ch of s) {
+      const pixel = ch === " " || !!this.glyph(font, ch);
+      let r = runs[runs.length - 1];
+      if (!r || r.pixel !== pixel) { r = { pixel, text: "", x, from: i }; runs.push(r); }
+      const w = pixel ? this.adv(font, ch) * scale : probe.measureText(ch).width;
+      for (let k = 0; k < ch.length; k++) xAt[i + k] = x;
+      r.text += ch; x += w; i += ch.length;
+    }
+    xAt[i] = x;
+    const yBase = pad + Math.max(asc * scale, Math.ceil(px * 0.92));
+    const H = Math.max(yBase + desc * scale, yBase + Math.ceil(px * 0.3)) + pad;
+    return { runs, xAt, W: Math.ceil(x + 3 * scale + pad), H, yBase, px, css, pad, asc };
+  }
+
+  // the canvas of a line with Chinese in it (text()'s options; marks already in normalized offsets)
+  mixedText(s, { font = "ApogeaLong", scale = 2, color = [255, 255, 255], outline = null, corners = true, marks = null } = {}) {
+    const { runs, xAt, W, H, yBase, css, asc } = this.mixedLayout(s, font, scale);
+    const A = this.alpha[font];
+    let m = new Uint8Array(W * H);
+    const set = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < H) m[y * W + x] = 1; };
+    // the pixel runs: each glyph's atlas pixels scaled whole, on the shared baseline
+    for (const r of runs) if (r.pixel) {
+      let pen = r.x;
+      for (const ch of r.text) {
+        const g = this.glyph(font, ch);
+        if (ch !== " " && g && g.w && g.h) {
+          const ox = pen + Math.trunc(g.bx) * scale, oy = yBase - Math.trunc(g.by) * scale;
+          for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+            if (A.a[(A.h - g.y - g.h + y) * A.w + g.x + x] < 128) continue;
+            for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) set(ox + x * scale + dx, oy + y * scale + dy);
+          }
+        }
+        pen += this.adv(font, ch) * scale;
+      }
+    }
+    const at = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? m[y * W + x] : 0);
+    if (corners) {
+      const f = m.slice();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!m[y * W + x] && (at(x - 1, y) || at(x + 1, y)) && (at(x, y - 1) || at(x, y + 1))) f[y * W + x] = 1;
+      m = f;
+    }
+    const spans = (marks || []).map((k) => ({ x0: Math.round(xAt[k.from] ?? 0), x1: Math.round(xAt[k.to] ?? W), color: k.color || color, underline: k.underline }));
+    for (const k of spans) if (k.underline) for (let y = yBase + scale, dy = 0; dy < scale; dy++) for (let x = k.x0; x < k.x1 - scale; x++) set(x, y + dy);
+    const colOf = new Array(W).fill(null);
+    for (const k of spans) for (let x = Math.max(0, k.x0 - 1); x < Math.min(W, k.x1); x++) colOf[x] = k.color;
+    const dark = (rgb) => rgb.map((v) => Math.max(0, Math.round(v * 0.055)));
+    const oc = outline || dark(color);
+    const c = canvasOf(W, H), g = c.getContext("2d"), img = g.createImageData(W, H), d = img.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      let rgb = null;
+      if (m[i]) rgb = colOf[x] || color;
+      else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) rgb = colOf[x] && !outline ? dark(colOf[x]) : oc;
+      if (rgb) { d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255; }
+    }
+    g.putImageData(img, 0, 0);
+    // the Chinese runs, a character at a time (a mark's colour is per character): the outline as the pixel text's, one
+    // px around, then the face
+    g.font = css; g.textBaseline = "alphabetic";
+    for (const r of runs) if (!r.pixel) {
+      let i = r.from;
+      for (const ch of r.text) {
+        const x = xAt[i], col = colOf[Math.round(x)] || color;
+        g.fillStyle = `rgb(${(colOf[Math.round(x)] && !outline ? dark(col) : oc).join(",")})`;
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillText(ch, x + dx, yBase + dy);
+        g.fillStyle = `rgb(${col.join(",")})`;
+        g.fillText(ch, x, yBase);
+        i += ch.length;
+      }
+    }
+    c.capTop = yBase - (asc - 2) * scale;   // (the pixel text's cap line, as text() sets it)
+    if (spans.length) c.marks = spans.map(({ x0, x1 }) => ({ x0, x1 }));
+    return c;
+  }
 }
 
 // glyphs the fonts lack, as the game writes them

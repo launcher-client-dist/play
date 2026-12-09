@@ -4,6 +4,7 @@
 // real weight come only with the server's look answer: until it comes (or for a row with no item behind it, a shop's)
 // the lines are what the page's own item table has (the name, the weight). Also: where the box goes on the screen, and
 // the look cache (one request per item or creature newly pointed at, answers kept a little while).
+import { wordsFor } from "../ui/words.js";
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
 export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
@@ -54,8 +55,20 @@ export const WORDS = {
     seeGamemaster: "Ves a {n}. {p} es un Gamemaster.", seeGamecreator: "Ves a {n}. {p} es un Gamecreator.",
     seeMonster: "Ves a {n}",
   },
+  zh: {
+    stats: { range: "射程", damage: "伤害", magic: "法术强度", skill: "武技", moveSpeed: "移动速度", attackSpeed: "攻击速度",
+      armor: "护甲", defense: "防御", health: "生命", mana: "法力", hpRegen: "生命恢复", mpRegen: "法力恢复" },
+    rarity: ["", "优良物品。", "稀有物品。", "史诗物品。", "传说物品。"],
+    base: "基础", weighs: "重量：{w}。", container: "容器容量：", secondsLeft: "还剩{s}秒。", fills: "饱腹效果持续{s}秒", size: "尺寸：{n}/10。", ingredient: "[烹饪食材]",
+    open: "[右键点击打开]", eat: "[右键点击食用]", learn: "[右键点击学习]", forSale: "这件物品正以{g}金币出售。",
+    classes: ["侍从", "骑士", "法师", "盗贼"], he: "他", she: "她",
+    seeYourself: "你看到了自己。你是一名{c}。", seeYourselfFamily: "你是{f}家族的成员。",
+    seePlayer: "你看到了{n}（等级：{l}）。{p}是一名{c}。", seePlayerFamily: "{p}是{f}家族的成员。",
+    seeGamemaster: "你看到了{n}。{p}是一名游戏管理员。", seeGamecreator: "你看到了{n}。{p}是一名游戏开发者。",
+    seeMonster: "你看到了{n}",
+  },
 };
-const words = (lang) => WORDS[lang] || WORDS.en;
+const words = (lang) => (lang === "es" || lang === "zh" ? wordsFor(WORDS, lang) : WORDS[lang] || WORDS.en);
 const fill = (t, v) => t.replace(/\{(\w)\}/g, (_, k) => String(v[k] ?? ""));
 
 // an ounce figure: two decimals at most, the trailing zeros and point dropped ("85 oz", "2.5 oz")
