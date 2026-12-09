@@ -139,6 +139,8 @@ export class TaskPanel {
     tasks.on((what) => {
       if (what === "reset") { this.look.forget(); this.button.hidden = true; this.close(); return; }
       this.take();
+      const act = this.activeId();
+      if (act !== this.lastActive) { this.lastActive = act; if (act) this.seek = true; }   // (a start took: its card into view)
       this.button.hidden = false;
       this.render();
     });
@@ -159,6 +161,7 @@ export class TaskPanel {
     });
   }
   take() { this.look.take(this.tasks.view(), this.now()); }
+  activeId() { for (const t of this.look.view?.tabs || []) for (const c of t.cards) if (c.on) return `${t.id}/${c.id}`; return ""; }
   // the button's name: the server's title for the panel once it sent one
   title() { return this.look.view?.title || this.W.button; }
 
@@ -169,6 +172,7 @@ export class TaskPanel {
     for (const o of this.others()) o?.close?.();
     this.shown = true;
     this.host.hidden = false;
+    this.seek = true;   // (the active card, else the first ready one, in view: what the player came for)
     if (this.compact && typeof history !== "undefined" && !this.backEntry) { try { history.pushState({ ogTasks: 1 }, ""); this.backEntry = true; } catch { /* */ } }
     this.send(OPEN_LINE);   // (the server answers with its state: the panel as it is now)
     this.render();
@@ -456,6 +460,16 @@ export class TaskPanel {
     });
     grid.append(inner);
     this.board.append(grid);
+    if (this.seek && t.cards.length) {   // the active card (else the first ready one) wholly in the pane
+      this.seek = false;
+      let i = t.cards.findIndex((c) => c.on);
+      if (i < 0) i = t.cards.findIndex((c) => c.state === "ready" && c.act);
+      if (i >= 0) {
+        const y = g.pad + Math.floor(i / g.cols) * (g.ch + g.gap), room = gr.h - 4;
+        if (y - g.pad < this.scroll) this.scroll = Math.max(0, y - g.pad);
+        else if (y + g.ch + g.pad > this.scroll + room) this.scroll = y + g.ch + g.pad - room;
+      }
+    }
     grid.scrollTop = this.scroll;
   }
   card(c, ci, x, y, w, h, g) {
