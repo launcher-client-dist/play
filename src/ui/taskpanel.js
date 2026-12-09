@@ -30,7 +30,7 @@ import { wordsFor } from "./words.js";
 
 export const BOARD_W = 1240, BOARD_H = 880;
 // the desktop's layout numbers (board units)
-export const TAB_W = 150, COLS = 5, CARD_H_MOST = 300, BANNER_Y = 104, BANNER_H = 140, GRID_Y = 254;
+export const TAB_W = 150, TAB_MIN = 140, COLS = 5, CARD_H_MOST = 300, BANNER_Y = 104, BANNER_H = 140, GRID_Y = 254;
 // a phone's board: the board's units per screen pixel and the cards a row, upright and sideways
 export const PHONE = { up: { k: 1, cols: 2 }, side: { k: 0.6, cols: 5 } };   // (upright: k the most; sideways: the cards that fit beside the chest's column)
 export const SIDE_BW = 440;            // a sideways phone: the chest's column, beside the cards
@@ -199,6 +199,10 @@ export class TaskPanel {
   // own, or the line sent (a claim, a start)
   press(act) {
     if (this.g?.compact) this.look.hideStatus();   // (a phone: any press puts the last answer away; the next one shows its own)
+    if (this.g?.compact && act.startsWith("tabs:")) {   // (a phone's arrow: the next or the previous tab)
+      const ts = this.look.view?.tabs || [], i = ts.indexOf(this.look.current()), to = ts[i + (parseInt(act.slice(5), 10) || 0)];
+      if (to) act = `tab:${to.id}`; else return null;
+    }
     const line = this.look.press(act, this.now());
     if (act.startsWith("tab:")) this.scroll = 0;
     if (line) this.send(line);
@@ -343,20 +347,31 @@ export class TaskPanel {
     bar.append(x);
     this.board.append(bar);
   }
+  // a phone's strip: the tabs narrower (down to TAB_MIN) when that fits them all across it, else the desktop's width and
+  // the arrows; an arrow there is the next or the previous tab, so the shown one is always in the strip
+  tabStrip(g, n) {
+    if (!g.compact) return { fit: g.tabsFit, tw: 0 };
+    const room = g.w - 20, each = Math.floor((room + 4) / Math.max(1, n)) - 4;
+    if (each >= TAB_MIN) return { fit: n, tw: Math.min(TAB_W, each) };
+    return { fit: Math.max(1, Math.floor((room - 2 * Math.max(40, g.tu + 12) + 4) / (TAB_W + 4))), tw: 0 };
+  }
   tabs(g, v) {
-    const fit = g.tabsFit, n = v.tabs.length, more = n > fit, L = this.look;
+    const n = v.tabs.length, { fit, tw } = this.tabStrip(g, n), more = n > fit, L = this.look;
     if (!more) L.tabFirst = 0;
+    const ci = v.tabs.indexOf(L.current());
+    if (g.compact && ci >= 0) { if (ci < L.tabFirst) L.tabFirst = ci; else if (ci >= L.tabFirst + fit) L.tabFirst = ci - fit + 1; }
     if (L.tabFirst > n - fit) L.tabFirst = Math.max(0, n - fit);
     const row = at(el("div", "tk-tabs"), 10, g.tabY, g.w - 20, g.tabH);
     const size = (b) => { if (g.tu) b.style.height = `${g.tabH}px`; return b; };   // (a phone: every tab a finger's height)
     const arrow = (d, s) => { const b = size(this.btn("mk-tab tk-arrow og-thick", `tabs:${d}`, document.createTextNode(s))); if (g.tu) b.style.width = `${g.tu}px`; return b; };
-    if (more && L.tabFirst > 0) row.append(arrow(-1, "<"));
+    if (more && L.tabFirst > 0) row.append(arrow(-1, "<"));   // (a phone: shown while a tab is before the strip)
     const cur = L.current();
     for (let i = L.tabFirst; i < n && i < L.tabFirst + fit; i++) {
       const t = v.tabs[i], on = t === cur;
       const tl = el("span", "tk-tl", t.badge ? `${t.label} ${t.badge}` : t.label);
       if (g.tu) tl.style.height = `${g.tabH - 22}px`;   // (a phone's tall tab: its words may take two lines)
       const b = this.btn(`mk-tab tk-tab${on ? " on" : ""}${t.locked ? " locked" : ""}`, `tab:${t.id}`, tl);
+      if (tw) b.style.width = `${tw}px`;
       if (t.locked) b.append(pic("padlock", 18, 22, "tk-pic tk-lock"));
       row.append(size(b));
     }
