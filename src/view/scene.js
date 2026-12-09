@@ -19,7 +19,7 @@ import { waterUniforms, waterMaterial, renderTexture, solidBlock, SOLID_W, SOLID
 import { upOutOfWater } from "./watermath.js";
 import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
-import { createEffects, hasEffect } from "./effects.js";
+import { createEffects, hasEffect, hasProjectile } from "./effects.js";
 import { createOrbs } from "./orbs.js";
 import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
 import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
@@ -2137,6 +2137,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // aimed at a cell the cell's floor cube middle (half a cell under its top, as the desktop sends it: a height ending in .5)
   function groundOfEffect(y) { return Math.abs(y + 0.5 - Math.round(y + 0.5)) < 0.02 ? y + 0.5 : y - STAND; }
   function effect(type, pos) { return hasEffect(type) && effects.spawn(type, { x: pos.x, y: groundOfEffect(pos.y), z: pos.z }); }
+  // a projectile the page has the desktop's particles for, flying a cell over the ground from its thrower to where it
+  // goes (as the placeholder ball) -> true; any other type: false (the caller's placeholder ball)
+  const FLY_UP = 1;
+  function projectile(type, from, to) {
+    if (!hasProjectile(type) || !from || !to) return false;
+    return effects.launch(type, { x: from.x, y: from.y - STAND + FLY_UP, z: from.z }, { x: to.x, y: groundOfEffect(to.y) + FLY_UP, z: to.z });
+  }
   const fx = [];
   function fxFrame(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
@@ -2170,7 +2177,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, projectile, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },

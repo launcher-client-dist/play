@@ -4,11 +4,17 @@
 // - an emitter gives off its bursts (a count, repeated a number of times an interval apart) and its steady rate for as
 //   long as it lasts, once;
 // - a particle is born in the emitter's shape laid flat on the ground: on a ring's edge (or inside it), in a donut's
-//   tube, in a dome, on the side of an upright cylinder at any height along it;
-// - along its life it rises, moves away from the middle and turns round the upright line through the middle by the
-//   emitter's speeds, each a curve over the life; its size and colour follow their own curves;
-// - a particle with a trail leaves a ribbon behind it, as long as a share of its life; a particle of size 0 shows only
-//   its ribbon;
+//   tube, in a dome, in a ball, on the side of an upright cylinder at any height along it; a shape may sit ahead of the
+//   middle or behind it, along the way the effect faces;
+// - along its life it rises, moves away from the middle, turns round the upright line through the middle and goes
+//   ahead by the emitter's speeds, each a curve over the life; its sway is a speed too (a constant or a curve); its size
+//   and colour follow their own curves;
+// - a particle with a trail leaves a ribbon behind it, as long as a share of its life (on a share of the particles when
+//   the emitter says so), as wide as the trail says or that share of the particle's size; a particle of size 0 shows
+//   only its ribbon;
+// - a projectile leaves particles along its way, so many a cell, each staying where it was left but for a drift back
+//   along the way (a share of the projectile's speed, no faster than its clamp) and out from where it was born; each
+//   with its ribbon behind it, or one ribbon through them all in the order they were left;
 // - a colour's alpha is a clip, not a blend: the square is drawn whole until the alpha is all but gone.
 // Axes: x east, y up, z north, cells; times in seconds.
 
@@ -49,7 +55,12 @@ const made = new WeakMap();
 // an emitter's worked tables (once per emitter)
 function tables(em) {
   let t = made.get(em);
-  if (!t) { t = { up: sums(em.up), out: sums(em.out), round: sums(em.round) }; made.set(em, t); }
+  if (!t) {
+    // (a sway given as one number is that speed all along the life)
+    const sway = typeof em.noise === "number" ? { k: em.noise, keys: [[0, 1]] } : em.noise;
+    t = { up: sums(em.up), out: sums(em.out), round: sums(em.round), ahead: sums(em.ahead), noise: sums(sway) };
+    made.set(em, t);
+  }
   return t;
 }
 
@@ -59,9 +70,18 @@ export function rng(seed = 1) {
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 
-// where a particle is born in the emitter's shape, laid flat, the middle at 0: [x, y, z]
+// where a particle is born in the emitter's shape, laid flat, the middle at 0 (+z: the way the effect faces): [x, y, z]
 export function bornAt(shape, rand) {
+  const [x, y, z] = bornIn(shape, rand);
+  return [x, y, z + (shape.ahead || 0)];
+}
+function bornIn(shape, rand) {
   const a = rand() * 2 * Math.PI, R = shape.radius;
+  if (shape.type === "sphere") {
+    // (a ball: on its skin when the thickness is 0, else anywhere inside, evenly)
+    const c = 2 * rand() - 1, h = Math.sqrt(1 - c * c), r = R * Math.cbrt(1 - shape.thickness + shape.thickness * rand());
+    return [Math.cos(a) * h * r, shape.up + c * r, Math.sin(a) * h * r];
+  }
   if (shape.type === "circle") {
     // (thickness 0: the edge; 1: anywhere inside, evenly)
     const r = R * Math.sqrt(1 - shape.thickness + shape.thickness * rand());
@@ -94,7 +114,12 @@ export function particlesOf(em, rand = Math.random) {
   }
   if (em.rate > 0) for (let i = 1, n = Math.floor(em.rate * em.duration + 1e-6); i <= n; i++) born.push(i / em.rate);
   born.sort((a, b) => a - b);
-  return born.map((t0) => ({ t0, life: em.life[0] + (em.life[1] - em.life[0]) * rand(), at: bornAt(em.shape, rand), seed: rand() }));
+  const share = em.trail?.ratio;
+  return born.map((t0) => {
+    const p = { t0, life: em.life[0] + (em.life[1] - em.life[0]) * rand(), at: bornAt(em.shape, rand), seed: rand() };
+    if (share != null) p.trail = rand() < share;   // (a share of the particles have a ribbon)
+    return p;
+  });
 }
 
 // where a particle is a share u (0..1) of its life after its birth: [x, y, z] from the effect's middle
@@ -109,8 +134,8 @@ export function placeAt(em, p, u) {
   const dy = ((y - mid) / d) * out;
   const c = Math.cos(turn), s = Math.sin(turn);
   // (a small sway that grows along the life: the noise is a speed, so a short-lived particle sways less)
-  const n = em.noise ? em.noise * u * p.life : 0;
-  return [x * c - z * s + n * Math.sin(p.seed * 40 + u * 9), y + dy + up, x * s + z * c + n * Math.cos(p.seed * 23 + u * 7)];
+  const n = em.noise ? sumAt(t.noise, u) * p.life : 0, ahead = em.ahead ? sumAt(t.ahead, u) * p.life : 0;
+  return [x * c - z * s + n * Math.sin(p.seed * 40 + u * 9), y + dy + up, x * s + z * c + ahead + n * Math.cos(p.seed * 23 + u * 7)];
 }
 
 // A particle at the effect's time `now`: null before its birth and after its life, else
@@ -123,9 +148,62 @@ export function particleAt(em, p, now) {
   const size = em.size * (em.sizeOverLife ? em.sizeOverLife.k * curveAt(em.sizeOverLife.keys, u) : 1);
   const at = placeAt(em, p, u);
   let tail = null;
-  if (em.trail) tail = placeAt(em, p, Math.max(0, u - em.trail.life));
+  if (em.trail && p.trail !== false) tail = placeAt(em, p, Math.max(0, u - em.trail.life));
   if (size <= 0 && !tail) return null;
-  return { at, size, color: [col[0], col[1], col[2]], tail, width: em.trail ? em.trail.width : 0 };
+  return { at, size, color: [col[0], col[1], col[2]], tail, width: tail ? ribbonWidth(em.trail, size) : 0 };
+}
+
+// a ribbon's width: its own, or that share of its particle's size (the desktop's "the size sets the width")
+export const ribbonWidth = (trail, size) => trail.width * (trail.bySize ? size : 1);
+
+// ---- a projectile: from -> to (game axes) at its speed; its particles left along the way
+// its flight: the way (a unit [x, y, z]), how long it is (cells) and how long it flies (s)
+export function flightOf(proj, from, to) {
+  const d = [to.x - from.x, to.y - from.y, to.z - from.z], length = Math.hypot(...d) || 0;
+  return { dir: length ? d.map((v) => v / length) : [0, 0, 1], length, time: length / proj.speed };
+}
+// the particles an emitter leaves along a way of `length` cells, in the order they are left:
+// [{t0, s (cells along the way), life, at (from its place on the way), seed}]
+export function leftAlong(em, proj, length, rand = Math.random) {
+  const out = [];
+  for (let i = 1, n = Math.floor(em.perCell * length + 1e-6); i <= n; i++) {
+    const s = i / em.perCell;
+    out.push({ t0: s / proj.speed, s, life: em.life[0] + (em.life[1] - em.life[0]) * rand(), at: bornAt(em.shape, rand), seed: rand() });
+  }
+  return out;
+}
+// the drift back along the way: a share of the projectile's speed (back when the share is less than 0), no faster
+// than the clamp (cells a second, + ahead)
+export function driftOf(em, proj) {
+  const v = (em.inherit || 0) * proj.speed;
+  return em.clamp != null ? Math.sign(v) * Math.min(Math.abs(v), em.clamp) : v;
+}
+// where a left particle is a share u of its life on: [x, y, z] from the projectile's start
+function leftPlace(em, proj, flight, p, u) {
+  const t = tables(em), age = u * p.life, out = sumAt(t.out, u) * p.life, along = p.s + driftOf(em, proj) * age;
+  const [ox, oy, oz] = p.at, d = Math.hypot(ox, oy, oz) || 1, n = em.noise ? sumAt(t.noise, u) * p.life : 0;
+  return [flight.dir[0] * along + ox + (ox / d) * out + n * Math.sin(p.seed * 40 + u * 9),
+    flight.dir[1] * along + oy + (oy / d) * out,
+    flight.dir[2] * along + oz + (oz / d) * out + n * Math.cos(p.seed * 23 + u * 7)];
+}
+// a left particle at the projectile's time `now` (from its start): null before it is left and after its life, else
+// {at (from the start), size, color, tail (its own ribbon's far end) | null, width}
+export function leftAt(em, proj, flight, p, now) {
+  const age = now - p.t0;
+  if (age < 0 || age >= p.life) return null;
+  const u = age / p.life, col = colorAt(em.color, u);
+  if (col[3] < ALPHA_CLIP) return null;
+  const size = em.size * (em.sizeOverLife ? em.sizeOverLife.k * curveAt(em.sizeOverLife.keys, u) : 1);
+  const tail = em.trail ? leftPlace(em, proj, flight, p, Math.max(0, u - em.trail.life)) : null;
+  return { at: leftPlace(em, proj, flight, p, u), size, color: [col[0], col[1], col[2]], tail, width: tail ? ribbonWidth(em.trail, size) : 0 };
+}
+// where the projectile's head is at `now`: cells along the way (it stops at the end)
+export const headAt = (proj, flight, now) => Math.min(flight.length, Math.max(0, now) * proj.speed);
+// how long a projectile's particles are on screen: its flight, then its last particle's life (no longer than it hangs on)
+export function flightLength(proj, flight) {
+  let life = 0;
+  for (const em of proj.emitters) life = Math.max(life, em.life[1]);
+  return flight.time + Math.min(life, proj.hang);
 }
 
 // how long an effect is on screen at most: its last particle's death

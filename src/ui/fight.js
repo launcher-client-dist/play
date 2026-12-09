@@ -161,6 +161,7 @@ export class Fight {
     const req = castRequest(sp, { target: t && t.pos, cursor: this.cursor(), me: this.s.walker.predicted() });
     if (!req) return null;
     this.s.conn.send([req]);
+    this.castEffect(sp);
     this.lastCast = { type: sp.type, at: Date.now() };
     this.cd.start(sp);
     this.cooling();
@@ -244,10 +245,17 @@ export class Fight {
     const grid = aimsAtCell(sp) && !stripOf(sp);
     const pos = grid ? gridCastPoint(at) : castPoint(at, me), req = grid ? castGridDirectSpell(sp.type, pos) : castAimingSpell(sp.type, pos);
     this.s.conn.send([req]);
+    this.castEffect(sp);
     this.lastCast = { type: sp.type, at: Date.now(), pos };
     this.cd.start(sp);
     this.cooling();
     return req;
+  }
+  // the spell's cast effect on our own character, drawn by the page itself as the desktop does (the server sends it only
+  // to the others) where the page has the desktop's particles for it
+  castEffect(sp) {
+    const me = this.s.walker.predicted(), fx = this.spells[sp.type]?.onCast;
+    if (fx && me) this.view?.effect?.(fx, me);
   }
   // a phone's tap on a line spell: cast at once toward the target, else straight ahead; the strip shown there briefly
   tapCast(sp) {
@@ -336,7 +344,8 @@ export class Fight {
         break;
       case "CreatureThrowProjectile": {
         const from = rec.casterId === w.meId ? this.s.walker.predicted() : w.creatures.get(rec.casterId)?.pos;
-        if (from) v.shot(from, rec.pos, effectColor(rec.projectileType * 7 + 3));
+        // (the desktop's own particles where the page has them: the Energy Bolt; any other: the placeholder ball)
+        if (from && !v.projectile?.(rec.projectileType, from, rec.pos)) v.shot(from, rec.pos, effectColor(rec.projectileType * 7 + 3));
         break;
       }
       case "UpdateStats": case "EntityUpdate": {
