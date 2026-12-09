@@ -22,7 +22,7 @@ import { createTorches, torchLit } from "./torches.js";
 import { createEffects, hasEffect, hasProjectile, carriedOf } from "./effects.js";
 import { createOrbs } from "./orbs.js";
 import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
-import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
+import { glowOf, glowShader, glowClock, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
 import { createGrass } from "./grass.js";
 import { yawFor, facingOf, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
@@ -815,7 +815,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const { clone } = await SkeletonUtils();
     const root = clone(file.scene);
     const sized = creatureScale(root, e, key);
-    const tints = [], glows = [];
+    const tints = [], glows = [], pulses = [];
     root.traverse((n) => {
       if (!n.isMesh) return;
       n.frustumCulled = false;   // (a skinned mesh's bind-pose bounds lag its animated pose)
@@ -836,10 +836,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         glow.map.colorSpace = THREE.NoColorSpace; glow.map.magFilter = glow.map.minFilter = THREE.NearestFilter; glow.map.generateMipmaps = false;
         out.emissiveMap = glow.map;
         out.emissive.setRGB(0, 0, 0);
-        const uGlow = { value: new THREE.Vector3(...glow.tint) }, prev = out.onBeforeCompile, key = out.customProgramCacheKey;
-        out.onBeforeCompile = (sh, r) => { if (prev) prev.call(out, sh, r); glowShader(sh, uGlow); };
+        const uGlow = { value: new THREE.Vector3(...glow.tint) }, uPulse = { value: glow.pulse }, prev = out.onBeforeCompile, key = out.customProgramCacheKey;
+        out.onBeforeCompile = (sh, r) => { if (prev) prev.call(out, sh, r); glowShader(sh, uGlow, uPulse); };
         out.customProgramCacheKey = () => `${key ? key.call(out) : ""}|${GLOW_KEY}`;
-        glows.push(glow.tint);
+        glows.push(glow.tint); pulses.push(glow.pulse);
       }
       n.material = torchy(out);
       n.castShadow = n.receiveShadow = !!rdoc;   // (the desktop's bodies cast and take shadows)
@@ -892,7 +892,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + plateLift;
     // (its model child and where it rests: a hovering creature's is moved up and down over it, as the desktop's controller)
     const child = footless ? childNode(root) : null;
-    return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
+    return { root, mixer, acts, tints, glows, pulses, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
       drawnTop: drawnTop == null ? null : drawnTop + lift, child: child ? { node: child, y: child.position.y } : null };
   }
 
@@ -1542,9 +1542,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return it.floorUp || 0;
   }
+  let glowHeld = null;   // (the tests' still pulse: seconds into it, or null)
   // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
   function frame(dt) {
     lightNow.dt = dt;
+    // (the glows' pulse: one clock, kept within one beat, pi seconds, for a phone's shorter floats; the tests may hold it)
+    if (glowHeld == null) glowClock.value = (glowClock.value + dt) % Math.PI;
     blood.k = Math.min(1, Math.max(0, blood.k + (blood.on ? dt : -dt)));   // (the Blood Night's red, in and out over a second)
     grass?.tick(dt);
     if (lidSwing.size) tickLids(dt);
@@ -2264,6 +2267,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
+    holdGlow(s) { glowHeld = s ?? null; if (glowHeld != null) glowClock.value = glowHeld % Math.PI; return glowClock.value; },   // (tests)
     bagBox: (id) => { const g = groundItems.get(id); return g?.bag ? bagScreenBox(g, canvas.getBoundingClientRect()) : null; },   // (tests)
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, projectile, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null,
       bag: g.bag ? { w: +g.bag.w.toFixed(4), h: +g.bag.h.toFixed(4), drawn: [+g.mesh.scale.x.toFixed(4), +g.mesh.scale.y.toFixed(4)], tilt: +(g.tilt ?? 0).toFixed(2), lift: +(g.lift ?? 0).toFixed(4), hopped: !!g.hopped } : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
@@ -2426,7 +2430,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     actorOf(id) {
       const it = ents.get(id), a = it?.actor;
       return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: lagOf(it.shown, it.target) * GLIDE_RATE,
-        clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null,
+        clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null, pulse: a ? a.pulses : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
         timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
     },
