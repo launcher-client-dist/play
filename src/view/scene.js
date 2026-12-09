@@ -1662,7 +1662,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow());
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()));
     }
     placeHole();
     hideFrame();

@@ -206,6 +206,13 @@ export function leftAt(em, proj, flight, p, now) {
 }
 // where the projectile's head is at `now`: cells along the way (it stops at the end)
 export const headAt = (proj, flight, now) => Math.min(flight.length, Math.max(0, now) * proj.speed);
+// the light a projectile carries at `now` (its prefab's point light, as the desktop's): at its head while it flies, from
+// where it leaves, none once it has hit -> {at: [x, y, z] from where it left, light: {color, range, intensity}} or null
+export function flyingLight(proj, flight, now) {
+  if (!proj.light || now < 0 || now > flight.time) return null;
+  const s = headAt(proj, flight, now), d = flight.dir;
+  return { at: [d[0] * s, d[1] * s, d[2] * s], light: { color: proj.light.color, range: proj.light.range, intensity: proj.light.power } };
+}
 // how long a projectile's particles are on screen: its flight, then its last particle's life (no longer than it hangs on)
 export function flightLength(proj, flight) {
   let life = 0;

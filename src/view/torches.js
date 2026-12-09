@@ -302,9 +302,10 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     const held = [], keys = new Set();
     for (const c of carried || []) {
       keys.add(c.key);
-      const L = lightOf(c.type, stages.share(c.key, c.stage, dt));
+      // (one that brings its own light and height, a flying projectile's, takes them as they are)
+      const L = c.light || lightOf(c.type, stages.share(c.key, c.stage, dt));
       if (!L) continue;
-      held.push({ t: { light: [c.pos.x, c.pos.y + CARRY_UP, c.pos.z], l: L, carried: true,
+      held.push({ t: { light: [c.pos.x, c.pos.y + (c.up ?? CARRY_UP), c.pos.z], l: L, carried: true,
         cell: `${c.key}@${Math.round(c.pos.x)},${Math.round(c.pos.y)},${Math.round(c.pos.z)}/${L.range.toFixed(2)}` } });
     }
     stages.keep(keys);

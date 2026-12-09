@@ -9,7 +9,7 @@
 // shown, by time and as it moves, each left in the world where it was born.
 import * as THREE from "three";
 import { EFFECTS, PROJECTILES, ACTOR_FX } from "../world/effects.data.js";
-import { particlesOf, particleAt, lengthOf, flightOf, leftAlong, leftAt, flightLength, ribbonWidth, carriedStep, carriedAt } from "../world/effectsim.js";
+import { particlesOf, particleAt, lengthOf, flightOf, leftAlong, leftAt, flightLength, flyingLight, ribbonWidth, carriedStep, carriedAt } from "../world/effectsim.js";
 
 const ROOM = 1024;   // squares drawn at once (an effect gives off about a hundred)
 
@@ -64,11 +64,12 @@ export function createEffects(parent) {
   }
   // a projectile of a type from a place to a place (game axes, the heights it flies at) -> true when the desktop's
   // projectile is drawn for it
+  let flown = 0;
   function launch(type, from, to, rand = Math.random) {
     const proj = PROJECTILES?.[String(type)];
     if (!proj || !from || !to) return false;
     const flight = flightOf(proj, from, to);
-    flying.push({ type, proj, at: { x: from.x, y: from.y, z: from.z }, flight, t: 0, length: flightLength(proj, flight),
+    flying.push({ id: ++flown, type, proj, at: { x: from.x, y: from.y, z: from.z }, flight, t: 0, length: flightLength(proj, flight),
       parts: proj.emitters.map((em) => ({ em, list: leftAlong(em, proj, flight.length, rand) })) });
     if (proj.start) spawn(proj.start, { x: from.x, y: from.y, z: from.z }, rand, [flight.dir[0], flight.dir[2]]);
     return true;
@@ -159,7 +160,17 @@ export function createEffects(parent) {
     if (n || drawn) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
     mesh.count = drawn = n;
   }
-  return { spawn, launch, carry, frame, mesh, count: () => live.length + flying.length + carriers.size,
+  // the lights the flying projectiles carry (the bolt's purple one), at their head while they fly, as the desktop's light
+  // on the projectile: [{key, light: {color, range, intensity}, pos (game axes), up: 0}] (view/torches.js frame's carried)
+  function lights() {
+    const out = [];
+    for (const f of flying) {
+      const l = flyingLight(f.proj, f.flight, f.t);
+      if (l) out.push({ key: `fly${f.id}`, light: l.light, up: 0, pos: { x: f.at.x + l.at[0], y: f.at.y + l.at[1], z: f.at.z + l.at[2] } });
+    }
+    return out;
+  }
+  return { spawn, launch, carry, frame, mesh, lights, count: () => live.length + flying.length + carriers.size,
     // (the tests' look: the effects and projectiles running and the squares drawn this frame)
     state: () => ({ live: live.map((f) => ({ type: f.type, t: f.t, at: f.at, face: f.face })),
       flying: flying.map((f) => ({ type: f.type, t: f.t, at: f.at, length: +f.flight.length.toFixed(3), time: +f.flight.time.toFixed(3) })),
