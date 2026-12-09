@@ -2,12 +2,17 @@
 // shows, as the desktop's panel shows it. The panel is a display of the server's state: which tabs there are, each tab's
 // monsters, counts, rewards, its chest and what is in it, and every word on it are the server's. The page does no
 // arithmetic and builds no text: it prints the server's texts as sent, and fills the {slots} of the server's `labels`
-// templates with the fields of the same name (a slot the message did not send stays as written). The one thing a press
-// sends is a claim, in the words the server's ids make (task_claim); task_open asks for the state again.
+// templates with the fields of the same name (a slot the message did not send stays as written). A press sends a claim
+// (task_claim) or a start (task_select, one active task), in the words the server's ids make; task_open asks for the
+// state again.
 //
 // Protocol v1: {"og":"task_state","v":1,"title","labels":{...},"tabs":[...]} after every open and every claim;
 // {"og":"task_delta","v":1,"what":"task"|"claim",...} a kill, or a claim's answer ("ok": a JSON boolean, "text": the
 // server's sentence). Unknown fields and unknown "og"s are ignored; a "v" under 1 is not read.
+// One active task at a time: the state's "active" {"tab","task"} | null (the key absent: a server before it, no starts);
+// task states locked | idle | counting (the active one) | ready | claimed; the start {"og":"task_select",...}, with
+// "confirm":true after the player's yes when the active task's progress would go back to zero; a refusal is a "select"
+// delta (its text shown as a claim's), then a fresh state. An older server's "waiting" and a task's "note" still show.
 import { TAG_TASK_PANEL } from "../net/taskrec.js";
 
 export const PROTO_V = 1;
@@ -16,6 +21,14 @@ export const BUSY_GIVE_UP_MS = 6000;  // a claim with no answer: its button usab
 export const OPEN_LINE = JSON.stringify({ og: "task_open", v: PROTO_V });
 // the claim lines (keys in this order, as the desktop sends them)
 export const claimLine = (tab, task = null) => JSON.stringify(task == null ? { og: "task_claim", tab, v: PROTO_V } : { og: "task_claim", tab, task, v: PROTO_V });
+// the start, and the same after the player's yes (keys as the desktop sends them)
+export const selectLine = (tab, task, confirm = false) => JSON.stringify(confirm ? { confirm: true, og: "task_select", tab, task, v: PROTO_V } : { og: "task_select", tab, task, v: PROTO_V });
+// the switch's words when the server leaves one out (the server's own words; it has no Spanish yet)
+export const OWN_WORDS = {
+  en: { start: "Start", active: "Active", yes: "Yes", no: "No", switch_confirm: "Switch task? Your progress on {title} ({done}/{need}) goes back to zero." },
+  pt: { start: "Começar", active: "Ativa", yes: "Sim", no: "Não", switch_confirm: "Trocar de task? O progresso de {title} ({done}/{need}) volta a zero." },
+  es: { start: "Empezar", active: "Activa", yes: "Sí", no: "No", switch_confirm: "¿Cambiar de task? El progreso de {title} ({done}/{need}) vuelve a cero." },
+};
 
 // a field as the server wrote it: a number or a string as its text, null or missing ""
 const txt = (v) => (v == null ? "" : typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "");
@@ -36,9 +49,10 @@ function reward(r) {
 
 // ---- the records -> the raw state (as sent) ----
 export class TaskState {
-  constructor() { this.forget(); }
-  forget() { this.has = false; this.title = ""; this.labels = {}; this.tabs = []; this.status = ""; this.statusOk = false; }
+  constructor(lang = "en") { this.lang = OWN_WORDS[lang] ? lang : "en"; this.forget(); }
+  forget() { this.has = false; this.title = ""; this.labels = {}; this.tabs = []; this.status = ""; this.statusOk = false; this.selOn = false; this.active = null; }
   label(k) { return txt(this.labels[k]); }
+  word(k) { return this.label(k) || OWN_WORDS[this.lang][k] || ""; }   // (the switch's words: the server's, else the client's own)
   // one body (the object of a TaskPanel record) -> true when what the panel shows changed
   take(body) {
     const o = obj(body);
@@ -51,6 +65,9 @@ export class TaskState {
     this.title = txt(o.title);
     this.labels = {};
     for (const [k, v] of Object.entries(obj(o.labels))) this.labels[k] = txt(v);
+    this.selOn = Object.hasOwn(o, "active");   // (the key at all: a server with one active task; null: none active now)
+    const a = obj(o.active);
+    this.active = this.selOn && txt(a.task) ? { tab: txt(a.tab), task: txt(a.task) } : null;
     this.tabs = arr(o.tabs).map((t) => {
       const w = obj(t), pg = obj(w.progress), ch = w.chest && typeof w.chest === "object" ? w.chest : null;
       return { id: txt(w.id), title: txt(w.title), state: txt(w.state), unlock: txt(w.unlock), subtitle: txt(w.subtitle),
@@ -78,7 +95,7 @@ export class TaskState {
     }
     if (what === "chest") { if (!t?.chest) return false; t.chest.state = st; return true; }
     if (what === "tab") { if (!t) return false; t.state = st; t.unlock = txt(o.unlock); return true; }
-    if (what === "claim") {   // the answer to a claim: the server's own sentence (ok or refused)
+    if (what === "claim" || what === "select") {   // the answer to a claim, or a start's refusal: the server's own sentence
       this.statusOk = o.ok === true;
       this.status = txt(o.text) || txt(o.reason);
       return true;
@@ -88,7 +105,13 @@ export class TaskState {
 
   // ---- the raw state -> what the panel shows ----
   view() {
-    const L = (k) => this.label(k);
+    const L = (k) => this.label(k), W = (k) => this.word(k), sel = this.selOn;
+    // one active task: the question a start asks when the active task's progress would go back to zero (its own fields)
+    let ask = "", askNeed = false;
+    if (sel && this.active) {
+      const a = this.tabs.find((x) => x.id === this.active.tab)?.tasks.find((x) => x.id === this.active.task);
+      if (a) { askNeed = /[1-9]/.test(a.done); ask = fill(W("switch_confirm"), { title: a.title, done: a.done, need: a.need, left: a.left, pct: a.pct }); }
+    }
     const tabs = this.tabs.map((w) => {
       const sl = { tab: w.title, claimed: w.claimed, total: w.total, i: w.chest?.i ?? "", n: w.chest?.n ?? "", left: w.chest?.left ?? "" };
       const locked = w.state === "locked";
@@ -97,11 +120,11 @@ export class TaskState {
       const t = { id: w.id, label: w.title, sub: w.subtitle, locked, chest,
         badge: !locked && w.total ? fill(L("progress"), sl) : "",
         ctitle: fill(L("chest"), sl), csub: locked && w.unlock ? w.unlock : fill(L(`chest_sub_${cs}`), sl),
-        legend: ["legend_claimed", "legend_ready", "legend_counting"].map((k) => fill(L(k), sl)),
+        legend: ["legend_claimed", "legend_ready", "legend_counting", "legend_idle"].map((k) => fill(L(k), sl)),   // (idle: one active task's)
         cbtn: fill(L(chest === "ready" ? "open_chest" : chest === "claimed" ? "claimed" : "chest_left"), sl),
         have: L(chest === "claimed" ? "you_got" : "in_chest"),
         cprog: w.total ? fill(L("progress"), sl) : "",
-        segs: w.tasks.map((q) => (q.state === "claimed" ? "g" : q.state === "ready" ? "o" : ".")),
+        segs: w.tasks.map((q) => (q.state === "claimed" ? "g" : q.state === "ready" ? "o" : sel && q.state === "counting" ? "c" : ".")),
         pill: "", cnote: "", items: [], rows: [],
         cact: chest === "ready" ? claimLine(w.id) : "", cards: [] };
       // in the chest: an item in its slot (its rarity's frame when the server names one), gold by the coin, XP by its
@@ -119,23 +142,29 @@ export class TaskState {
         const c = { id: q.id, name: q.title, actor: q.look, state, count: q.done, need: q.need,
           fill: q.pct ? Math.max(0, Math.min(1, parseInt(q.pct, 10) / 100 || 0)) : 0,   // (the server's per cent: the bar's length)
           gold: gold ? gold.short : "", xp: xp ? xp.short : "", note: "", foot: "", stamp: L("done"), btn: "", act: "",
+          more: q.rewards.filter((r) => r.kind !== "gold" && r.kind !== "xp" && r.text).map((r) => r.text).join(", "),   // (Faith, an item: on the back)
+          on: false, atag: "", sbtn: "", sel: "", selc: "",
           back: ["task_of", "kill"].filter((k) => L(k)).map((k) => fill(L(k), ts)),
           bbar: fill(L("bar"), ts), bleft: fill(L("left"), ts), brew: fill(L("reward"), ts), bfoot: fill(L("chest_progress"), sl) };
         if (state === "locked") { c.note = fill(L("kill"), ts); c.foot = L("legend_locked"); }
         else if (state === "active") c.foot = q.state === "waiting" && q.note ? q.note : fill(L("left"), ts);
         if (state === "ready") { c.btn = L("claim"); c.act = claimLine(w.id, q.id); }
+        // one active task: the active card marked; any other that can still count gets the start
+        c.on = sel && !!this.active && this.active.tab === w.id && this.active.task === q.id;
+        if (c.on) c.atag = W("active");
+        else if (sel && state === "active") { c.sbtn = W("start"); c.sel = selectLine(w.id, q.id); c.selc = selectLine(w.id, q.id, true); }
         t.cards.push(c);
       }
       return t;
     });
-    return { has: this.has, title: this.title, tabs, status: this.status, statusOk: this.statusOk };
+    return { has: this.has, title: this.title, tabs, status: this.status, statusOk: this.statusOk, sel, ask, askNeed, yes: sel ? W("yes") : "", no: sel ? W("no") : "" };
   }
 }
 
 // ---- how the panel is looked at (the page's own: which tab shows, which card is turned over, one claim at a time) ----
 export class TaskLook {
   constructor() { this.forget(); }
-  forget() { this.tab = ""; this.turned = ""; this.tabFirst = 0; this.busy = false; this.busyAct = ""; this.busySince = 0; this.statusSeen = ""; this.statusAt = 0; this.view = null; }
+  forget() { this.tab = ""; this.turned = ""; this.tabFirst = 0; this.busy = false; this.busyAct = ""; this.busySince = 0; this.statusSeen = ""; this.statusAt = 0; this.view = null; this.askLine = ""; }
   current() { const v = this.view; return v?.tabs.find((t) => t.id === this.tab) || v?.tabs[0] || null; }
   // a new view from the server: shown as it is; the tab looked at stays while the server still sends it; a claim waiting is answered
   take(view, now) {
@@ -145,14 +174,31 @@ export class TaskLook {
       this.turned = "";
     }
     this.busy = false; this.busyAct = "";
+    // the question stays up across a kill; it goes when that start is no longer offered
+    if (this.askLine && !(view.askNeed && view.tabs.some((t) => t.cards.some((c) => c.selc === this.askLine)))) this.askLine = "";
     if (view.status !== this.statusSeen) { this.statusSeen = view.status; this.statusAt = now; }
   }
   tick(now) { if (this.busy && now - this.busySince > BUSY_GIVE_UP_MS) { this.busy = false; this.busyAct = ""; } }
   statusShown(now) { return !!this.view?.status && now - this.statusAt < STATUS_MS; }
-  // a press by its act: "tab:<id>", "tabs:±1", "turn:<id>" are the panel's own; "claim:<card index>" and "claim:chest"
-  // -> the line to send (exactly the server's ids), or null
+  // a press by its act: "tab:<id>", "tabs:±1", "turn:<id>" are the panel's own; "claim:<card index>", "claim:chest",
+  // "select:<card index>" and the question's "ask:yes" / "ask:no" -> the line to send (exactly the server's ids), or null
   press(act, now) {
     const a = String(act || "");
+    if (a === "ask:no") { this.askLine = ""; return null; }
+    if (a === "ask:yes") {   // yes: the start with its confirm, once
+      const line = this.askLine; this.askLine = "";
+      if (!line || this.busy) return null;
+      this.busy = true; this.busyAct = line; this.busySince = now;
+      return line;
+    }
+    if (this.askLine) return null;   // (the question is up: only its answers)
+    if (a.startsWith("select:")) {   // a start: straight away, or the question first when the active task's progress would go
+      const c = this.current()?.cards[parseInt(a.slice(7), 10)];
+      if (this.busy || !c?.sel) return null;
+      if (this.view.askNeed) { this.askLine = c.selc; return null; }
+      this.busy = true; this.busyAct = c.sel; this.busySince = now;
+      return c.sel;
+    }
     if (a.startsWith("tab:")) { if (this.tab !== a.slice(4)) { this.tab = a.slice(4); this.turned = ""; } return null; }
     if (a.startsWith("tabs:")) { this.tabFirst = Math.max(0, this.tabFirst + (parseInt(a.slice(5), 10) || 0)); return null; }
     if (a.startsWith("turn:")) { this.turned = this.turned === a.slice(5) ? "" : a.slice(5); return null; }
@@ -165,12 +211,13 @@ export class TaskLook {
     return line;
   }
   waiting(line) { return this.busy && this.busyAct === line; }
+  asking() { return !!this.askLine; }
 }
 
 // The panel's state on a session's records: the raw state, the view, and a listener per change ("state", "delta")
 export class Tasks {
-  constructor(world) {
-    this.raw = new TaskState();
+  constructor(world, lang = "en") {
+    this.raw = new TaskState(lang);
     this.listeners = new Set();
     world?.on?.((rec) => {
       if (rec.type === "EnterGame") { this.raw.forget(); this.emit("reset"); return; }

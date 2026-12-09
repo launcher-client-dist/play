@@ -2588,6 +2588,8 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-name, .tk-title .tk-ticon, .tk-x { flex: none; }
 .tk-compact .tk-x { width: 33px; height: 36px; }   /* (a finger's size) */
 .tk-compact .tk-legend { flex-wrap: wrap; white-space: normal; height: auto !important; row-gap: 2px; }
+.tk-compact .tk-legend2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 4px; overflow: hidden; }
+.tk-legend2 .tk-lp { min-width: 0; } .tk-legend2 .tk-lw { margin-right: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tk-sub { color: var(--mk-text); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; margin-left: 2px; }
 .tk-grow { flex: 1; min-width: 0; }
 .tk-status { overflow: hidden; text-overflow: ellipsis; max-width: 640px; animation: mkFade 220ms ease-out; }
@@ -2598,6 +2600,7 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-tab.on { height: 44px; color: var(--mk-hot); }
 .tk-tab.locked { color: var(--mk-dim2); }
 .tk-tab .tk-tl { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tk-compact .tk-tab .tk-tl { display: flex; align-items: center; }
 .tk-tab .tk-lock, .tk-cbtn .tk-lock { position: static; flex: none; }
 .tk-arrow { width: 28px; min-width: 0; padding: 0; color: var(--mk-text); }
 .tk-well, .tk-grid { border: 2px solid var(--mk-ink); background: var(--mk-deep); }
@@ -2619,6 +2622,8 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-chead { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; overflow: hidden; }
 .tk-chead > * { position: static; }
 .tk-ctitle { color: var(--mk-cream); flex: none; }
+.tk-chead2 { display: block; }
+.tk-chead2 .tk-ctitle { display: flex; align-items: center; height: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-csub { color: var(--mk-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tk-csub.ready { color: var(--mk-gold); } .tk-csub.claimed { color: #8bdb5a; }
 .tk-segs { display: flex; gap: 4px; align-items: center; }
@@ -2632,6 +2637,8 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-sw { width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 2px solid var(--mk-ink); background: #141212; }
 .tk-sw.g { background: #5daa3b; } .tk-sw.o { background: var(--mk-amber); }
 .tk-lw { margin-right: 16px; }
+.tk-lp { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tk-lp > * { position: static; }
 .tk-have { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; }
 .tk-have > * { position: static; }
 .tk-hw { margin-right: 6px; }
@@ -2690,5 +2697,35 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-bgold { color: var(--mk-gold); }
 .tk-coin { overflow: visible; position: relative; }
 .tk-coin img { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; }
-/* a phone: the board fills the screen (scaled to its width), its corner at the screen's */
+/* a phone: the board fills the screen (scaled to its width), its corner at the screen's, inside the safe area (the notch,
+   the home bar: env() is 0 unless the page draws under them; the --tk-safe-* vars stand in for them in tests) */
 .tk-host .tk-root.tk-compact { transform-origin: 0 0; }
+.tk-host:has(.tk-compact) { box-sizing: border-box; padding: var(--tk-safe-t, env(safe-area-inset-top, 0px)) var(--tk-safe-r, env(safe-area-inset-right, 0px))
+  var(--tk-safe-b, env(safe-area-inset-bottom, 0px)) var(--tk-safe-l, env(safe-area-inset-left, 0px)); }
+.tk-compact .tk-grid { overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+/* one active task: the active card's amber ring and the server's word on its picture; a start on every other that can count */
+.tk-card.on:not(.turned) { box-shadow: inset 0 0 0 3px var(--mk-amber); }
+.tk-atag { box-sizing: border-box; border: 2px solid var(--mk-amber); background: #2a1a0c; color: var(--mk-gold); padding: 0 8px; display: flex; align-items: center; white-space: nowrap; }
+.tk-start { box-sizing: border-box; min-width: 0; padding: 0 6px; border: 2px solid #5c5c5c; background: var(--mk-mid); color: var(--mk-text); font: inherit;
+  display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.tk-start:hover:not(:disabled) { filter: brightness(1.15); } .tk-start:active:not(:disabled) { transform: translateY(2px); }
+.tk-start:disabled { filter: grayscale(1) brightness(0.7); }
+.tk-seg.c, .tk-sw.c { background: #8c8c8c; }
+.tk-more { color: var(--mk-cream); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 40%; }
+/* the question before a start zeroes the active task's progress: the Market's confirm (veil, gold box), no | yes */
+.tk-veil { background: rgba(8, 6, 6, 0.62); display: grid; place-items: center; z-index: 5; }
+.tk-ask { position: static !important; box-sizing: border-box; padding: 20px 22px 22px; border-style: solid; border-width: 10px 10px 14px 10px;
+  border-image: var(--sp-button_gold, none) 5 5 7 5 fill / 10px 10px 14px 10px; background: var(--mk-body); display: flex; flex-direction: column; gap: 20px; }
+.tk-ask > * { position: static; }
+.tk-ask-text { color: var(--mk-cream); text-align: center; white-space: normal; line-height: 24px; overflow-wrap: anywhere; }
+.tk-ask-row { display: flex; gap: 10px; }
+.tk-ask-row > * { position: static; flex: 1 1 0; min-width: 0; }
+/* a line the panel fitted: two lines at its small size (fitTexts) */
+.tk-root .tk-two { white-space: normal !important; line-height: 1.05; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  text-overflow: clip; text-align: center; overflow-wrap: anywhere; align-content: center; }
+.tk-csub2 { white-space: normal; overflow: hidden; line-height: 22px; }
+.tk-compact .tk-status { white-space: normal; line-height: 22px; max-height: 44px; overflow: hidden; min-width: 0; flex: 0 1 auto; }
+.tk-compact .tk-title { align-items: center; }
+.tk-compact .tk-veil { place-items: end center; padding-bottom: 24px; box-sizing: border-box; }   /* (a phone: the answers low, where a thumb is) */
+.tk-sticky { display: flex; align-items: center; background: linear-gradient(transparent, rgba(8, 6, 6, 0.85) 30%); padding: 6px 0; box-sizing: border-box; }
+.tk-sticky > * { position: static; flex: 1; }

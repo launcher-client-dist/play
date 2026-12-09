@@ -408,7 +408,7 @@ async function play(cfg, ch) {
   // and the quest rows come right after the login)
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
   // the Task panel (world/tasks.js): its state comes in answer to the login's task_open, so it listens from the first record too
-  const tasks = new Tasks(s.world);
+  const tasks = new Tasks(s.world, L);
   // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
   const fishing = new Fishing(s.world, { lang: L });
   const actionAnims = new ActionAnims(s.world);   // (world/actionanim.js: the clips of the searches and fishers in view, from ActorAction)

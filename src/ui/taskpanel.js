@@ -1,9 +1,10 @@
 // The Task panel's window: the desktop's Task panel, drawn from the server's state (world/tasks.js reads it; its record
 // net/taskrec.js). Nothing here decides what the panel shows: which tabs there are, each tab's monsters, counts, rewards,
 // its chest and what is in it, and every word are the server's. What is the page's own is only how it is looked at (the
-// tab shown, a card turned over, the scroll) and the one press that goes to the server, a claim (one at a time: its
-// button reads "..." until the server answers, given up after 6 s). The claim's answer, the server's sentence, shows in
-// the title bar for 8 s; the server's fresh state follows it.
+// tab shown, a card turned over, the scroll) and the presses that go to the server, a claim or a start (one active task;
+// one at a time: its button reads "..." until the server answers, given up after 6 s). A start that would zero the
+// active task's progress asks first (the server's question, its yes and no). The answer, the server's sentence, shows
+// in the title bar for 8 s; the server's fresh state follows it.
 //
 // The look is the desktop's: its 1240 x 880 board (the Market's window and kit: the game's 9-slice frames, its two
 // fonts, the item pictures), scaled down to fit the world's view; the title bar (the server's title, the tab's line,
@@ -13,7 +14,8 @@
 // rarity's ring, gold by the coin, Faith and any other kind as the server's words), and the cards, five a row: the
 // monster's head and shoulders, its count, its bar, its reward plate and its line or its claim button; a claimed card
 // carries the server's stamp; a press on a card turns it over to the server's lines for it.
-// A phone (narrow, or a landscape phone): the same pieces laid out for the screen's width (two cards a row upright).
+// A phone (narrow, or a landscape phone): the same pieces laid out for the screen's width (two cards a row upright), every
+// control at least a finger's 44 px (TOUCH_PX) on the screen, the board inside the screen's safe area.
 //
 // The button: in the toolbar (a phone: the Menu sheet's game group), shown once this connection's server has sent a
 // task state; a server without the task module sends none, and nothing of the panel shows. Escape, its X and the
@@ -28,7 +30,12 @@ export const BOARD_W = 1240, BOARD_H = 880;
 // the desktop's layout numbers (board units)
 export const TAB_W = 150, COLS = 5, CARD_H_MOST = 300, BANNER_Y = 104, BANNER_H = 140, GRID_Y = 254;
 // a phone's board: the board's units per screen pixel and the cards a row, upright and sideways
-export const PHONE = { up: { k: 0.68, cols: 2 }, side: { k: 0.6, cols: 5 } };
+export const PHONE = { up: { k: 0.68, cols: 2 }, side: { k: 0.6, cols: 5 } };   // (sideways: the cards that fit beside the chest's column)
+export const SIDE_BW = 440;            // a sideways phone: the chest's column, beside the cards
+export const TOUCH_PX = 44;            // a control's least size on a phone's screen (css px)
+const UP_MIN_W = 2 * 228 + 20 + 24 + 14;   // an upright phone's board: two cards no narrower than the desktop's
+// a phone's board scale (screen px a board unit): upright as wide as two cards need on a narrow phone, else PHONE's
+export const phoneK = (vw, vh) => (vw < vh ? Math.min(PHONE.up.k, vw / UP_MIN_W) : PHONE.side.k);
 export const WORDS = {
   pt: { button: "Tarefas", close: "Fechar", wait: "..." },
   en: { button: "Tasks", close: "Close", wait: "..." },
@@ -36,7 +43,7 @@ export const WORDS = {
   zh: { button: "任务板", close: "关闭", wait: "..." },
 };
 // the colours (the desktop's: the Market's palette, a card's band by its state)
-const C = { band: { active: "#3f3a31", ready: "#7a3e12", claimed: "#2d4a2b", locked: "#2a2a2a" }, readyBg: "#3a2411", green: "#5daa3b",
+const C = { band: { active: "#3f3a31", ready: "#7a3e12", claimed: "#2d4a2b", locked: "#2a2a2a" }, readyBg: "#3a2411", green: "#5daa3b", segOn: "#8c8c8c",
   greenHi: "#8bdb5a", stamp: "#7ce05a", plateDim: "#4a4a4a", segOff: "#141212", ink: "#110e0e", deep: "#1e1e1e", amber: "#be7415",
   gold: "#ffaa32", text: "#e8e8e8", dim: "#97a2a9", dim2: "#8a939a", cream: "#f2e5a1", orange: "#f06923", hot: "#fff1d0", wine: "#5a1423" };
 
@@ -64,14 +71,26 @@ const check = (size = 16) => {
   return s;
 };
 
-// the layout's sizes for a board (w x h units, cols cards a row) -> the pieces' boxes
-export function geometry(w = BOARD_W, h = BOARD_H, cols = COLS, compact = false) {
-  const gx = 10, gw = w - 20;
-  const banner = compact ? { x: 10, y: BANNER_Y, w: gw, h: cols <= 2 ? 270 : 150 } : { x: 10, y: BANNER_Y, w: gw, h: BANNER_H };
-  const gy = banner.y + banner.h + 10, gh = Math.max(120, h - 12 - gy);
-  const pad = 12, gap = 14, cw = (gw - 2 * pad - gap * (cols - 1)) / cols;
-  const ch = Math.min(CARD_H_MOST, Math.max(290, (Math.min(gh, BOARD_H - 12 - GRID_Y) - 4 - 2 * pad - gap) / 2));   // (two rows in the pane, inside its 2-unit edge)
-  return { w, h, cols, compact, banner, grid: { x: gx, y: gy, w: gw, h: gh }, pad, gap, cw, ch, tabsFit: Math.max(1, Math.floor((w - 20 - 40 + 4) / (TAB_W + 4))) };
+// the layout's sizes for a board (w x h units, cols cards a row; a phone's k: screen px a unit) -> the pieces' boxes. On a
+// phone every control is at least TOUCH_PX on the screen (tu units): the title bar, the tabs, the chest's button, a card's
+// claim or start, the question's answers; the rows under them move down, a card grows for its button.
+export function geometry(w = BOARD_W, h = BOARD_H, cols = COLS, compact = false, k = 1) {
+  const gx = 10, gw = w - 20, tu = compact ? Math.ceil(TOUCH_PX / k) : 0;
+  const th = Math.max(34, tu), tabY = 12 + th + 6, tabH = Math.max(44, tu), bh = Math.max(28, tu), cbh = Math.max(40, tu);
+  const by = tabY + tabH + 8;   // (the desktop's: 104)
+  // a phone: the banner's narrow layout (the chest's line on two lines, what is in it under the legend); upright over the
+  // cards, sideways a column beside them (a whole card in the pane's height)
+  const two = compact, upright = compact && cols <= 2, ry = two ? 182 : 0, bhh = ry + 58 - 4 + cbh + 10;
+  const banner = !compact ? { x: 10, y: BANNER_Y, w: gw, h: BANNER_H } : upright ? { x: 10, y: by, w: gw, h: bhh } : { x: 10, y: by, w: SIDE_BW, h: bhh };
+  const pad = 12, gap = 14;
+  const grid = !compact || upright ? { x: gx, y: banner.y + banner.h + 10 } : { x: 10 + SIDE_BW + 10, y: by };
+  grid.w = w - 10 - grid.x; grid.h = Math.max(120, h - 12 - grid.y);
+  if (compact && !upright) cols = Math.max(2, Math.floor((grid.w - 2 * pad + gap) / (228 + gap)));
+  const gy = grid.y, gh = grid.h, cw = (grid.w - 2 * pad - gap * (cols - 1)) / cols;
+  let ch = Math.min(CARD_H_MOST, Math.max(290, (Math.min(gh, BOARD_H - 12 - GRID_Y) - 4 - 2 * pad - gap) / 2));   // (two rows in the pane, inside its 2-unit edge)
+  if (compact) ch = Math.max(ch, 258 + bh + 8);   // (the button row under the plate)
+  return { w, h, cols, compact, k, tu, th, tabY, tabH, bh, cbh, ry, two, upright, banner, grid, pad, gap, cw, ch,
+    tabsFit: Math.max(1, Math.floor((w - 20 - Math.max(40, tu + 12) + 4) / (TAB_W + 4))) };
 }
 
 export class TaskPanel {
@@ -109,10 +128,13 @@ export class TaskPanel {
     this._keys = (ev) => {
       if (ev.key !== "Escape" || !this.shown) return;
       ev.preventDefault(); ev.stopImmediatePropagation();
+      if (this.look.asking()) { this.press("ask:no"); return; }   // (the question first: Escape is its no)
       this.close();
     };
     addEventListener("keydown", this._keys, true);
     addEventListener("resize", () => this.render());
+    // a phone's back (the gesture, the system button): it closes the panel (an entry of its own while it shows), not the game
+    addEventListener("popstate", () => { if (this.shown && this.backEntry) { this.backEntry = false; this.close(); } });
   }
   take() { this.look.take(this.tasks.view(), this.now()); }
   // the button's name: the server's title for the panel once it sent one
@@ -125,6 +147,7 @@ export class TaskPanel {
     for (const o of this.others()) o?.close?.();
     this.shown = true;
     this.host.hidden = false;
+    if (this.compact && typeof history !== "undefined" && !this.backEntry) { try { history.pushState({ ogTasks: 1 }, ""); this.backEntry = true; } catch { /* */ } }
     this.send(OPEN_LINE);   // (the server answers with its state: the panel as it is now)
     this.render();
     return true;
@@ -133,7 +156,8 @@ export class TaskPanel {
     if (!this.shown) return;
     this.shown = false;
     this.host.hidden = true;
-    this.look.turned = "";
+    this.look.turned = ""; this.look.askLine = "";
+    if (this.backEntry) { this.backEntry = false; try { if (history.state?.ogTasks) history.back(); } catch { /* */ } }   // (its entry taken back)
   }
   // every frame (the app's): a claim with no answer given up, the answer's line put away, the Market over it
   tick() {
@@ -144,7 +168,8 @@ export class TaskPanel {
     this.lastStatus = this.look.statusShown(now);
     if (this.others().some((o) => o?.shown)) this.close();
   }
-  // a press by its act (tab:<id>, tabs:±1, turn:<id>, claim:<card>, claim:chest): the panel's own, or the claim sent
+  // a press by its act (tab:<id>, tabs:±1, turn:<id>, claim:<card>, claim:chest, select:<card>, ask:yes|no): the panel's
+  // own, or the line sent (a claim, a start)
   press(act) {
     const line = this.look.press(act, this.now());
     if (act.startsWith("tab:")) this.scroll = 0;
@@ -156,25 +181,63 @@ export class TaskPanel {
   // ---- drawing -------------------------------------------------------------------------------------------------------
   geo() {
     if (!this.compact) return geometry();
-    const vw = this.root.clientWidth || innerWidth, vh = this.root.clientHeight || innerHeight, p = vw < vh ? PHONE.up : PHONE.side;
-    return geometry(Math.round(vw / p.k), Math.round(vh / p.k), p.cols, true);
+    const { w: vw, h: vh } = this.screen(), k = phoneK(vw, vh), cols = vw < vh ? PHONE.up.cols : PHONE.side.cols;
+    return geometry(Math.round(vw / k), Math.round(vh / k), cols, true, k);
+  }
+  // the room the board has: the world's view; a phone's inside its safe area (the notch, the home bar: the host's padding)
+  screen() {
+    const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight;
+    if (!this.compact) return { w, h, l: 0, t: 0 };
+    const cs = getComputedStyle(this.host), px = (v) => parseFloat(v) || 0;
+    const l = px(cs.paddingLeft), t = px(cs.paddingTop);
+    return { w: Math.max(200, w - l - px(cs.paddingRight)), h: Math.max(200, h - t - px(cs.paddingBottom)), l, t };
   }
   render() {
     if (!this.shown) return;
     const keep = this.board.querySelector(".tk-grid")?.scrollTop;
     if (keep != null) this.scroll = keep;
     const g = this.g = this.geo();
+    const ct = this.look.current();
+    g.sticky = g.upright && ct?.chest === "ready" && !!ct.cact;   // (sideways the chest's column keeps its button low enough)
+    if (g.sticky) g.grid.h = Math.max(120, g.grid.h - g.cbh - 16);   // (the grid ends over the bar)
     this.board.replaceChildren();
     this.board.style.width = `${g.w}px`; this.board.style.height = `${g.h}px`;
     this.board.classList.toggle("tk-compact", g.compact);
     try { this.draw(g); } catch (e) { console.error("tasks:", e); }
     this.fit(g);
+    this.fitTexts();
   }
   fit(g) {
-    const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight;
+    const { w, h, l, t } = this.screen();
     const k = g.compact ? w / g.w : Math.min(1, (w * FIT) / g.w, (h * FIT) / g.h);
     this.scale = k;
-    this.board.style.transform = g.compact ? `scale(${k})` : `translate(${Math.round((w - g.w * k) / 2)}px, ${Math.round((h - g.h * k) / 2)}px) scale(${k})`;
+    this.board.style.transform = g.compact ? `translate(${l}px, ${t}px) scale(${k})` : `translate(${Math.round((w - g.w * k) / 2)}px, ${Math.round((h - g.h * k) / 2)}px) scale(${k})`;
+  }
+  // A line longer than its box: smaller first, then on two lines where the box is tall enough, the ellipsis last (the
+  // whole text on hover). The server's words are never shortened by the page.
+  fitTexts() {
+    const sel = ".tk-cname, .tk-tab .tk-tl, .tk-csub, .tk-foot, .tk-note, .tk-start, .tk-claim, .tk-cbtn, .tk-lw, .tk-hw, .tk-atag, .tk-more, .tk-ctitle, .tk-status, .tk-sub, .tk-bline, .tk-bleft, .tk-brew, .tk-ask-row > *, .tk-row";
+    const over = (e) => { const r = document.createRange(); r.selectNodeContents(e); const tw = r.getBoundingClientRect().width, b = e.getBoundingClientRect();
+      const k = e.offsetWidth ? b.width / e.offsetWidth : 1, cs = getComputedStyle(e), room = (e.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)) * k;
+      return tw > room + 0.5; };
+    for (const e of this.board.querySelectorAll(sel)) {
+      if (!e.textContent || !e.offsetWidth || !over(e)) continue;
+      e.title = e.textContent;
+      const px = parseFloat(getComputedStyle(e).fontSize) || 16;   // (its own size: the sizes below are px of it)
+      const least = Math.max(px * 0.42, 7.5 / (e.offsetWidth ? e.getBoundingClientRect().width / e.offsetWidth : 1));   // (never under 7.5 px on the screen)
+      e.style.fontSize = `${px * 0.86}px`;
+      if (!over(e)) continue;
+      const h0 = e.clientHeight;   // (two lines only in a box of its own height: one that grows with its text is no fit)
+      let fitted = false;   // (then two lines in the box's height, from its own size, a little smaller each try)
+      for (let f = Math.min(px, h0 / 2.15); f >= least && !fitted; f *= 0.9) {
+        e.style.fontSize = `${f}px`; e.classList.add("tk-two");
+        fitted = e.clientHeight <= h0 + 1 && e.scrollHeight <= h0 + 2 && !over(e);
+      }
+      if (fitted) continue;
+      e.classList.remove("tk-two");
+      if (px * 0.74 >= least) { e.style.fontSize = `${px * 0.74}px`; if (!over(e)) continue; }   // (one line, smaller)
+      e.style.fontSize = "";   // (still too long: the ellipsis, at its own size)
+    }
   }
   btn(cls, act, ...kids) {
     const b = el("button", cls);
@@ -191,17 +254,42 @@ export class TaskPanel {
     this.tabs(g, v);
     this.banner(g.banner, t, g);
     this.cards(g, t);
+    if (g.sticky) this.sticky(g, t);
+    if (this.look.asking()) this.ask(g, v);
+  }
+  // a phone with the chest ready: its button again at the board's foot, where a thumb is (the banner's stays)
+  sticky(g, t) {
+    const waiting = this.look.waiting(t.cact), bar = at(el("div", "tk-sticky"), 10, g.h - 12 - g.cbh - 12, g.w - 20, g.cbh + 12);
+    const m = this.btn("mk-main tk-cbtn tk-sticky-btn", "claim:chest", document.createTextNode(waiting ? this.W.wait : t.cbtn));
+    m.disabled = waiting; m.style.height = `${g.cbh}px`;
+    bar.append(m); this.board.append(bar);
+  }
+  // the question before a start zeroes the active task's progress: the Market's confirm (a veil over the board, the gold
+  // box), the server's sentence, its no on the left and its yes on the right; only these two answer while it is up
+  ask(g, v) {
+    const veil = at(el("div", "tk-veil"), 6, 12, g.w - 12, g.h - 22);
+    veil.addEventListener("click", (ev) => ev.stopPropagation());
+    const bw = Math.min(560, g.w - 40), bh = Math.max(44, g.tu), box = el("div", "tk-ask");
+    box.setAttribute("role", "alertdialog");
+    box.style.width = `${bw}px`;
+    box.append(el("div", "tk-ask-text", v.ask));
+    const row = el("div", "tk-ask-row");
+    const no = this.btn("mk-tab tk-ask-no", "ask:no", document.createTextNode(v.no)), yes = this.btn("mk-main tk-ask-yes og-thick", "ask:yes", document.createTextNode(v.yes));
+    for (const b of [no, yes]) b.style.height = `${bh}px`;
+    row.append(no, yes); box.append(row); veil.append(box);
+    this.board.append(veil);
   }
   titleBar(g, t) {
-    const bar = at(el("div", "tk-title"), 12, 12, g.w - 24, 34);
+    const bar = at(el("div", "tk-title"), 12, 12, g.w - 24, g.th);
     bar.append(pic("locked", 18, 18, "tk-pic tk-ticon"));
     bar.append(el("span", "tk-name og-thick", String(this.title())));
-    if (t?.sub) bar.append(el("span", "tk-sub", t.sub));
+    const now = this.now(), v = this.look.view, status = v?.status && this.look.statusShown(now);
+    if (t?.sub && !(status && g.compact)) bar.append(el("span", "tk-sub", t.sub));   // (a phone: the answer takes the line's place)
     bar.append(el("span", "tk-grow"));
-    const now = this.now(), v = this.look.view;
-    if (v?.status && this.look.statusShown(now)) bar.append(el("span", `tk-status ${v.statusOk ? "ok" : "bad"}`, v.status));
+    if (status) bar.append(el("span", `tk-status ${v.statusOk ? "ok" : "bad"}`, v.status));
     const x = el("button", "og-x mk-x tk-x");
     x.type = "button"; x.setAttribute("aria-label", this.W.close); x.dataset.act = "close";
+    if (g.tu) x.style.width = x.style.height = `${g.tu}px`;   // (a finger's size)
     x.addEventListener("click", (ev) => { ev.stopPropagation(); this.close(); });
     bar.append(x);
     this.board.append(bar);
@@ -210,21 +298,25 @@ export class TaskPanel {
     const fit = g.tabsFit, n = v.tabs.length, more = n > fit, L = this.look;
     if (!more) L.tabFirst = 0;
     if (L.tabFirst > n - fit) L.tabFirst = Math.max(0, n - fit);
-    const row = at(el("div", "tk-tabs"), 10, 52, g.w - 20, 44);
-    if (more && L.tabFirst > 0) row.append(this.btn("mk-tab tk-arrow og-thick", "tabs:-1", document.createTextNode("<")));
+    const row = at(el("div", "tk-tabs"), 10, g.tabY, g.w - 20, g.tabH);
+    const size = (b) => { if (g.tu) b.style.height = `${g.tabH}px`; return b; };   // (a phone: every tab a finger's height)
+    const arrow = (d, s) => { const b = size(this.btn("mk-tab tk-arrow og-thick", `tabs:${d}`, document.createTextNode(s))); if (g.tu) b.style.width = `${g.tu}px`; return b; };
+    if (more && L.tabFirst > 0) row.append(arrow(-1, "<"));
     const cur = L.current();
     for (let i = L.tabFirst; i < n && i < L.tabFirst + fit; i++) {
       const t = v.tabs[i], on = t === cur;
-      const b = this.btn(`mk-tab tk-tab${on ? " on" : ""}${t.locked ? " locked" : ""}`, `tab:${t.id}`, el("span", "tk-tl", t.badge ? `${t.label} ${t.badge}` : t.label));
+      const tl = el("span", "tk-tl", t.badge ? `${t.label} ${t.badge}` : t.label);
+      if (g.tu) tl.style.height = `${g.tabH - 22}px`;   // (a phone's tall tab: its words may take two lines)
+      const b = this.btn(`mk-tab tk-tab${on ? " on" : ""}${t.locked ? " locked" : ""}`, `tab:${t.id}`, tl);
       if (t.locked) b.append(pic("padlock", 18, 22, "tk-pic tk-lock"));
-      row.append(b);
+      row.append(size(b));
     }
-    if (more && L.tabFirst + fit < n) row.append(this.btn("mk-tab tk-arrow og-thick", "tabs:1", document.createTextNode(">")));
+    if (more && L.tabFirst + fit < n) row.append(arrow(1, ">"));
     this.board.append(row);
   }
   banner(b, t, g) {
     const st = t.chest, ban = at(el("div", `tk-banner tk-${st}`), b.x, b.y, b.w, b.h);
-    const two = g.compact && g.cols <= 2;   // (an upright phone: the chest's half over what is in it)
+    const two = g.two;   // (a phone: the chest's half over what is in it)
     // the chest on its plinth
     const bs = two ? 104 : b.h - 20, box = at(el("div", "tk-plinth"), 14, 10, bs, bs);
     if (st !== "none") {
@@ -235,21 +327,24 @@ export class TaskPanel {
     ban.append(box);
     // its title and line, the segments, the legend
     const tx = 14 + bs + 18, mid = two ? b.w - tx - 14 : b.w * 0.62 - tx + 60;
-    const head = at(el("div", "tk-chead"), tx, 14, mid, 30);
-    head.append(el("span", "tk-ctitle og-thick", t.ctitle), el("span", `tk-csub ${st}`, t.csub));
+    const head = two ? at(el("div", "tk-chead tk-chead2"), tx, 10, mid, 42) : at(el("div", "tk-chead"), tx, 14, mid, 30);   // (a phone: room for two lines)
+    head.append(el("span", "tk-ctitle og-thick", t.ctitle));
+    if (two) ban.append(at(el("div", `tk-csub tk-csub2 ${st}`, t.csub), tx, 54, mid, 44));   // (its own two lines)
+    else head.append(el("span", `tk-csub ${st}`, t.csub));
     ban.append(head);
     if (t.segs.length) {
       const room = (two ? b.w - tx - 14 : b.w * 0.62 - tx) - 70, sw = Math.min(44, (room - 4 * (t.segs.length - 1)) / t.segs.length);
-      const segs = at(el("div", "tk-segs"), tx, 60, null, 26);
-      for (const s of t.segs) { const e = el("span", `tk-seg ${s === "g" ? "g" : s === "o" ? "o" : "off"}`); e.style.width = `${sw}px`; segs.append(e); }
+      const segs = at(el("div", "tk-segs"), tx, two ? 100 : 60, null, 26);
+      for (const s of t.segs) { const e = el("span", `tk-seg ${s === "g" ? "g" : s === "o" ? "o" : s === "c" ? "c" : "off"}`); e.style.width = `${sw}px`; segs.append(e); }
       segs.append(el("span", `tk-cprog og-thick${st === "locked" ? " locked" : ""}`, t.cprog));
       ban.append(segs);
     }
-    const leg = at(el("div", "tk-legend"), tx, two ? 92 : 100, mid, 20);
-    ["g", "o", "off"].forEach((c, i) => { if (t.legend[i]) leg.append(el("span", `tk-sw ${c}`), el("span", "tk-lw", t.legend[i])); });
+    const leg = two ? at(el("div", "tk-legend tk-legend2"), 14, 132, b.w - 28, 46) : at(el("div", "tk-legend"), tx, 100, mid, 20);   // (a phone: under the chest, two columns)
+    // (an idle word: one active task, the counting one grey, the idle dark)
+    ["g", "o", t.legend[3] ? "c" : "off", "off"].forEach((c, i) => { if (t.legend[i]) { const p = el("span", "tk-lp"); p.append(el("span", `tk-sw ${c}`), el("span", "tk-lw", t.legend[i])); leg.append(p); } });   // (a swatch and its word stay together)
     ban.append(leg);
     // what is in it, its button, the line under them
-    const rx = two ? 14 : b.w * 0.64, ry = two ? 150 : 0, rw = b.w - 14 - rx;
+    const rx = two ? 14 : b.w * 0.64, ry = g.ry || 0, rw = b.w - 14 - rx;
     const have = at(el("div", "tk-have"), rx, ry + 4, rw, 52);
     have.append(el("span", "tk-hw", t.have));
     for (const it of t.items) have.append(this.slot(it, 52));
@@ -264,9 +359,9 @@ export class TaskPanel {
         const waiting = this.look.waiting(t.cact);
         const m = this.btn("mk-main tk-cbtn", "claim:chest", document.createTextNode(waiting ? this.W.wait : t.cbtn));
         m.disabled = waiting;
-        ban.append(at(m, px, py - 4, bw, 40));
+        ban.append(at(m, px, py - 4, bw, g.cbh));
       } else {
-        const m = at(el("div", `mk-tab tk-cbtn tk-cbtn-${st}`), px, py - 4, bw, 40);
+        const m = at(el("div", `mk-tab tk-cbtn tk-cbtn-${st}`), px, py - 4, bw, g.cbh);
         if (st === "locked") m.append(pic("padlock", 18, 22, "tk-pic tk-lock"));
         if (st === "claimed") m.append(check(16));
         m.append(el("span", "", t.cbtn));
@@ -315,22 +410,22 @@ export class TaskPanel {
     inner.style.height = `${rows * g.ch + Math.max(0, rows - 1) * g.gap + 2 * g.pad}px`;
     t.cards.forEach((c, i) => {
       const x = g.pad + (i % g.cols) * (g.cw + g.gap), y = g.pad + Math.floor(i / g.cols) * (g.ch + g.gap);
-      inner.append(this.card(c, i, x, y, g.cw, g.ch));
+      inner.append(this.card(c, i, x, y, g.cw, g.ch, g));
     });
     grid.append(inner);
     this.board.append(grid);
     grid.scrollTop = this.scroll;
   }
-  card(c, ci, x, y, w, h) {
+  card(c, ci, x, y, w, h, g) {
     const L = this.look, turned = L.turned && L.turned === c.id && c.state !== "locked" && c.back.length;
     // (a press anywhere on the card turns it; its claim button is over it and takes its own press)
-    const card = at(el("div", `tk-card ${c.state}${turned ? " turned" : ""}`), x, y, w, h);
+    const card = at(el("div", `tk-card ${c.state}${turned ? " turned" : ""}${c.on ? " on" : ""}`), x, y, w, h);
     card.dataset.card = c.id; card.dataset.act = `turn:${c.id}`; card.setAttribute("role", "button"); card.tabIndex = 0;
     card.addEventListener("click", (ev) => { ev.stopPropagation(); this.press(`turn:${c.id}`); });
-    if (turned) this.back(card, c, w, h); else this.front(card, c, ci, w, h);
+    if (turned) this.back(card, c, w, h); else this.front(card, c, ci, w, h, g);
     return card;
   }
-  front(card, c, ci, w, h) {
+  front(card, c, ci, w, h, g) {
     const st = c.state;
     card.append(at(el("span", `tk-band ${st}`), 8, 10, w - 16, 38), at(el("span", `tk-cname og-thick ${st}`, c.name), 12, 10, w - 24, 38));
     const ax = 14, ay = 54, aw = w - 28, ah = 108, pbox = at(el("span", "tk-pbox"), ax, ay, aw, ah);
@@ -339,6 +434,7 @@ export class TaskPanel {
     if (st === "locked") { const k = at(el("span", "tk-lockbox"), (aw - 44) / 2, (ah - 44) / 2, 40, 40); k.append(pic("padlock", 18, 22, "tk-pic tk-lock")); pbox.append(k); }
     if (st === "ready") pbox.append(at(el("span", "tk-bang og-thick", "!"), aw - 4 - 26 - 6, 6, 26, 26));
     if (st === "claimed" && c.stamp) pbox.append(el("span", "tk-stamp og-thick", c.stamp));
+    if (c.on && c.atag) pbox.append(at(el("span", "tk-atag", c.atag), 4, 4, null, 26));   // (the active task: the server's word on the picture's corner)
     card.append(pbox);
     const cy = ay + ah + 6;
     if (st === "locked") card.append(at(el("span", "tk-note", c.note), 10, cy + 6, w - 20, 20));
@@ -355,10 +451,15 @@ export class TaskPanel {
     if (c.gold && c.xp) plate.append(el("span", "tk-div"));
     if (c.xp) plate.append(el("span", "tk-xp", c.xp));
     card.append(plate);
-    const fy = cy + 90;
-    if (st === "ready" && c.act) {
+    const fy = cy + 90, bh = g?.bh || 28;
+    if (c.sel) {   // another task that can count: the start (the server's word), where a claim would be
+      const waiting = this.look.waiting(c.sel) || this.look.waiting(c.selc);
+      const b = at(this.btn("tk-start", `select:${ci}`, document.createTextNode(waiting ? this.W.wait : c.sbtn)), ax + 8, fy, aw - 16, bh);
+      b.disabled = this.look.busy;
+      card.append(b);
+    } else if (st === "ready" && c.act) {
       const waiting = this.look.waiting(c.act);
-      const b = at(this.btn("tk-claim", `claim:${ci}`, document.createTextNode(waiting ? this.W.wait : c.btn)), ax + 8, fy, aw - 16, 28);
+      const b = at(this.btn("tk-claim", `claim:${ci}`, document.createTextNode(waiting ? this.W.wait : c.btn)), ax + 8, fy, aw - 16, bh);
       b.disabled = waiting;
       card.append(b);
     } else if (c.foot) card.append(at(el("span", "tk-foot", c.foot), 10, fy + 4, w - 20, 20));
@@ -376,6 +477,7 @@ export class TaskPanel {
     if (c.bleft) card.append(at(el("span", "tk-bleft", c.bleft), ax, by + 30, aw, 20));
     card.append(at(el("span", "tk-rule"), ax, by + 58, aw, 4));
     if (c.brew) card.append(at(el("span", "tk-brew", c.brew), ax, by + 66, aw, 20));
+    if (c.more) card.append(at(el("span", "tk-more", c.more), ax, by + 66, aw, 20));   // (Faith, an item: beside the reward's label)
     const row = at(el("span", "tk-brow"), ax, by + 92, aw, 26);
     if (c.gold) row.append(this.icon(GOLD, 22, "tk-coin"), el("span", "tk-bgold og-thick", c.gold));
     row.append(el("span", "tk-grow"));
