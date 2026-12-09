@@ -30,6 +30,17 @@ export function npcText(T, name, text) {
   return text.split("\n").map((l) => (l.trim() && T.NPC[zhKey(name, l.trim())]) || l).join("\n");
 }
 
+// what an NPC says aloud in Chinese: the server has already put the player's name in it ("Greetings, Webtown."), the
+// table keeps the line with the name's place ("Greetings, {name}."): found as it is, else with `me` (the player's
+// name) back to its place, and the name put in the Chinese
+export function spokenText(T, npc, text, me) {
+  const z = npcText(T, npc, text);
+  if (z !== text || !me || !text.includes(me)) return z;
+  const withToken = text.split(me).join(NAME_TOKEN);
+  const zt = npcText(T, npc, withToken);
+  return zt === withToken ? text : zt.split(NAME_TOKEN).join(me);
+}
+
 // a node's words: the English ones, then the Chinese for each (once)
 export function npcWords(T, words) {
   const out = [...(words || [])];
@@ -85,7 +96,7 @@ export function zhRecord(rec, T, world = null) {
     }
     case "CreatureSpeak": {
       const c = rec.speakerId != null ? world?.creatures?.get(rec.speakerId) : null;
-      if (c?.kind === KIND_NPC && c.name && typeof rec.text === "string") rec.text = npcText(T, c.name, rec.text);
+      if (c?.kind === KIND_NPC && c.name && typeof rec.text === "string") rec.text = spokenText(T, c.name, rec.text, world?.me?.name);
       break;
     }
     default: break;
