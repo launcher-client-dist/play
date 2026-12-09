@@ -706,6 +706,13 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   font: var(--fs)/1 var(--font-long); color: #e8e6e0; background: #464542; border: var(--px) solid #1c1c1c; border-radius: var(--px); box-sizing: border-box; }
 .stats-dock .stats-plus { position: absolute; left: calc(100% + 2 * var(--px)); top: 50%; transform: translateY(-50%); }
 .stats-dock .stats-plus:hover, .stats-dock .stats-fold:hover { filter: brightness(1.25); }
+/* (with the game's sprites: the desktop's own "+" square (and its "–" for an open Details), 11 x 12 a whole pixel each,
+   no typed sign over it; a stat's sits right against the panel's edge, the fold's ends at the row's edge) */
+:root[data-look="game"] .stats-dock :is(.stats-plus, .stats-fold) { width: calc(11 * var(--px)); height: calc(12 * var(--px)); border: 0; border-radius: 0;
+  font-size: 0; color: transparent; background: var(--sp-plus, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+:root[data-look="game"] .stats-dock .stats-fold[aria-expanded="true"] { background-image: var(--sp-win_min, none); }
+:root[data-look="game"] .stats-dock .stats-plus { left: 100%; }
+:root[data-look="game"] .stats-dock .stats-fold { margin-right: calc(-3 * var(--px)); }
 .stats-dock .stats-row.stats-pvp { display: flex; cursor: help; }
 .stats-dock .stats-pvp .stats-name { flex: 1; font: var(--fs)/1 var(--font-long); color: #fff; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
 .stats-dock .stats-pvp > span:empty { display: none; }
