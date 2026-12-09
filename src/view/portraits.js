@@ -168,7 +168,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
       Object.assign(s, r.url ? { state: "done", url: r.url, kind: r.kind, head: r.head, ms: r.ms, size: r.size } : { state: "none", why: r.why });
       if (r.url) drawn++;
       const w = s.waiters; s.waiters = [];
-      if (r.url) for (const fn of w) { try { fn(); } catch (e) { console.warn("portrait", e); } }
+      if (r.url) for (const fn of w) { try { fn(r.url); } catch (e) { console.warn("portrait", e); } }
       if (queue.length && !timer) timer = requestAnimationFrame(pump);   // (the next one in a coming frame)
     });
   }

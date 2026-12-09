@@ -461,12 +461,21 @@ export class TaskPanel {
     const box = el("span", `tk-face ${tint || ""}`);
     box.style.width = box.style.height = `${size}px`;
     if (actor == null || actor < 0) return box;
-    const url = this.portrait(actor, () => { if (this.shown) this.render(); });
+    box.dataset.actor = String(actor);
+    // (a picture drawn later goes into its boxes in place: a redraw of the board would drop a click in progress)
+    const url = this.portrait(actor, (u) => { if (this.shown) this.fillFaces(actor, u); });
     if (url) { const i = new Image(); i.src = url; i.alt = ""; i.draggable = false; box.append(i); return box; }
     const r = this.ui?.icons?.portraits?.[String(actor)];
     const head = r ? this.ui.iconAt("portraits", r) : null;
     if (head) { head.classList.add("tk-head"); head.style.setProperty("--icon-k", String(size / Math.max(r[2], r[3]))); box.append(head); }   // (scaled whole pixels or not: the box's size)
     return box;
+  }
+  // a picture drawn after the board: into every box of that monster, the atlas's head it replaces gone
+  fillFaces(actor, url) {
+    if (!url) { this.render(); return; }
+    for (const box of this.board.querySelectorAll(`.tk-face[data-actor="${String(actor)}"]`)) {
+      const i = new Image(); i.src = url; i.alt = ""; i.draggable = false; box.replaceChildren(i);
+    }
   }
   cards(g, t) {
     const gr = g.grid, grid = at(el("div", "tk-grid mk-scroll"), gr.x, gr.y, gr.w, gr.h);
