@@ -7,7 +7,7 @@
 // puts that item type there (ui/inventory.js calls dropItem): its key uses one, as the desktop's item hotkey.
 import { stayOpen } from "../world/lids.js";
 import { ANIM, CLIP_OF, DAMAGE_OUTLINE, HEAL_RGB, QUIET_EFFECTS, attackRequest, castRequest, healOf, hitView,
-  ATTACK_ANSWER_MS, MSG_NOT_IN_PZ, CORPSE_MS, CORPSE_CELLS, Cooldowns } from "../world/fight.js";
+  EXP_RGB, EXP_DELAY_MS, expGainOf, expText, ATTACK_ANSWER_MS, MSG_NOT_IN_PZ, CORPSE_MS, CORPSE_CELLS, Cooldowns } from "../world/fight.js";
 import { LONG_MS } from "./touchwalk.js";
 import { nineSlice } from "./hud.js";
 import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
@@ -52,7 +52,9 @@ export class Fight {
     this.onLockHover = null;   // (over, the padlock's box)
     this.seenHits = 0;         // (the tests read these)
     this.seenHeals = 0;
+    this.seenExp = [];         // the experience gains shown, in order (the tests read it)
     this.lastHealth = null;
+    this.lastExp = s.world.entered ? (s.world.me.skills?.experience ?? null) : null;
     // the death screen
     this.deathEl = document.createElement("div");
     this.deathEl.className = "death";
@@ -358,6 +360,11 @@ export class Fight {
           v.floatText(w.meId, this.ui.font.text(`+${heal}`, { font: "ApogeaThick", scale: 2, color: HEAL_RGB, outline: DAMAGE_OUTLINE }));
         }
         this.lastHealth = now;
+        if (rec.type === "UpdateStats") {
+          const exp = rec.skills.experience, gain = expGainOf(this.lastExp, exp);
+          this.lastExp = exp;
+          if (gain) this.expGain(gain);
+        }
         if (rec.type === "UpdateStats" && !w.dead) this.deathScreen(false);
         break;
       }
@@ -378,6 +385,7 @@ export class Fight {
         if (rec.kind === MSG_NOT_ENOUGH_MANA) this.toast(this.T.noMana || "Mana insuficiente.");
         break;
       case "EnterGame":
+        this.lastExp = rec.skills?.experience ?? null;
         this.cancelAim();
         this.barModel.load(rec.name || w.me.name || "?", w.spells);
         this.drawBar();
@@ -391,6 +399,17 @@ export class Fight {
         break;
       default:
     }
+  }
+
+  // the experience gained: a white number over our character a second after the stats changed (the damage number's
+  // font, outline and motion)
+  expGain(gain) {
+    setTimeout(() => {
+      const w = this.s.world;
+      if (w.dead) return;
+      this.seenExp.push(gain);
+      this.view.floatText(w.meId, this.ui.font.text(expText(gain), { font: "ApogeaThick", scale: 2, color: EXP_RGB, outline: DAMAGE_OUTLINE }));
+    }, EXP_DELAY_MS);
   }
 
   // ---- the screens

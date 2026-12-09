@@ -33,6 +33,19 @@ export function healOf(before, after, regen = 0) {
   return gain > Math.max(1, regen) ? gain : null;
 }
 
+// the experience a kill (or a quest) gave, read from our own stats: the desktop shows the gain as a white number over
+// the character, a second after the stats changed, in the damage number's font and size (no "+", no thousands
+// separator). Experience comes as a 64-bit count; before = null (the first stats after entering the world): nothing.
+// A loss (a death) shows nothing here: the death screen tells it.
+export const EXP_RGB = [255, 255, 255];
+export const EXP_DELAY_MS = 1000;
+export function expGainOf(before, after) {
+  if (before == null || after == null) return null;
+  const gain = Number(BigInt(after) - BigInt(before));
+  return gain > 0 ? gain : null;
+}
+export const expText = (gain) => String(Math.trunc(gain));
+
 // the attack request for a creature (the desktop's right click / the page's click): RightClickCreature at its place;
 // the same creature again toggles the attack off (the server answers SetTarget 0)
 export const attackRequest = (creature) => rightClickCreature(creature.id, creature.pos);
