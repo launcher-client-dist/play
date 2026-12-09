@@ -91,6 +91,8 @@ export class TaskState {
       if (!k) return false;
       for (const f of ["done", "need", "left", "pct"]) if (o[f] != null) k[f] = txt(o[f]);
       if (st) k.state = st;
+      // (the server's rule: a task is the active one only while it counts; the kill that completes it selects nothing)
+      if (st && st !== "counting" && this.active?.tab === txt(o.tab) && this.active?.task === txt(o.task)) this.active = null;
       return true;
     }
     if (what === "chest") { if (!t?.chest) return false; t.chest.state = st; return true; }
