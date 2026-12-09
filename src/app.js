@@ -17,6 +17,7 @@ import { configUrl } from "./config.js";
 import { AssetStore, loadShading, loadRender, loadGrass, loadLids } from "./world/assets-cache.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
+import { permanentLight } from "./view/carried.js";
 import { loadUi } from "./ui/font.js";
 import { useCjkFont, cjkReady } from "./ui/cjk.js";
 import { loadZhTexts } from "./world/zhtexts.js";
@@ -1034,7 +1035,13 @@ async function play(cfg, ch) {
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
     const lit = [];
     if (w.me.light) lit.push({ key: `c${w.meId}`, id: w.meId, pos: me, ...w.me.light });
-    for (const c of list) { const cr = c.kind !== "me" && w.creatures.get(c.id); if (cr && cr.light) lit.push({ key: `c${c.id}`, id: c.id, pos: cr.pos, ...cr.light }); }
+    for (const c of list) {
+      const cr = c.kind !== "me" && w.creatures.get(c.id);
+      if (!cr) continue;
+      if (cr.light) lit.push({ key: `c${c.id}`, id: c.id, pos: cr.pos, ...cr.light });
+      const own = permanentLight(c.actorType);   // (a creature's own light: the Obelisk's glow, a wisp's)
+      if (own) lit.push({ key: `p${c.id}`, id: c.id, pos: cr.pos, ...own });
+    }
     for (const it of w.items.values()) if (it.light) lit.push({ key: `i${it.id}`, id: null, pos: it.pos, ...it.light });
     view.setCarried?.(lit);
     // the bubbles over the heads: redrawn only when a speaker's lines change

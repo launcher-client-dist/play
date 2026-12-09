@@ -3,11 +3,19 @@
 // player, creature, ground item and update records' [lightType, stage]); the type is a point light of the game's own
 // (lights.data.js: colour, range, intensity), drawn 1.5 over the carrier's feet and following it; the stage (a torch's
 // time left, 1..4) shrinks it: range and intensity each lerp(half, full, k), k = clamp01(max(0.25, stage x 150 / 600)),
-// a change of stage eased over a third of a second.
-import { LIGHT_TYPES } from "./lights.data.js";
+// a change of stage eased over a third of a second. Some creatures always carry a light of their own (the Obelisk's
+// orange glow, a wisp's pale one, an occultist's torch): drawn the same way, at its full size, whatever the server sends.
+import { LIGHT_TYPES, PERMANENT_LIGHTS } from "./lights.data.js";
 
 export const CARRY_UP = 1.5;      // the light over its carrier's feet
 export const STAGE_EASE = 3;      // a change of stage: the share eased over 1 / 3 s
+export const FULL_STAGE = 4;      // the stage at which a light has its full size
+
+// the light a creature of `actorType` always carries: {type, stage} or null
+export function permanentLight(actorType) {
+  const type = PERMANENT_LIGHTS?.[actorType];
+  return type && LIGHT_TYPES[type] ? { type, stage: FULL_STAGE } : null;
+}
 
 export const stageValue = (stage) => (stage * 150) / 600;
 export const stageShare = (v) => Math.min(1, Math.max(0.25, v));
