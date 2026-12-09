@@ -90,7 +90,9 @@ export function bubbleRows(lines, width, head = null) {
 // the desktop's own yellow over a head); scale: screen pixels a font pixel; head: the speaker's line ("Name says:").
 // The canvas carries .lastCap: where its last row's capitals start (the scene hangs it by that over the name plate)
 export function composeBubble(font, lines, colors, { scale = 2, head = null } = {}) {
-  const rows = bubbleRows(lines, (s) => font.width(s, "ApogeaLong", 1), head);
+  // (a row with Chinese: measured as its picture is drawn, in font pixels; the pixel font has no width for it)
+  const measure = (s) => (hasCjk(s) && font.textWidth ? font.textWidth(s, { font: "ApogeaLong", scale }) / scale : font.width(s, "ApogeaLong", 1));
+  const rows = bubbleRows(lines, measure, head);
   const dim = (c) => c.map((v) => Math.round(v * 0.75));
   const tint = (r) => { const c = r.kind === "say" ? SAY_RGB : colors[r.kind] || SAY_RGB; return r.head ? (r.kind === "say" ? HEAD_RGB : dim(c)) : c; };
   const pics = rows.map((r) => font.text(r.text, { font: "ApogeaLong", scale, color: tint(r) }));

@@ -145,7 +145,8 @@ export class PixelFont {
       const pixel = ch === " " || !!this.glyph(font, ch);
       let r = runs[runs.length - 1];
       if (!r || r.pixel !== pixel) { r = { pixel, text: "", x, from: i }; runs.push(r); }
-      const w = pixel ? this.adv(font, ch) * scale : probe.measureText(ch).width;
+      // (whole pixels: a run after a Chinese one starts where the pixel mask can write, and the Chinese stays crisp)
+      const w = pixel ? this.adv(font, ch) * scale : Math.round(probe.measureText(ch).width);
       for (let k = 0; k < ch.length; k++) xAt[i + k] = x;
       r.text += ch; x += w; i += ch.length;
     }
