@@ -195,10 +195,11 @@ export class TaskPanel {
   }
   render() {
     if (!this.shown) return;
-    const keep = this.board.querySelector(".tk-grid")?.scrollTop;
-    if (keep != null) this.scroll = keep;
+    const keep = this.board.querySelector(".tk-grid")?.scrollTop, ct = this.look.current();
+    if (ct?.id !== this.drawnTab) this.scroll = 0;   // (another tab: its own cards from the top)
+    else if (keep != null) this.scroll = keep;
+    this.drawnTab = ct?.id;
     const g = this.g = this.geo();
-    const ct = this.look.current();
     g.sticky = g.upright && ct?.chest === "ready" && !!ct.cact;   // (sideways the chest's column keeps its button low enough)
     if (g.sticky) g.grid.h = Math.max(120, g.grid.h - g.cbh - 16);   // (the grid ends over the bar)
     this.board.replaceChildren();
