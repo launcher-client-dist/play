@@ -18,7 +18,7 @@ export const BESIDE = { "lootbag-button": "near-button" };
 // the menu's sheet, in groups, each group's buttons in order (bag-button: the backpack in one tap, ui/inventory.js)
 export const MENU_GROUPS = [
   ["character", ["inv-button", "bag-button", "stats-button", "traits-button", "spells-button", "outfit-button", "skills-button"]],
-  ["game", ["battle-button", "chat-toggle", "friends-button", "rank-button", "bigmap-button", "quests-button", "market-button"]],
+  ["game", ["battle-button", "chat-toggle", "friends-button", "rank-button", "bigmap-button", "quests-button", "tasks-button", "market-button"]],
   ["system", ["fs-button", "feedback-button", "leave"]],
 ];
 export const MENU_ITEMS = MENU_GROUPS.flatMap(([, list]) => list);

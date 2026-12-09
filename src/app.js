@@ -98,6 +98,9 @@ import { ActionAnims } from "./world/actionanim.js";
 import { FishUi } from "./ui/fishing.js";
 import { QuestLog } from "./world/questlog.js";
 import { QuestPanel } from "./ui/questpanel.js";
+import { TaskPanel } from "./ui/taskpanel.js";
+import { Tasks } from "./world/tasks.js";
+import { taskLine } from "./net/taskrec.js";
 import { RankPanel } from "./ui/rank.js";
 import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
@@ -404,6 +407,8 @@ async function play(cfg, ch) {
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
+  // the Task panel (world/tasks.js): its state comes in answer to the login's task_open, so it listens from the first record too
+  const tasks = new Tasks(s.world);
   // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
   const fishing = new Fishing(s.world, { lang: L });
   const actionAnims = new ActionAnims(s.world);   // (world/actionanim.js: the clips of the searches and fishers in view, from ActorAction)
@@ -611,6 +616,10 @@ async function play(cfg, ch) {
     skillPanel = window.__og.skills = new SkillPanel(root, root.querySelector(".toolbar"), s, skills, { lang: L, ui, items: ui.items || {},
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     quests = window.__og.quests = new QuestPanel(root, root.querySelector(".toolbar"), questLog, { lang: L });
+    // the Task panel (ui/taskpanel.js): its button once the server sent a task state; a monster's head and shoulders from its model
+    // (the view's portrait), the atlas's head meanwhile; the Market and the panel never show at once
+    taskPanel = window.__og.tasks = new TaskPanel(root, root.querySelector(".toolbar"), tasks, { lang: L, ui, items: ui.items || {},
+      send: (line) => s.conn?.send([taskLine(line)]), portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin].filter(Boolean) });
     // the ranking (ui/rank.js: the desktop's Leaderboard, H): the login service's list, asked at every open and tab
     window.__og.rank = new RankPanel(root, root.querySelector(".toolbar"), { api: cfg.loginUrl ? new LoginApi(new URL(cfg.loginUrl, location.href).href) : null,
       me: ch.name || "", world: ch.world || "", lang: L });
@@ -646,7 +655,7 @@ async function play(cfg, ch) {
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
-  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   const CHASE_REROUTE_MS = 350;   // a chase's route again this often while the target is out of reach (it may be walking off)
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
@@ -1061,6 +1070,7 @@ async function play(cfg, ch) {
     trade?.tick();
     friends?.tick();
     skillPanel?.tick();
+    taskPanel?.tick();
     quests?.tick();
     battle?.tick(now);
     bossBar?.tick();

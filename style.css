@@ -844,7 +844,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 
 /* ---- the professions (ui/skillpanel.js): the window in the middle, the professions on its left (a phone: a strip on top),
    the action bar over the HUD's bars; the quest log (ui/questpanel.js) beside it */
-.skills-button, .quests-button { min-width: 0; }
+.skills-button, .quests-button, .tasks-button { min-width: 0; }
 .skills-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; width: min(640px, calc(100% - 16px));
   max-height: calc(100% - 190px); display: grid; grid-template-columns: 200px 1fr; grid-template-rows: auto 1fr; gap: 8px; padding: 10px;
   color: var(--ink); font: var(--fs)/1.25 var(--font-long); }
@@ -928,6 +928,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   /* (upright: the toolbar is full: the two buttons under the friends', on the left) */
   .skills-button { position: absolute; left: 0; top: 234px; z-index: 5; }
   .quests-button { position: absolute; left: 0; top: 272px; z-index: 5; }
+  .tasks-button { position: absolute; left: 0; top: 310px; z-index: 5; }
   .skills-panel { top: auto; bottom: 8px; max-height: 70%; grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
   .skills-list { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
   .skills-cols { grid-template-columns: 1fr; }
@@ -1494,17 +1495,17 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
    (the spells, the professions, the quests, the feedback, leave), follow in a second pair of brackets (ui/menu.js barBrackets) */
 .toolbar > .menu-icon { width: 28px; height: 30px; justify-content: center; }
 .toolbar { align-items: center; }
-.toolbar > * { order: 18; }
+.toolbar > * { order: 19; }
 .toolbar > .look { order: 0; } .toolbar > .minimap-button { order: 1; } .toolbar > .stats-button { order: 2; }
 .toolbar > .inv-button { order: 3; } .toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; }
 .toolbar > .bigmap-button { order: 6; } .toolbar > .traits-button { order: 7; } .toolbar > .outfit-button { order: 8; }
 .toolbar > .rank-button { order: 9; } .toolbar > .market-button { order: 10; }
-.toolbar > .spells-button { order: 13; } .toolbar > .skills-button { order: 14; } .toolbar > .quests-button { order: 15; }
-.toolbar > .feedback-button { order: 16; } .toolbar > .leave { order: 17; }
+.toolbar > .spells-button { order: 13; } .toolbar > .skills-button { order: 14; } .toolbar > .tasks-button { order: 15; } .toolbar > .quests-button { order: 16; }
+.toolbar > .feedback-button { order: 17; } .toolbar > .leave { order: 18; }
 .bar-bracket { flex: none; width: calc(5 * var(--px)); height: calc(19 * var(--px)); pointer-events: none;
   background: var(--sp-bracket, none) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 .bar-bracket.r { transform: scaleX(-1); }
-.bar-bracket.g1.l { order: -1; } .bar-bracket.g1.r { order: 11; } .bar-bracket.g2.l { order: 12; margin-left: 4px; } .bar-bracket.g2.r { order: 19; }
+.bar-bracket.g1.l { order: -1; } .bar-bracket.g1.r { order: 11; } .bar-bracket.g2.l { order: 12; margin-left: 4px; } .bar-bracket.g2.r { order: 20; }
 .toolbar > .inv-button.menu-icon { border: 0; border-image: none; background: none; box-shadow: none; padding: 0; }
 .toolbar > .menu-icon .menu-badge { right: -5px; top: -6px; min-width: 10px; padding: 0 2px; font-size: 12px; line-height: 12px; }
 /* the trait tree's button lit while points wait (the desktop's mark: its "!" and a light edge), no number */
@@ -2574,3 +2575,120 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .blood-tip[hidden] { display: none; }
 .blood-tip b { display: block; font: calc(var(--fs-thick) / 2)/1.4 var(--font-thick); }   /* (Thick at 1x: the desktop's title) */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .blood-moon, .blood-moon img { width: 21px; height: 21px; } .night-moon, .night-moon img { width: 16px; height: 16px; } .blood-tip { white-space: normal; } }
+
+/* ---- the Task panel (ui/taskpanel.js): the desktop's Task panel on the Market's 1240 x 880 board and kit -------------
+   Every piece sits at the desktop's own place on the board (board units); a phone lays the same pieces out for its
+   width (.tk-compact: the board as wide as the screen, two cards a row upright). */
+.tk-root { display: block; padding: 0; }
+.tk-root > *, .tk-root .tk-banner > *, .tk-card > *, .tk-pbox > * { position: absolute; }
+.tk-root .tk-pic { image-rendering: pixelated; display: block; }
+.tk-title { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.tk-title > * { position: static; }
+.tk-name { color: var(--mk-cream); letter-spacing: 4px; }
+.tk-name, .tk-title .tk-ticon, .tk-x { flex: none; }
+.tk-compact .tk-x { width: 33px; height: 36px; }   /* (a finger's size) */
+.tk-compact .tk-legend { flex-wrap: wrap; white-space: normal; height: auto !important; row-gap: 2px; }
+.tk-sub { color: var(--mk-text); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; margin-left: 2px; }
+.tk-grow { flex: 1; min-width: 0; }
+.tk-status { overflow: hidden; text-overflow: ellipsis; max-width: 640px; animation: mkFade 220ms ease-out; }
+.tk-status.ok { color: #8bdb5a; } .tk-status.bad { color: var(--mk-orange); }
+.tk-tabs { display: flex; align-items: flex-end; gap: 4px; }
+.tk-tabs > * { position: static; }
+.tk-tab { width: 150px; min-width: 0; height: 40px; padding: 0 10px; color: var(--mk-text); gap: 8px; }
+.tk-tab.on { height: 44px; color: var(--mk-hot); }
+.tk-tab.locked { color: var(--mk-dim2); }
+.tk-tab .tk-tl { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tk-tab .tk-lock, .tk-cbtn .tk-lock { position: static; flex: none; }
+.tk-arrow { width: 28px; min-width: 0; padding: 0; color: var(--mk-text); }
+.tk-well, .tk-grid { border: 2px solid var(--mk-ink); background: var(--mk-deep); }
+.tk-none { display: grid; place-items: center; color: var(--mk-cream); }
+/* the chest's banner and the cards: no border of their own (every piece at the desktop's place from the box's corner); the
+   frame is drawn under them: the game's panel, or for a ready one its gold-edged frame 4 units out over the dark gold */
+.tk-banner, .tk-card { box-sizing: border-box; background: var(--mk-body); overflow: visible; }
+.tk-banner > *, .tk-card > * { box-sizing: border-box; }
+.tk-banner::before, .tk-card::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-style: solid; border-color: #5a5856;
+  border-width: 12px 6px 10px 6px; border-image: var(--sp-panel, none) 6 3 5 3 fill / 12px 6px 10px 6px; background: var(--mk-body); background-clip: padding-box; }
+.tk-banner.tk-ready, .tk-card.ready:not(.turned) { background: #3a2411; }
+.tk-banner.tk-ready::before, .tk-card.ready:not(.turned)::before { inset: -4px; border-color: #c9a04a; border-width: 10px 10px 14px 10px;
+  border-image: var(--sp-button_gold, none) 5 5 7 5 / 10px 10px 14px 10px; background: none; }
+.tk-banner.tk-claimed::after { content: ""; position: absolute; inset: 4px; border: 2px solid #5daa3b; pointer-events: none; }
+.tk-plinth { border: 2px solid var(--mk-ink); background: #1a1616; }
+.tk-banner.tk-ready .tk-plinth { box-shadow: inset 0 0 0 3px #b86a1c, inset 0 0 0 6px #7a4512, inset 0 0 0 9px #4a2a10; }
+.tk-plinth > * { position: absolute; }
+.tk-done { border: 2px solid #5daa3b; background: #173016; display: grid; place-items: center; }
+.tk-chead { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; overflow: hidden; }
+.tk-chead > * { position: static; }
+.tk-ctitle { color: var(--mk-cream); flex: none; }
+.tk-csub { color: var(--mk-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tk-csub.ready { color: var(--mk-gold); } .tk-csub.claimed { color: #8bdb5a; }
+.tk-segs { display: flex; gap: 4px; align-items: center; }
+.tk-segs > * { position: static; }
+.tk-seg { height: 26px; flex: none; box-sizing: border-box; border: 2px solid var(--mk-ink); background: #141212; }
+.tk-seg.g { background: #5daa3b; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.31); }
+.tk-seg.o { background: var(--mk-amber); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.31); }
+.tk-cprog { margin-left: 4px; color: #8bdb5a; } .tk-cprog.locked { color: var(--mk-text); }
+.tk-legend { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; color: var(--mk-dim); }
+.tk-legend > * { position: static; }
+.tk-sw { width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 2px solid var(--mk-ink); background: #141212; }
+.tk-sw.g { background: #5daa3b; } .tk-sw.o { background: var(--mk-amber); }
+.tk-lw { margin-right: 16px; }
+.tk-have { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; }
+.tk-have > * { position: static; }
+.tk-hw { margin-right: 6px; }
+.tk-slot { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 0 2px; }
+.tk-slot > * { position: static; }
+.tk-slot .tk-scount { align-self: flex-end; font: var(--mk-fs)/18px var(--font-long); color: var(--mk-text); white-space: nowrap; margin-top: -4px; }
+.tk-slot .tk-coin { margin-top: 2px; }
+.tk-slot .mk-rk { position: absolute; }
+.tk-row { color: var(--mk-gold); }   /* (a reward the page has no picture for, Faith: the server's words) */
+.tk-pill { border: 2px solid var(--mk-amber); background: #2a1a0c; color: var(--mk-gold); padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-cbtn { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.tk-cbtn-claimed { color: #8bdb5a; }
+.tk-cnote { color: var(--mk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the cards */
+.tk-grid { overflow-y: auto; overflow-x: hidden; box-sizing: border-box; }
+.tk-cards { position: relative; }
+.tk-cards > * { position: absolute; }
+.tk-card { cursor: pointer; }
+.tk-card::before { border-color: #4a4846; }
+.tk-card:not(.locked):hover { filter: brightness(1.12); }
+.tk-card.turned { box-shadow: inset 0 0 0 3px var(--mk-hot); }
+.tk-band { background: #3f3a31; } .tk-band.ready { background: #7a3e12; } .tk-band.claimed { background: #2d4a2b; } .tk-band.locked { background: #2a2a2a; }
+.tk-cname { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--mk-cream); white-space: nowrap; overflow: hidden; }
+.tk-cname.locked { color: var(--mk-dim); }
+.tk-pbox { box-sizing: border-box; border: 2px solid var(--mk-ink); background: #1c1c1c; overflow: hidden; }
+.tk-face { display: block; }
+.tk-face img { width: 100%; height: 100%; display: block; image-rendering: pixelated; object-fit: contain; }
+.tk-face { display: grid; place-items: center; }
+.tk-face.locked { filter: brightness(0.18); } .tk-face.claimed { filter: brightness(0.54); }
+.tk-lockbox { box-sizing: border-box; border: 2px solid var(--mk-ink); background: #242424; display: grid; place-items: center; }
+.tk-bang { box-sizing: border-box; border: 2px solid var(--mk-amber); background: #1c1c1c; color: var(--mk-gold); display: grid; place-items: center; line-height: 1; }
+.tk-stamp { left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-9deg); padding: 6px 12px; border: 3px solid #7ce05a; background: rgba(18, 42, 18, 0.69);
+  color: #7ce05a; white-space: nowrap; }
+.tk-note, .tk-foot { text-align: center; color: var(--mk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-count { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; }
+.tk-count > * { position: static; }
+.tk-big { color: var(--mk-text); } .tk-count:not(.active) .tk-big { color: #8bdb5a; }
+.tk-need { color: var(--mk-dim); }
+.tk-bar { box-sizing: border-box; border: 2px solid var(--mk-ink); background: var(--mk-deep); overflow: hidden; }
+.tk-bar .tk-fill { position: absolute; left: 0; top: 0; bottom: 0; background: #5daa3b; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25); }
+.tk-bar.active .tk-fill, .tk-bar.tall .tk-fill { background: var(--mk-amber); }
+.tk-btext { position: absolute; inset: 0; display: grid; place-items: center; white-space: nowrap; }
+.tk-plate { box-sizing: border-box; border: 2px solid var(--mk-amber); background: var(--mk-deep); display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.tk-plate > * { position: static; }
+.tk-plate.claimed, .tk-plate.locked { border-color: #4a4a4a; }
+.tk-gold { color: var(--mk-gold); } .tk-plate.claimed .tk-gold, .tk-plate.locked .tk-gold { color: var(--mk-text); }
+.tk-div { width: 2px; height: 18px; background: #5c5c5c; margin: 0 6px; }
+.tk-claim { box-sizing: border-box; border: 2px solid var(--mk-amber); background: var(--mk-wine); color: var(--mk-text); text-align: center !important; white-space: nowrap; overflow: hidden; }
+.tk-claim:hover:not(:disabled) { filter: brightness(1.15); } .tk-claim:active:not(:disabled) { transform: translateY(2px); }
+.tk-claim:disabled { filter: grayscale(1) brightness(0.7); }
+.tk-bline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-bleft, .tk-brew { color: var(--mk-dim); white-space: nowrap; overflow: hidden; }
+.tk-rule { box-shadow: inset 0 2px 0 var(--mk-ink), inset 0 4px 0 #5c5c5c; }
+.tk-brow { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tk-brow > * { position: static; }
+.tk-bgold { color: var(--mk-gold); }
+.tk-coin { overflow: visible; position: relative; }
+.tk-coin img { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; }
+/* a phone: the board fills the screen (scaled to its width), its corner at the screen's */
+.tk-host .tk-root.tk-compact { transform-origin: 0 0; }

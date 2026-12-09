@@ -3,6 +3,8 @@ import { Connection } from "./net/connection.js";
 import { importServerKey } from "./net/crypto.js";
 import { decodeServer, enterGameRequest, leaveGameRequest, recordName, speakRequest } from "./net/records.js";
 import { skillsHello } from "./net/skillrecs.js";
+import { taskLine } from "./net/taskrec.js";   // (the Task panel's record joins the table; its hello asks the server for its state)
+import { OPEN_LINE as TASK_OPEN } from "./world/tasks.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
 import { UnstableWatch } from "./net/unstable.js";
@@ -106,8 +108,9 @@ export class GameSession {
     this.onEnd = null;
     // once, right after EnterGame: the web mark, the creatures' line, then the professions' hello (net/skillrecs.js: the panel's level, as the
     // desktop says its own on speak 204; the server answers with the professions' list only while they are on)
-    // the creatures' line right after the web mark, as the desktop says it right after its hello (each login and reconnect)
-    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), skillsHello()]);
+    // the creatures' line right after the web mark, as the desktop says it right after its hello (each login and reconnect);
+    // then task_open (speak 205): a server with the task module answers with its state (the Task button shows), one without says nothing
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), skillsHello(), taskLine(TASK_OPEN)]);
     this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }
