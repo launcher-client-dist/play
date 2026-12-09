@@ -7,7 +7,7 @@ import { KINDS, K } from "../vendor/cdata.js";
 import { unpack } from "../world/grid.js";
 import { glbJson } from "../world/assets-cache.js";
 import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
-import { liftFor, childDrop } from "../world/lift.js";
+import { liftFor, childDrop, childNode, HOVER, hoverAt } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
@@ -889,8 +889,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const plateLift = footless && skinned && Number.isFinite(childDrop(root)) ? liftFor(restBottom(file, root, sized ? e.scale : 1)) : lift;
     root.position.y = lift;
     const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + plateLift;
+    // (its model child and where it rests: a hovering creature's is moved up and down over it, as the desktop's controller)
+    const child = footless ? childNode(root) : null;
     return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
-      drawnTop: drawnTop == null ? null : drawnTop + lift };
+      drawnTop: drawnTop == null ? null : drawnTop + lift, child: child ? { node: child, y: child.position.y } : null };
   }
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
@@ -1632,11 +1634,21 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     itemsFrame();
     // (the lit effects take the sky's and the sun's light, as the torches' lit flames do; never over their own colour)
     _fxLight.copy(hemi.color).add(sun.color); _fxLight.setRGB(Math.min(1, _fxLight.r), Math.min(1, _fxLight.g), Math.min(1, _fxLight.b));
+    // (the hovering ones' model child rises and sinks over its seat, as the desktop's own controller moves it: world/lift.js
+    // hoverAt; what hangs outside that child (the unstable quartz's base) and the name plate stay)
+    hoverTime += dt;
+    for (const it of ents.values()) {
+      const a = it.actor;
+      if (a?.child && HOVER.has(Number(it.actorType)) && !a.dead) a.child.node.position.y = a.child.y + hoverAt(hoverTime);
+    }
     // (the creatures that carry their own particles, the Wisp's glow: each shown one's origin, its model's, this frame)
     for (const [id, it] of ents) {
       const root = it.actor?.root;
       if (!root || !it.grp.visible || it.actor.dead || !carriedOf(it.actorType)) continue;
       root.getWorldPosition(_carry);
+      // (its particles hang under the model child: they rise and sink with a hovering one's)
+      const ch = it.actor.child;
+      if (ch && HOVER.has(Number(it.actorType))) _carry.y += (ch.node.position.y - ch.y) * root.scale.y;
       effects.carry(id, it.actorType, { x: _carry.x, y: _carry.y, z: -_carry.z });
     }
     effects.frame(dt, camera, _fxLight);
@@ -2127,6 +2139,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // (a monster back at its spot, the pulses before it) -> true; any other type: false (the caller's placeholder flash)
   const effects = createEffects(scene);
   const _fxLight = new THREE.Color(), _carry = new THREE.Vector3();
+  let hoverTime = 0;
   // the orb followers (view/orbs.js): every character shown holding an orb, its head where its model's head bone is
   // drawn this frame (game axes), its facing, its hands and whether an attack clip plays
   const orbs = createOrbs(scene);
