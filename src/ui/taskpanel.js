@@ -15,8 +15,9 @@
 // rarity's ring, gold by the coin, Faith and any other kind as the server's words), and the cards, five a row: the
 // monster's head and shoulders, its count, its bar, its reward plate and its line or its claim button; a claimed card
 // carries the server's stamp; a press on a card turns it over to the server's lines for it.
-// A phone (narrow, or a landscape phone): the same pieces laid out for the screen's width (two cards a row upright), every
-// control at least a finger's 44 px (TOUCH_PX) on the screen, the board inside the screen's safe area.
+// A phone (narrow, or a landscape phone) or any touch screen (a tablet): the same pieces laid out for the screen's width
+// (two cards a row upright on a phone), every control at least a finger's 44 px (TOUCH_PX) on the screen, the board
+// inside the screen's safe area, the back gesture closing the panel.
 //
 // The button: in the toolbar (a phone: the Menu sheet's game group), shown once this connection's server has sent a
 // task state; a server without the task module sends none, and nothing of the panel shows. Escape, its X and the
@@ -35,9 +36,21 @@ export const PHONE = { up: { k: 1, cols: 2 }, side: { k: 0.6, cols: 5 } };   // 
 export const SIDE_BW = 440;            // a sideways phone: the chest's column, beside the cards
 export const TOUCH_PX = 44;            // a control's least size on a phone's screen (css px)
 const UP_MIN_W = 2 * 228 + 20 + 24 + 14;   // an upright phone's board: two cards no narrower than the desktop's
-// a phone's board scale (screen px a board unit): upright exactly as wide as two cards need (every word as big as the
-// width allows: 0.76 at 390 px, 0.70 at 360), at most a unit a pixel; sideways PHONE's
-export const phoneK = (vw, vh) => (vw < vh ? Math.min(PHONE.up.k, vw / UP_MIN_W) : PHONE.side.k);
+const SIDE_MIN_H = 650;   // a sideways screen's board: at least this tall (a phone's 390 px at 0.6)
+// a touch screen's board (a phone, a tablet): its scale (screen px a board unit), its cards a row and its way up.
+// Upright exactly as wide as two cards need (every word as big as the width allows: 0.76 at 390 px, 0.70 at 360), at most
+// a unit a pixel, and on a wider screen (a tablet) as many cards a row as fit; sideways as tall as the chest's column and a
+// whole card need, at most a unit a pixel (a tablet: the desktop's own size), the cards beside the column
+export function phoneLayout(vw, vh) {
+  const upright = vw < vh;
+  if (!upright) return { upright, k: Math.min(PHONE.up.k, Math.max(PHONE.side.k, vh / SIDE_MIN_H)), cols: PHONE.side.cols };
+  const k = Math.min(PHONE.up.k, vw / UP_MIN_W);
+  return { upright, k, cols: Math.max(PHONE.up.cols, Math.min(COLS, Math.floor((vw / k - 30) / (228 + 14)))) };
+}
+export const phoneK = (vw, vh) => phoneLayout(vw, vh).k;
+// the panel's own layout switch: the Market's (a narrow window, a landscape phone) or any touch screen (a tablet, a
+// foldable): a finger's controls, the back gesture its own
+export const TASK_COMPACT = `${COMPACT_QUERY}, (hover: none) and (pointer: coarse)`;
 export const WORDS = {
   pt: { button: "Tarefas", close: "Fechar", wait: "..." },
   en: { button: "Tasks", close: "Close", wait: "..." },
@@ -76,14 +89,16 @@ const check = (size = 16) => {
 // the layout's sizes for a board (w x h units, cols cards a row; a phone's k: screen px a unit) -> the pieces' boxes. On a
 // phone every control is at least TOUCH_PX on the screen (tu units): the title bar, the tabs, the chest's button, a card's
 // claim or start, the question's answers; the rows under them move down, a card grows for its button.
-export function geometry(w = BOARD_W, h = BOARD_H, cols = COLS, compact = false, k = 1) {
+export function geometry(w = BOARD_W, h = BOARD_H, cols = COLS, compact = false, k = 1, up = cols <= 2) {
   const gx = 10, gw = w - 20, tu = compact ? Math.ceil(TOUCH_PX / k) : 0;
   const th = Math.max(34, tu), tabY = 12 + th + 6, tabH = Math.max(44, tu), bh = Math.max(28, tu), cbh = Math.max(40, tu);
   const by = tabY + tabH + 8;   // (the desktop's: 104)
   // a phone: the banner's narrow layout (the chest's line on two lines, what is in it under the legend); upright over the
   // cards, sideways a column beside them (a whole card in the pane's height)
-  const two = compact, upright = compact && cols <= 2, ry = two ? 182 : 0, bhh = ry + 58 - 4 + cbh + 10;
-  const banner = !compact ? { x: 10, y: BANNER_Y, w: gw, h: BANNER_H } : upright ? { x: 10, y: by, w: gw, h: bhh } : { x: 10, y: by, w: SIDE_BW, h: bhh };
+  const two = compact, upright = compact && up, foot = 58 - 4 + cbh + 10, bhh = (two ? 182 : 0) + foot;
+  // (sideways the column runs the pane's whole height, what is in the chest and its button at its foot, near the thumbs)
+  const banner = !compact ? { x: 10, y: BANNER_Y, w: gw, h: BANNER_H } : upright ? { x: 10, y: by, w: gw, h: bhh } : { x: 10, y: by, w: SIDE_BW, h: Math.max(bhh, h - 12 - by) };
+  const ry = two ? banner.h - foot : 0;
   const pad = 12, gap = 14;
   const grid = !compact || upright ? { x: gx, y: banner.y + banner.h + 10 } : { x: 10 + SIDE_BW + 10, y: by };
   grid.w = w - 10 - grid.x; grid.h = Math.max(120, h - 12 - grid.y);
@@ -105,7 +120,7 @@ export class TaskPanel {
     this.look = new TaskLook();
     this.shown = false;
     this.scroll = 0;
-    this.mq = typeof matchMedia === "function" ? matchMedia(COMPACT_QUERY) : null;
+    this.mq = typeof matchMedia === "function" ? matchMedia(TASK_COMPACT) : null;
     this.compact = !!this.mq?.matches;
     this.mq?.addEventListener?.("change", () => { this.compact = this.mq.matches; this.render(); });
     this.host = el("div", "mk-host tk-host");
@@ -188,8 +203,8 @@ export class TaskPanel {
   // ---- drawing -------------------------------------------------------------------------------------------------------
   geo() {
     if (!this.compact) return geometry();
-    const { w: vw, h: vh } = this.screen(), k = phoneK(vw, vh), cols = vw < vh ? PHONE.up.cols : PHONE.side.cols;
-    return geometry(Math.round(vw / k), Math.round(vh / k), cols, true, k);
+    const { w: vw, h: vh } = this.screen(), { k, cols, upright } = phoneLayout(vw, vh);
+    return geometry(Math.round(vw / k), Math.round(vh / k), cols, true, k, upright);
   }
   // the room the board has: the world's view; a phone's inside its safe area (the notch, the home bar: the host's padding)
   screen() {
@@ -271,13 +286,15 @@ export class TaskPanel {
     const v = this.look.view;
     return v?.status && this.look.statusShown(this.now()) ? { text: v.status, ok: !!v.statusOk } : null;
   }
-  // a phone: the answer whole, over the board's foot (above the chest's bar), as many lines as it needs; a tap puts it away
+  // a phone: the answer whole, over the board's foot (above the chest's bar; sideways over the cards' pane), as many lines
+  // as it needs; a tap puts it away
   toast(g) {
     const a = this.answer();
     if (!a) return;
     const t = el("div", `tk-toast ${a.ok ? "ok" : "bad"}`, a.text);
     t.setAttribute("role", "status"); t.dataset.act = "toast";
-    t.style.left = "10px"; t.style.width = `${g.w - 20}px`;
+    const x = g.upright ? 10 : g.grid.x;   // (sideways over the cards' pane: the chest's column and its button stay free)
+    t.style.left = `${x}px`; t.style.width = `${g.w - 10 - x}px`;
     t.style.bottom = `${12 + (g.sticky ? g.cbh + 12 + 8 : 0)}px`; t.style.minHeight = `${g.tu}px`;
     t.addEventListener("click", (ev) => { ev.stopPropagation(); this.look.hideStatus(); this.render(); });
     this.board.append(t);
