@@ -180,6 +180,7 @@ export class TaskLook {
   }
   tick(now) { if (this.busy && now - this.busySince > BUSY_GIVE_UP_MS) { this.busy = false; this.busyAct = ""; } }
   statusShown(now) { return !!this.view?.status && now - this.statusAt < STATUS_MS; }
+  hideStatus() { this.statusAt = -Infinity; }   // (put away before its time: a tap on it)
   // a press by its act: "tab:<id>", "tabs:±1", "turn:<id>" are the panel's own; "claim:<card index>", "claim:chest",
   // "select:<card index>" and the question's "ask:yes" / "ask:no" -> the line to send (exactly the server's ids), or null
   press(act, now) {

@@ -4,7 +4,8 @@
 // tab shown, a card turned over, the scroll) and the presses that go to the server, a claim or a start (one active task;
 // one at a time: its button reads "..." until the server answers, given up after 6 s). A start that would zero the
 // active task's progress asks first (the server's question, its yes and no). The answer, the server's sentence, shows
-// in the title bar for 8 s; the server's fresh state follows it.
+// for 8 s in the title bar (a phone: whole, over the board's foot, near the thumb that pressed; a tap puts it away); the
+// server's fresh state follows it.
 //
 // The look is the desktop's: its 1240 x 880 board (the Market's window and kit: the game's 9-slice frames, its two
 // fonts, the item pictures), scaled down to fit the world's view; the title bar (the server's title, the tab's line,
@@ -255,7 +256,24 @@ export class TaskPanel {
     this.banner(g.banner, t, g);
     this.cards(g, t);
     if (g.sticky) this.sticky(g, t);
+    if (g.compact) this.toast(g);
     if (this.look.asking()) this.ask(g, v);
+  }
+  // the answer to show now ({text, ok}) or null: the server's sentence for 8 s
+  answer() {
+    const v = this.look.view;
+    return v?.status && this.look.statusShown(this.now()) ? { text: v.status, ok: !!v.statusOk } : null;
+  }
+  // a phone: the answer whole, over the board's foot (above the chest's bar), as many lines as it needs; a tap puts it away
+  toast(g) {
+    const a = this.answer();
+    if (!a) return;
+    const t = el("div", `tk-toast ${a.ok ? "ok" : "bad"}`, a.text);
+    t.setAttribute("role", "status"); t.dataset.act = "toast";
+    t.style.left = "10px"; t.style.width = `${g.w - 20}px`;
+    t.style.bottom = `${12 + (g.sticky ? g.cbh + 12 + 8 : 0)}px`; t.style.minHeight = `${g.tu}px`;
+    t.addEventListener("click", (ev) => { ev.stopPropagation(); this.look.hideStatus(); this.render(); });
+    this.board.append(t);
   }
   // a phone with the chest ready: its button again at the board's foot, where a thumb is (the banner's stays)
   sticky(g, t) {
@@ -283,10 +301,10 @@ export class TaskPanel {
     const bar = at(el("div", "tk-title"), 12, 12, g.w - 24, g.th);
     bar.append(pic("locked", 18, 18, "tk-pic tk-ticon"));
     bar.append(el("span", "tk-name og-thick", String(this.title())));
-    const now = this.now(), v = this.look.view, status = v?.status && this.look.statusShown(now);
-    if (t?.sub && !(status && g.compact)) bar.append(el("span", "tk-sub", t.sub));   // (a phone: the answer takes the line's place)
+    const a = g.compact ? null : this.answer();   // (a phone: the answer over the board's foot instead, view toast)
+    if (t?.sub && !a) bar.append(el("span", "tk-sub", t.sub));   // (the answer, while it shows, has the bar's whole width)
     bar.append(el("span", "tk-grow"));
-    if (status) bar.append(el("span", `tk-status ${v.statusOk ? "ok" : "bad"}`, v.status));
+    if (a) bar.append(el("span", `tk-status ${a.ok ? "ok" : "bad"}`, a.text));
     const x = el("button", "og-x mk-x tk-x");
     x.type = "button"; x.setAttribute("aria-label", this.W.close); x.dataset.act = "close";
     if (g.tu) x.style.width = x.style.height = `${g.tu}px`;   // (a finger's size)
