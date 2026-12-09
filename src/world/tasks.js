@@ -164,7 +164,7 @@ export class TaskState {
 // ---- how the panel is looked at (the page's own: which tab shows, which card is turned over, one claim at a time) ----
 export class TaskLook {
   constructor() { this.forget(); }
-  forget() { this.tab = ""; this.turned = ""; this.tabFirst = 0; this.busy = false; this.busyAct = ""; this.busySince = 0; this.statusSeen = ""; this.statusAt = 0; this.view = null; this.askLine = ""; }
+  forget() { this.tab = ""; this.turned = ""; this.tabFirst = 0; this.busy = false; this.busyAct = ""; this.busySince = 0; this.statusSeen = ""; this.statusAt = 0; this.lostAt = -Infinity; this.view = null; this.askLine = ""; }
   current() { const v = this.view; return v?.tabs.find((t) => t.id === this.tab) || v?.tabs[0] || null; }
   // a new view from the server: shown as it is; the tab looked at stays while the server still sends it; a claim waiting is answered
   take(view, now) {
@@ -173,14 +173,16 @@ export class TaskLook {
       this.tab = (view.tabs.find((t) => !t.locked) || view.tabs[0])?.id || "";
       this.turned = "";
     }
-    this.busy = false; this.busyAct = "";
+    this.busy = false; this.busyAct = ""; this.lostAt = -Infinity;   // (an answer came, however late)
     // the question stays up across a kill; it goes when that start is no longer offered
     if (this.askLine && !(view.askNeed && view.tabs.some((t) => t.cards.some((c) => c.selc === this.askLine)))) this.askLine = "";
     if (view.status !== this.statusSeen) { this.statusSeen = view.status; this.statusAt = now; }
   }
-  tick(now) { if (this.busy && now - this.busySince > BUSY_GIVE_UP_MS) { this.busy = false; this.busyAct = ""; } }
+  // a press with no answer given up: the page says so (lostShown) for as long as an answer would show
+  tick(now) { if (this.busy && now - this.busySince > BUSY_GIVE_UP_MS) { this.busy = false; this.busyAct = ""; this.lostAt = now; } }
+  lostShown(now) { return now - this.lostAt < STATUS_MS; }
   statusShown(now) { return !!this.view?.status && now - this.statusAt < STATUS_MS; }
-  hideStatus() { this.statusAt = -Infinity; }   // (put away before its time: a tap on it)
+  hideStatus() { this.statusAt = -Infinity; this.lostAt = -Infinity; }   // (put away before its time: a tap on it)
   // a press by its act: "tab:<id>", "tabs:±1", "turn:<id>" are the panel's own; "claim:<card index>", "claim:chest",
   // "select:<card index>" and the question's "ask:yes" / "ask:no" -> the line to send (exactly the server's ids), or null
   press(act, now) {

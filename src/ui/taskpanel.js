@@ -52,10 +52,10 @@ export const phoneK = (vw, vh) => phoneLayout(vw, vh).k;
 // foldable): a finger's controls, the back gesture its own
 export const TASK_COMPACT = `${COMPACT_QUERY}, (hover: none) and (pointer: coarse)`;
 export const WORDS = {
-  pt: { button: "Tarefas", close: "Fechar", wait: "..." },
-  en: { button: "Tasks", close: "Close", wait: "..." },
-  es: { button: "Tareas", close: "Cerrar", wait: "..." },
-  zh: { button: "任务板", close: "关闭", wait: "..." },
+  pt: { button: "Tarefas", close: "Fechar", wait: "...", lost: "Sem resposta do servidor. Tente de novo." },
+  en: { button: "Tasks", close: "Close", wait: "...", lost: "No answer from the server. Try again." },
+  es: { button: "Tareas", close: "Cerrar", wait: "...", lost: "Sin respuesta del servidor. Inténtalo de nuevo." },
+  zh: { button: "任务板", close: "关闭", wait: "...", lost: "服务器没有回应，请再试一次。" },
 };
 // the colours (the desktop's: the Market's palette, a card's band by its state)
 const C = { band: { active: "#3f3a31", ready: "#7a3e12", claimed: "#2d4a2b", locked: "#2a2a2a" }, readyBg: "#3a2411", green: "#5daa3b", segOn: "#8c8c8c",
@@ -188,10 +188,11 @@ export class TaskPanel {
   // every frame (the app's): a claim with no answer given up, the answer's line put away, the Market over it
   tick() {
     if (!this.shown) return;
-    const now = this.now(), busy = this.look.busy, st = this.look.statusShown(now);
+    const now = this.now(), busy = this.look.busy;
     this.look.tick(now);
+    const st = this.answer()?.text || "";
     if (busy !== this.look.busy || st !== this.lastStatus) this.render();
-    this.lastStatus = this.look.statusShown(now);
+    this.lastStatus = st;
     if (this.others().some((o) => o?.shown)) this.close();
   }
   // a press by its act (tab:<id>, tabs:±1, turn:<id>, claim:<card>, claim:chest, select:<card>, ask:yes|no): the panel's
@@ -287,9 +288,11 @@ export class TaskPanel {
     if (this.look.asking()) this.ask(g, v);
   }
   // the answer to show now ({text, ok}) or null: the server's sentence for 8 s
+  // (a press given up with no answer: the page's own line about the connection, as a refusal)
   answer() {
-    const v = this.look.view;
-    return v?.status && this.look.statusShown(this.now()) ? { text: v.status, ok: !!v.statusOk } : null;
+    const v = this.look.view, now = this.now();
+    if (this.look.lostShown(now)) return { text: this.W.lost, ok: false };
+    return v?.status && this.look.statusShown(now) ? { text: v.status, ok: !!v.statusOk } : null;
   }
   // a phone: the answer whole, over the board's foot (above the chest's bar; sideways over the cards' pane), as many lines
   // as it needs; a tap goes through it to what is under it (a card's button never blocked) and puts it away
