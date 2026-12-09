@@ -858,12 +858,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // matrices, which are still empty until its first frame is drawn: it measured every body ~0 high, and the plate sat
     // on the head.) Monsters keep their plate where it was: the desktop places theirs by a rule of their own type.
     const playerBody = e.kind === "player" || e.kind === "me" || /_\d$/.test(key || "");
-    let head = null;
-    if (playerBody) {
+    // Every model's top from its posed vertices too: how high a click or a tap on it reaches (a big worm stands far
+    // over its name plate's height)
+    let head = null, drawnTop = null;
+    {
       root.updateMatrixWorld(true);
       root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
       const tall = new THREE.Box3().setFromObject(root, true);
-      if (Number.isFinite(tall.max.y)) head = tall.max.y;
+      if (Number.isFinite(tall.max.y)) { drawnTop = tall.max.y; if (playerBody) head = tall.max.y; }
     }
     // the way this model faces at a yaw of 0, from its own bones at rest (models differ: world/facing.js)
     root.updateMatrixWorld(true);
@@ -883,7 +885,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const lift = liftFor(hung);
     root.position.y = lift;
     const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + lift;
-    return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift };
+    return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
+      drawnTop: drawnTop == null ? null : drawnTop + lift };
   }
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
@@ -1805,7 +1808,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     let best = null, bestD = Infinity;
     for (const [id, it] of ents) {
       if (id === skip || !it.grp.visible) continue;
-      const top = Math.max(1.2, it.lab.position.y - 0.3);
+      // (up to the name plate, or to the drawn model's top where it stands higher: a big worm risen out of the ground)
+      const top = Math.max(1.2, it.lab.position.y - 0.3, it.actor?.drawnTop ?? 0);
       const [fx, fy, fz] = at(it.shown, 0), [, ty] = at(it.shown, top);
       if (fz > 1) continue;   // (behind the camera)
       const half = Math.max(10, (fy - ty) / 3) + slack;
@@ -2280,6 +2284,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const b = new THREE.Box3(), m = new THREE.Box3();
       it.grp.traverse((n) => { if ((n.isMesh || n.isSkinnedMesh) && n.visible && n !== it.lab && n !== it.bar) { if (n.isSkinnedMesh) n.computeBoundingBox?.(); m.setFromObject(n, true); if (!m.isEmpty()) b.union(m); } });
       return b.isEmpty() ? null : [b.min.x, b.min.y, -b.max.z, b.max.x, b.max.y, -b.min.z].map((v) => +v.toFixed(2));
+    },
+    // (tests) a drawn model's bone, as posed now: its game y, or null
+    boneY(id, name) {
+      const root = ents.get(id)?.actor?.root;
+      if (!root) return null;
+      root.updateMatrixWorld(true);
+      let y = null;
+      root.traverse((n) => { if (y == null && n.isBone && n.name === name) { n.getWorldPosition(_a); y = +_a.y.toFixed(3); } });
+      return y;
     },
     // (tests) the five lowest bones of a drawn model: [[name, game y]]
     lowBones(id) {
