@@ -30,6 +30,7 @@ import { MARK, markOf, outlineSteps, outlineVertex } from "./targetmark.js";
 import { sparksOf, maxSparks, Sparks, sparkColor, sparkSize, bagGlow } from "./bagfx.js";
 import { bagLook, bagFrame, bagHop } from "./bagpose.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
+import { createPortraits } from "./portraits.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
@@ -810,6 +811,26 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return m.get(size);
   }
+  // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
+  // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
+  let portraits = null;
+  function portrait(type, done) {
+    if (!look.actors || type == null || type < 0) return null;
+    portraits ||= createPortraits({ THREE, renderer, yawFor,
+      file: async (t) => {
+        const k = [String(t), `${t}_0`].find((x) => look.actors?.has(x));
+        if (!k) return null;
+        const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
+        return f ? { scene: f.scene, animations: f.animations, clone } : null;
+      },
+      rest: (root) => {   // (the way it faces at a yaw of 0, from its bones at rest, as a body in the world)
+        const bones = {}, v = new THREE.Vector3();
+        root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
+        return modelRest(bones, false);
+      } });
+    return portraits.get(type, done);
+  }
+
   // a model of the file for one entity: its own skeleton, materials and mixer
   async function actorInstance(file, e, key = null) {
     const { clone } = await SkeletonUtils();
@@ -2261,6 +2282,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
+    portrait, portraitStats: () => portraits?.stats() || null,   // (the Task panel's cards; the tests' look at them)
     S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, setPlateIcons, plateIconsOf, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
     setTarget(id, mode = "attack") { targetId = id; targetMode = mode === "select" ? "select" : "attack"; },
     // the target's mark as drawn in the last frame (the tests): its creature, whether it is the picked ring or the
