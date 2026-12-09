@@ -396,7 +396,8 @@ function updateBanner(why) {
 
 async function play(cfg, ch) {
   const log = (t) => console.log(t);
-  const s = new GameSession(cfg, { log, lang: GAME_LANG });
+  // (?taskopen=1: a TEST switch, task_open once after each login, for a task module build that does not push its state)
+  const s = new GameSession(cfg, { log, lang: GAME_LANG, taskHello: new URLSearchParams(location.search).get("taskopen") === "1" });
   if (L === "zh") s.world.zh = await ZH_TEXTS;   // (before the first record: the server's English trees shown in Chinese)
   const options = window.__og_options = settings(); s.enterOptions = options.byte();   // (world/options.js: kept in this browser; the login carries its byte)
   const gameClock = new GameClock(s.world);   // (the game's hour: the sun, the light and the torches)
@@ -407,7 +408,7 @@ async function play(cfg, ch) {
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
-  // the Task panel (world/tasks.js): its state comes in answer to the login's task_open, so it listens from the first record too
+  // the Task panel (world/tasks.js): a server with the task module pushes its state right after the login, so it listens from the first record
   const tasks = new Tasks(s.world, L);
   // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
   const fishing = new Fishing(s.world, { lang: L });
@@ -619,7 +620,8 @@ async function play(cfg, ch) {
     // the Task panel (ui/taskpanel.js): its button once the server sent a task state; a monster's head and shoulders from its model
     // (the view's portrait), the atlas's head meanwhile; the Market and the panel never show at once
     taskPanel = window.__og.tasks = new TaskPanel(root, root.querySelector(".toolbar"), tasks, { lang: L, ui, items: ui.items || {},
-      send: (line) => s.conn?.send([taskLine(line)]), portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin].filter(Boolean) });
+      // (send: no task line to a server that sent no task record)
+      send: (line) => { if (tasks.has) s.conn?.send([taskLine(line)]); }, portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin].filter(Boolean) });
     // the ranking (ui/rank.js: the desktop's Leaderboard, H): the login service's list, asked at every open and tab
     window.__og.rank = new RankPanel(root, root.querySelector(".toolbar"), { api: cfg.loginUrl ? new LoginApi(new URL(cfg.loginUrl, location.href).href) : null,
       me: ch.name || "", world: ch.world || "", lang: L });
