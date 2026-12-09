@@ -16,6 +16,7 @@ import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, c
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
 import { waterUniforms, waterMaterial, renderTexture, solidBlock, SOLID_W, SOLID_H } from "./water.js";
+import { upOutOfWater } from "./watermath.js";
 import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
 import { createEffects, hasEffect } from "./effects.js";
@@ -794,11 +795,25 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     mat.customProgramCacheKey = () => "actor-tint";
     return tint;
   }
+  // the lowest point of a model's meshes at rest (skinned ones through their bones), in its own y; NaN with no mesh.
+  // Kept per model file and size: a vertex walk, once.
+  const bottoms = new WeakMap();
+  function restBottom(file, root, size) {
+    let m = bottoms.get(file);
+    if (!m) bottoms.set(file, (m = new Map()));
+    if (!m.has(size)) {
+      root.updateMatrixWorld(true);
+      root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
+      const b = new THREE.Box3().setFromObject(root, true);
+      m.set(size, b.isEmpty() ? NaN : b.min.y);
+    }
+    return m.get(size);
+  }
   // a model of the file for one entity: its own skeleton, materials and mixer
   async function actorInstance(file, e, key = null) {
     const { clone } = await SkeletonUtils();
     const root = clone(file.scene);
-    creatureScale(root, e, key);
+    const sized = creatureScale(root, e, key);
     const tints = [], glows = [];
     root.traverse((n) => {
       if (!n.isMesh) return;
@@ -856,8 +871,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
     const rest = modelRest(bones, playerBody);
     // where the feet hang at rest, from the lowest foot, toe or root bone (world/lift.js: the exported creatures hang 0.75 low)
+    // (a model with no such bone, a cube of one bone chain: the bottom of its posed vertices; the box above is a skinned
+    // mesh's cached one, ~0 before its first frame, and left such a body sunk 0.75 under the floor)
     let feet = Infinity;
     root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
+    if (!Number.isFinite(feet)) feet = restBottom(file, root, sized ? e.scale : 1);
     const hung = Number.isFinite(feet) ? feet : (Number.isFinite(box.min.y) ? box.min.y : 0);
     const lift = liftFor(hung);
     root.position.y = lift;
@@ -1948,6 +1966,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return m;
   }
   const ITEM_SIZE = 0.55, ITEM_UP = 0.32, BAG_SIZE = 0.72;
+  // (an item lying in water stands out of the surface: view/watermath.js upOutOfWater)
+  const overWater = (x, z, y) => upOutOfWater(solid.cellAt?.(Math.round(x), Math.round(z)), y, K.water);
   // a bag's sparkles: a few unlit squares, each its own colour and size
   const sparkGeo = new THREE.PlaneGeometry(1, 1);
   function sparkMeshes(cfg) {
@@ -2006,6 +2026,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       }
       g.pos = it.pos;
       g.at.set(it.pos.x, it.pos.y - STAND + ITEM_UP, it.pos.z);
+      g.up = overWater(it.pos.x, it.pos.z, g.at.y - ITEM_SIZE / 2);
+      g.at.y += g.up;
       g.mesh.position.set(g.at.x, g.at.y, -g.at.z);
     }
     for (const [id, g] of groundItems) if (!keep.has(id)) { scene.remove(g.mesh); dropExtras(g); groundItems.delete(id); }
@@ -2067,7 +2089,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const g = bagId != null ? groundItems.get(bagId) : null;
     bagMesh.visible = !!g;
     if (!g) { bagId = null; return; }
-    bagMesh.position.set(g.at.x, g.at.y - ITEM_UP + 0.04, g.at.z);
+    bagMesh.position.set(g.at.x, g.at.y - ITEM_UP + 0.04 + (g.up > 0 ? 0.05 : 0), g.at.z);   // (on water: just over the surface)
     g.mesh.scale.set(BAG_SIZE, BAG_SIZE, 1);
   }
   function highlightBag(id) {
@@ -2144,7 +2166,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },
@@ -2239,6 +2261,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(_a); low = Math.min(low, _a.y); } });   // (the bones the lift reads)
       if (!Number.isFinite(low)) { const b = new THREE.Box3().setFromObject(root); low = b.min.y; }
       return Number.isFinite(low) ? low : null;
+    },
+    // (tests) a drawn body's box in game axes [x0, y0, z0, x1, y1, z1] (its model's meshes, skinned ones as posed now)
+    boxOf(id) {
+      const it = ents.get(id);
+      if (!it) return null;
+      it.grp.updateMatrixWorld(true);
+      const b = new THREE.Box3(), m = new THREE.Box3();
+      it.grp.traverse((n) => { if ((n.isMesh || n.isSkinnedMesh) && n.visible && n !== it.lab && n !== it.bar) { if (n.isSkinnedMesh) n.computeBoundingBox?.(); m.setFromObject(n, true); if (!m.isEmpty()) b.union(m); } });
+      return b.isEmpty() ? null : [b.min.x, b.min.y, -b.max.z, b.max.x, b.max.y, -b.min.z].map((v) => +v.toFixed(2));
     },
     // (tests) the five lowest bones of a drawn model: [[name, game y]]
     lowBones(id) {
