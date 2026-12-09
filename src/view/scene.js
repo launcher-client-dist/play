@@ -1475,6 +1475,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the server's y -4.2 on both). The page has no tile ids, so it reads that offset off the client's own ground mesh at
   // the cell's centre: the top found from 0.25 over the floor's height down to it (the tiles' offsets are 0 .. 0.2).
   const FLOOR_BAND = 0.25;
+  const FLAT_STEP = 0.6;   // (a flat-topped low thing's invisible step: its top over the floor the body stands on)
   // the walk clip's pace (ours walking with Shift: 0.02 a step, 1 cell a second); the run clip's is the body's Movespeed's
   // (view/motion.js runPace)
   const WALK_CLIP_PACE = 1.0;
@@ -1547,7 +1548,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const d = h - fy;
       if (d >= -0.004 && d <= FLOOR_BAND && d < low) low = d;
     }
-    return Number.isFinite(low) && low > 0.004 ? low : 0;
+    const up = Number.isFinite(low) && low > 0.004 ? low : 0;
+    // A low thing with a flat top over the floor (the grid's object cube right over the floor the body stands on, which
+    // the server lets it walk into: a small round rock, a tree stump, a log, a chair, an egg): the desktop stands the
+    // body on it, the position itself unchanged. Its height there is the thing's own: a small round rock's invisible
+    // step FLAT_STEP over the floor (measured at -240 161 and -264 146: the feet 0.5 over the road beside, at the
+    // step's top), a chair's seat 0.5, a stump or a log 0.7. The grid does not say which thing it is: every one stands
+    // the body on the rocks' step, the others within a tenth of a cell of the desktop's.
+    const cell = solid.cellAt?.(cx, cz), f = Math.round(fy);
+    return cell?.cubes.some((c) => c.y === f + 1 && c.kind === K.object) ? Math.max(up, FLAT_STEP) : up;
   }
   let floorBudget = 0;   // (lookups left this frame)
   const floorStat = { n: 0, ms: 0, max: 0 };   // (tests: the lookups' cost)
