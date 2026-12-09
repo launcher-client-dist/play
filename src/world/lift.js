@@ -9,3 +9,22 @@ export const HUNG = -0.3;   // feet lower than this under the origin = a model t
 export function liftFor(hung) {
   return Number.isFinite(hung) && hung < HUNG ? FEET_UP - hung : 0;
 }
+
+// A model with no foot, toe or root bone (a cube, a worm, a floating eye or wisp): the desktop seats its model child the
+// same way, whatever its own shape, so its drop is that child's own offset under the prefab's origin (-0.75; a swamp
+// tentacle's -0.85), not its lowest point (a wisp's light floats a cell over its child). -> the lowest offset under
+// HUNG among the groups within `depth` levels of the root (bones and meshes left out), NaN with none.
+// node: {position: {y}, children, isBone, isMesh} (a three.js object or the same shape)
+export function childDrop(node, depth = 3) {
+  let low = NaN;
+  const walk = (n, d) => {
+    for (const c of n.children || []) {
+      if (c.isBone || c.isMesh) continue;
+      const y = c.position?.y;
+      if (Number.isFinite(y) && y < HUNG && !(low <= y)) low = y;
+      if (d > 1) walk(c, d - 1);
+    }
+  };
+  walk(node, depth);
+  return low;
+}
