@@ -31,11 +31,12 @@ export const BOARD_W = 1240, BOARD_H = 880;
 // the desktop's layout numbers (board units)
 export const TAB_W = 150, COLS = 5, CARD_H_MOST = 300, BANNER_Y = 104, BANNER_H = 140, GRID_Y = 254;
 // a phone's board: the board's units per screen pixel and the cards a row, upright and sideways
-export const PHONE = { up: { k: 0.68, cols: 2 }, side: { k: 0.6, cols: 5 } };   // (sideways: the cards that fit beside the chest's column)
+export const PHONE = { up: { k: 1, cols: 2 }, side: { k: 0.6, cols: 5 } };   // (upright: k the most; sideways: the cards that fit beside the chest's column)
 export const SIDE_BW = 440;            // a sideways phone: the chest's column, beside the cards
 export const TOUCH_PX = 44;            // a control's least size on a phone's screen (css px)
 const UP_MIN_W = 2 * 228 + 20 + 24 + 14;   // an upright phone's board: two cards no narrower than the desktop's
-// a phone's board scale (screen px a board unit): upright as wide as two cards need on a narrow phone, else PHONE's
+// a phone's board scale (screen px a board unit): upright exactly as wide as two cards need (every word as big as the
+// width allows: 0.76 at 390 px, 0.70 at 360), at most a unit a pixel; sideways PHONE's
 export const phoneK = (vw, vh) => (vw < vh ? Math.min(PHONE.up.k, vw / UP_MIN_W) : PHONE.side.k);
 export const WORDS = {
   pt: { button: "Tarefas", close: "Fechar", wait: "..." },
