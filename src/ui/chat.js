@@ -8,6 +8,25 @@ const SHOWN = new Set(Object.values(SPEAK));
 export const BUBBLE_ONLY = new Set(["monster", "boss", "summon", "mount"]);
 export const MSG_SERVER_WRITTEN = 239;   // a GM's line: its text is its first string argument
 
+// A broadcast (Message 251: [sender, text], two strings): the server's own announcements (a restart's warning, its
+// cancel) and a staff member's. The desktop writes it in its own colour marks, "<#BC4A9B>{sender}</color>:\n<#E86A73>
+// {text}</color>" (the text alone, in its red, with no sender): the sender in magenta, a white colon, the text on the
+// next line in red; in the centre of the screen and in the Event tab. As every central message it stays a tenth of a
+// second for each character of that whole string, its marks included.
+export const MSG_BROADCAST = 251;
+export const BROADCAST_NAME = "#BC4A9B", BROADCAST_TEXT = "#E86A73";
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+// -> null (not a broadcast, or no text) | {name, text, words (plain: "Server:\ntext"), parts [{text, color?}], chars}
+export function broadcastOf(rec) {
+  if (rec?.type !== "Message" || rec.kind !== MSG_BROADCAST) return null;
+  const strs = (rec.args || []).map(([, v]) => (v == null ? "" : String(v)));
+  const name = strs[0] || "", text = strs[1] ?? "";
+  if (!text) return null;
+  const parts = name ? [{ text: name, color: BROADCAST_NAME }, { text: ":\n" }, { text, color: BROADCAST_TEXT }] : [{ text, color: BROADCAST_TEXT }];
+  const marks = name ? `<${BROADCAST_NAME}></color>:\n<${BROADCAST_TEXT}></color>`.length : `<${BROADCAST_TEXT}></color>`.length;
+  return { name, text, words: name ? `${name}:\n${text}` : text, parts, chars: name.length + text.length + marks };
+}
+
 // the page's own words for the messages whose text the desktop takes from elsewhere: a quest chest's find (70) prints
 // that quest's own line, from a table the page does not hold, so the page says only that the chest gave something
 // (what it gave shows in the bag)
@@ -46,6 +65,8 @@ export function messageText(rec, table, lang = "pt") {
 // a Message's words when the page has them (the game's table, or the page's own for 70 and 144; a GM's own line), else
 // null: the chat's Event line and the message drawn on the screen (ui/screenmsg.js) say the same
 export function messageWords(rec, table, lang = "pt") {
+  const b = broadcastOf(rec);
+  if (b || rec.kind === MSG_BROADCAST) return b ? b.words : null;   // (the table has no words for it: its own two strings)
   const m = table?.messages?.[String(rec.kind)];
   const own = PAGE_TEXT[rec.kind];
   if (own && !(m && (m[lang] || m.en))) return own[lang] || own.en;
@@ -107,6 +128,14 @@ export function chatLine(rec, { world, table, lang = "pt", muted = null }) {
   if (rec.type === "Message") {
     // only the messages the client has a text for (or a GM's own line): the others are the client's own business
     // (a panel, a sound, a refresh), never a chat line of their own
+    const b = broadcastOf(rec);
+    if (b) {
+      // "(Event) Server:" and under it the text, in the desktop's colours: [start, end) of each coloured piece
+      const head = `${prefix(lang, "event")} `, text = `${head}${b.words}`, spans = [];
+      if (b.name) spans.push({ start: head.length, end: head.length + b.name.length, color: hexRgb(BROADCAST_NAME) });
+      spans.push({ start: text.length - b.text.length, end: text.length, color: hexRgb(BROADCAST_TEXT) });
+      return { kind: "event", from: null, text, color: COLORS.system, spans };
+    }
     const text = messageWords(rec, table, lang);
     if (!text) return null;
     // the desktop's Event tab: "(Event) You are dead." (its own prefix word: EnumTranslations EventEvent)

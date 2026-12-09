@@ -328,11 +328,21 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .msg-central, .msg-lower { position: absolute; left: 50%; z-index: 6; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; text-align: center; color: #fff; pointer-events: none;
   font: 14px/1.15 var(--font-thick); opacity: 0; transition: opacity 0.143s linear; white-space: pre-line;
   text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px 1px #000, 1px -1px #000, -1px -1px #000; }
-.msg-central { top: calc(50% - 81px); transform: translate(-50%, -50%); padding: 8px 13px 7px; background: rgba(0, 0, 0, 0.5); }
+/* (the central message's rows 22 px apart, as the desktop's: a broadcast's sender over its text, measured on desk-msg) */
+.msg-central { top: calc(50% - 81px); transform: translate(-50%, -50%); padding: 8px 13px 7px; background: rgba(0, 0, 0, 0.5); line-height: 22px; }
 .msg-lower { bottom: 107px; transform: translateX(-50%); }
 #world:has(.hotbar:not([hidden])) .msg-lower { bottom: 146px; }
 @media (max-width: 1000px) { .msg-lower { bottom: calc(107px + var(--conds-h, 0px)); } #world:has(.hotbar:not([hidden])) .msg-lower { bottom: calc(146px + var(--conds-h, 0px)); } }
 .msg-central.on, .msg-lower.on { opacity: 1; }
+/* the server's restart countdown (ui/restarttimer.js), as the desktop's: a pill at the top centre, 8 px under the edge,
+   24 px high (30 in the last 10 s), 14 px of room each side, its colours and the text's size set by its phase; over the
+   HUD (the minimap and the moons on a phone), as the desktop draws it last, under the windows */
+.restart-timer { position: absolute; left: 50%; top: 8px; z-index: 7; transform: translateX(-50%); box-sizing: border-box; height: 24px;
+  min-width: 48px; padding: 0 14px; border-radius: 15px; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  font: 14px/1 var(--font-thick); pointer-events: none;
+  text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px 1px #000, 1px -1px #000, -1px -1px #000; }
+.restart-timer[hidden] { display: none; }
+.restart-timer[data-phase="2"] { height: 30px; min-width: 60px; }
 /* (as the desktop's, it stands at one height whatever the conditions: over the bars' box with one row of condition icons
    (its 10 px margin, the row, the bars: 102 px) and 4 px apart) */
 /* (the desktop's bar: slots of 22x23 sprite pixels (the empty slot's picture, a spell's icon in its place) 5 apart, the

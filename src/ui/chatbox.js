@@ -216,16 +216,22 @@ export class ChatBox {
     // one picture per row: the line wraps to the log's width (the sender's prefix is on the first row only)
     const font = this.ui.font, opt = { font: "ApogeaLong", scale: 2 };
     const room = this.log.clientWidth - 12;   // (the log's side padding)
-    const rows = font.textWidth ? wrapRows(full, room, (t) => font.textWidth(t, opt)) : [full];
+    // (a line break in the text starts a new row: a broadcast's text under its sender, a level's points under it)
+    const rows = full.split("\n").flatMap((p) => (font.textWidth ? wrapRows(p, room, (t) => font.textWidth(t, opt)) : [p])).filter((r, i, a) => r || a.length === 1);
     row.dataset.rows = String(rows.length);
     // web links in what a player said (never in a name, an NPC's lines or the game's own lines): drawn as links in the
     // row's picture, a click asks first (ui/linkconfirm.js)
     const links = lineLinks(l).map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
     const onRows = linksOnRows(full, rows, links);
+    // the line's own coloured pieces (a broadcast's sender and text), each row's share
+    const spans = (l.spans || []).map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
+    const tints = linksOnRows(full, rows, spans);
     const texts = rowTexts(full, rows);
     rows.forEach((r, n) => {
       const pieces = onRows[n];
-      const pic = font.text(r, { ...opt, color: l.color, marks: pieces.length ? pieces.map((k) => ({ from: k.from, to: k.to, color: LINK, underline: true })) : null });
+      const marks = [...tints[n].map((k) => ({ from: k.from, to: k.to, color: k.color })),
+        ...pieces.map((k) => ({ from: k.from, to: k.to, color: LINK, underline: true }))];
+      const pic = font.text(r, { ...opt, color: l.color, marks: marks.length ? marks : null });
       const wrap = el("div", "chat-row");
       wrap.append(pic, copyText(texts[n], r, pic));
       pieces.forEach((k, j) => wrap.append(this.linkSpot(pic, k, j, r)));

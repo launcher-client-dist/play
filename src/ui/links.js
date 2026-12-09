@@ -113,22 +113,23 @@ export function lineLinks(l) {
 }
 
 // The links of a line placed on its wrapped rows (ui/wrap.js: rows are the line's words, each extra space dropped, a long
-// word cut between letters): per row, [{ from, to, url }] in that row's offsets. Every piece of a link cut over rows opens
-// the whole link.
+// word cut between letters; a line break starts a row of its own): per row, [{ from, to, url }] in that row's offsets.
+// Every piece of a link cut over rows opens the whole link. Any other range of the line ({ start, end, color }: a
+// coloured piece) is placed the same way, its colour kept.
 export function linksOnRows(full, rows, links) {
   if (!links.length) return rows.map(() => []);
   let p = 0;
   return rows.map((row) => {
     const at = [];   // the line's offset of each of the row's UTF-16 units
     for (let k = 0; k < row.length; k++) {
-      while (p < full.length && full[p] !== row[k] && full[p] === " ") p++;
+      while (p < full.length && full[p] !== row[k] && (full[p] === " " || full[p] === "\n")) p++;
       at.push(p); p++;
     }
     const pieces = [];
     for (const l of links) {
       let from = -1, to = -1;
       for (let k = 0; k < at.length; k++) if (at[k] >= l.start && at[k] < l.end) { if (from < 0) from = k; to = k + 1; }
-      if (from >= 0) pieces.push({ from, to, url: l.url });
+      if (from >= 0) pieces.push(l.color ? { from, to, color: l.color } : { from, to, url: l.url });
     }
     return pieces;
   });

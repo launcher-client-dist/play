@@ -23,8 +23,9 @@ import "./net/partybonusrec.js";
 import { wireCursor } from "./ui/cursor.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
-import { COLORS, messageWords, speakerLine } from "./ui/chat.js";
-import { ScreenMessages, showMessage } from "./ui/screenmsg.js";
+import { COLORS, messageWords, speakerLine, broadcastOf } from "./ui/chat.js";
+import { ScreenMessages, showMessage, CHAR_MS } from "./ui/screenmsg.js";
+import { RestartTimer } from "./ui/restarttimer.js";
 import { MSG_SHOW } from "./world/messages.data.js";
 import { BubbleStack, composeBubble } from "./ui/bubbles.js";
 import { NpcTalk } from "./ui/talk.js";
@@ -403,6 +404,11 @@ async function play(cfg, ch) {
   const root = $("#world");
   // the messages on the screen (ui/screenmsg.js): the central one over the character, the lower one over the bars
   const screenMsg = new ScreenMessages(root);
+  // the server's restart countdown at the top centre (ui/restarttimer.js): its notices from here, the last one heard while
+  // entering first (the server tells a countdown already running at the login)
+  const restartTimer = window.__og_restart = new RestartTimer(root, { lang: L });
+  if (s.lastRestart) restartTimer.notice(s.lastRestart.n, s.lastRestart.at);
+  s.onNotice = (n) => restartTimer.notice(n);
   const MSG_OWN = new Set([52, 60, 64, 110, 111, 145]);
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
@@ -510,7 +516,13 @@ async function play(cfg, ch) {
     fight.screen = screenMsg;
     // the server's messages on the screen, where the desktop draws each (ui/screenmsg.js); the ones a window of the page
     // answers itself (the loot's line, a report's answer, a refused attack, no mana, a house's guests) are left to it
-    s.world.on((rec) => { if (rec.type === "Message" && !MSG_OWN.has(rec.kind)) showMessage(screenMsg, MSG_SHOW, rec.kind, messageWords(rec, ui.messages, L)); });
+    s.world.on((rec) => {
+      if (rec.type !== "Message" || MSG_OWN.has(rec.kind)) return;
+      // (a broadcast: its sender and text in the desktop's colours, as long as the desktop's whole string)
+      const b = broadcastOf(rec);
+      if (b) screenMsg.central(b.parts, { stay: b.chars * CHAR_MS });
+      else showMessage(screenMsg, MSG_SHOW, rec.kind, messageWords(rec, ui.messages, L));
+    });
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
     // the Blood Night's moon left of the minimap, its tooltip, the red light (ui/bloodmoon.js)
     window.__og.bloodMoon = new BloodMoon(root, s, { ui, lang: L, clock: gameClock, view, anchor: () => gameHud?.mapBox, touch: TOUCH, ev: worldEvent });

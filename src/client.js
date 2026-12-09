@@ -155,7 +155,11 @@ export class GameSession {
   _notice(n) {
     this.notices.push(n);
     if (n.og === "refused") this.refused = n;
-    if (n.og === "restart") this.restarting = true;
+    if (n.og === "restart") {
+      this.restarting = true;
+      // (the last one and when it came, the page's clock: a countdown told before the page's timer was there)
+      this.lastRestart = { n, at: typeof performance !== "undefined" ? performance.now() : Date.now() };
+    }
     this.unstable.notice(n, typeof performance !== "undefined" ? performance.now() : Date.now());
     this.log(`notice: ${JSON.stringify(n)}`);
     if (this.onNotice) this.onNotice(n);
