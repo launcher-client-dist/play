@@ -129,6 +129,11 @@ export class TaskPanel {
     this.board.setAttribute("role", "dialog");
     this.host.append(this.board);
     root.append(this.host);
+    // a press under way holds any redraw (a kill, an answer fading, a resize) until it is let go and its click is done: a
+    // board rebuilt between the press and the release loses the click
+    this.board.addEventListener("pointerdown", () => { this.holding = true; this.holdAt = performance.now(); }, true);
+    const letGo = () => { if (!this.holding) return; this.holding = false; if (this.held) setTimeout(() => { if (this.held && !this.holding) { this.held = false; this.render(); } }, 0); };
+    addEventListener("pointerup", letGo, true); addEventListener("pointercancel", letGo, true);
     this.button = el("button", "tasks-button og-btn og-btn-small og-outline", this.W.button);
     this.button.type = "button";
     this.button.title = this.W.button;
@@ -227,6 +232,8 @@ export class TaskPanel {
   }
   render() {
     if (!this.shown) return;
+    if (this.holding && performance.now() - this.holdAt < 1500) { this.held = true; return; }   // (after the press's click; a release never seen: not past 1.5 s)
+    this.held = false;
     const keep = this.board.querySelector(".tk-grid")?.scrollTop, ct = this.look.current();
     if (ct?.id !== this.drawnTab) this.scroll = 0;   // (another tab: its own cards from the top)
     else if (keep != null) this.scroll = keep;
