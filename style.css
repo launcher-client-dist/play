@@ -2648,6 +2648,8 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-slot .tk-coin { margin-top: 2px; }
 .tk-slot .mk-rk { position: absolute; }
 .tk-row { color: var(--mk-gold); }   /* (a reward the page has no picture for, Faith: the server's words) */
+.tk-rslot { justify-content: center; padding: 0 10px; min-width: 52px; max-width: 220px; box-sizing: border-box; }
+.tk-rslot .tk-row { color: var(--mk-cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .tk-pill { border: 2px solid var(--mk-amber); background: #2a1a0c; color: var(--mk-gold); padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-cbtn { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .tk-cbtn-claimed { color: #8bdb5a; }
@@ -2661,7 +2663,8 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-card:not(.locked):hover { filter: brightness(1.12); }
 .tk-card.turned { box-shadow: inset 0 0 0 3px var(--mk-hot); }
 .tk-band { background: #3f3a31; } .tk-band.ready { background: #7a3e12; } .tk-band.claimed { background: #2d4a2b; } .tk-band.locked { background: #2a2a2a; }
-.tk-cname { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--mk-cream); white-space: nowrap; overflow: hidden; }
+.tk-cname { display: block; line-height: 38px; text-align: center; color: var(--mk-cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-cname.tk-two { -webkit-box-pack: center; }   /* (two lines: centred in the band) */
 .tk-cname.locked { color: var(--mk-dim); }
 .tk-pbox { box-sizing: border-box; border: 2px solid var(--mk-ink); background: #1c1c1c; overflow: hidden; }
 .tk-face { display: block; }

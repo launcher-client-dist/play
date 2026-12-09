@@ -52,10 +52,10 @@ export const phoneK = (vw, vh) => phoneLayout(vw, vh).k;
 // foldable): a finger's controls, the back gesture its own
 export const TASK_COMPACT = `${COMPACT_QUERY}, (hover: none) and (pointer: coarse)`;
 export const WORDS = {
-  pt: { button: "Tarefas", close: "Fechar", wait: "...", lost: "Sem resposta do servidor. Tente de novo." },
-  en: { button: "Tasks", close: "Close", wait: "...", lost: "No answer from the server. Try again." },
-  es: { button: "Tareas", close: "Cerrar", wait: "...", lost: "Sin respuesta del servidor. Inténtalo de nuevo." },
-  zh: { button: "任务板", close: "关闭", wait: "...", lost: "服务器没有回应，请再试一次。" },
+  pt: { button: "Tarefas", close: "Fechar", wait: "...", lost: "Sem resposta do servidor. Tente de novo.", none: "Nenhuma task agora." },
+  en: { button: "Tasks", close: "Close", wait: "...", lost: "No answer from the server. Try again.", none: "No tasks right now." },
+  es: { button: "Tareas", close: "Cerrar", wait: "...", lost: "Sin respuesta del servidor. Inténtalo de nuevo.", none: "No hay tareas ahora." },
+  zh: { button: "任务板", close: "关闭", wait: "...", lost: "服务器没有回应，请再试一次。", none: "现在没有任务。" },
 };
 // the colours (the desktop's: the Market's palette, a card's band by its state)
 const C = { band: { active: "#3f3a31", ready: "#7a3e12", claimed: "#2d4a2b", locked: "#2a2a2a" }, readyBg: "#3a2411", green: "#5daa3b", segOn: "#8c8c8c",
@@ -104,7 +104,7 @@ export function geometry(w = BOARD_W, h = BOARD_H, cols = COLS, compact = false,
   grid.w = w - 10 - grid.x; grid.h = Math.max(120, h - 12 - grid.y);
   if (compact && !upright) cols = Math.max(2, Math.floor((grid.w - 2 * pad + gap) / (228 + gap)));
   const gy = grid.y, gh = grid.h, cw = (grid.w - 2 * pad - gap * (cols - 1)) / cols;
-  let ch = Math.min(CARD_H_MOST, Math.max(290, (Math.min(gh, BOARD_H - 12 - GRID_Y) - 4 - 2 * pad - gap) / 2));   // (two rows in the pane, inside its 2-unit edge)
+  let ch = Math.min(CARD_H_MOST, (Math.min(gh, BOARD_H - 12 - GRID_Y) - 4 - 2 * pad - gap) / 2);   // (two whole rows in the pane, inside its 2-unit edge: 286)
   if (compact) ch = Math.max(ch, 258 + bh + 8);   // (the button row under the plate)
   return { w, h, cols, compact, k, tu, th, tabY, tabH, bh, cbh, ry, two, upright, banner, grid, pad, gap, cw, ch,
     tabsFit: Math.max(1, Math.floor((w - 20 - Math.max(40, tu + 12) + 4) / (TAB_W + 4))) };
@@ -139,6 +139,7 @@ export class TaskPanel {
     tasks.on((what) => {
       if (what === "reset") { this.look.forget(); this.button.hidden = true; this.close(); return; }
       this.take();
+      this.button.title = this.title();   // (its tooltip: the server's name for the panel, as the desktop's top bar)
       const act = this.activeId();
       if (act !== this.lastActive) { this.lastActive = act; if (act) this.seek = true; }   // (a start took: its card into view)
       this.button.hidden = false;
@@ -283,7 +284,7 @@ export class TaskPanel {
   draw(g) {
     const v = this.look.view, t = this.look.current();
     this.titleBar(g, t);
-    if (!v?.has || !t) { const w = at(el("div", "tk-well tk-none og-thick", "..."), 10, 102, g.w - 20, g.h - 114); this.board.append(w); return; }
+    if (!v?.has || !t) { const w = at(el("div", "tk-well tk-none og-thick", v?.has ? this.W.none : "..."), 10, 102, g.w - 20, g.h - 114); this.board.append(w); return; }   // (a state with no tab: the page's own line, not an endless wait)
     this.tabs(g, v);
     this.banner(g.banner, t, g);
     this.cards(g, t);
@@ -314,7 +315,7 @@ export class TaskPanel {
   sticky(g, t) {
     const waiting = this.look.waiting(t.cact), bar = at(el("div", "tk-sticky"), 10, g.h - 12 - g.cbh - 12, g.w - 20, g.cbh + 12);
     const m = this.btn("mk-main tk-cbtn tk-sticky-btn", "claim:chest", document.createTextNode(waiting ? this.W.wait : t.cbtn));
-    m.disabled = waiting; m.style.height = `${g.cbh}px`;
+    m.disabled = this.look.busy; m.style.height = `${g.cbh}px`;
     bar.append(m); this.board.append(bar);
   }
   // the question before a start zeroes the active task's progress: the Market's confirm (a veil over the board, the gold
@@ -412,7 +413,7 @@ export class TaskPanel {
     const have = at(el("div", "tk-have"), rx, ry + 4, rw, 52);
     have.append(el("span", "tk-hw", t.have));
     for (const it of t.items) have.append(this.slot(it, 52));
-    for (const r of t.rows) have.append(el("span", `tk-row tk-row-${r.kind}`, r.text || r.short));
+    for (const r of t.rows) { const b = el("span", "tk-slot mk-ibox tk-rslot"); b.style.height = "52px"; b.append(el("span", `tk-row tk-row-${r.kind}`, r.text || r.short)); have.append(b); }   // (Faith: its words in a slot as wide as they need, as the desktop's)
     ban.append(have);
     let px = rx;
     const py = ry + 58;
@@ -422,7 +423,7 @@ export class TaskPanel {
       if (st === "ready" && t.cact) {
         const waiting = this.look.waiting(t.cact);
         const m = this.btn("mk-main tk-cbtn", "claim:chest", document.createTextNode(waiting ? this.W.wait : t.cbtn));
-        m.disabled = waiting;
+        m.disabled = this.look.busy;   // (one press at a time: every press button waits with it)
         ban.append(at(m, px, py - 4, bw, g.cbh));
       } else {
         const m = at(el("div", `mk-tab tk-cbtn tk-cbtn-${st}`), px, py - 4, bw, g.cbh);
@@ -499,9 +500,16 @@ export class TaskPanel {
     if (turned) this.back(card, c, w, h); else this.front(card, c, ci, w, h, g);
     return card;
   }
+  // a card's name: centred; one too long for the card gets smaller, then two lines, then ends in an ellipsis (not cut at
+  // both ends), its whole text the box's title
+  name(text, st) {
+    const n = el("span", `tk-cname og-thick ${st}`, text);
+    n.title = text;
+    return n;
+  }
   front(card, c, ci, w, h, g) {
     const st = c.state;
-    card.append(at(el("span", `tk-band ${st}`), 8, 10, w - 16, 38), at(el("span", `tk-cname og-thick ${st}`, c.name), 12, 10, w - 24, 38));
+    card.append(at(el("span", `tk-band ${st}`), 8, 10, w - 16, 38), at(this.name(c.name, st), 12, 10, w - 24, 38));
     const ax = 14, ay = 54, aw = w - 28, ah = 108, pbox = at(el("span", "tk-pbox"), ax, ay, aw, ah);
     const face = this.face(c.actor, 96, st === "locked" ? "locked" : st === "claimed" ? "claimed" : "");
     at(face, (aw - 4 - 96) / 2, (ah - 4 - 96) / 2); pbox.append(face);
@@ -534,12 +542,12 @@ export class TaskPanel {
     } else if (st === "ready" && c.act) {
       const waiting = this.look.waiting(c.act);
       const b = at(this.btn("tk-claim", `claim:${ci}`, document.createTextNode(waiting ? this.W.wait : c.btn)), ax + 8, fy, aw - 16, bh);
-      b.disabled = waiting;
+      b.disabled = this.look.busy;
       card.append(b);
     } else if (c.foot) card.append(at(el("span", "tk-foot", c.foot), 10, fy + 4, w - 20, 20));
   }
   back(card, c, w, h) {
-    card.append(at(el("span", "tk-band active"), 8, 10, w - 16, 38), at(el("span", "tk-cname og-thick", c.name), 12, 10, w - 24, 38));
+    card.append(at(el("span", "tk-band active"), 8, 10, w - 16, 38), at(this.name(c.name, ""), 12, 10, w - 24, 38));
     const ax = 14, aw = w - 28, s = 64, sl = at(el("span", "tk-slot mk-ibox"), ax, 56, s, s);
     sl.append(this.face(c.actor, s - 12, ""));
     card.append(sl);

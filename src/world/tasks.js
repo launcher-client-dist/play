@@ -25,9 +25,9 @@ export const claimLine = (tab, task = null) => JSON.stringify(task == null ? { o
 export const selectLine = (tab, task, confirm = false) => JSON.stringify(confirm ? { confirm: true, og: "task_select", tab, task, v: PROTO_V } : { og: "task_select", tab, task, v: PROTO_V });
 // the switch's words when the server leaves one out (the server's own words; it has no Spanish yet)
 export const OWN_WORDS = {
-  en: { start: "Start", active: "Active", yes: "Yes", no: "No", switch_confirm: "Switch task? Your progress on {title} ({done}/{need}) goes back to zero." },
-  pt: { start: "Começar", active: "Ativa", yes: "Sim", no: "Não", switch_confirm: "Trocar de task? O progresso de {title} ({done}/{need}) volta a zero." },
-  es: { start: "Empezar", active: "Activa", yes: "Sí", no: "No", switch_confirm: "¿Cambiar de task? El progreso de {title} ({done}/{need}) vuelve a cero." },
+  en: { start: "Start", active: "Active", yes: "Yes", no: "No", switch_confirm: "Switch task? Your progress on {title} ({done}/{need}) goes back to zero.", failed: "Couldn't do that." },
+  pt: { start: "Começar", active: "Ativa", yes: "Sim", no: "Não", switch_confirm: "Trocar de task? O progresso de {title} ({done}/{need}) volta a zero.", failed: "Não foi possível." },
+  es: { start: "Empezar", active: "Activa", yes: "Sí", no: "No", switch_confirm: "¿Cambiar de task? El progreso de {title} ({done}/{need}) vuelve a cero.", failed: "No se pudo." },
 };
 
 // a field as the server wrote it: a number or a string as its text, null or missing ""
@@ -50,7 +50,7 @@ function reward(r) {
 // ---- the records -> the raw state (as sent) ----
 export class TaskState {
   constructor(lang = "en") { this.lang = OWN_WORDS[lang] ? lang : "en"; this.forget(); }
-  forget() { this.has = false; this.title = ""; this.labels = {}; this.tabs = []; this.status = ""; this.statusOk = false; this.selOn = false; this.active = null; }
+  forget() { this.has = false; this.title = ""; this.labels = {}; this.tabs = []; this.status = ""; this.statusOk = false; this.selOn = false; this.active = null; this.refused = null; this.refusals = 0; }
   label(k) { return txt(this.labels[k]); }
   word(k) { return this.label(k) || OWN_WORDS[this.lang][k] || ""; }   // (the switch's words: the server's, else the client's own)
   // one body (the object of a TaskPanel record) -> true when what the panel shows changed
@@ -97,7 +97,9 @@ export class TaskState {
     if (what === "tab") { if (!t) return false; t.state = st; t.unlock = txt(o.unlock); return true; }
     if (what === "claim" || what === "select") {   // the answer to a claim, or a start's refusal: the server's own sentence
       this.statusOk = o.ok === true;
-      this.status = txt(o.text) || txt(o.reason);
+      // (a refusal with no sentence: the page's own short one, never the reason's code; an answer that took: its words or none)
+      this.status = txt(o.text) || (o.ok === true ? "" : OWN_WORDS[this.lang].failed);
+      if (o.ok !== true) { this.refused = { what, tab: txt(o.tab), task: txt(o.task), reason: txt(o.reason) }; this.refusals++; }
       return true;
     }
     return false;
@@ -152,19 +154,20 @@ export class TaskState {
         // one active task: the active card marked; any other that can still count gets the start
         c.on = sel && !!this.active && this.active.tab === w.id && this.active.task === q.id;
         if (c.on) c.atag = W("active");
-        else if (sel && state === "active") { c.sbtn = W("start"); c.sel = selectLine(w.id, q.id); c.selc = selectLine(w.id, q.id, true); }
+        else if (sel && state === "active" && q.state === "idle") { c.sbtn = W("start"); c.sel = selectLine(w.id, q.id); c.selc = selectLine(w.id, q.id, true); }
         t.cards.push(c);
       }
       return t;
     });
-    return { has: this.has, title: this.title, tabs, status: this.status, statusOk: this.statusOk, sel, ask, askNeed, yes: sel ? W("yes") : "", no: sel ? W("no") : "" };
+    return { has: this.has, title: this.title, tabs, status: this.status, statusOk: this.statusOk, sel, ask, askNeed, yes: sel ? W("yes") : "", no: sel ? W("no") : "",
+      refused: this.refused, refusals: this.refusals };
   }
 }
 
 // ---- how the panel is looked at (the page's own: which tab shows, which card is turned over, one claim at a time) ----
 export class TaskLook {
   constructor() { this.forget(); }
-  forget() { this.tab = ""; this.turned = ""; this.tabFirst = 0; this.busy = false; this.busyAct = ""; this.busySince = 0; this.statusSeen = ""; this.statusAt = 0; this.lostAt = -Infinity; this.view = null; this.askLine = ""; }
+  forget() { this.tab = ""; this.turned = ""; this.tabFirst = 0; this.busy = false; this.busyAct = ""; this.busySince = 0; this.statusSeen = ""; this.statusAt = 0; this.lostAt = -Infinity; this.view = null; this.askLine = ""; this.refusalsSeen = 0; }
   current() { const v = this.view; return v?.tabs.find((t) => t.id === this.tab) || v?.tabs[0] || null; }
   // a new view from the server: shown as it is; the tab looked at stays while the server still sends it; a claim waiting is answered
   take(view, now) {
@@ -176,6 +179,15 @@ export class TaskLook {
     this.busy = false; this.busyAct = ""; this.lostAt = -Infinity;   // (an answer came, however late)
     // the question stays up across a kill; it goes when that start is no longer offered
     if (this.askLine && !(view.askNeed && view.tabs.some((t) => t.cards.some((c) => c.selc === this.askLine)))) this.askLine = "";
+    // a start refused for want of the confirm (a kill raced the press): the question, once, if that start is still offered
+    if ((view.refusals || 0) > this.refusalsSeen) {
+      this.refusalsSeen = view.refusals;
+      const r = view.refused;
+      if (r?.reason === "confirm_needed" && !this.askLine && view.askNeed) {
+        const c = view.tabs.find((t) => t.id === r.tab)?.cards.find((x) => x.id === r.task);
+        if (c?.selc) this.askLine = c.selc;
+      }
+    }
     if (view.status !== this.statusSeen) { this.statusSeen = view.status; this.statusAt = now; }
   }
   // a press with no answer given up: the page says so (lostShown) for as long as an answer would show
@@ -204,7 +216,10 @@ export class TaskLook {
     }
     if (a.startsWith("tab:")) { if (this.tab !== a.slice(4)) { this.tab = a.slice(4); this.turned = ""; } return null; }
     if (a.startsWith("tabs:")) { this.tabFirst = Math.max(0, this.tabFirst + (parseInt(a.slice(5), 10) || 0)); return null; }
-    if (a.startsWith("turn:")) { this.turned = this.turned === a.slice(5) ? "" : a.slice(5); return null; }
+    if (a.startsWith("turn:")) {   // (a locked card never turns)
+      if (this.current()?.cards.find((c) => c.id === a.slice(5))?.state === "locked") return null;
+      this.turned = this.turned === a.slice(5) ? "" : a.slice(5); return null;
+    }
     if (!a.startsWith("claim:") || this.busy) return null;   // (one claim at a time: the next waits for the server's answer)
     const t = this.current();
     if (!t) return null;
