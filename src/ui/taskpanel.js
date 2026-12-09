@@ -239,7 +239,20 @@ export class TaskPanel {
     this.board.classList.toggle("tk-compact", g.compact);
     try { this.draw(g); } catch (e) { console.error("tasks:", e); }
     this.fit(g);
+    this.fitHave();
     this.fitTexts();
+  }
+  // What is in the chest wider than its row (gold, an item, potions and Faith: six slots): its slots a little smaller,
+  // down to 0.7 of their size, so the last one (Faith's words) is never cut at the banner's edge
+  fitHave() {
+    for (const have of this.board.querySelectorAll(".tk-have")) {
+      const kids = [...have.children];
+      for (let z = 1; have.scrollWidth > have.clientWidth + 0.5 && z > 0.7;) {
+        z = Math.max(0.7, z * Math.min(0.97, have.clientWidth / have.scrollWidth));
+        for (const k of kids) k.style.zoom = String(z);
+        have.style.gap = `${Math.round(8 * z)}px`;
+      }
+    }
   }
   fit(g) {
     const { w, h, l, t } = this.screen();
