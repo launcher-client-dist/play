@@ -114,8 +114,25 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
         const ho = headOf(m.root), hp = ho?.at;
         let hpx = null;
         if (hp) { const v = hp.clone().project(cam); if (v.z < 1) hpx = [(v.x + 1) / 2 * LOOK_PX, (1 - v.y) / 2 * LOOK_PX]; }
-        const sq = crop(sil, hpx), r = reframe(c.d, LOOK_PX, sq);
-        kind = sq.kind; hd = ho ? { name: ho.name, bone: ho.bone, px: hpx && hpx.map(Math.round), box: sil } : null;
+        // the skeleton's box in the look (a bow or a staff held out is no bone) and the head's own top (the highest drawn
+        // pixel in its column)
+        let bones = null;
+        const v = new THREE.Vector3();
+        m.root.traverse((n) => {
+          if (!n.isBone) return;
+          n.getWorldPosition(v).project(cam);
+          if (v.z >= 1) return;
+          const x = (v.x + 1) / 2 * LOOK_PX, y = (1 - v.y) / 2 * LOOK_PX;
+          bones = bones ? [Math.min(bones[0], x), Math.min(bones[1], y), Math.max(bones[2], x), Math.max(bones[3], y)] : [x, y, x, y];
+        });
+        if (bones && (bones[2] - bones[0] < 4 || bones[3] - bones[1] < 4)) bones = null;
+        let headTop = null;
+        if (hpx) {
+          const r0 = Math.max(2, Math.round(0.12 * (sil[2] - sil[0]))), x0 = Math.max(0, Math.round(hpx[0]) - r0), x1 = Math.min(LOOK_PX - 1, Math.round(hpx[0]) + r0);
+          for (let y = 0; y < LOOK_PX && headTop == null; y++) for (let x = x0; x <= x1; x++) if (alpha[y * LOOK_PX + x] > 64) { headTop = y; break; }
+        }
+        const sq = crop(sil, hpx, { bones, headTop }), r = reframe(c.d, LOOK_PX, sq);
+        kind = sq.kind; hd = ho ? { name: ho.name, bone: ho.bone, px: hpx && hpx.map(Math.round), box: sil, bones: bones && bones.map(Math.round), headTop } : null;
         target = target.clone().addScaledVector(c.right, r.right).addScaledVector(c.up, r.up);
         half = r.half;
         c = place(target, half);

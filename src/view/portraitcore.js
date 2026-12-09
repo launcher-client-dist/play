@@ -51,15 +51,27 @@ export const CROP = { WHOLE: "whole", UPRIGHT: "upright", BEAST: "beast" };
 //   - a beast (the head off its middle: a wolf, a rat, a spider): the head and the chest, a square a little higher than
 //     the body (at least 0.6 x its width), from the body's end on the head's side, at the body's middle height;
 //   - else (no head, or the head at the middle: a cube, an eye, a mushroom): the whole of it, a little room around.
-export function crop(box, head) {
+// More, when the first look gave them (opts): `bones`, the box of the skeleton's bones in the look (a body is upright by its
+// bones too: a bow or a staff held out widens what is drawn, never the skeleton), and `headTop`, the highest drawn pixel in
+// the head's own column (a head bone low under big hair or a hood: the square takes the whole head in, never cut at its top).
+const uprightIn = (b, head) => {
+  const w = b[2] - b[0], h = b[3] - b[1], top = head[1] - b[1], dx = head[0] - (b[0] + b[2]) / 2;
+  const inside = head[0] >= b[0] - 2 && head[0] <= b[2] + 2 && head[1] >= b[1] - 2 && head[1] <= b[3] + 2;
+  // (a man holding a crate or an axe out: less tall for his width, the head still high and centred)
+  return inside && top <= 0.5 * h && (h >= 1.2 * w || (h >= 1.05 * w && top <= 0.3 * h && Math.abs(dx) <= 0.2 * w));
+};
+export function crop(box, head, opts = {}) {
   const w = box[2] - box[0], h = box[3] - box[1], mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2, big = Math.max(w, h);
   if (head) {
     const dx = head[0] - mx, dy = head[1] - my, off = Math.hypot(dx, dy);
     const inside = head[0] >= box[0] - 2 && head[0] <= box[2] + 2 && head[1] >= box[1] - 2 && head[1] <= box[3] + 2;
-    const top = head[1] - box[1];   // (a man holding a crate or an axe out: less tall for his width, the head still high and centred)
-    if (inside && top <= 0.5 * h && (h >= 1.2 * w || (h >= 1.05 * w && top <= 0.3 * h && Math.abs(dx) <= 0.2 * w))) {
-      const body = Math.min(h, 1.15 * (box[3] - head[1])), s = 0.58 * body;
-      return { kind: CROP.UPRIGHT, s, cx: head[0], cy: head[1] - 0.42 * s + s / 2 };
+    if (inside && (uprightIn(box, head) || (opts.bones && uprightIn(opts.bones, head)))) {
+      const body = Math.min(h, 1.15 * (box[3] - head[1])), ht = opts.headTop;
+      let s = 0.58 * body;
+      if (ht != null && ht < head[1]) s = Math.min(h, Math.max(s, 1.7 * (head[1] - ht)));   // (the whole head, the shoulders under it)
+      let top = head[1] - 0.42 * s;
+      if (ht != null && ht < head[1]) top = Math.min(top, ht - 0.05 * s);
+      return { kind: CROP.UPRIGHT, s, cx: head[0], cy: top + s / 2 };
     }
     if (inside && off > 0.22 * big) {
       const s = Math.min(1.05 * big, Math.max(1.1 * h, 0.6 * w)), m = 0.05 * s;   // (a beast's head bone is often its neck: only its side counts)
