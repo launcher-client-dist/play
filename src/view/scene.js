@@ -2123,10 +2123,38 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the ground item under a screen point (within its picture), or null. prefer(id) -> true for the items a tap should
   // reach first (a touch screen's loot bags, world/lootpick.js): one of those within a slightly wider box wins over
   // anything nearer, so the bones and skulls lying on a bag's spot never hide it
+  // A loot bag is picked as the desktop picks it: anywhere on its drawn picture, and where two pictures overlap (a big
+  // bag's top over the bag behind it) the bag lying on the floor cell under the pointer first, as the desktop takes the
+  // cell its mouse is over; a creature over a bag is the caller's, first, as on the desktop.
+  const _bc = new THREE.Vector3(), _bx = new THREE.Vector3(), _by = new THREE.Vector3();
+  function bagScreenBox(g, r) {
+    _bx.set(1, 0, 0).applyQuaternion(g.mesh.quaternion).multiplyScalar(g.mesh.scale.x / 2);
+    _by.set(0, 1, 0).applyQuaternion(g.mesh.quaternion).multiplyScalar(g.mesh.scale.y / 2);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, behind = false;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      _bc.copy(g.mesh.position).addScaledVector(_bx, a).addScaledVector(_by, b).project(camera);
+      if (_bc.z > 1) behind = true;
+      const sx = (_bc.x + 1) / 2 * r.width, sy = (1 - _bc.y) / 2 * r.height;
+      x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+    }
+    return behind ? null : { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  }
   function pickItem(clientX, clientY, prefer = null) {
     const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
-    let best = null, bestD = Infinity, fav = null, favD = Infinity;
+    let best = null, bestD = Infinity, fav = null, favD = Infinity, cell;
     for (const [id, g] of groundItems) {
+      if (g.bag) {
+        const box = bagScreenBox(g, r);
+        if (!box) continue;
+        const out = Math.max(box.x0 - x, x - box.x1, box.y0 - y, y - box.y1, 0);   // (px outside its picture)
+        if (out > 14) continue;
+        if (cell === undefined) { const h = pick(clientX, clientY); cell = h ? [Math.round(h.x), Math.round(h.z)] : null; }
+        const onCell = !!cell && Math.round(g.at.x) === cell[0] && Math.round(g.at.z) === cell[1];
+        const d = (onCell ? -1000 : 0) + Math.hypot(x - box.cx, y - box.cy);
+        if (out <= 2 && d < bestD) { bestD = d; best = id; }
+        if (prefer && d < favD && prefer(id)) { favD = d; fav = id; }
+        continue;
+      }
       // (a loot bag: its picture's middle where it is drawn, its top half its height up the picture)
       const mid = g.bag ? g.mesh.position.clone() : new THREE.Vector3(g.at.x, g.at.y, -g.at.z);   // (the world group mirrors z)
       const p = mid.clone().project(camera);
@@ -2236,6 +2264,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
+    bagBox: (id) => { const g = groundItems.get(id); return g?.bag ? bagScreenBox(g, canvas.getBoundingClientRect()) : null; },   // (tests)
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, projectile, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null,
       bag: g.bag ? { w: +g.bag.w.toFixed(4), h: +g.bag.h.toFixed(4), drawn: [+g.mesh.scale.x.toFixed(4), +g.mesh.scale.y.toFixed(4)], tilt: +(g.tilt ?? 0).toFixed(2), lift: +(g.lift ?? 0).toFixed(4), hopped: !!g.hopped } : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
