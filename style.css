@@ -636,8 +636,12 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .shop-label .shop-x { margin-left: auto; }
 .shop-panel .trade-grid { grid-template-columns: repeat(4, 44px); grid-auto-rows: 44px; gap: 2px; padding: 3px; background: rgba(22, 22, 22, 0.94); border: 2px solid #151515; }
 .shop-panel .trade-grid.shop-many { max-height: 96px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }
-.shop-panel .trade-cell { width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; }
-.shop-panel .trade-item { width: 44px; height: 44px; }
+.shop-panel .trade-cell { width: 44px; height: 44px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; box-sizing: border-box; }
+/* (the item as big as the whole cell, laid over its frame from the middle: its picture in the cell's middle, its count
+   on the cell's bottom right, as the desktop draws them; inside the frame alone it hung off to the bottom right) */
+.shop-panel .trade-item { width: 44px; height: 44px; place-self: unsafe center; }
+.shop-line { text-align: center; color: #fff; font: var(--fs)/1.2 var(--font-thick); text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+.shop-line.short { color: var(--danger); }   /* (more than the gold in "You" pays for, as the desktop colours it) */
 .shop-panel .trade-item > .inv-icon { width: 36px; height: 36px; image-rendering: pixelated; }
 .shop-panel .trade-count { right: 1px; bottom: 0; font: 16px/1 var(--font-long); color: #fff; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 1px 0 0 #000; }
 .shop-panel .og-x { width: 18px; height: 18px; min-width: 0; min-height: 0; padding: 0; border: 0; border-image: none; background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
@@ -1845,7 +1849,7 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .og-tip.og-tip-titled > .og-tip-line:first-child { font-size: inherit; font-weight: bold; }
 /* a condition icon's (ui/hud.js): over the icon, by the screen, its heading line in the titles' face as the desktop's */
 .og-tip.cond-tip { position: fixed; z-index: 60; }
-.cond-tip > .cond-tip-head { font: calc(var(--fs-thick) / 2 + 4px)/1.3 var(--font-thick); }
+.og-tip.map-tip { position: fixed; z-index: 60; pointer-events: none; white-space: nowrap; }   /* (the minimap's line: left of the mouse) */.cond-tip > .cond-tip-head { font: calc(var(--fs-thick) / 2 + 4px)/1.3 var(--font-thick); }
 .og-tip-card { width: max-content; max-width: min(300px, calc(100% - 16px)); font-size: 17px; }
 .item-sheet-tip { display: grid; gap: 1px; font: 17px/1.2 var(--font-long); color: #d8e0e8; text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
 .item-sheet-tip:empty { display: none; }

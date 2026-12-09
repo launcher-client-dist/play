@@ -153,6 +153,31 @@ export class Hud {
     this.mapToggle.type = "button";
     this.mapToggle.onclick = () => this.showMap(true);
     this.mapBox.addEventListener("click", () => { if (this.small?.matches) this.showMap(false); });
+    // a left click on the map opens the big map, as the desktop's does; the mouse over it shows the desktop's line for that
+    // (a small screen keeps its tap: the map folds)
+    // (the line in the shared dark band, left of the mouse and level with it, as the desktop's)
+    this.onMapOpen = null;   // (app.js: the big map's open)
+    this.mapTip = el("div", "og-tip map-tip");
+    this.mapTip.hidden = true;
+    this.mapTip.setAttribute("role", "tooltip");
+    this.mapTip.append(el("div", "og-tip-line", { pt: "[clique para abrir o mapa completo]", es: "[clic para abrir el mapa completo]", zh: "[点击打开完整地图]" }[lang] || "[click to open full map]"));
+    const tipAt = (ev) => {
+      if (ev.pointerType !== "mouse" || this.small?.matches) return;
+      const tip = this.mapTip;
+      if (!tip.isConnected) document.body.append(tip);
+      tip.hidden = false;
+      tip.style.left = `${Math.round(Math.max(4, ev.clientX - tip.offsetWidth - 4))}px`;
+      tip.style.top = `${Math.round(Math.max(4, ev.clientY - tip.offsetHeight / 2))}px`;
+    };
+    this.map.addEventListener("pointerover", tipAt);
+    this.map.addEventListener("pointermove", tipAt);
+    this.map.addEventListener("pointerleave", () => { this.mapTip.hidden = true; });
+    this.map.addEventListener("click", (ev) => {
+      if (ev.button !== 0 || this.small?.matches || !this.onMapOpen) return;
+      ev.stopPropagation();
+      this.mapTip.hidden = true;
+      this.onMapOpen();
+    });
     host.append(this.mapToggle);
     // the top bar's Minimap button (its icon and tooltip: ui/menu.js; a phone: folded away by ui/dock.js)
     this.mapButton = el("button", "minimap-button og-btn og-btn-small og-outline", mapName);

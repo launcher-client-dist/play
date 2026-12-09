@@ -16,22 +16,22 @@ import { GameClock } from "../net/clockrec.js";
 
 import { wordsFor } from "./words.js";
 export const SHOP_CELLS = 8;
-// the window's words: the desktop's own (its text tables: UIOfferTrade, UIShiftLeftClick, TradeGoldInfo, "You"); the
+// the window's words: the desktop's own (its text tables: UIOfferTrade, UIShiftLeftClick, TradeGoldInfo, TradeBarAmount, "You"); the
 // refusals' fallbacks and the touch hint are the page's
 export const WORDS = {
-  pt: { you: "Você", offer: "Oferecer Troca", hint: "[shift + clique esquerdo para mover rapidamente]", touchHint: "Toque num item da mochila para oferecê-lo",
+  pt: { you: "Você", bar: "{0}x {1} por {2} de ouro.", offer: "Oferecer Troca", hint: "[shift + clique esquerdo para mover rapidamente]", touchHint: "Toque num item da mochila para oferecê-lo",
     quickGold: "Mover Ouro Rapidamente", close: "Fechar", gold: "Ouro", done: "Feito.", amount: "Quantidade",
     errors: { gold: "Ouro insuficiente.", room: "Sem espaço na mochila.", weight: "Peso demais.",
       dontSell: "Não vende isso.", dontBuy: "Não compra isso.", price: "O preço mudou.", amount: "Acabou o estoque.", item: "Item não encontrado." } },
-  en: { you: "You", offer: "Offer Trade", hint: "[shift left-click to quick move]", touchHint: "Tap an item in your bag to offer it",
+  en: { you: "You", bar: "{0}x {1} for {2} gold.", offer: "Offer Trade", hint: "[shift left-click to quick move]", touchHint: "Tap an item in your bag to offer it",
     quickGold: "Quick Move Gold", close: "Close", gold: "Gold", done: "Done.", amount: "Amount",
     errors: { gold: "Not enough gold.", room: "No room in the bag.", weight: "Too heavy.",
       dontSell: "Not sold here.", dontBuy: "Not bought here.", price: "The price changed.", amount: "Out of stock.", item: "Item not found." } },
-  es: { you: "Tú", offer: "Ofrecer Trato", hint: "[shift + clic izquierdo para mover rápido]", touchHint: "Toca un objeto de la mochila para ofrecerlo",
+  es: { you: "Tú", bar: "{0}x {1} por {2} de oro.", offer: "Ofrecer Trato", hint: "[shift + clic izquierdo para mover rápido]", touchHint: "Toca un objeto de la mochila para ofrecerlo",
     quickGold: "Mover Oro Rápido", close: "Cerrar", gold: "Oro", done: "Listo.", amount: "Cantidad",
     errors: { gold: "Oro insuficiente.", room: "No hay espacio en la mochila.", weight: "Demasiado peso.",
       dontSell: "No vende eso.", dontBuy: "No compra eso.", price: "El precio cambió.", amount: "Se agotaron las existencias.", item: "Objeto no encontrado." } },
-  zh: { you: "你", offer: "提出交易", hint: "[Shift + 鼠标左键快速移动]", touchHint: "点击背包中的物品来出售",
+  zh: { you: "你", bar: "{0}个{1}，{2}金币。", offer: "提出交易", hint: "[Shift + 鼠标左键快速移动]", touchHint: "点击背包中的物品来出售",
     quickGold: "快速移动金币", close: "关闭", gold: "金币", done: "完成。", amount: "数量",
     errors: { gold: "金币不足。", room: "背包没有空间。", weight: "太重了。",
       dontSell: "这里不卖这个。", dontBuy: "这里不收这个。", price: "价格已变动。", amount: "已售罄。", item: "未找到该物品。" } },
@@ -133,6 +133,7 @@ export class ShopWindow {
   changed() {
     this.status = "";
     if (!this.offered().some((o) => o.item.itemType === GOLD)) this.picked = null;
+    if (this.picked) this.picked.amount = Math.min(this.picked.amount, this.most());   // (less gold in "You": no more than it pays for)
     this.talk.trade?.("itemsChanged");
     this.dirty = true;
   }
@@ -144,10 +145,19 @@ export class ShopWindow {
     this.status = "";
     this.dirty = true;
   }
+  // the gold lying in "You"
+  goldOffered() { return this.offered().filter((o) => o.item.itemType === GOLD).reduce((n, o) => n + o.count, 0); }
+  // the most of the picked good, as the desktop allows: what the gold in "You" pays for, never more than one stack of
+  // it, and at least one
+  most() {
+    if (!this.picked) return 1;
+    const stack = Math.max(1, this.inv.items?.[String(this.picked.type)]?.stack || 1), price = this.table.get(this.picked.type)?.sell || 0;
+    const pays = price > 0 ? Math.floor(this.goldOffered() / price) : stack;
+    return pays < 1 ? 1 : Math.min(stack, pays);
+  }
   setAmount(n) {
     if (!this.picked) return;
-    const most = Math.max(1, this.inv.items?.[String(this.picked.type)]?.stack || 1);
-    this.picked.amount = Math.max(1, Math.min(most, n | 0));
+    this.picked.amount = Math.max(1, Math.min(this.most(), n | 0));
     this.dirty = true;
   }
   // Offer Trade: gold offered and a good picked: buy it; only items offered: sell them; gold and nothing picked: the
@@ -274,6 +284,13 @@ export class ShopWindow {
       side(name, theirs.map((g) => (g.price != null
         ? cellOf({ itemType: g.itemType }, { price: g.price, picked: this.picked?.type === g.itemType, cls: "shop-good", tipItem: { itemType: g.itemType, count: 1 }, tipSale: g.price, onclick: () => this.pick(g.itemType) })
         : cellOf({ itemType: g.itemType, count: g.count }, { count: g.count, cls: "shop-pay", tipItem: { itemType: g.itemType, count: g.count } }))), "npc"));
+    // a good picked: the desktop's line under the grids, how many, the good and what they cost together (the gold in "You"
+    // is left as it is); in the warning colour when that is more than the gold in "You"
+    let line = null;
+    if (this.picked) {
+      const n = this.picked.amount, total = n * (this.table.get(this.picked.type)?.sell || 0);
+      line = el("div", `shop-line${this.goldOffered() < total ? " short" : ""}`, W.bar.replace("{0}", n).replace("{1}", inv.name(this.picked.type)).replace("{2}", total));
+    }
     const acts = el("div", "trade-acts shop-acts");
     const stack = this.picked ? Math.max(1, inv.items?.[String(this.picked.type)]?.stack || 1) : 1;
     if (this.picked && stack > 1) {   // a good that stacks: how many (the desktop: typed on the keyboard)
@@ -285,7 +302,7 @@ export class ShopWindow {
     acts.append(btn(W.offer, () => this.offerTrade(), "shop-offer"));
     const hint = el("div", "trade-hint shop-hint", this.touch ? W.touchHint : W.hint);
     const foot = el("div", "shop-status", this.status);
-    this.el.replaceChildren(top, sides, acts, hint, foot);
+    this.el.replaceChildren(...[top, sides, line, acts, hint, foot].filter(Boolean));
     this.el.hidden = false;
   }
 }
