@@ -21,13 +21,20 @@
 export const ALPHA_CLIP = 0.001;   // (the particle materials' clip)
 const STEPS = 24;                  // the samples of a curve's running sum
 
-// a curve's value at t (0..1): straight lines between its keys [[t, v]]
+// a curve's value at t (0..1): straight lines between its keys [[t, v]], or, with each key's slopes in and out
+// [[t, v, in, out]], the smooth curve the game draws through them (a slope of null: a step, the value held to the next key)
 export function curveAt(keys, t) {
   if (!keys || !keys.length) return 0;
   if (t <= keys[0][0]) return keys[0][1];
   for (let i = 1; i < keys.length; i++) {
     const a = keys[i - 1], b = keys[i];
-    if (t <= b[0]) return b[0] > a[0] ? a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]) : b[1];
+    if (t > b[0]) continue;
+    if (b[0] <= a[0] || t === b[0]) return b[1];
+    const d = b[0] - a[0], s = (t - a[0]) / d;
+    if (a.length < 4) return a[1] + (b[1] - a[1]) * s;
+    if (a[3] == null || b[2] == null) return a[1];
+    const s2 = s * s, s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * a[1] + (s3 - 2 * s2 + s) * a[3] * d + (-2 * s3 + 3 * s2) * b[1] + (s3 - s2) * b[2] * d;
   }
   return keys[keys.length - 1][1];
 }
