@@ -63,7 +63,8 @@ export function zhRecord(rec, T, world = null) {
     case "NpcDef": {
       const name = rec.name || "";
       rec.suggestions = (rec.suggestions || []).map((s) => T.SUGGESTIONS?.[s] || s);
-      rec.nodes = (rec.nodes || []).map((n) => ({ ...n, text: npcText(T, name, n.text), words: npcWords(T, n.words) }));
+      // (a node's text may come with the player's name already in it, as a greeting)
+      rec.nodes = (rec.nodes || []).map((n) => ({ ...n, text: spokenText(T, name, n.text, world?.me?.name), words: npcWords(T, n.words) }));
       break;
     }
     case "NpcScript": {
