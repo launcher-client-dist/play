@@ -566,13 +566,15 @@
 /* ---- a wide window that is not tall (a phone on its side with a tall page, a short desktop window) ---------------------
    The character list is the column the portrait phone has: the title on top, the cards in a box of their own, play and its
    links pinned under it. The cards take the height the window leaves instead of a fixed 380 / 470 px, so play and the
-   empty slot's text are always in view and the page never scrolls. */
+   empty slot's text are always in view and the page never scrolls. The title, the cards and play stay together as one block
+   in the middle of the window: on a tall window the room left over goes above and below the block, never between the title
+   and the cards. */
 @media (min-width: 861px) and (min-height: 501px) {
   .og-l1.l1-list .l1-page { height: 100%; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
   .og-l1.l1-list .og-title-center.l1-mid { min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); align-content: stretch; padding-bottom: 6px; }
-  .og-l1.l1-list .og-charsel.l1-s2 { height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+  .og-l1.l1-list .og-charsel.l1-s2 { height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .og-l1.l1-list .og-charsel > :not(.l1-cards) { flex: none; }
-  .og-l1.l1-list .l1-cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-items: flex-end; padding: 2px 2px 8px; box-sizing: border-box; }
+  .og-l1.l1-list .l1-cards { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-items: flex-end; padding: 2px 2px 8px; box-sizing: border-box; }
   .og-l1.l1-list .l1-char { height: clamp(170px, calc((100dvh - 400px) * 0.81), 380px); }
   .og-l1.l1-list .l1-char.on { height: clamp(210px, calc(100dvh - 400px), 470px); }
   .og-l1.l1-list .l1-char .l1-fig-img { max-height: 250px; }
