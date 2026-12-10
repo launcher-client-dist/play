@@ -19,6 +19,7 @@ import { waterUniforms, waterMaterial, renderTexture, solidBlock, SOLID_W, SOLID
 import { upOutOfWater } from "./watermath.js";
 import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
+import { WORLD_PROGRAM, firstLogLine, ROWS_SAMPLED, FLAT_SHARE } from "./blankcheck.js";
 import { createEffects, hasEffect, hasProjectile, carriedOf } from "./effects.js";
 import { createOrbs } from "./orbs.js";
 import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
@@ -82,6 +83,36 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const canvas = renderer.domElement;
   canvas.className = "world-canvas";
   host.append(canvas);
+  // (the context lost now: nothing is drawn until the browser gives it back; health() tells the page's blank check)
+  let ctxLost = false;
+  canvas.addEventListener("webglcontextlost", () => { ctxLost = true; });
+  canvas.addEventListener("webglcontextrestored", () => { ctxLost = false; });
+  // Is the picture just drawn more than the clear colour? A few rows of the drawing buffer, read right after the draw
+  // (asked by health() until a varied picture is seen once): the clear colour alone means the world's draws were all
+  // skipped, whatever skipped them (a dark place drawn dark is not the clear colour). -> true | false
+  let drawnAsked = false, drawnLast = null, drawnSeen = false;
+  const _rowPx = { buf: null, w: 0 };
+  function pictureVaried() {
+    const gl = renderer.getContext(), w = gl.drawingBufferWidth, hgt = gl.drawingBufferHeight;
+    if (!w || !hgt) return null;
+    if (_rowPx.w !== w) { _rowPx.buf = new Uint8Array(w * 4); _rowPx.w = w; }
+    const counts = new Map();
+    let n = 0;
+    for (let i = 1; i <= ROWS_SAMPLED; i++) {
+      gl.readPixels(0, Math.floor((i * hgt) / (ROWS_SAMPLED + 1)), w, 1, gl.RGBA, gl.UNSIGNED_BYTE, _rowPx.buf);
+      for (let x = 0; x < w; x += 4) {
+        const o = 4 * x, k = ((_rowPx.buf[o] >> 2) << 12) | ((_rowPx.buf[o + 1] >> 2) << 6) | (_rowPx.buf[o + 2] >> 2);
+        counts.set(k, (counts.get(k) || 0) + 1); n++;
+      }
+    }
+    let top = 0, topK = 0;
+    for (const [k, c] of counts) if (c > top) { top = c; topK = k; }
+    const bg = scene.background, near = (v, c) => Math.abs(v - (Math.round(c * 255) >> 2)) <= 1;
+    const clear = !!bg?.isColor && near(topK >> 12, bg.r) && near((topK >> 6) & 63, bg.g) && near(topK & 63, bg.b);
+    const varied = !(clear && top >= n * FLAT_SHARE);
+    if (varied) drawnSeen = true;
+    return varied;
+  }
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0d11");
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 600);
@@ -105,12 +136,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const NIGHT = !!(rdoc && rdoc.torches && rdoc.pieces && rdoc.pieces.boxes);
   // the torches' lights and flames (view/torches.js), with the render file
   const torches = NIGHT ? createTorches(rdoc, scene, TORCH_PAGE) : null;
-  // a world material lit by the torches too (its own shader changes kept)
+  // the plain path (plainWorld): the world's materials without the torches' light and the sun's shadows, for a graphics
+  // card that refuses those shaders
+  let plain = false;
+  // a world material lit by the torches too (its own shader changes kept); on the plain path built without them
   const torchy = (mat) => {
     if (!torches) return mat;
     const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
-    mat.onBeforeCompile = (s, r) => { if (prev) prev.call(mat, s, r); torchLit(s, torches.lights); };
-    mat.customProgramCacheKey = () => `${key ? key.call(mat) : ""}|torch`;
+    mat.onBeforeCompile = (s, r) => { if (prev) prev.call(mat, s, r); if (!plain) torchLit(s, torches.lights); };
+    mat.customProgramCacheKey = () => `${key ? key.call(mat) : ""}|${plain ? "plain" : "torch"}`;
     return mat;
   };
   // a mesh lit by its own torches, picked as the desktop picks an object's: a chunk's ground or a prop by its piece
@@ -1708,6 +1742,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       lvU.uLvRes.value.copy(_buf);
     }
     renderer.render(scene, camera);
+    if (drawnAsked) { drawnAsked = false; drawnLast = pictureVaried(); }   // (the blank check's sample, right after the draw)
     markDrawn = mark.outline ? drawOutline(tg) : 0;
   }
 
@@ -2364,7 +2399,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setBlood(on) { blood.on = !!on; },
     bloodK: () => blood.k,
     // the sun's shadows on or off (a phone's default: off); only with the render file
-    setShadows(on) { sunState.shadows = !!(rdoc && on); renderer.shadowMap.enabled = sunState.shadows; sun.castShadow = sunState.shadows; },
+    setShadows(on) { sunState.shadows = !!(rdoc && on && !plain); renderer.shadowMap.enabled = sunState.shadows; sun.castShadow = sunState.shadows; },   // (none on the plain path)
     sunNow: () => ({ on: !!rdoc, shadows: sunState.shadows, hour: sunState.hour, cave: sunState.cave, count: sunState.count, share: sunState.share, sunK: sunState.sunK, travel: [...sunState.travel], strength: sunState.strength,
       mapSize: rdoc ? sun.shadow.mapSize.x : 0, shadowIntensity: sun.shadow.intensity ?? null, rev: THREE.REVISION }),   // (tests)
     levels: () => ({ on: !!shading, hidden: lvU.uLvHidden.value, block: lvU.uLvBlock.value, target: { ...lvTarget } }),
@@ -2512,5 +2547,33 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       actors: [...ents.values()].filter((it) => it.actor).length, bubbles: [...ents.values()].filter((it) => it.bubble).length,
       look: { mode: look.mode, ...lookStats, pending: [...fulls.values()].filter((v) => v === null).length },
       triangles: renderer.info.render.triangles, calls: renderer.info.render.calls }; },
+    // what the page's blank check reads (view/blankcheck.js): the chunks and bodies held, the context lost, and the
+    // programs the graphics card refused; a world one is a material of the ground, the props or the bodies (the levels'
+    // shading, the torches' light, the bodies' tint), whose refusal leaves the world at the clear colour
+    // drawn: whether the last sampled picture was more than the clear colour (null: not sampled yet); sampled each
+    // call until a varied one is seen. On the plain path a refused torch program is one no longer used.
+    health() {
+      const failed = [];
+      for (const p of renderer.info.programs || []) {
+        if (p.diagnostics?.runnable !== false) continue;
+        const key = p.cacheKey || "";
+        failed.push({ world: WORLD_PROGRAM.test(key) && !(plain && key.includes("|torch")), type: p.type, line: firstLogLine(p.diagnostics) });
+      }
+      let actors = 0;
+      for (const it of ents.values()) if (it.actor) actors++;
+      if (!drawnSeen) drawnAsked = true;
+      return { chunks: meshes.size, actors, lost: ctxLost, failed, drawn: drawnLast, plain };
+    },
+    // The plain path, once: every world material built again without the torches' light, and the sun's shadows off (its
+    // shadow map and casters gone); the picture is sampled again. -> false when it was already on (or there are no torches
+    // and no shadows to drop)
+    plainWorld() {
+      if (plain || (!torches && !sunState.shadows)) return false;
+      plain = true;
+      sunState.shadows = false; renderer.shadowMap.enabled = false; sun.castShadow = false;
+      scene.traverse((n) => { for (const m of [].concat(n.material || [])) m.needsUpdate = true; });
+      drawnSeen = false; drawnLast = null;
+      return true;
+    },
   };
 }

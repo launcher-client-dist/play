@@ -48,6 +48,7 @@ import { loadLook } from "./ui/look.js";
 import { WORDS, pageLang, wordsFor, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES, HTML_LANG } from "./ui/words.js";
 import { checkName } from "./net/charname.js";
 import { Loading } from "./ui/loading.js";
+import { BlankCheck, blankAction } from "./view/blankcheck.js";
 import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
 // a slow device (at most 2 GB or 2 cores, as the browser says): the only one that starts with no shadows; every other
 // device, phones too, starts as the desktop's best setting (the player's own choice still wins)
@@ -151,7 +152,7 @@ const T = {
     inventory: "Inventário (I)", armor: "Armadura", defense: "Defesa", damage: "Dano", weight: "Peso", close: "Fechar", up: "Voltar", lostExp: "Experiência perdida: {0}", lostLevels: "Níveis perdidos: {0}",
     toTemple: "Voltando ao templo…", atTemple: "No templo. Voltando à vida…",
     outdated: "Esta versão do jogo está desatualizada.", outdatedHow: "Atualize a página para jogar com a versão nova.",
-    reload: "Atualizar a página", outdatedHard: "Se continuar aparecendo, aguarde alguns minutos ou use Ctrl+F5.", updated: "O jogo foi atualizado: recarregue a página.",
+    reload: "Atualizar a página", outdatedHard: "Se continuar aparecendo, aguarde alguns minutos ou use Ctrl+F5.", updated: "O jogo foi atualizado: recarregue a página.", worldFailed: "O mundo não carregou: recarregue a página.",
     turn: "Gire o celular", turnWhy: "O jogo é feito para a tela deitada.", stayPortrait: "Jogar em pé", fullscreen: "Tela cheia" },
   en: { title: "Opengea", login: "Account", password: "Password", character: "Character", charId: "Character id", enter: "Enter",
     connecting: "Connecting…", entering: "Entering the world…", noConfig: "Coming soon to the browser.",
@@ -164,7 +165,7 @@ const T = {
     inventory: "Inventory (I)", armor: "Armor", defense: "Defense", damage: "Damage", weight: "Weight", close: "Close", up: "Up", lostExp: "Experience lost: {0}", lostLevels: "Levels lost: {0}",
     toTemple: "Going back to the temple…", atTemple: "At the temple. Coming back to life…",
     outdated: "This version of the game is out of date.", outdatedHow: "Reload the page to play the new version.",
-    reload: "Reload the page", outdatedHard: "If it keeps showing, wait a few minutes or press Ctrl+F5.", updated: "The game was updated: reload the page.",
+    reload: "Reload the page", outdatedHard: "If it keeps showing, wait a few minutes or press Ctrl+F5.", updated: "The game was updated: reload the page.", worldFailed: "The world did not load: reload the page.",
     turn: "Turn your phone", turnWhy: "The game is made for a sideways screen.", stayPortrait: "Play upright", fullscreen: "Full screen" },
   es: { title: "Opengea", login: "Cuenta", password: "Contraseña", character: "Personaje", charId: "Id del personaje", enter: "Entrar",
     connecting: "Conectando…", entering: "Entrando al mundo…", noConfig: "Pronto en el navegador.",
@@ -177,7 +178,7 @@ const T = {
     inventory: "Inventario (I)", armor: "Armadura", defense: "Defensa", damage: "Daño", weight: "Peso", close: "Cerrar", up: "Volver", lostExp: "Experiencia perdida: {0}", lostLevels: "Niveles perdidos: {0}",
     toTemple: "Volviendo al templo…", atTemple: "En el templo. Volviendo a la vida…",
     outdated: "Esta versión del juego está desactualizada.", outdatedHow: "Recarga la página para jugar con la versión nueva.",
-    reload: "Recargar la página", outdatedHard: "Si sigue apareciendo, espera unos minutos o usa Ctrl+F5.", updated: "El juego se actualizó: recarga la página.",
+    reload: "Recargar la página", outdatedHard: "Si sigue apareciendo, espera unos minutos o usa Ctrl+F5.", updated: "El juego se actualizó: recarga la página.", worldFailed: "El mundo no cargó: recarga la página.",
     turn: "Gira el celular", turnWhy: "El juego está hecho para la pantalla horizontal.", stayPortrait: "Jugar en vertical", fullscreen: "Pantalla completa" },
   zh: { title: "Opengea", login: "账号", password: "密码", character: "角色", charId: "角色 ID", enter: "登录",
     connecting: "正在连接……", entering: "正在进入世界……", noConfig: "即将登陆浏览器。",
@@ -190,7 +191,7 @@ const T = {
     inventory: "背包 (I)", armor: "护甲", defense: "防御", damage: "伤害", weight: "重量", close: "关闭", up: "返回", lostExp: "失去的经验：{0}", lostLevels: "失去的等级：{0}",
     toTemple: "正在返回神殿……", atTemple: "已在神殿。正在复活……",
     outdated: "此游戏版本已过期。", outdatedHow: "刷新页面即可玩到新版本。",
-    reload: "刷新页面", outdatedHard: "如果仍然出现，请等几分钟或按 Ctrl+F5。", updated: "游戏已更新：请刷新页面。",
+    reload: "刷新页面", outdatedHard: "如果仍然出现，请等几分钟或按 Ctrl+F5。", updated: "游戏已更新：请刷新页面。", worldFailed: "世界没有加载出来：请刷新页面。",
     turn: "请横置手机", turnWhy: "游戏为横屏设计。", stayPortrait: "竖屏游玩", fullscreen: "全屏" },
 }[L];
 
@@ -394,6 +395,17 @@ function updateBanner(why) {
   b.hidden = false;
 }
 
+// the world drew nothing after the entry (view/blankcheck.js): the reason in the console as one line, and a banner over the
+// world asks for a reload (an update's banner already shown stays)
+function worldBanner(why) {
+  console.error(`the world did not draw: ${why}`);
+  const b = $("#banner");
+  if (!b.hidden) return;
+  b.replaceChildren(h("span", { class: "og-outline" }, T.worldFailed), h("button", { class: "og-btn og-btn-small og-outline", onclick: () => location.reload() }, T.reload));
+  b.dataset.why = why;
+  b.hidden = false;
+}
+
 async function play(cfg, ch) {
   const log = (t) => console.log(t);
   // (?taskopen=1: a TEST switch, task_open once after each login, for a task module build that does not push its state)
@@ -438,6 +450,18 @@ async function play(cfg, ch) {
   const MSG_OWN = new Set([52, 60, 64, 110, 111, 145]);
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
+  // A world that stays at the clear colour (view/blankcheck.js): drawn again on the plain path (no torch light, no
+  // shadows) when that may cure it, else the banner; each step one console line
+  const blank = new BlankCheck(performance.now());
+  let blankAt = 0;
+  const worldCheck = (now) => {
+    const h = view.health(), found = blank.check(now, h);
+    if (!found) return;
+    if (blankAction(found, h.plain) === "plain" && view.plainWorld()) {
+      console.warn(`the world did not draw, drawn again without the torch light and the shadows: ${found.why}`);
+      blank.rearm(now);
+    } else worldBanner(found.why);
+  };
   const { view, grid, stream, cutAt, store, assetsBase, look, tilesBase } = await worldView(cfg, root);
   lidView = view;
   portrait(root, view);
@@ -992,6 +1016,7 @@ async function play(cfg, ch) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (ended) { root.hidden = true; screens.ended(ended); return; }
+    if (now - blankAt > 1000) { blankAt = now; worldCheck(now); }
     if (!loading.done) loading.update(view.stats(), grid.chunks.size);
     closeWarn?.update(s.world);
     const d = keyDir() || stick?.dir() || (touchWalk ? touchWalk.dir(s.walker.predicted()) : null);
