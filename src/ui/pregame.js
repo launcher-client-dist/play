@@ -43,6 +43,8 @@ export const ICONS = {
   down: { stroke: 2.4, d: ["M6 9l6 6 6-6"] },
   // the page as an app: a phone with an arrow into it, the fullscreen corners, Safari's Share (a box, an arrow up out of
   // it) and its "Add to Home Screen" (a plus in a rounded square)
+  // the login queue: an hourglass
+  hourglass: { stroke: 2, d: ["M6 3h12", "M6 21h12", "M7 3c0 5 10 5 10 9s-10 4-10 9", "M17 3c0 5-10 5-10 9s10 4 10 9"] },
   install: { stroke: 2, d: ["M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M12 7v8", "M9 12l3 3 3-3"] },
   expand: { stroke: 2.2, d: ["M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5"] },
   share: { stroke: 2, d: ["M12 3v12", "M8 7l4-4 4 4", "M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"] },

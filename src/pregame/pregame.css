@@ -654,3 +654,36 @@
   .og-l1.l1-list .l1-foot { padding: 2px 16px 3px; }
   .og-l1.l1-list .l1-ver { font-size: 11px; }
 }
+
+/* ---- the login queue (ui/login.js queue): one box over the dark scene, in the confirm windows' look with a gold edge;
+   the place in line, or a season's countdown in big gold digits (the desktop queue's gold), Cancelar under it ---------- */
+.og-l1.l1-queued .og-title-center.l1-mid { align-content: center; padding: 16px; }
+.og-l1 .l1-dlg.l1-queue { width: 460px; gap: 14px; border-color: rgba(255, 213, 65, 0.45);
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.95), 0 0 0 6px rgba(255, 213, 65, 0.08); }
+.og-l1 .l1-queue .l1-dlg-hd i { background: rgba(255, 213, 65, 0.14); color: #ffd541; }
+.og-l1 .l1-queue .l1-dlg-hd .l1-h { font-size: 24px; }
+.og-l1 .l1-queue .l1-q-body { display: grid; gap: 12px; justify-items: center; width: 100%; }
+.og-l1 .l1-dlg.l1-queue p.l1-q-pos, .og-l1 .l1-dlg.l1-queue p.l1-q-opens { color: var(--l1-text); font-size: 16.5px; }
+/* (gold over the confirm window's white bold: its rule is .l1-dlg.l1-sm p b) */
+.og-l1 .l1-dlg.l1-queue p b.l1-q-num { color: #ffd541; font-weight: 700; }
+.og-l1 .l1-dlg.l1-queue p b.l1-q-clock { display: block; margin: 4px 0 2px; font: 400 54px/1.05 "Pixelify Sans", "Courier New", monospace; color: #ffd541;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.04em; text-shadow: 0 4px 18px rgba(255, 213, 65, 0.25); }
+.og-l1.l1-queued .l1-dlg.l1-sm p.l1-q-lines { font-size: 14.5px; color: var(--l1-muted); }
+.og-l1.l1-queued .l1-dlg.l1-sm p.l1-q-entering { color: var(--l1-heading); font-size: 16px; }
+.og-l1 .l1-queue .l1-q-entering[hidden] { display: none; }
+.og-l1 .l1-queue .l1-q-cancel { width: min(100%, 260px); }
+@media (max-width: 640px) {
+  .og-l1.l1-queued .og-title-center.l1-mid { align-content: center; }
+  .og-l1 .l1-dlg.l1-queue p b.l1-q-clock { font-size: 44px; }
+  .og-l1 .l1-queue .l1-dlg-hd .l1-h { font-size: 21px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .og-l1.l1-queued .og-title-center.l1-mid { grid-template-columns: minmax(0, 520px); padding: 6px 16px 0; }
+  .og-l1 .l1-dlg.l1-queue { width: 520px; gap: 8px; padding: 12px 18px; }
+  .og-l1 .l1-dlg.l1-queue .l1-dlg-hd { flex-direction: row; }
+  .og-l1 .l1-queue .l1-dlg-hd .l1-h { font-size: 20px; }
+  .og-l1 .l1-queue .l1-q-body { gap: 4px; }
+  .og-l1 .l1-dlg.l1-queue p b.l1-q-clock { font-size: 38px; margin: 0; }
+  .og-l1.l1-queued .l1-dlg.l1-sm p.l1-q-lines { font-size: 13px; line-height: 1.4; }
+  .og-l1 .l1-queue .l1-btn.l1-q-cancel { height: 38px; padding: 6px 12px; }
+}

@@ -136,7 +136,8 @@ export class SoundPlayer {
   setVolume(bar) { this.master.gain.value = barGain(bar); }
   get running() { return this.ctx.state === "running"; }
   // the browser holds audio until a gesture: called from the first click / key / touch
-  unlock() { if (this.ctx.state !== "running") return this.ctx.resume?.(); }
+  // (a resume still waiting when the audio closes is refused: nothing to do)
+  unlock() { if (this.ctx.state !== "running") return Promise.resolve(this.ctx.resume?.()).catch(() => {}); }
 
   // play sound `id`. o: {pos, volume, pitch, far}
   play(id, o = {}) {

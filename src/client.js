@@ -8,6 +8,7 @@ import { OPEN_LINE as TASK_OPEN } from "./world/tasks.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
 import { UnstableWatch } from "./net/unstable.js";
+import { queueInfo } from "./ui/queue.js";
 import { World } from "./world/state.js";
 import { Walker } from "./world/walker.js";
 
@@ -62,6 +63,8 @@ export class GameSession {
     this.refused = null;    // a {"og": "refused", ...} notice: why the server refused the login
     this.onNotice = null;   // (notice) -> the page
     this.unstable = new UnstableWatch();   // the "unstable connection" banner's model (net/unstable.js)
+    this.queued = null;     // the last queue record before the world (ui/queue.js: the place, the opening), while in line
+    this.onQueue = null;    // (info) -> the page: its queue screen
   }
 
   // the server's address and key from the runtime config; a character {login, password, name, id} (kept in memory
@@ -82,12 +85,28 @@ export class GameSession {
       this.walker = new Walker(this.world, (recs) => this.conn.send(recs));
       this.walker.rtt = () => this.conn?.rtt ?? null;   // (a full step queue waits the round trip's double: world/walker.js)
     }
+    this.queued = null;
+    this.queueLeft = false;
     const entered = new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`no EnterGame reply in ${timeoutMs / 1000} s`)), timeoutMs);
       const off = this.world.on((rec) => {
-        if (rec.type === "EnterGame") { clearTimeout(t); off(); resolve(rec); }
-        if (rec.type === "Message" && !this.world.entered) { this.log(`server message ${rec.kind} before entering`); this.preEnter = rec; }
+        if (rec.type === "EnterGame") { clearTimeout(t); off(); this._quitEnter = null; resolve(rec); }
+        if (rec.type === "Message" && !this.world.entered) {
+          // in line (the server full, or a season not open yet): no deadline while waiting, the server lets us in
+          const q = queueInfo(rec);
+          if (q) {
+            clearTimeout(t);
+            if (!this.queued) this.log(`in the login queue at #${q.position}${q.opensAt != null ? ", the world not open yet" : ""}`);
+            this.queued = q;
+            if (this.onQueue) this.onQueue(q);
+            return;
+          }
+          this.log(`server message ${rec.kind} before entering`);
+          this.preEnter = rec;
+        }
       });
+      // leaving the line (cancelQueue): the entering ends at once, as asked
+      this._quitEnter = (e) => { clearTimeout(t); off(); this._quitEnter = null; reject(e); };
       // (a refusal notice comes right before the bare Message 246 and the close: the ending carries its reason)
       this.onEnd = (why) => {
         clearTimeout(t);
@@ -208,6 +227,22 @@ export class GameSession {
       this.extra[rec.type] = (this.extra[rec.type] || 0) + 1;
     }
     this.world.apply(rec);
+  }
+
+  // Out of the login queue (its Cancel): LeaveGame, as the stock client's, and the link closed once it went (the server
+  // drops the waiter and closes too; closing does the same on its side). The entering ends with `queueLeft` set: the
+  // page goes back to its character list and a later Play opens a new link. False when not in line.
+  cancelQueue() {
+    if (!this.queued || this.world.entered || this.queueLeft) return false;
+    this.queueLeft = true;
+    this.leaving = true;
+    const c = this.conn;
+    if (c && !c.closed) {
+      c.send([leaveGameRequest()]);
+      c.tx.then(() => c.close(), () => c.close());
+    }
+    if (this._quitEnter) this._quitEnter(Object.assign(new Error("left the login queue"), { queueLeft: true }));
+    return true;
   }
 
   // LeaveGame: the server saves the character and closes the link (an end, not a drop: no reconnect). In battle it

@@ -85,6 +85,10 @@ export const WORDS = {
     sureWhy: "Esteja ciente de que esta decisão não é reversível. {0} será deletado agora.", yesDelete: "Sim, deletar",
     deleting: "Deletando o personagem...", charDeleted: "Personagem deletado.",
     deleteFail: "Não foi possível deletar o personagem. Tente de novo em instantes.", charGone: "Este personagem não está mais na sua conta.",
+    // the login queue (Message 252: the desktop's own two lines) and, before a season opens, its countdown (the page's own)
+    queueFull: "Servidor está cheio.", queuePos: "Você está atualmente na posição #{0} da fila.",
+    seasonWait: "A temporada ainda não começou.", opensIn: "Yggdrasil abre em {0}",
+    together: "Todos entram juntos ao meio-dia (horário de Brasília).", canWait: "Você pode esperar aqui.", enteringNow: "Entrando...",
   },
   en: {
     login: "Login", account: "Account:", password: "Password:", character: "Character:", charId: "Id:", remember: "Remember my account",
@@ -135,6 +139,9 @@ export const WORDS = {
     sureWhy: "Please be aware that this decision is not reversible. {0} will be deleted now.", yesDelete: "Yes, delete",
     deleting: "Deleting the character...", charDeleted: "Character deleted.",
     deleteFail: "The character could not be deleted. Try again in a moment.", charGone: "This character is no longer on your account.",
+    queueFull: "Server is full.", queuePos: "You are currently placed at position #{0} in the queue.",
+    seasonWait: "The season has not started yet.", opensIn: "Yggdrasil opens in {0}",
+    together: "Everyone enters together at noon (Brasília time).", canWait: "You can wait here.", enteringNow: "Entering...",
   },
   es: {
     login: "Entrar", account: "Cuenta:", password: "Contraseña:", character: "Personaje:", charId: "Id:", remember: "Recordar mi cuenta",
@@ -185,6 +192,9 @@ export const WORDS = {
     sureWhy: "Ten en cuenta que esta decisión no es reversible. {0} será borrado ahora.", yesDelete: "Sí, borrar",
     deleting: "Borrando el personaje...", charDeleted: "Personaje borrado.",
     deleteFail: "No se pudo borrar el personaje. Inténtalo de nuevo en un momento.", charGone: "Este personaje ya no está en tu cuenta.",
+    queueFull: "El servidor está lleno.", queuePos: "Estás en la posición #{0} de la fila.",
+    seasonWait: "La temporada aún no comenzó.", opensIn: "Yggdrasil abre en {0}",
+    together: "Todos entran juntos al mediodía (hora de Brasilia).", canWait: "Puedes esperar aquí.", enteringNow: "Entrando...",
   },
   zh: {
     login: "登录", account: "账号：", password: "密码：", character: "角色：", charId: "ID：", remember: "记住我的账号",
@@ -233,6 +243,9 @@ export const WORDS = {
     sureWhy: "请注意，此决定无法撤销。{0} 将立即被删除。", yesDelete: "是，删除",
     deleting: "正在删除角色……", charDeleted: "角色已删除。",
     deleteFail: "无法删除角色。请稍后再试。", charGone: "此角色已不在你的账号中。",
+    queueFull: "服务器已满。", queuePos: "你目前排在队列中的第 #{0} 位。",
+    seasonWait: "赛季尚未开始。", opensIn: "Yggdrasil 将在 {0} 后开放",
+    together: "所有人将在中午（巴西利亚时间）一起进入。", canWait: "你可以在这里等待。", enteringNow: "正在进入……",
   },
 };
 

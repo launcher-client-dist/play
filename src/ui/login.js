@@ -154,6 +154,52 @@ export class Screens {
   // a message in the dialog (connecting, entering...), with a pulse while it waits
   status(text) { this._showL1([this.card(this.W.login, null, h("div", { class: "og-status l1-status", role: "status" }, h("span", { class: "og-spin l1-spin" }), h("span", {}, text)), "l1-wait")]); }
 
+  // The login queue before the world (ui/queue.js reads it): one box in the confirm windows' look over the dark scene,
+  // the server's place in line, or before a season opens its countdown; Cancelar (and Escape) leaves the line through
+  // `onCancel`. -> {update(view), close()}: update draws a queueView (each second while counting, the same nodes kept, so
+  // the focus stays on Cancelar); close stops listening for Escape.
+  queue({ onCancel }) {
+    const W = this.W;
+    const title = h("h2", { class: "l1-h l1-q-title", id: "l1-q-title", "aria-live": "polite" });
+    const body = h("div", { class: "l1-q-body" });
+    const cancel = h("button", { class: "l1-btn l1-cancel l1-q-cancel", type: "button", onclick: () => leave() }, icon("back"), h("span", {}, W.cancel));
+    const box = h("section", { class: "l1-dlg l1-sm l1-queue", role: "region", "aria-labelledby": "l1-q-title" },
+      h("div", { class: "l1-dlg-hd" }, h("i", {}, icon("hourglass")), title), body, cancel);
+    const keys = new AbortController();
+    let gone = false, shape = "";
+    const leave = () => { if (gone) return; gone = true; cancel.disabled = true; keys.abort(); onCancel(); };
+    document.addEventListener("keydown", (ev) => {
+      if (!box.isConnected) { keys.abort(); return; }
+      if (ev.key === "Escape") { ev.preventDefault(); leave(); }
+    }, { signal: keys.signal });
+    let clock = null, entering = null, number = null;
+    const update = (v) => {
+      box.dataset.kind = v.timed ? "season" : "full";
+      if (title.textContent !== v.title) title.textContent = v.title;
+      const now = v.timed ? `t|${v.before}|${v.after}` : `f|${v.before}|${v.after}`;
+      if (now !== shape) {   // (the lines made again only when their words change; the clock and the number in place)
+        shape = now;
+        if (v.timed) {
+          clock = h("b", { class: "l1-q-clock" });
+          number = null;
+          entering = h("p", { class: "l1-q-entering", role: "status", hidden: true });
+          body.replaceChildren(h("p", { class: "l1-q-opens" }, v.before, clock, v.after),
+            h("p", { class: "l1-q-lines" }, v.lines.flatMap((l, i) => (i ? [h("br"), l] : [l]))), entering);
+        } else {
+          number = h("b", { class: "l1-q-num" });
+          clock = entering = null;
+          body.replaceChildren(h("p", { class: "l1-q-pos" }, v.before, number, v.after));
+        }
+      }
+      if (clock && clock.textContent !== v.clock) clock.textContent = v.clock;
+      if (number && number.textContent !== v.number) number.textContent = v.number;
+      if (entering) { entering.hidden = !v.entering; entering.textContent = v.entering || ""; }
+    };
+    this._showL1([box], { invite: false, top: "small", cls: "l1-queued" });
+    cancel.focus({ preventScroll: true });
+    return { update, close: () => keys.abort(), box };
+  }
+
   // the character list (the client's "Seus Personagens"), as cards: each one's figure (its class's outfit), name, level,
   // world and class; one picked (bigger, "Selecionado"), "Jogar com <name>"; a card picks, a double click plays.
   // `onCreate`: the empty slot's card (a free slot); `slots`: the account's slots (the line "3 de 4 espaços usados");

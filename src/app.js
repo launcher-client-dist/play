@@ -42,6 +42,7 @@ import { chaseWalks, reachDistance, leftClickOnCreature } from "./world/fight.js
 import { CLIENT_VERSION } from "./version.js";
 import { versionTicket, STATUS_OUTDATED } from "./net/ticket.js";
 import { Screens } from "./ui/login.js";
+import { QueueClock, queueView } from "./ui/queue.js";
 import { rulesGate } from "./ui/rulesgate.js";
 import { receipt as rulesReceipt } from "./net/rules.js";
 import { loadLook } from "./ui/look.js";
@@ -236,19 +237,27 @@ const deleteWords = { codes: DELETE_CODES, fallback: "deleteFail" };
 const CHARACTER_DELETE = true;
 
 // the account's characters (the login service); one: straight in; several: the client's character list, with the way to
-// a new character while the account has a free slot; none: the new-character form first
-async function pickCharacter(cfg, creds) {
+// a new character while the account has a free slot; none: the new-character form first.
+// `again` (the character that left the login queue): the list the last sign-in gave, shown again without a new sign-in
+// (a single character too: the list, not straight back into the line), that character picked.
+let signedIn = null;   // the last sign-in's {api, chars, slots}
+async function pickCharacter(cfg, creds, { again = null } = {}) {
   if (cfg.mode === "direct") return creds;
-  const api = new LoginApi(cfg.loginUrl);
-  let r;
-  try { r = await api.signin(creds.login, creds.password); }
-  catch (e) { throw Object.assign(e, { http: httpOf(e) }); }
-  if (!r || r.StatusCode !== 0) throw Object.assign(new Error(`Signin: ${r ? r.StatusCode : "?"}`), { code: r ? r.StatusCode : null });
-  const slots = Number.isFinite(r.CharacterSlots) ? r.CharacterSlots : Infinity;
-  let chars = (await api.characters()) || [];
-  if (chars.length === 1) return { ...creds, name: chars[0].Name, id: chars[0].Id, world: chars[0].World };
+  let api, chars, slots;
+  if (again && signedIn) ({ api, chars, slots } = signedIn);
+  else {
+    api = new LoginApi(cfg.loginUrl);
+    let r;
+    try { r = await api.signin(creds.login, creds.password); }
+    catch (e) { throw Object.assign(e, { http: httpOf(e) }); }
+    if (!r || r.StatusCode !== 0) throw Object.assign(new Error(`Signin: ${r ? r.StatusCode : "?"}`), { code: r ? r.StatusCode : null });
+    slots = Number.isFinite(r.CharacterSlots) ? r.CharacterSlots : Infinity;
+    chars = (await api.characters()) || [];
+  }
+  signedIn = { api, chars, slots };
+  if (chars.length === 1 && !again) return { ...creds, name: chars[0].Name, id: chars[0].Id, world: chars[0].World };
   return new Promise((resolve, reject) => {
-    const enter = (c) => resolve({ ...creds, name: c.Name, id: c.Id, world: c.World });
+    const enter = (c) => { signedIn = { api, chars, slots }; resolve({ ...creds, name: c.Name, id: c.Id, world: c.World }); };
     const list = (notice = "", chosen = 0) => screens.characters(chars, enter,
       { notice, chosen, onCreate: chars.length < slots ? () => form() : null, slots, onDelete: CHARACTER_DELETE ? remove : null,
         onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })) });
@@ -299,7 +308,7 @@ async function pickCharacter(cfg, creds) {
         form(loginError({ http, name: e.name, message: e.message }, LANG, null, charWords).text, keep);
       } finally { busy = false; }
     };
-    if (chars.length) list(); else form();
+    if (chars.length) list("", again ? Math.max(0, chars.findIndex((c) => c.Id === again.id)) : 0); else form();
   });
 }
 
@@ -317,9 +326,20 @@ async function main() {
   const go = async (creds, err) => {
     try {
       screens.status(W.connecting);
-      const ch = await pickCharacter(cfg, creds);
-      screens.status(W.entering);
-      await play(cfg, cfg.mode === "direct" ? ch : { ...ch, rules: rulesReceipt() });   // (the accepted rules' receipt rides EnterGame)
+      let ch = await pickCharacter(cfg, creds);
+      for (;;) {
+        screens.status(W.entering);
+        try {
+          await play(cfg, cfg.mode === "direct" ? ch : { ...ch, rules: rulesReceipt() });   // (the accepted rules' receipt rides EnterGame)
+          break;
+        } catch (e) {
+          // out of the login queue (its Cancelar): back to the character list (the login form without a login service);
+          // the next Play opens a new game connection
+          if (!e.queueLeft) throw e;
+          if (cfg.mode === "direct") { showLogin({ account: creds.login }); return; }
+          ch = await pickCharacter(cfg, creds, { again: ch });
+        }
+      }
     } catch (e) {
       if (e.back) { showLogin(); return; }   // (the new-character form's way back, for an account with no character yet)
       console.warn(e);
@@ -406,6 +426,27 @@ function worldBanner(why) {
   b.hidden = false;
 }
 
+// The login queue's screen while the session enters (ui/queue.js, ui/login.js queue): drawn at the first queue record,
+// drawn again at each one, and every quarter second while a countdown runs (from the page's monotonic clock, so a tab
+// whose timers were slowed shows the right time as soon as it ticks again). -> stop(), when the entering ended
+function queueScreen(s) {
+  const clock = new QueueClock();
+  let ui = null, timer = null;
+  const draw = () => { if (ui) ui.update(queueView(clock.info, clock.left(performance.now()), W)); };
+  s.onQueue = (info) => {
+    clock.set(info, performance.now());
+    if (!ui) ui = screens.queue({ onCancel: () => s.cancelQueue() });
+    draw();
+    if (clock.timed && !timer) timer = setInterval(draw, 250);
+    if (!clock.timed && timer) { clearInterval(timer); timer = null; }
+  };
+  return () => {
+    s.onQueue = null;
+    if (timer) clearInterval(timer);
+    if (ui) ui.close();
+  };
+}
+
 async function play(cfg, ch) {
   const log = (t) => console.log(t);
   // (?taskopen=1: a TEST switch, task_open once after each login, for a task module build that does not push its state)
@@ -436,7 +477,10 @@ async function play(cfg, ch) {
   window.__og_sound = wireSound(s.world, options, { assetsBase: cfg.assetsBase, listener: () => s.walker?.predicted?.() ?? s.world.pos,
     muted: (id) => mutes.speaker(s.world, id), phone: PHONE, lidAt: (p) => lidView?.lidAt?.(p) });
   s.onUpdate = updateBanner;
-  const entered = await s.enter(ch);
+  const stopQueue = queueScreen(s);
+  window.__og_entering = s;   // (the session while it enters: the tests' handle on the login queue)
+  let entered;
+  try { entered = await s.enter(ch); } finally { stopQueue(); window.__og_entering = null; }
   window.__og_login_music?.close();   // (the world's music from here)
   $("#screen").hidden = true;
   const root = $("#world");
