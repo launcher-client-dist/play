@@ -6,7 +6,7 @@ import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
 import { checkSignup } from "./net/signup.js";
 import { Grid, worldBases } from "./world/grid.js";
-import { findPath, corners, layerNear, PathFollower } from "./world/path.js";
+import { findPath, corners, layerNear, stepTo, diagTo, PathFollower } from "./world/path.js";
 import { placeAt } from "./world/conditions.js";
 import { Follow } from "./world/follow.js"; import { mutes } from "./world/mutes.js";
 import { moveBody } from "./world/collide.js";
@@ -539,7 +539,7 @@ async function play(cfg, ch) {
     gameHud.onMapOpen = () => bigMap.show(true);   // (a click on the minimap, as the desktop's)
     // the map's cubes (the assets site's cells; none there or no WebGL: the flat map stays), for the big map and the minimap
     openMap2(assetsBase, { slow: slowDevice(), phone: PHONE }).then((r) => { if (r) { window.__og.map2 = r; bigMap.setMap2(r); gameHud.setMap2?.(r); } });
-    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, cellAt: groundCellAt, touch: TOUCH, options });
+    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, cellAt: groundCellAt, floorCell, walkStep, touch: TOUCH, options });
     window.__og.fight = fight;
     fight.screen = screenMsg;
     // the server's messages on the screen, where the desktop draws each (ui/screenmsg.js); the ones a window of the page
@@ -676,10 +676,25 @@ async function play(cfg, ch) {
     const p = mouse && view.pick(mouse[0], mouse[1], standable);
     return p ? { x: Math.round(p.x), y: p.y + STAND, z: Math.round(p.z) } : null;
   }
-  // the cell under a screen point (a spell aimed at a cell: its mark and its cast): {x, y: its ground's top, z}
+  // the cell under a screen point (a spell aimed at a cell: its mark and its cast): {x, y: its floor's top, z, l: its
+  // layer}; the floor's top is the grid's (where a character there stands, less STAND), as the desktop's cell, not the
+  // drawn tile's (a grass tile sits a little higher)
   function groundCellAt(clientX, clientY) {
     const p = view.pick(clientX, clientY, standable);
-    return p ? { x: Math.round(p.x), y: p.y, z: Math.round(p.z) } : null;
+    if (!p) return null;
+    const x = Math.round(p.x), z = Math.round(p.z), l = layerNear(planCellAt(x, z), p.y + STAND);
+    return { x, y: l && !l.bad ? l.stand - STAND : p.y, z, l: l && !l.bad ? l : null };
+  }
+  // the floor cell under a standing position (the caster's, for a spell's reach): {x, y: its floor's top, z, l}
+  function floorCell(at) {
+    const x = Math.round(at.x), z = Math.round(at.z), l = layerNear(planCellAt(x, z), at.y);
+    return { x, y: l ? l.stand - STAND : at.y - STAND, z, l };
+  }
+  // one walking step from a cell {x, z, l} by (dx, dz), diagonals round open corners only: the cell reached, or null
+  function walkStep(c, dx, dz) {
+    if (!c.l) return null;
+    const nl = dx && dz ? diagTo(planCellAt, c.x, c.z, c.l, dx, dz) : stepTo(planCellAt, c.x, c.z, c.l, dx, dz);
+    return nl ? { x: c.x + dx, y: nl.stand - STAND, z: c.z + dz, l: nl } : null;
   }
 
   // ---- input

@@ -17,7 +17,7 @@
 //  - Escape and the Cancel Attack key end the aim (that press does nothing else); another Skill key ends it and starts its
 //    own spell. A right click leaves it on. A selected target changes nothing: the spell goes toward the mouse.
 import { facingOf } from "./facing.js";
-import { casterOf, manaCost } from "./spells.js";
+import { casterOf, manaCost, runeBonus } from "./spells.js";
 
 // Whether the player can pay for a spell now, as the desktop checks before it shows the strip: the mana it costs (the
 // player's own cost), or, for a spell that may be paid with health (or with the trait that allows it), a health over
@@ -48,6 +48,44 @@ export const GRID_MARK = [0.47, 0.36, 0.235];
 export const GRID_DOWN = 1.3;
 export const gridCastPoint = (cell) => ({ x: cell.x, y: cell.y - 0.5, z: cell.z });
 export const aimsAtCell = (sp) => !!sp && sp.kind === "grid";
+
+// A spell aimed at a cell reaches only so far: the server refuses a cell farther from the caster than the spell's distance
+// (one more for Dash with Razor Sprint and for Thrash with Cannon Ball, plus the worn runes' range), measured between the
+// floors' tops. The desktop's mark never rests on such a cell when another will do: when the cell under the mouse cannot
+// take the spell, the mark goes to the first cell that can, found by a search spreading out from the mouse's cell over
+// the cells one can walk to from it, each cell's neighbours looked at in a fixed order (south, east, south-east, north,
+// north-east, west, north-west, south-west: NEAR_ORDER, as x and z steps), from at most NEAR_LOOKS cells. So Dash with the
+// mouse far away goes its full reach toward it. None found: the mark stays on the mouse's cell and the cast is refused
+// (the aim stays on). "Can take the spell" here is a floor one can stand on within the reach (the desktop also looks at
+// the line to the cell and what stands on it; those the server still refuses).
+export const RAZOR_SPRINT = 232, CANNON_BALL = 226;
+export const NEAR_ORDER = [[0, -1], [1, 0], [1, -1], [0, 1], [1, 1], [-1, 0], [-1, 1], [-1, -1]];
+export const NEAR_LOOKS = 76;
+// the spell's reach in cells for this caster (casterOf's: traits, worn runes)
+export function gridReach(sp, c) {
+  const more = (sp.type === 7 && c.traits.has(RAZOR_SPRINT)) || (sp.type === 70 && c.traits.has(CANNON_BALL)) ? 1 : 0;
+  return (sp.dist || 0) + more + runeBonus("range", sp, c);
+}
+// a cell {x, y: its floor's top, z} within `reach` of the caster's cell `me` (the same)
+export const withinReach = (me, cell, reach) => Math.hypot(cell.x - me.x, cell.y - me.y, cell.z - me.z) <= reach + 1e-6;
+// The cell the mark rests on for the mouse's cell `hover`: {cell, ok} (ok: the spell can go there), or null (no cell under
+// the mouse). step(cell, dx, dz) -> the neighbour one can walk to that way ({x, y, z} and whatever it needs), or null.
+export function gridAimCell(hover, me, reach, step) {
+  if (!hover) return null;
+  if (withinReach(me, hover, reach)) return { cell: hover, ok: true };
+  const queue = [hover], seen = new Set();   // (as the desktop's: the mouse's own cell is not marked seen)
+  for (let looks = 0; queue.length && looks < NEAR_LOOKS; looks++) {
+    const cur = queue.shift();
+    for (const [dx, dz] of NEAR_ORDER) {
+      const n = step(cur, dx, dz), k = n && `${n.x},${n.y},${n.z}`;
+      if (!n || seen.has(k)) continue;
+      if (withinReach(me, n, reach)) return { cell: n, ok: true };
+      queue.push(n);
+      seen.add(k);
+    }
+  }
+  return { cell: hover, ok: false };
+}
 
 // the strip's look: the texture's colour (an 8 x 8 diagonal line, the rest clear) and its middle's place along it
 export const STRIP_RGB = [165, 190, 205];

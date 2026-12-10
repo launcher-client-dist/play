@@ -14,7 +14,8 @@ import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
 import { itemUse, iconOf } from "./potionslots.js";
 import { itemName } from "../world/items.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
-import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, aimsAtCell, gridCastPoint, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
+import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, aimsAtCell, gridCastPoint, gridReach, gridAimCell, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
+import { casterOf } from "../world/spells.js";
 import { castAimingSpell, castGridDirectSpell } from "../net/records.js";
 import { AimStrip, GridMark } from "./aim.js";
 
@@ -26,13 +27,18 @@ export class Fight {
   // view: view/scene.js; s: the GameSession; ui: loadUi()'s (fonts, sprites, messages, spells); hud: ui/hud.js's
   // touch: a finger is the pointer: the hotbar is made of big buttons (a tap casts, a long press names the spell)
   // options: world/options.js's (Smartcast)
-  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, cellAt = () => null, touch = false, options = null } = {}) {
-    Object.assign(this, { view, s, ui, hud, T, lang, cursor, cellAt, touch, options });
+  // floorCell(p) -> the floor cell under a standing position {x, y: its floor's top, z, ...} and walkStep(cell, dx, dz)
+  // -> the neighbour one can walk to that way, or null: a spell aimed at a cell keeps to its reach (world/aim.js's
+  // gridAimCell); without them the mark stays on the cell under the pointer
+  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, cellAt = () => null, floorCell = null, walkStep = null, touch = false, options = null } = {}) {
+    Object.assign(this, { view, s, ui, hud, T, lang, cursor, cellAt, floorCell, walkStep, touch, options });
     this.aim = new Aim();      // a line spell, or a spell aimed at a cell, being aimed (world/aim.js)
     this.aimStrip = new AimStrip(view);
     this.gridMark = new GridMark(view);   // (cellAt(x, y): the cell under a screen point, {x, y: its ground's top, z})
     this.aimXY = null;         // the pointer (CSS pixels) the strip follows
     this.aimAt = null;         // the ground point it aims at now
+    this.aimOk = true;         // a spell aimed at a cell: the spell can go to aimAt (within its reach)
+    this.aimWaits = false;     // Smartcast: its key let go while no cell would do: cast as soon as one does
     this.buttons = 0;          // the mouse buttons held
     this.swallowClick = false; // the click that ends a cast's button release is the cast's
     this.cd = new Cooldowns();
@@ -97,7 +103,10 @@ export class Fight {
       if (!this.aim.on) return;
       for (let n = 1; n <= 9; n++) {
         if (!hotkeys().matches(ev, `castSpell${n}`)) continue;
-        const sp = this.aim.keyUp(n, { smartcast: !!this.options?.get?.("smartcast"), buttonHeld: (this.buttons & 1) === 1 });
+        const smartcast = !!this.options?.get?.("smartcast"), buttonHeld = (this.buttons & 1) === 1;
+        // (no cell the spell can go to: the desktop refuses and keeps aiming, and casts as soon as one will do)
+        if (smartcast && !buttonHeld && n === this.aim.key && !this.aimOk) { this.aimWaits = true; return; }
+        const sp = this.aim.keyUp(n, { smartcast, buttonHeld });
         if (sp) this.fireAim(sp, this.aimAt);
         return;
       }
@@ -115,6 +124,8 @@ export class Fight {
       if (!this.aim.on || ev.button !== 0 || !onWorld(ev)) return;
       this.aimXY = [ev.clientX, ev.clientY];
       this.followAim();
+      // (a spell aimed at a cell with no cell it can go to: refused, the aim stays on, as the desktop's)
+      if (!this.aimOk) { this.swallowClick = true; ev.stopImmediatePropagation(); return; }
       const sp = this.aim.release();
       if (sp) { this.fireAim(sp, this.aimAt); this.swallowClick = true; ev.stopImmediatePropagation(); }
     }, true);
@@ -205,11 +216,18 @@ export class Fight {
     if (!this.mayCast(sp)) return false;
     if (!this.aim.start(sp, key)) return false;
     this.aimAt = null;
+    this.aimOk = true;
+    this.aimWaits = false;
     this.followAim();
     const step = () => {
       if (!this.aim.on) return;
       if (this.s.world.dead) { this.cancelAim(); return; }
       this.followAim();
+      if (this.aimWaits && this.aimOk && !(this.buttons & 1)) {   // (Smartcast's key let go earlier: a cell will do now)
+        const s2 = this.aim.release();
+        if (s2) this.fireAim(s2, this.aimAt);
+        return;
+      }
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -220,9 +238,10 @@ export class Fight {
   followAim() {
     const me = this.s.walker.predicted();
     if (!me || !this.aim.on) return;
-    if (this.aim.grid) {   // (the cell under the pointer; the last one kept while the pointer is off the ground)
+    if (this.aim.grid) {   // (the cell under the pointer, or the one within reach the desktop picks for it; the last one
+      //                       kept while the pointer is off the ground)
       const c = this.aimXY ? this.cellAt(this.aimXY[0], this.aimXY[1]) : null;
-      if (c) this.aimAt = c;
+      if (c) { const a = this.gridAim(c, me); this.aimAt = a.cell; this.aimOk = a.ok; }
       if (this.aimAt) this.gridMark.show(this.aimAt);
       return;
     }
@@ -230,7 +249,15 @@ export class Fight {
     if (p) this.aimAt = p;
     if (this.aimAt) this.aimStrip.show(me, this.aimAt, this.aim.strip, me.y);
   }
+  // the cell a spell aimed at a cell goes to for the cell under the pointer: {cell, ok} (world/aim.js's gridAimCell)
+  gridAim(hover, me) {
+    const from = this.floorCell?.(me);
+    if (!from || !this.walkStep) return { cell: hover, ok: true };
+    return gridAimCell(hover, from, gridReach(this.aim.spell, casterOf(this.s.world)), this.walkStep) || { cell: hover, ok: true };
+  }
   cancelAim() {
+    this.aimWaits = false;
+    this.aimOk = true;
     const was = this.aim.cancel();
     this.aimStrip.hide();
     this.gridMark.hide();
