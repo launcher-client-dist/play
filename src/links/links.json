@@ -1,10 +1,10 @@
 {
- "pack": "links-33ee243759c2.json",
- "hash": "33ee243759c2",
- "server_commit": "1076610f29e5fe1725d309b4e71d3ee1bcf64159",
- "client_version": "0.2.18",
- "made": "2026-12-10T16:20:40Z",
- "links": 974,
+ "pack": "links-67e3c8fab782.json",
+ "hash": "67e3c8fab782",
+ "server_commit": "2db61831d73d7b1f186acda149c0f8762851d66e",
+ "client_version": "0.3.0",
+ "made": "2026-12-11T20:15:36Z",
+ "links": 966,
  "ladders": 122,
  "walls": 100,
  "temples": 8
