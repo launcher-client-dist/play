@@ -9,7 +9,7 @@
 //   backpack already), Drop (to the ground at the feet).
 // - A stack of more than one asks how many (-, +, All, OK), starting with all of it.
 // A mouse keeps its drag exactly as before: none of this runs for it.
-import { SLOT_BACKPACK } from "../world/items.js";
+import { SLOT_BACKPACK, groundSpot } from "../world/items.js";
 
 export const TAP_WORDS = {
   pt: { hint: "Toque onde colocar", cancel: "Cancelar", equip: "Equipar", toBackpack: "Para a mochila", drop: "Largar no chão",
@@ -120,5 +120,6 @@ export function promptSpot(size, screen, hard = [], soft = [], { step = 8, margi
 export const PROMPT_HARD = ".equip-win, .inv-window, .bag-button, .inv-button, .item-sheet, .count-pick, .item-pick";
 export const PROMPT_SOFT = ".stick, .cam-stick, .potion-slots, .attack-button, .turn-buttons, .hotbar, .hud-me, .hud-mapbox, .hud-target, .dock, .chat, .lootbag-button, .boss-bar, .battle-panel";
 
-// the ground cell at the character's feet (a drop's place: the standing position, as a drop on the ground names it)
-export const feetOf = (pos) => (pos ? { kind: "ground", pos: { x: Math.round(pos.x), y: pos.y, z: Math.round(pos.z) } } : null);
+// the ground cell at the character's feet, named as a drop on the ground names it (the cell's top, a whole number:
+// world/items.js groundSpot); pos: the character's standing position; cellAt: the walk grid's cell (or none)
+export const feetOf = (pos, cellAt = null) => (pos ? { kind: "ground", pos: groundSpot(cellAt, pos.x, pos.y, pos.z) } : null);

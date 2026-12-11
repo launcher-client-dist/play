@@ -13,7 +13,7 @@
 // bag button puts it there (ui/tapmove.js: the rules); a double tap uses it; a long press opens the item's sheet (its
 // name, count, the amount to split, Use, Equip, Move to backpack, Drop, Choose where: ui/itemsheet.js). A stack asks how
 // many before a tap's move. Every tap on an item goes through `tapItem` (one place to change what a tap does).
-import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText } from "../world/items.js";
+import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText, groundSpot } from "../world/items.js";
 import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
 import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
@@ -93,8 +93,9 @@ function bindScrollbar(grid, rail, memory, key) {
 
 export class Inventory {
   // root: the world's element; view: view/scene.js; s: the GameSession; ui: loadUi()'s (sprites, font, items, itemIcon)
-  constructor(root, view, s, ui, { lang = "pt", T = {}, standable = null, STAND = 0.8 } = {}) {
-    Object.assign(this, { root, view, s, ui, lang, T, standable, STAND });
+  // cellAt(x, z): the walk grid's cell (a drop's height: world/items.js groundSpot)
+  constructor(root, view, s, ui, { lang = "pt", T = {}, standable = null, STAND = 0.8, cellAt = null } = {}) {
+    Object.assign(this, { root, view, s, ui, lang, T, standable, STAND, cellAt });
     this.items = ui.items || {};
     this.open = false;
     this.drag = null;      // {from, item, count, ghost, x0, y0, moved}
@@ -892,7 +893,7 @@ export class Inventory {
       const fire = fireDrop(this.view.pick(x, y));
       if (fire) return { kind: "ground", pos: fire };
       const p = this.view.pick(x, y, this.standable);
-      if (p) return { kind: "ground", pos: { x: Math.round(p.x), y: p.y + this.STAND, z: Math.round(p.z) } };
+      if (p) return { kind: "ground", pos: groundSpot(this.cellAt, p.x, p.y + this.STAND, p.z) };
     }
     return null;
   }

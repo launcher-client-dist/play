@@ -89,7 +89,7 @@ export class ItemSheet {
       const quick = !!to && w.windows.get(to.index)?.itemType !== 180;
       for (const m of sheetMoves(item, at, { table: inv.items, worn: w.inventory, windows: w.windows, quick })) {
         const place = () => (m === "equip" ? { kind: "slot", slot: equipSlot(item.itemType, inv.items, w.inventory) }
-          : m === "toBackpack" ? { kind: "slot", slot: SLOT_BACKPACK } : feetOf(inv.feet()));
+          : m === "toBackpack" ? { kind: "slot", slot: SLOT_BACKPACK } : feetOf(inv.feet(), inv.cellAt));
         const btn = b(TW[m], () => { const n = this.amount, p = place(); this.close(); if (p) inv.moveAsked(at, item, p, n); });
         btn.dataset.move = m;
         acts.append(btn);

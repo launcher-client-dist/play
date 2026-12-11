@@ -661,7 +661,7 @@ async function play(cfg, ch) {
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     // the items' names in the page's language (Spanish too: the items' table has it)
     const itemLang = L;
-    inventory = window.__og.inventory = new Inventory(root, view, s, ui, { lang: itemLang, T, standable, STAND });
+    inventory = window.__og.inventory = new Inventory(root, view, s, ui, { lang: itemLang, T, standable, STAND, cellAt: (x, z) => grid.cellAt(x, z) });
     inventory.onHotbar = (i, type) => fight.dropItem(i, type);   // (an item dragged onto the spell bar)
     // the tooltips (ui/tooltip.js): items and creatures under the mouse, Alt for the look; a phone: the sheet and the card
     tips = window.__og.tips = new Tooltips(root, s, view, { items: ui.items || {}, lang: itemLang, touch: TOUCH, inventory });

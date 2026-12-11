@@ -5,6 +5,7 @@ import {
   slotPos, windowPos, QUEST_NONE, rightClickItem, moveMapToMap, moveMapToInventory, moveMapToContainer, moveInventoryToMap,
   moveInventoryToInventory, moveInventoryToContainer, moveContainerToMap, moveContainerToInventory, moveContainerToContainer,
 } from "../net/itemrecs.js";
+import { layerNear } from "./path.js";
 
 // the equipment slots (the server's numbers and the items' canEquipInto), laid out as the
 // paper doll: [slot, key, row, column]
@@ -88,8 +89,18 @@ export function freeWindow(windows) {
 // where a dragged item comes from or goes to:
 //   {kind: "slot", slot}            an equipment slot
 //   {kind: "window", index, slot}   a window's slot (slot 255: anywhere in it, the server's choice)
-//   {kind: "ground", pos}           a map cell (its standing position)
+//   {kind: "ground", pos}           a map cell: an item's own position, or a drop's spot (groundSpot)
 const placeOf = (p) => (p.kind === "slot" ? slotPos(p.slot) : p.kind === "window" ? windowPos(p.index, p.slot ?? 255) : p.pos);
+
+// where a drop on the ground lands, as the desktop names it: the cell, and one above the cell's floor cube (a whole
+// number), wherever on the cell the pointer is: a ramp's low or high end, a table's top, the water's bed. The server
+// keeps the height it is sent, so a standing height (0.2 lower) would leave the item sunk in the floor on the desktop.
+// cellAt(x, z): the grid's cell (or none yet: then the cube under the standing height); x, z: a point on the cell;
+// stand: a standing height there (the pointer's hit + STAND, or a character's own height) -> {x, y, z}
+export function groundSpot(cellAt, x, stand, z) {
+  const cx = Math.round(x), cz = Math.round(z), l = cellAt ? layerNear(cellAt(cx, cz), stand) : null;
+  return { x: cx, y: l ? l.f + 1 : Math.round(stand + 0.2), z: cz };
+}
 
 // the move request of a drag (one of the nine), or null for no move (the same place)
 export function moveRequest(from, to, itemId, count) {
