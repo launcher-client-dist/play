@@ -13,12 +13,20 @@ import { CRAFT_PROPS } from "./craftprops.data.js";
 export const PROP = { fire: 256, well: 78, cauldron: 79 };
 export const REACH = 3;   // a tap uses a prop this near (cells); farther, the tap is the ordinary walk
 
-// the prop a game point lies in (a click's hit): its cube [x, y - 1 .. y] rounded, with half a cell of slack
+// how far above its cube's top a prop's own model reaches (cells), as the desktop takes a click on it: a cauldron is one
+// piece, its pot, its rim and the frame over it, about a cell and a third above its cube (the whole of it shows the fill
+// hint and fills); a well's posts and roof and a fire's hood are other pieces, in the cubes above, that do neither: those
+// props are their cube only
+export const TOP = { [PROP.cauldron]: 1.6 };
+const ABOVE = 0.6;
+
+// the prop a game point lies in (a click's hit): its cube [x, y - 1 .. y] rounded, with half a cell of slack (a
+// cauldron: up to its model's top, TOP)
 export function propAt(p, props = CRAFT_PROPS) {
   if (!p) return null;
   for (const c of props) {
-    const [cx, cy, cz] = c;
-    if (Math.round(p.x) === cx && Math.round(p.z) === cz && p.y > cy - 1.6 && p.y < cy + 0.6) return c;
+    const [cx, cy, cz, type] = c;
+    if (Math.round(p.x) === cx && Math.round(p.z) === cz && p.y > cy - 1.6 && p.y < cy + (TOP[type] ?? ABOVE)) return c;
   }
   return null;
 }
