@@ -267,6 +267,8 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .chat-log { height: 170px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; display: flex; flex-direction: column;
   background: rgba(10, 10, 10, 0.45); padding: 4px 6px; }
 .chat-line { flex: none; position: relative; }
+/* another player's line under its menu (ui/chatbox.js nameClicks): marked, as the desktop marks it */
+.chat-line.picked { background: rgba(255, 255, 255, 0.14); }
 /* a see-through real text over each row's picture, stretched to the row's width (ui/chatbox.js copyText): a drag across
    rows and lines, Ctrl+A after a click in the log, Ctrl+C copy it (its font is chatbox.js's COPY_FONT) */
 .chat-copy { position: absolute; left: 0; top: 0; height: 100%; white-space: pre; transform-origin: 0 0; color: transparent; font: 16px/32px sans-serif; cursor: text;

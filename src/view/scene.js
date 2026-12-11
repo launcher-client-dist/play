@@ -7,6 +7,7 @@ import { KINDS, K } from "../vendor/cdata.js";
 import { unpack } from "../world/grid.js";
 import { glbJson } from "../world/assets-cache.js";
 import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
+import { doorFrame, byDoor, toDoorFrame, doorAt as doorRowAt, OPEN_DEG as DOOR_DEG } from "../world/doors.js";
 import { liftFor, childDrop, childNode, HOVER, hoverAt } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
@@ -422,11 +423,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const lidSwing = new Map();       // row index -> seconds since its chest's effect
   const lidStay = new Set();        // the rows whose lid stays open after this swing (a quest chest's first open)
   let lidTick = 0;                  // (counts the frames a lid moved: the tests' proof)
-  async function lidProto(i) {
-    if (!lidProtos.has(i)) lidProtos.set(i, (async () => {
-      const info = Object.values(lidDoc.prefabs)[i];
+  async function lidProto(i, doc = lidDoc, protos = lidProtos) {
+    if (!protos.has(i)) protos.set(i, (async () => {
+      const info = Object.values(doc.prefabs)[i];
       if (!info) return null;
-      const url = new URL(`${info.glb}.glb.gz`, lidDoc.base).href;
+      const url = new URL(`${info.glb}.glb.gz`, doc.base).href;
       const r = await fetch(url);
       if (!r.ok) return null;
       const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
@@ -438,7 +439,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       g.scene.traverse((n) => { if (n.isMesh) meshes.push({ geo: n.geometry, src: n.material, tex: texOf(g, n.material), matrix: n.matrixWorld.clone() }); });
       return { meshes, info };
     })().catch((e) => { console.warn("lid", i, e); return null; }));
-    return lidProtos.get(i);
+    return protos.get(i);
   }
   async function addLids(key, root) {
     const rows = lidRows.get(key);
@@ -507,6 +508,95 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (i < 0) return null;
     const info = Object.values(lidDoc.prefabs)[lidDoc.instances[i][0]];
     return info ? { open: info.open, close: info.close, row: i } : null;
+  }
+  // ---- the doors' leaves (world/doors.js): as the lids, each leaf its own model (the assets site's doors file) set on its
+  // door's place in the chunk; each frame a leaf opens while a body stands by its door and shuts when none does
+  const doorDoc = look.doors || null;
+  const doorRows = doorDoc ? lidsByChunk(doorDoc) : new Map();
+  const doorProtos = new Map();     // prefab index -> Promise of {meshes, info} or null
+  const doorDrawn = new Map();      // row index -> {group, holder, info, key, row, centre, angle, side, held}
+  let doorTick = 0;                 // (counts the frames a leaf moved: the tests' proof)
+  async function addDoors(key, root) {
+    const rows = doorRows.get(key);
+    const baked = [];   // (the chunk file's own shut leaves: dropped when the doors file's models are drawn in their place)
+    root.traverse((n) => { if (n.isMesh && n.material?.userData?.door) baked.push(n); });
+    if (!rows || !baked.length) return;
+    const protos = await Promise.all(rows.map((i) => lidProto(doorDoc.instances[i][0], doorDoc, doorProtos)));
+    if (protos.some((p) => !p)) return;
+    for (const n of baked) { n.parent.remove(n); n.geometry.dispose(); }
+    rows.forEach((i, k) => {
+      const row = doorDoc.instances[i], proto = protos[k];
+      const holder = new THREE.Group();
+      holder.position.set(row[1], row[2], row[3]);
+      holder.rotation.set((row[4] * Math.PI) / 180, (row[5] * Math.PI) / 180, (row[6] * Math.PI) / 180, "YXZ");
+      const leaf = new THREE.Group();
+      leaf.matrixAutoUpdate = false;
+      const box = new THREE.Box3();
+      for (const m of proto.meshes) {
+        const n = new THREE.Mesh(m.geo.clone(), fullMaterial(m.src, !!m.geo.attributes.color, m.tex));
+        n.matrixAutoUpdate = false;
+        n.matrix.copy(m.matrix);
+        n.userData.tex = m.tex;
+        n.castShadow = !!rdoc && !noCast.has(m.tex);
+        n.receiveShadow = !!rdoc;
+        torches?.setPiece(n, "full", key, m.tex);
+        objLit(n);
+        leaf.add(n);
+        n.geometry.computeBoundingBox();
+        box.union(n.geometry.boundingBox.clone().applyMatrix4(m.matrix));
+      }
+      holder.add(leaf);
+      root.add(holder);
+      const c = box.getCenter(new THREE.Vector3());
+      doorDrawn.set(i, { group: leaf, holder, info: proto.info, key, row, centre: [c.x, c.y, c.z], angle: 0, side: 1, sided: false, held: false });
+    });
+  }
+  function dropDoors(key) {
+    for (const [i, d] of doorDrawn) if (d.key === key) doorDrawn.delete(i);
+  }
+  function doorPose(d) {
+    const axis = d.info.upward ? d.info.right : d.info.axis;
+    d.group.matrix.fromArray(swingMatrix(d.info.pivot, axis, d.side * d.angle));
+    d.group.matrixWorldNeedsUpdate = true;
+  }
+  // every drawn door near our character: the bodies by it (their points in its frame, the nearest first) -> its next pose
+  const DOOR_NEAR = 24;   // (cells from our character: the doors farther off keep their pose until it comes near)
+  function tickDoors() {
+    if (!doorDrawn.size) return;
+    const me = [...ents.values()].find((it) => it.kind === "me")?.shown;
+    const bodies = [...ents.values()].map((it) => it.shown).filter(Boolean);
+    for (const d of doorDrawn.values()) {
+      const r = d.row;
+      if (me && Math.abs(r[1] - me.x) > DOOR_NEAR && Math.abs(r[3] - me.z) > DOOR_NEAR && !d.angle) continue;
+      const by = bodies.filter((p) => byDoor(r, d.info, p)).map((p) => toDoorFrame(r, p))
+        .sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]));
+      const next = doorFrame(d, d.info, by, d.centre);
+      if (next.angle !== d.angle || next.side !== d.side) { Object.assign(d, next); doorPose(d); doorTick++; } else Object.assign(d, { held: next.held, sided: next.sided });
+    }
+  }
+  // the server let a player through the door at `pos` (its door effect): open at once (its side, or away from our character the first
+  // time); shut as usual once nobody is by it
+  function useDoor(pos) {
+    if (!doorDoc || !pos) return false;
+    const i = doorRowAt(doorDoc, doorRows.get(lidChunkKey(pos.x, pos.z)), pos), d = doorDrawn.get(i);
+    if (!d) return false;
+    const me = [...ents.values()].find((it) => it.kind === "me")?.shown;
+    if (!d.sided && me) Object.assign(d, { side: doorFrame({ angle: 0 }, { ...d.info, locked: 0 }, [toDoorFrame(d.row, me)], d.centre).side, sided: true });
+    Object.assign(d, { angle: DOOR_DEG, held: true });
+    doorPose(d);
+    return true;
+  }
+  // the leaves near (x, z) within r cells: [{x, z, angle (degrees, 0 shut), side, locked, row}] (the tests)
+  // the leaf's middle in the world now (x, z): which way it swung (the tests)
+  function leafAt(d) {
+    const v = new THREE.Vector3(...d.centre).applyMatrix4(d.group.matrix);
+    d.holder.updateMatrix();
+    v.applyMatrix4(d.holder.matrix);
+    return [Math.round(v.x * 100) / 100, Math.round(v.z * 100) / 100];
+  }
+  function doorsNear(x, z, r = 2) {
+    return [...doorDrawn].filter(([, d]) => Math.hypot(d.row[1] - x, d.row[3] - z) <= r)
+      .map(([i, d]) => ({ x: d.row[1], z: d.row[3], angle: d.angle, side: d.side, locked: !!d.info.locked, row: i, leaf: leafAt(d) }));
   }
   // The game's hole through a tree crown in front of its character (MeshHider; ogsdk.render's HOLE_R): a crown's pixels
   // nearer the camera than the character, within the radius of the character's point on the screen, are not drawn
@@ -599,7 +689,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         n.userData.water = { look: n.material, plain };
         n.renderOrder = 1; n.material.onBeforeRender = snapDepth;   // (after everything solid: the foam's depth is copied before the first sheet)
         if (!waterLook) n.material = plain;
-      } else { const lidPart = n.material.name === "lid"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; }
+      } else { const lidPart = n.material.name === "lid", doorPart = n.material.name === "door"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; if (doorPart) n.material.userData.door = true; }
       if (crown) crowns.push(n);
       // (the desktop's casters: every texture whose shader has a caster pass and whose renderers cast; the water never;
       // the grass cards are the page's stand-ins for the desktop's grass, which it grows itself: they cast none)
@@ -612,6 +702,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (grass && grass.cardTex.has(tex)) n.userData.grassCard = true;   // (a blade texture: only the cards use them, never a prop)
     });
     if (lidDoc) await addLids(key, g.scene);
+    if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
     lookStats.loaded++;
@@ -729,6 +820,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     torches?.dropChunk(ch.key);
     falls?.dropChunk(ch.key);
     dropLids(ch.key);
+    dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
   }
@@ -1353,7 +1445,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // (the plates' step or font changed: the speech drawn again with them)
   function rebubble(it) { if (it.bubbleMake) { try { drawBubble(it); } catch (err) { dropBubble(it); } } }
-  // The icons beside a creature's bars (the PvP skull, our own party bonus), as the desktop draws them by a name:
+  // The icons beside a creature's bars (the party's shields, the PvP skull), as the desktop draws them by a name:
   // `make(u)` -> [{key, canvas, w, h, drop}] (w x h and drop in interface pixels: view/plates.js plateIcons; the canvas
   // drawn for an interface pixel of u buffer pixels), redrawn only when `key` changes; null takes them away. They keep
   // their size on the screen as the name does, laid on whole pixels with it (placePlates).
@@ -1366,7 +1458,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (!it.iconsMake) return;
     it.icons = (it.iconsMake(plateSc) || []).map((ic) => {
       const sp = plateSprite(ic.canvas);
-      sp.userData.icon = { key: ic.key, w: ic.w, h: ic.h, drop: ic.drop || 0 };
+      sp.userData.icon = { key: ic.key, w: ic.w, h: ic.h, drop: ic.drop || 0, top: ic.top ?? null };
       sp.renderOrder = 11;
       sp.position.y = it.lab.position.y;
       it.grp.add(sp);
@@ -1615,6 +1707,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     blood.k = Math.min(1, Math.max(0, blood.k + (blood.on ? dt : -dt)));   // (the Blood Night's red, in and out over a second)
     grass?.tick(dt);
     if (lidSwing.size) tickLids(dt);
+    tickDoors();
     if ((caveClock -= dt) <= 0) {
       caveClock = 0.1;
       sunState.count = caveCount(S, darkCols, undefined, caveRule);
@@ -2336,7 +2429,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     holdGlow(s) { glowHeld = s ?? null; if (glowHeld != null) glowClock.value = glowHeld % Math.PI; return glowClock.value; },   // (tests)
     bagBox: (id) => { const g = groundItems.get(id); return g?.bag ? bagScreenBox(g, canvas.getBoundingClientRect()) : null; },   // (tests)
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, projectile, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null,
-      bag: g.bag ? { w: +g.bag.w.toFixed(4), h: +g.bag.h.toFixed(4), drawn: [+g.mesh.scale.x.toFixed(4), +g.mesh.scale.y.toFixed(4)], tilt: +(g.tilt ?? 0).toFixed(2), lift: +(g.lift ?? 0).toFixed(4), hopped: !!g.hopped } : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+      bag: g.bag ? { w: +g.bag.w.toFixed(4), h: +g.bag.h.toFixed(4), drawn: [+g.mesh.scale.x.toFixed(4), +g.mesh.scale.y.toFixed(4)], tilt: +(g.tilt ?? 0).toFixed(2), lift: +(g.lift ?? 0).toFixed(4), hopped: !!g.hopped } : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt, useDoor, doorsNear, doorState: () => ({ drawn: doorDrawn.size, ticks: doorTick }),
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },

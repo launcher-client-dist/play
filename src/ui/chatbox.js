@@ -135,6 +135,7 @@ export class ChatBox {
     host.hidden = false;
     this.host = host;
     this.menu = null;
+    this.nameMenu = null;   // ({name, text, box, tabs, onMessage, onClose}) -> the player's chat menu (app.js: ui/socialmenu.js showChat)
     // A small screen (a phone: 520 px wide, or 500 px tall in landscape): the chat folds behind a toolbar button that
     // counts the lines missed while it is folded; a desktop's chat stays open, as always (no button)
     this.small = typeof matchMedia === "function" ? matchMedia("(max-width: 520px), (max-height: 500px) and (orientation: landscape)") : null;
@@ -243,6 +244,7 @@ export class ChatBox {
     if (links.length) row.dataset.links = links.map((k) => k.url).join(" ");
     this.copyable(row, full);
     if (links.length) this.linkClicks(row);
+    if (this.isPlayerLine(l)) this.nameClicks(row, l);
     const atEnd = !this._drawing;
     this.log.append(row);
     while (this.log.children.length > 60) this.log.firstChild.remove();
@@ -291,6 +293,36 @@ export class ChatBox {
     row.addEventListener("mouseleave", () => hover(null));
   }
   askLink(url) { confirmLink(url, { lang: this.lang, open: this.openLink }); }
+  // another player's line (said, whispered, yelled, in a channel or private): not ours, not an NPC's, not the game's own
+  isPlayerLine(l) {
+    return !!l.from && !l.own && !l.npc && !l.talk && ["say", "whisper", "yell", "private", "channel"].includes(l.kind)
+      && l.from !== this.s.world.me?.name;
+  }
+  // The desktop's menu on a chat line: a click anywhere on another player's line (not a drag, not a selection, not a link,
+  // not the end of a long press) opens the menu named after that player (ui/socialmenu.js showChat); the line stays
+  // marked while it is open
+  nameClicks(row, l) {
+    let down = null;
+    row.addEventListener("pointerdown", (ev) => { down = [ev.clientX, ev.clientY]; });
+    row.addEventListener("click", (ev) => {
+      if (ev.defaultPrevented || ev.button !== 0 || !this.nameMenu) return;
+      const moved = down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4;
+      const selected = typeof getSelection === "function" && String(getSelection() || "") !== "";
+      if (moved || selected) return;
+      ev.stopPropagation();
+      this.log.querySelector(".chat-line.picked")?.classList.remove("picked");
+      row.classList.add("picked");
+      this.nameMenu({ name: l.from, text: l.text, box: this.host.getBoundingClientRect(), tabs: this.bar.getBoundingClientRect(),
+        onMessage: (name) => this.openPrivate(name), onClose: () => row.classList.remove("picked") });
+    });
+  }
+  // the private tab with `name` open and the input ready (the desktop's Message)
+  openPrivate(name) {
+    if (this.folded) this.fold(false);
+    this.tabs.setActive(this.tabs.openPrivate(name));
+    this.drawTabs(); this.drawLog();
+    this.input.focus();
+  }
   // The line is a picture (the game's pixel font), so a real, see-through text sits over each of its rows (copyText):
   // drag-select and Ctrl+C copy it as plain text (the /pos line too); on a phone a long press brings a "Copiar" button
   copyable(row, text) {

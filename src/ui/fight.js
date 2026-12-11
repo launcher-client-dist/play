@@ -369,6 +369,7 @@ export class Fight {
           if (!v.effect?.(rec.effectType, at || rec.pos)) v.flash(at || rec.pos, effectColor(rec.effectType), rec.actorId ? 1.2 : 0.9);
         }
         if (rec.effectType === 102 && !rec.actorId) v.openLid?.(rec.pos, { stay: stayOpen(w.lastChest, rec.pos) });   // a chest opens: its lid swings (world/lids.js)
+        if (rec.effectType === 94) v.useDoor?.(rec.pos);   // the server let a player through a door: it is open at once (world/doors.js)
         if (rec.effectType === 151 && rec.actorId === w.meId) this.cd.clear();   // a refused cast's refund: nothing is cooling
         break;
       case "CreatureThrowProjectile": {

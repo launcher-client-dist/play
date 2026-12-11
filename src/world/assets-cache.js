@@ -185,11 +185,11 @@ export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...
 
 // The chests' lids (world/lids.js), when the site's latest.json names a file ("lids": "<V>/lids/lids.json"): its JSON with
 // "base" (the folder of the lid models), or null (an older site: its chunks still have their lids baked in, shut).
-export async function loadLids(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+export async function loadLids(base, fetchImpl = (...a) => globalThis.fetch(...a), kind = "lids") {
   const root = new URL(base.endsWith("/") ? base : base + "/");
   const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
   if (!lr.ok) return null;
-  const path = (await lr.json()).lids;
+  const path = (await lr.json())[kind];
   if (!path) return null;
   const url = new URL(path, root);
   const r = await fetchImpl(url.href);
@@ -199,3 +199,6 @@ export async function loadLids(base, fetchImpl = (...a) => globalThis.fetch(...a
   doc.base = new URL("./", url).href;
   return doc;
 }
+// The doors' leaves (world/doors.js), the same way ("doors": "<V>/doors/doors.json"), or null (an older site: its chunks
+// still have their doors baked in, shut)
+export const loadDoors = (base, fetchImpl) => loadLids(base, fetchImpl, "doors");

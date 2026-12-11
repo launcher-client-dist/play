@@ -59,14 +59,16 @@ export const speechDy = (u, h, lastCap, nameDy) => nameDy - ((5 + SPEECH_OVER_NA
 // interface pixels, the first icon one pixel right of the bars, one pixel between icons, their bottoms level with the
 // bars' bottom). An icon taller than the room under the name (`drop` > 0) hangs that many interface pixels under the
 // bars' bottom instead, so it never reaches the name's row.
-// u: buffer pixels an interface pixel; rows: the bars' rows; icons: [{w, h, drop}] in interface pixels, in order ->
+// u: buffer pixels an interface pixel; rows: the bars' rows; icons: [{w, h, drop | top}] in interface pixels, in order ->
 // each one's centre, in buffer pixels from the plate's point: dx to the right, dy under it (negative: over it)
 export const BAR_W = 25, ICON_GAP = 1;
 export function plateIcons(u, rows, icons) {
-  const bottom = plateStack(u, rows).bottom;
+  const bottom = plateStack(u, rows).bottom, barTop = bottom - (rows > 0 ? rows : BAR_ROWS) * u;
   let left = (BAR_W / 2 + ICON_GAP) * u;
   return (icons || []).map((ic) => {
-    const at = { dx: left + (ic.w * u) / 2, dy: bottom + (ic.drop || 0) * u - (ic.h * u) / 2 };
+    // (`top`: the icon's top that many interface pixels over the bars' top, whatever the bars' height: the party's shields)
+    const dy = ic.top != null ? barTop - ic.top * u + (ic.h * u) / 2 : bottom + (ic.drop || 0) * u - (ic.h * u) / 2;
+    const at = { dx: left + (ic.w * u) / 2, dy };
     left += (ic.w + ICON_GAP) * u;
     return at;
   });

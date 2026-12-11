@@ -150,13 +150,16 @@ export function partyBonusPixels(model) {
   return { w: ICON_W, h: ICON_H, data };
 }
 
-// ---- the PvP skull on a name plate: the condition row's white skull without its tile, as the desktop draws it by a
-// name (7 x 8). icon: the row icon's RGBA pixels (11 x 12, row by row) -> {w, h, data}
+// ---- the icons on a name plate, as the desktop draws them by a name: the PvP skull (7 x 8) and the party's shields
+// (7 x 8: a member's, and the leader's after it), each the condition row's icon without its tile.
+// icon: the row icon's RGBA pixels (11 x 12, row by row) -> {w, h, data}
 export const SKULL_RECT = [2, 1, 7, 8];
+export const SHIELD_RECT = [2, 2, 7, 8];
 export const BIT_WHITE_SKULL = 1 << 5;   // the condition flags' bit: PvP on
-export function skullPixels(icon, w = ICON_W) {
-  const [x0, y0, sw, sh] = SKULL_RECT, data = new Uint8ClampedArray(sw * sh * 4);
-  // (the tile's own greys round the skull are not the skull)
+export const BIT_PARTY = 1 << 3, BIT_LEADER = 1 << 4;   // in a party; its leader
+export function iconCut(icon, rect, w = ICON_W) {
+  const [x0, y0, sw, sh] = rect, data = new Uint8ClampedArray(sw * sh * 4);
+  // (the tile's own greys round the picture are not the picture)
   const tile = (r, g, b) => (r === 92 && g === 92 && b === 92) || (r === 55 && g === 55 && b === 55);
   for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
     const i = ((y0 + y) * w + x0 + x) * 4;
@@ -165,12 +168,17 @@ export function skullPixels(icon, w = ICON_W) {
   }
   return { w: sw, h: sh, data };
 }
+export const skullPixels = (icon, w = ICON_W) => iconCut(icon, SKULL_RECT, w);
 
-// the icons beside a player's bars: the PvP skull (the white skull's flag) when the picture is there
-// flags: the creature's condition flags -> [{key, kind: "skull", w, h, drop}] (interface pixels; `drop`: view/plates.js plateIcons)
-export function plateIconList(flags, { skull = true } = {}) {
-  const out = [];
-  if (skull && ((flags ?? 0) & BIT_WHITE_SKULL)) out.push({ key: "skull", kind: "skull", w: SKULL_RECT[2], h: SKULL_RECT[3], drop: 0 });
+// the icons beside a player's bars, in the desktop's order: the party's shield, the leader's, the PvP skull (each when its
+// flag is on and its picture is there). The shields' tops stand 2 interface pixels over the bars' top (measured on 0.2.18
+// at 1600x900: level with the bottom of our own two bars, hanging 2 pixels under another player's one bar).
+// flags: the creature's condition flags -> [{key, kind, w, h, drop | top}] (interface pixels: view/plates.js plateIcons)
+export function plateIconList(flags, { skull = true, party = true } = {}) {
+  const out = [], f = flags ?? 0;
+  if (party && (f & BIT_PARTY)) out.push({ key: "party", kind: "party", w: SHIELD_RECT[2], h: SHIELD_RECT[3], top: 2 });
+  if (party && (f & BIT_LEADER)) out.push({ key: "leader", kind: "leader", w: SHIELD_RECT[2], h: SHIELD_RECT[3], top: 2 });
+  if (skull && (f & BIT_WHITE_SKULL)) out.push({ key: "skull", kind: "skull", w: SKULL_RECT[2], h: SKULL_RECT[3], drop: 0 });
   return out;
 }
 
