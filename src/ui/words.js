@@ -249,6 +249,15 @@ export const WORDS = {
   },
 };
 
+// the XP bonus icon's tooltip (world/xpbonus.js): the headline when the server's text has no line for the page's
+// language nor English, and the line with the window's end ({0}: "DD/MM HH:MM" in the PC's own time)
+export const XP_BONUS_WORDS = {
+  pt: { headline: "+{0}% XP", until: "até {0}" },
+  en: { headline: "+{0}% XP", until: "until {0}" },
+  es: { headline: "+{0}% XP", until: "hasta {0}" },
+  zh: { headline: "+{0}% 经验", until: "截至 {0}" },
+};
+
 // the login service's StatusCode -> the word for it
 export const CODES = {
   1: "tooMany", 100: "invalidLogin", 101: "loginShort", 102: "loginLong", 200: "invalidPass", 201: "passShort", 202: "passLong",

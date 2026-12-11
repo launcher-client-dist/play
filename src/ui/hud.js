@@ -5,6 +5,7 @@
 
 import { conditionRow, conditionState } from "../world/conditions.js";
 import { partyBonusDataUrl } from "../world/partybonus.js";
+import { xpBonusDataUrl } from "../world/xpbonus.js";
 import { toSide } from "./sidecol.js";
 import { BIGMAP } from "../world/bigmap.data.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
@@ -259,8 +260,9 @@ export class Hud {
     this.condKey = key;
     this.hideCondTip();
     this.conds.replaceChildren(...list.map((c) => {
-      // (the party's class bonus is no icon of the atlas: its own 11 x 12 picture, in the same icon's box)
-      const i = c.bonus ? this.bonusIcon(c.bonus) : this.ui.icon("conditions", c.key);
+      // (the party's class bonus and the world's XP bonus are no icons of the atlas: each its own 11 x 12 picture, in
+      // the same icon's box)
+      const i = c.bonus ? this.bonusIcon(c.bonus) : c.xp ? this.pictureIcon(xpBonusDataUrl()) : this.ui.icon("conditions", c.key);
       i.classList.add("hud-cond");
       i.dataset.cond = c.key;
       i.setAttribute("role", "listitem");
@@ -286,13 +288,15 @@ export class Hud {
   hideCondTip() { this.condOn = null; if (this.condTip) this.condTip.hidden = true; }
 
   // the party bonus icon as one of the row's: an icon box of 11 x 12 showing its own picture
-  bonusIcon(model) {
+  bonusIcon(model) { return this.pictureIcon(partyBonusDataUrl(model)); }
+  // an icon box of the row's (11 x 12) showing a picture of the page's own
+  pictureIcon(src) {
     const el = document.createElement("span");
     el.className = "og-icon og-icon-conditions";
     const st = el.style;
     st.setProperty("--iw", 11); st.setProperty("--ih", 12); st.setProperty("--ix", 0); st.setProperty("--iy", 0);
     st.setProperty("--aw", 11); st.setProperty("--ah", 12);
-    st.backgroundImage = `url("${partyBonusDataUrl(model)}")`;
+    st.backgroundImage = `url("${src}")`;
     return el;
   }
 

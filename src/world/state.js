@@ -67,6 +67,7 @@ export class World {
     this.quests = new Set();    // the quests we hold (EnterGame, then the SetQuest / UnsetQuest replies)
     this.pvpEnforced = false;   // the world enforces PvP (EnterGame flags)
     this.partyBonus = null;     // the party's class bonus as the server last told it (net/partybonusrec.js; null: none came)
+    this.xpBonus = null;        // the world's XP bonus window as the server last told it (net/worldbonusrec.js; null: none)
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -102,6 +103,7 @@ export class World {
     this.meId = r.playerId;
     this.clocks = {};
     this.partyBonus = null;
+    this.xpBonus = null;
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
@@ -123,6 +125,8 @@ export class World {
   }
   _UpdateAccountItems(r) { this.me.accountItems = r.items; }
   _PartyBonus(r) { this.partyBonus = r.inParty ? { inParty: true, percent: r.percent, classes: r.classes, reason: r.reason } : null; }
+  // (a record the page leaves alone, or a kind with no icon here, changes nothing)
+  _WorldBonus(r) { if (!r.ignored && r.kind === "xp") this.xpBonus = r.bonus; }
   _ConditionFlags(r) {
     if (r.entityId === this.meId) { this.me.conditions = r.flags; return; }
     const c = this._any(r.entityId);   // (another creature's: the Battle List's PvP and party filters read them)

@@ -7,6 +7,7 @@ import { taskLine } from "./net/taskrec.js";   // (the Task panel's record joins
 import { OPEN_LINE as TASK_OPEN } from "./world/tasks.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
+import "./net/worldbonusrec.js"; // (the world's bonus windows: the XP bonus icon)
 import { UnstableWatch } from "./net/unstable.js";
 import { queueInfo } from "./ui/queue.js";
 import { World } from "./world/state.js";
