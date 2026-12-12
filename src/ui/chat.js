@@ -50,6 +50,27 @@ export const GAINED_STATS = { en: "\nYou gained {0} stat points to spend.", pt: 
 export const COLORS = { say: [255, 236, 128], whisper: [200, 200, 215], yell: [255, 150, 90], private: [140, 200, 255],
   channel: [180, 220, 255], system: [255, 255, 255], refusal: [255, 120, 110] };
 
+// The staff's mark on their Global, Trade and private lines: a tag before the name and the name, both in the role's
+// colour (the tag says the role for who cannot tell the colours apart). Only the roster the server sends gives it (by the
+// sender's exact name): nothing a player types can, as a line's text is drawn as plain letters, never read for marks.
+export const ROLE_LOOK = { 1: { tag: "[DEV]", color: [255, 194, 26] }, 2: { tag: "[GM]", color: [25, 227, 160] } };
+const ROLE_LINES = new Set([SPEAK.global, SPEAK.trade, SPEAK.private]);
+// the role (1 or 2) of a channel line's sender, or null: staff is the roster (name -> role)
+export function lineRole(speakType, sender, staff) {
+  if (!ROLE_LINES.has(speakType) || !sender || !staff) return null;
+  const role = staff.get(sender);
+  return ROLE_LOOK[role] ? role : null;
+}
+// a line's head as drawn before its text, and its coloured pieces ({start, end, color}, offsets in the head):
+// "Name: ", "Name says: ", "[GM] Name: " (the tag and the name in the role's colour), "" for the game's own lines
+export function lineHead(l) {
+  if (!l.from) return { head: "", marks: [] };
+  const look = l.role && ROLE_LOOK[l.role];
+  const tag = look ? `${look.tag} ` : "";
+  const head = `${tag}${l.from}${l.verb ? ` ${l.verb}` : ""}: `;
+  return { head, marks: look ? [{ start: 0, end: tag.length + l.from.length, color: look.color }] : [] };
+}
+
 // a Message's text in the game's words: messages.json's (id -> {name, en, pt}), its {0}.. filled with the args' values
 export function messageText(rec, table, lang = "pt") {
   const m = table?.messages?.[String(rec.kind)];
@@ -118,7 +139,8 @@ export function chatLine(rec, { world, table, lang = "pt", muted = null }) {
     const verb = (k) => table?.speech?.[k]?.[lang] || table?.speech?.[k]?.en || "";
     if (rec.channel) {
       const kind = rec.speakType === SPEAK.private ? "private" : "channel";
-      return { kind, channel: rec.speakType, from: rec.sender, text: rec.text, color: COLORS[kind] };
+      const role = lineRole(rec.speakType, rec.sender, world.staff);
+      return { kind, channel: rec.speakType, from: rec.sender, text: rec.text, color: COLORS[kind], ...(role ? { role } : {}) };
     }
     const speaker = world.creatures.get(rec.speakerId);
     if (speaker && BUBBLE_ONLY.has(speaker.kind)) return null;

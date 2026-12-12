@@ -2,7 +2,7 @@
 // conversation), the lines of the tab showing in the game's pixel font, an input line that sends to that tab, and the
 // keyword buttons of an NPC talk (ui/talk.js). Enter opens the input (and sends what is in it); Escape leaves it. Lines
 // go out through the server's flood limit (held back, never dropped).
-import { chatLine, battleLine, Flood, SPEAK, COLORS } from "./chat.js";
+import { chatLine, battleLine, Flood, SPEAK, COLORS, lineHead } from "./chat.js";
 import { speakRequest } from "../net/records.js";
 import { openChannelRequest, closeChannelRequest, CHANNEL } from "../net/dialogrecs.js";
 import { ChatTabs, LOCAL, NPC } from "./chattabs.js";
@@ -215,7 +215,8 @@ export class ChatBox {
 
   appendRow(l) {
     const row = el("div", `chat-line ${l.kind}`);
-    const head = l.from ? (l.verb ? `${l.from} ${l.verb}: ` : `${l.from}: `) : "";
+    // (a staff member's line: "[DEV] Name: " or "[GM] Name: ", the tag and the name in the role's colour: ui/chat.js)
+    const { head, marks: headMarks } = lineHead(l);
     const full = head + l.text;
     row.dataset.text = full;   // (the tests read it)
     // one picture per row: the line wraps to the log's width (the sender's prefix is on the first row only)
@@ -232,7 +233,7 @@ export class ChatBox {
     // and its @mentions (ui/mentions.js): white and underlined, the player's own name gold and bold, and the whole line
     // marked when it names the player (not on the player's own lines)
     const ment = lineMentions(l, this.s.world.me?.name);
-    const spans = [...(l.spans || []), ...ment.marks].map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
+    const spans = [...headMarks, ...[...(l.spans || []), ...ment.marks].map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }))];
     const tints = linksOnRows(full, rows, spans);
     const texts = rowTexts(full, rows);
     if (ment.mine) row.classList.add("mention-me");
