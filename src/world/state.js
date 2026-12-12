@@ -4,6 +4,7 @@ import { mergeTimers, effectClocks } from "./conditions.js";
 import { npcShown, gatedBySide } from "./npcgate.js";
 import { zhRecord } from "./zhtexts.js";
 import { DeathMarks } from "./deathmark.js";
+import { Mounts } from "../net/mountrecs.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -72,6 +73,7 @@ export class World {
     this.xpBonus = null;        // the world's XP bonus window as the server last told it (net/worldbonusrec.js; null: none)
     this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master; net/staffrosterrec.js)
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
+    this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -231,8 +233,17 @@ export class World {
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light) }); }
   _EntityDisappear(r) {
     (r.creature ? this.creatures : this.items).delete(r.entityId);
-    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); }
+    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) this.mounts.forget(r.entityId); }
   }
+  // ---- the mounts and carts (net/mountrecs.js): what each rider shows, our own roster and the catalog
+  _MountState(r) { this.mounts.apply(r); }
+  _MountRest(r) { this.mounts.apply(r); }
+  _MountRoster(r) { this.mounts.apply(r); }
+  _MountInfo(r) { this.mounts.apply(r); }
+  _MountText(r) { this.mounts.apply(r); }
+  _CartState(r) { this.mounts.apply(r); }
+  _CartInfo(r) { this.mounts.apply(r); }
+  _CartTypes(r) { this.mounts.apply(r); }
   _EntityUpdate(r) {
     if (r.entityId === this.meId) {
       Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, mana: r.mana, maxMana: r.maxMana });
