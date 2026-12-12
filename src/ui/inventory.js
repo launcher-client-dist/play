@@ -796,6 +796,12 @@ export class Inventory {
       this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
       return false;
     }
+    // a drag from the map, as the desktop: the player walks next to the item first, then the move goes out
+    if (at.kind === "ground" && me && Math.hypot(me.x - at.pos.x, me.z - at.pos.z) > OPEN_REACH) {
+      if (this.menu?.walkTo?.(item, at, () => this.moveTo(at, item, to, count, quick))) return true;
+      this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      return false;
+    }
     const rec = moveRequest(at, to, item.itemId, count);
     if (rec) { this.send(rec); this.lastMove = { from: at, to, count, quick }; }
     return !!rec;
