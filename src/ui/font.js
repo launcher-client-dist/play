@@ -74,8 +74,9 @@ export class PixelFont {
   }
 
   // the text as a canvas: colour, outline colour (default: the colour darkened, as a name plate), scale.
-  // marks: [{ from, to, color, underline }] (UTF-16 offsets into s): those letters in their own colour (a chat link), with
-  // a line under them; the canvas then carries .marks = [{ x0, x1 }] (canvas px), where each mark is drawn
+  // marks: [{ from, to, color, underline, bold }] (UTF-16 offsets into s): those letters in their own colour (a chat link),
+  // with a line under them, bold (one px thicker, the same width); the canvas then carries .marks = [{ x0, x1 }] (canvas
+  // px), where each mark is drawn
   // trim: the canvas cut to the letters and their outline (a number set by its own edges into a slot's corner)
   text(s, { font = "ApogeaLong", scale = 2, color = [255, 255, 255], outline = null, corners = true, marks = null, trim = false } = {}) {
     const norm = marks?.length ? normalizedAt(s) : null;
@@ -89,6 +90,11 @@ export class PixelFont {
     let m = new Uint8Array(W * H);
     for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (small[y * sw + x]) {
       for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) m[(pad + y * scale + dy) * W + pad + x * scale + dx] = 1;
+    }
+    // a bold mark: its letters one screen px wider to the right, inside their own columns (the line keeps its width)
+    for (const k of norm ? marks : []) if (k.bold) {
+      const x0 = pad + (1 + this.advOf(s.slice(0, norm[k.from]), font)) * scale, x1 = pad + (1 + this.advOf(s.slice(0, norm[k.to]), font)) * scale;
+      for (let y = 0; y < H; y++) for (let x = Math.min(W, x1) - 1; x > x0; x--) if (m[y * W + x - 1]) m[y * W + x] = 1;
     }
     const at = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? m[y * W + x] : 0);
     if (corners) {   // a pixel with a set horizontal and a set vertical neighbour fills in (the SDF at 2x rounds them)
@@ -256,6 +262,7 @@ function systemText(s, { font, scale, color, outline, marks = null }) {
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillText(s, pad + 1 + dx, y + dy);
       g.fillStyle = `rgb(${col.join(",")})`;
       g.fillText(s, pad + 1, y);
+      if (k.bold) g.fillText(s, pad + 2, y);
       if (k.underline) { const uy = y + Math.max(2, Math.round(scale * 1.5)); g.fillStyle = `rgb(${(outline || dark).join(",")})`; g.fillRect(x0, uy - 1, x1 - x0, scale + 2); g.fillStyle = `rgb(${col.join(",")})`; g.fillRect(x0, uy, x1 - x0, scale); }
       g.restore();
       c.marks.push({ x0, x1 });

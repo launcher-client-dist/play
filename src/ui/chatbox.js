@@ -10,6 +10,7 @@ import { nineSlice } from "./hud.js";
 import { wrapRows } from "./wrap.js";
 import { TOUCH } from "./device.js";
 import { lineLinks, linksOnRows } from "./links.js";
+import { lineMentions } from "./mentions.js";
 import { confirmLink, openTab } from "./linkconfirm.js";
 import { mutes } from "../world/mutes.js";
 import { isSitLine } from "../world/sitpose.js";
@@ -228,12 +229,16 @@ export class ChatBox {
     const links = lineLinks(l).map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
     const onRows = linksOnRows(full, rows, links);
     // the line's own coloured pieces (a broadcast's sender and text), each row's share
-    const spans = (l.spans || []).map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
+    // and its @mentions (ui/mentions.js): white and underlined, the player's own name gold and bold, and the whole line
+    // marked when it names the player (not on the player's own lines)
+    const ment = lineMentions(l, this.s.world.me?.name);
+    const spans = [...(l.spans || []), ...ment.marks].map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
     const tints = linksOnRows(full, rows, spans);
     const texts = rowTexts(full, rows);
+    if (ment.mine) row.classList.add("mention-me");
     rows.forEach((r, n) => {
       const pieces = onRows[n];
-      const marks = [...tints[n].map((k) => ({ from: k.from, to: k.to, color: k.color })),
+      const marks = [...tints[n].map((k) => ({ from: k.from, to: k.to, color: k.color, underline: k.underline, bold: k.bold })),
         ...pieces.map((k) => ({ from: k.from, to: k.to, color: LINK, underline: true }))];
       const pic = font.text(r, { ...opt, color: l.color, marks: marks.length ? marks : null });
       const wrap = el("div", "chat-row");

@@ -268,6 +268,8 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
   background: rgba(10, 10, 10, 0.45); padding: 4px 6px; }
 .chat-line { flex: none; position: relative; }
 /* another player's line under its menu (ui/chatbox.js nameClicks): marked, as the desktop marks it */
+/* a line that names the player's own character with an @ (ui/mentions.js): an amber band and a bar on its left */
+.chat-line.mention-me { background: rgba(250, 168, 26, 0.20); box-shadow: inset 3px 0 0 #faa81a; }
 .chat-line.picked { background: rgba(255, 255, 255, 0.14); }
 /* a see-through real text over each row's picture, stretched to the row's width (ui/chatbox.js copyText): a drag across
    rows and lines, Ctrl+A after a click in the log, Ctrl+C copy it (its font is chatbox.js's COPY_FONT) */
