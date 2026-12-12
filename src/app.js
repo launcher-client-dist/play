@@ -17,7 +17,9 @@ import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
 import { snowBudget } from "./view/snow.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts } from "./world/assets-cache.js";
+import { cartClick } from "./net/mountrecs.js";
+import { quickClick } from "./world/cartpose.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { permanentLight } from "./view/carried.js";
@@ -805,6 +807,19 @@ async function play(cfg, ch) {
   const held = new Map(), spun = new Map();   // key codes held -> the move action / the camera's turn
   // the camera under the mouse and the keys (ui/deskcam.js): right-drag turns it, Q/E turn it by eased 45-degree steps
   const deskCam = window.__og.deskCam = new DeskCam(view.S, options).attach(view.canvas);   // (the Options' camera speed and direction)
+  // A quick right-click (let go within 0.35 s) on any drawn cart, ridden or parked, anyone's, from any distance: "cart click
+  // <actor>" and nothing else (no attack, no talk); the server decides who may open it. In the capture phase, after the
+  // camera's (a drag's end is no click), before the creature's right-click.
+  let rightDown = null;
+  view.canvas.addEventListener("pointerdown", (ev) => { if (ev.button === 2) rightDown = performance.now(); });
+  view.canvas.addEventListener("contextmenu", (ev) => {
+    const quick = TOUCH || quickClick(rightDown, performance.now());
+    rightDown = null;
+    const id = quick ? view.cartAt?.(ev.clientX, ev.clientY) : null;
+    if (id == null) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    if (window.__og.mounts) window.__og.mounts.request(cartClick(id)); else s.conn?.send([cartClick(id)]);
+  }, true);
   // the walk: the Move keys (world/hotkeys.js: W A S D by default) and the arrows (fixed, as on the desktop); held by code
   const MOVE = { moveUp: [1, 0], moveDown: [-1, 0], moveRight: [0, 1], moveLeft: [0, -1] };
   const ARROWS = { ArrowUp: "moveUp", ArrowDown: "moveDown", ArrowRight: "moveRight", ArrowLeft: "moveLeft" };
@@ -1168,10 +1183,10 @@ async function play(cfg, ch) {
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale,   // (one of the server's own creatures: world/state.js creatureLook)
         mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
-        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id) }));
+        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id) }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
       female: w.me.female, health: w.me.health, maxHealth: w.me.maxHealth, mana: w.me.mana, maxMana: w.me.maxMana, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,
-      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), ...outfitWin?.preview() });
+      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), ...outfitWin?.preview() });
     view.syncEntities(list);
     plateIcons.tick(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
@@ -1263,12 +1278,13 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc] = await Promise.all([open("full"), open("actors"),
+  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc] = await Promise.all([open("full"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
     loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; }),
     loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; }),
-    loadDoors(assetsBase).catch((e) => { console.warn("assets doors:", e.message); return null; })]);
+    loadDoors(assetsBase).catch((e) => { console.warn("assets doors:", e.message); return null; }),
+    loadCarts(assetsBase).catch((e) => { console.warn("assets carts:", e.message); return null; })]);
   // (the walk grid and the minimap's tiles: the assets site's when its latest.json names them, else the map site's)
   const latest = await fetch(new URL("latest.json", assetsBase).href, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const bases = worldBases(latest, assetsBase, mapBase.href, cfg.tilesBase || "https://map.opengea.tech/tiles/");
@@ -1277,7 +1293,7 @@ async function worldView(cfg, root) {
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
-  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc };
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
     snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);

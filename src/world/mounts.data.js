@@ -6,6 +6,8 @@
 //   seat: bone (the mount's bone the rider sits on), point (a point in that bone's own frame: the back's top), hips (the
 //     rider's hips over that point, metres, in the rider's own frame: x forward, y up, z to the side)
 //   legs: each leg bone's seated rotation, degrees, applied on its rest rotation in the order z, x, y
+//   hitch: where a cart's shafts meet the mount (metres, in the rider's frame: x forward, y up from the ground, z to the
+//     side); a mount without one: the carts' default
 //   names: [English, Portuguese]
 export const MOUNTS = {
   1: {
@@ -25,7 +27,7 @@ export const MOUNTS = {
     },
   },
   3: {
-    key: "bear", names: ["Bear", "Urso"], actorType: 222, child: "pivot", scale: null, moveScale: 0.02,
+    key: "bear", names: ["Bear", "Urso"], actorType: 222, child: "pivot", scale: null, moveScale: 0.02, hitch: [-0.1, 0.75, 0],
     seat: { bone: "DEF-spine.002", point: [0, -0.000263, -0.00502], hips: [0, 0.11, 0] },
     legs: {
       "DEF-thigh.L": [-29.6, 10.1, 36.2], "DEF-thigh.R": [-29.6, -10.1, -36.2],
@@ -35,7 +37,7 @@ export const MOUNTS = {
   4: {
     // the Reindeer Rat: the Rat Shipper's body and walk in its own look (creature 402 on the rat's body; drawn when the
     // actors' files carry that look, else as nothing)
-    key: "reindeer_rat", names: ["Reindeer Rat", "Rato-Rena"], actorType: 402, body: 123, child: "rat", scale: null, moveScale: 0.025,
+    key: "reindeer_rat", names: ["Reindeer Rat", "Rato-Rena"], actorType: 402, body: 123, child: "rat", scale: null, moveScale: 0.025, hitch: [-1.05, 0.75, 0],
     seat: { bone: "DEF-spine.006", point: [-0.0000016, 0.000458, -0.002947], hips: [0, 0.11, -0.028] },
     legs: {
       "DEF-thigh.L": [-29.6, 10.1, 28.2], "DEF-thigh.R": [-29.6, -10.1, -28.2],

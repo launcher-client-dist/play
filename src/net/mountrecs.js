@@ -82,6 +82,8 @@ export const selectRequest = (id) => mountRequest(`select ${id | 0}`);
 export const healRequest = (id) => mountRequest(`heal ${id | 0}`);
 export const dismountRequest = () => mountRequest("dismount");
 export const toggleRequest = () => mountRequest("toggle");
+// a right-click on a cart: the actor pulling it (a rider, or a parked mount); the server opens it or says whose it is
+export const cartClick = (actor) => mountRequest(`cart click ${actor | 0}`);
 
 // What the page keeps of them (world/state.js holds one): every actor's shown mount and cart, kept even before the actor
 // is there (a record can come before its appear), and the player's own roster, catalog and texts.

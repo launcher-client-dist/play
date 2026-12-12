@@ -202,3 +202,19 @@ export async function loadLids(base, fetchImpl = (...a) => globalThis.fetch(...a
 // The doors' leaves (world/doors.js), the same way ("doors": "<V>/doors/doors.json"), or null (an older site: its chunks
 // still have their doors baked in, shut)
 export const loadDoors = (base, fetchImpl) => loadLids(base, fetchImpl, "doors");
+// The carts' models (view/carts.js) when the site's latest.json names a file ("carts": "<V>/carts/carts.json"): its JSON
+// with "base" (the folder of the models), or null (a site without it: every cart is drawn as a stand-in box)
+export async function loadCarts(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).carts;
+  if (!path) return null;
+  const url = new URL(path, root);
+  const r = await fetchImpl(url.href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  if (!doc || doc.format !== 1 || !doc.carts) return null;
+  doc.base = new URL("./", url).href;
+  return doc;
+}

@@ -35,6 +35,8 @@ import { bagLook, bagFrame, bagHop } from "./bagpose.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
 import { createPortraits } from "./portraits.js";
 import { createRiding } from "./riding.js";
+import { createCarts } from "./carts.js";
+import { mountDef } from "../world/mountpose.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
@@ -1052,6 +1054,24 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
 
   // ---- riders on their mounts (view/riding.js)
   const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance });
+  // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
+  const carts = createCarts({ THREE, doc: look.carts || null, parent: entG,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (as an actor's mesh: the texture's own pixels, the torches' light, the sun's shadows)
+      const m = n.material;
+      if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; }
+      n.material = torchy(new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, vertexColors: !!n.geometry.attributes.color,
+        side: THREE.DoubleSide, alphaTest: m.alphaTest || 0 }));
+      n.castShadow = n.receiveShadow = !!rdoc;
+      objLit(n);
+    } });
+  const _cartV = new THREE.Vector3();
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
   // clips by state, the tables). Fetched once, after the first player's model is drawn; a site without it: nothing in
@@ -1381,6 +1401,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     it.moveSpeed = e.moveSpeed || 0;
     riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
+    it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = actorKey(e);
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
     if (look !== it.look) {
@@ -1830,6 +1851,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (ch && HOVER.has(Number(it.actorType))) _carry.y += (ch.node.position.y - ch.y) * root.scale.y;
       effects.carry(id, it.actorType, { x: _carry.x, y: _carry.y, z: -_carry.z });
     }
+    // the carts behind their mounts (view/carts.js), where this frame draws each mount
+    const cartList = [];
+    for (const [id, it] of ents) {
+      if (!it.cart) continue;
+      cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), shown: it.grp.visible, pos: it.grp.position,
+        facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch });
+    }
+    carts.sync(cartList);
     effects.frame(dt, camera, _fxLight);
     orbs.frame(orbHolders(), dt, camera, _fxLight);
     placePlates();
@@ -2620,6 +2649,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
         timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
     },
+    // the actor whose drawn cart is under a page point (CSS pixels), or null
+    cartAt(x, y) {
+      const r = canvas.getBoundingClientRect();
+      return carts.cartAt(x, y, camera, (wv) => { _cartV.copy(wv).project(camera); return { x: r.left + ((_cartV.x + 1) / 2) * r.width, y: r.top + ((1 - _cartV.y) / 2) * r.height }; });
+    },
+    // (tests) a cart as drawn: its type, shown, its model there (else the stand-in), its axle's place, yaw and pitch
+    cartOf(id) { return carts.stateOf(id); },
     // (tests) a rider's mount: its id, its model there or not, its clip and pace, the rider's model raised by its seat
     rideOf(id) {
       const it = ents.get(id), r = it?.ride, m = r?.inst;
