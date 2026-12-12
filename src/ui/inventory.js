@@ -13,7 +13,7 @@
 // bag button puts it there (ui/tapmove.js: the rules); a double tap uses it; a long press opens the item's sheet (its
 // name, count, the amount to split, Use, Equip, Move to backpack, Drop, Choose where: ui/itemsheet.js). A stack asks how
 // many before a tap's move. Every tap on an item goes through `tapItem` (one place to change what a tap does).
-import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText, groundSpot } from "../world/items.js";
+import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText, groundSpot, dragInReach, TOO_FAR } from "../world/items.js";
 import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
 import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
@@ -791,6 +791,11 @@ export class Inventory {
   }
   // a move of `count` from `at` to `to` (a drop, the quick move, the sheet's choices)
   moveTo(at, item, to, count, quick = false) {
+    const me = this.s.walker?.predicted?.() || this.s.world.pos;
+    if (at.kind === "ground" && !dragInReach(item.itemType, at.pos, to.kind === "ground" ? to.pos : me)) {
+      this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      return false;
+    }
     const rec = moveRequest(at, to, item.itemId, count);
     if (rec) { this.send(rec); this.lastMove = { from: at, to, count, quick }; }
     return !!rec;
