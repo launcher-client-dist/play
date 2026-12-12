@@ -34,6 +34,7 @@ import { sparksOf, maxSparks, Sparks, sparkColor, sparkSize, bagGlow } from "./b
 import { bagLook, bagFrame, bagHop } from "./bagpose.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
 import { createPortraits } from "./portraits.js";
+import { createRiding } from "./riding.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
@@ -1045,9 +1046,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + plateLift;
     // (its model child and where it rests: a hovering creature's is moved up and down over it, as the desktop's controller)
     const child = footless ? childNode(root) : null;
-    return { root, mixer, acts, tints, glows, pulses, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
+    return { root, file, mixer, acts, tints, glows, pulses, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
       drawnTop: drawnTop == null ? null : drawnTop + lift, child: child ? { node: child, y: child.position.y } : null };
   }
+
+  // ---- riders on their mounts (view/riding.js)
+  const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance });
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
   // clips by state, the tables). Fetched once, after the first player's model is drawn; a site without it: nothing in
@@ -1364,6 +1368,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     it.hands = (e.kind === "player" || e.kind === "me") && e.hands ? e.hands : null;
     it.handFlags = e.handFlags | 0;
     it.variant = Math.max(0, Math.min(2, e.variant | 0));
+    it.female = !!e.female;
     // facing (view/motion.js): every body, ours too, turns toward the way it is drawn moving; a turn record (e.turn:
     // {seq, dir}, a new seq each) turns it in place; a new body faces the way its appear gave it at once
     if (it.facing == null && e.kind !== "me" && e.dir && (e.dir[0] || e.dir[1])) it.facing = [e.dir[0], e.dir[1]];
@@ -1375,6 +1380,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.turnSeq = e.turn.seq;
     }
     it.moveSpeed = e.moveSpeed || 0;
+    riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
     const key = actorKey(e);
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
     if (look !== it.look) {
@@ -1389,6 +1395,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           it.actor = inst;
           it.grp.add(inst.root);
           it.lab.position.y = inst.head != null ? plateHeight(inst.head) : Math.min(6, Math.max(1.6, inst.top + 0.35));
+          it.labY = it.lab.position.y;   // (where the plate stands on foot: a rider's goes up with its seat)
           it.top = inst.head;   // (a player body's head's top: plateOf)
           if (it.ring) it.ring.visible = false;   // (the model shows who it is; the only ring under a creature is the target's)
           if (it.hands) weaponKit();
@@ -1770,7 +1777,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         if (!busy && a.once) { a.state = a.once.name; a.once = null; }
         // (a weapon in hand: its own idle and run states, world/weapons.js; the pace and the blend are the plain clip's)
         const walking = it.kind === "me" && it.slow;
-        const plain = !moving ? "idle" : walking && a.acts.walk ? "walk" : a.acts.run ? "run" : a.acts.walk ? "walk" : "idle";
+        // (a rider plays its idle while its mount walks: view/riding.js)
+        const plain = !moving || it.ride?.inst ? "idle" : walking && a.acts.walk ? "walk" : a.acts.run ? "run" : a.acts.walk ? "walk" : "idle";
         // (a skill action's clip while the body stands: searching, fishing; a running body runs, and the clip is back when it stands)
         const held = !busy && !moving && it.action ? actionAct(it, a) : null;
         const want = held || stanceOf(it, a, plain);
@@ -1788,6 +1796,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         }
         if (plain !== "idle" && a.acts[want]) a.acts[want].timeScale = pace * (want !== plain ? a.acts[want].rate || 1 : 1);
         a.mixer.update(dt);
+        if (it.ride) riding.frame(it, moving, it.moveSpeed, dt);
       }
     }
     // the camera on our body where this frame draws it (not where the frame before did: the body would shake on the
@@ -2610,6 +2619,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null, pulse: a ? a.pulses : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
         timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+    },
+    // (tests) a rider's mount: its id, its model there or not, its clip and pace, the rider's model raised by its seat
+    rideOf(id) {
+      const it = ents.get(id), r = it?.ride, m = r?.inst;
+      return r ? { id: r.id, loaded: !!m, state: r.state, pace: m && r.state ? m.acts[r.state].timeScale : null,
+        rider: it.actor ? it.actor.root.position.toArray() : null, lift: it.actor ? it.actor.lift : null, rot: m ? m.root.rotation.y : null } : null;
     },
     // (tests) what a player holds: the kit there or not, its hand bytes, each model (weapon, its level's model, the bone it
     // hangs on, where it is in the world), the state's clip
