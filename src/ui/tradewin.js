@@ -11,6 +11,7 @@ import { countText } from "../world/items.js";
 import { wordsFor } from "./words.js";
 import { itemOptWords } from "../world/itemopts.js";
 import { closeX } from "./closex.js";
+import { runePips } from "./runepips.js";
 export const TRADE_CELLS = 8;
 export const WORDS = {
   pt: { you: "Você", offer: "Oferecer", cancel: "Cancelar", close: "Fechar", accepted: "aceitou", hint: "Arraste itens da mochila para cá",
@@ -81,6 +82,8 @@ export class TradeWindow {
           item.setAttribute("aria-label", item.dataset.name);
           item.dataset.tip = ""; item._tipItem = it;   // (its tooltip: ui/tooltip.js)
           item.append(this.inv.iconEl(it.itemType, 2, false, it.count ?? 1));
+          const pips = runePips(this.inv.runesOf ? this.inv.runesOf(it) : []);   // (its runes: ui/runepips.js)
+          if (pips) item.append(pips);
           if (it.count > 1) item.append(el("span", "trade-count", countText(it.count)));
           if (mine) {   // a right click, or a tap: back out of the offer
             item.oncontextmenu = (ev) => { ev.preventDefault(); this.remove(it.itemId); };

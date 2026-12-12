@@ -49,7 +49,7 @@ export class World {
     this.epoch = 0;             // the movement epoch: bumped by a push on us
     this.creatures = new Map(); // id -> {id, name, kind, actorType, pos, health, maxHealth, dir, seen}
     this.unseen = new Map();    // the NPCs the server sent that this character's story hides (world/npcgate.js): same rows, kept apart
-    this.items = new Map();     // id -> {id, itemType, pos, count}
+    this.items = new Map();     // id -> {id, itemType, pos, count, rarity, enchant, light}
     this.messages = [];         // the last 50 Message records
     this.listeners = new Set();
     this.zh = null;             // a Chinese page: the game's Chinese texts (world/zhtexts.js) the records are shown through
@@ -214,7 +214,7 @@ export class World {
     (shown ? this.unseen : this.creatures).delete(c.id);
     (shown ? this.creatures : this.unseen).set(c.id, c);
   }
-  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, light: lightPair(r.light) }); }
+  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light) }); }
   _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); if (r.creature) this.unseen.delete(r.entityId); }
   _EntityUpdate(r) {
     if (r.entityId === this.meId) {

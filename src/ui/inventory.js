@@ -18,6 +18,8 @@ import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
 import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
+import { itemRunes } from "../world/runes.js";
+import { runePips } from "./runepips.js";
 import { revealScroll } from "./reveal.js";
 import { hasLootAll, lootable, ON_MAP } from "../world/loot.js";
 import { openPlace, anchorBox, MapWindows, ITEM_MIDDLE } from "./anchorwin.js";
@@ -638,6 +640,8 @@ export class Inventory {
     if (!drag) img.style.pointerEvents = "none";
     return img;
   }
+  // the runes an item shows on its slot (world/runes.js)
+  runesOf(it) { return itemRunes(it); }
   itemEl(it, at) {
     const el = document.createElement("div");
     el.className = "inv-item";
@@ -650,6 +654,9 @@ export class Inventory {
     el.append(this.iconEl(it.itemType, PX, true, it.count ?? 1));
     // an item above common (a fish's size, a crafted piece) wears its rarity's frame, as the desktop's slots do
     if (it.rarity > 0 && RARITY_FRAME[it.rarity]) { el.dataset.rarity = it.rarity; el.style.setProperty("--rarity", RARITY_FRAME[it.rarity]); }
+    // a rune in it: a pip in the rune's colour, one per rune (the desktop tints the slot in the rune's colour)
+    const pips = runePips(this.runesOf(it));
+    if (pips) el.append(pips);
     if (it.count > 1) {
       const n = document.createElement("span");
       n.className = "inv-count";

@@ -5,6 +5,7 @@
 // the lines are what the page's own item table has (the name, the weight). Also: where the box goes on the screen, and
 // the look cache (one request per item or creature newly pointed at, answers kept a little while).
 import { wordsFor } from "../ui/words.js";
+import { itemRunes, runeLines } from "./runes.js";
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
 export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
@@ -129,7 +130,7 @@ export function traitExtras(row, type, base, traits, { collector = false } = {})
   return { extra: x, noNegatives: !!((k.h && has(TR.juggernaut)) || (k.l && has(TR.damned)) || (k.g && has(TR.magicBlade))) };
 }
 
-export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null, traits = null, collector = false } = {}) {
+export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null, traits = null, collector = false, runes = null } = {}) {
   const W = words(lang), row = table?.[String(item.itemType)];
   // (an item that teaches a spell carries it after its name: two books of one name are told apart by it)
   const name = row ? (row.spell ? `${row[lang] || row.en}: ${row.spell}` : row[lang] || row.en) : `#${item.itemType}`;
@@ -164,6 +165,9 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
     if (look.text) out.push(line(part(look.text, COLOR.text)));
     if (look.timer != null && look.timer > 0) out.push(line(part(fill(W.secondsLeft, { s: Math.ceil(look.timer) }), COLOR.text)));
   }
+  // (each rune the item carries: its name in its colour and its effect, after the stats; `runes`: the caller's list, else
+  // the item's own enchant)
+  out.push(...runeLines(table, runes ?? itemRunes(item, look), lang, COLOR.text));
   // (how much room it takes when held or worn, after its stats)
   if (row?.size > 0) out.push(line(part(fill(W.size, { n: row.size }), COLOR.title)));
   if (row?.bag > 0) out.push(line(part(`${W.container} `, COLOR.title), part(String(row.bag), COLOR.value)));

@@ -1871,6 +1871,11 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .fish-card-line { color: var(--ink-dim); }
 /* an item above common in a bag wears its rarity's frame */
 .inv-item[data-rarity] { box-shadow: inset 0 0 0 2px var(--rarity); }
+/* an item with a rune: a pip in the rune's colour at the slot's top left, one per rune (ui/runepips.js) */
+.rune-pips { position: absolute; left: 1px; top: 1px; display: flex; gap: 1px; pointer-events: none; z-index: 1; }
+.rune-pip { width: 6px; height: 6px; border-radius: 50%; background: var(--rune); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75), 0 0 3px var(--rune); }
+/* a rune's line in a tooltip: the rune's picture before its words */
+.og-tip-icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; image-rendering: pixelated; }
 html.touch .fish-track { width: 180px; height: 18px; }
 
 /* ---- the tooltips (ui/tooltip.js): a dark box by the mouse, its lines centred in their colours, as the desktop's;
