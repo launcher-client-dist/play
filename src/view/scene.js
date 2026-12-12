@@ -37,6 +37,7 @@ import { createPortraits } from "./portraits.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
+import { createSnow, SNOW } from "./snow.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
 // The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
@@ -76,7 +77,8 @@ const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
 // render: the WebGL context's options, fixed at its making (ui/device.js renderOptions: {pixelRatio, antialias,
 //        preserveDrawingBuffer}); none: a desktop's, as always
 // shadows: the sun's shadows on (a desktop's default) or off (a phone's); the render file (look.render) must be there too
-export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {}, shadows = true }) {
+// snowCount: how many flakes the event's snow has (view/snow.js snowBudget: fewer on a phone or a slow device)
+export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {}, shadows = true, snowCount = SNOW.count.full }) {
   // (stencil: the attack target's outline is cut out of its own body with it, view/targetmark.js)
   const renderer = new THREE.WebGLRenderer({ antialias: render.antialias ?? true, preserveDrawingBuffer: render.preserveDrawingBuffer ?? true, stencil: true });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -280,6 +282,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     setup: (m) => { m.castShadow = false; m.receiveShadow = false; return objLit(m); },
   }) : null;
+  // the event's snow (view/snow.js): off until the server's WorldEffects says it falls; in the game's axes, round the player
+  const snow = createSnow(world, { count: snowCount });
+  const _snowBuf = new THREE.Vector2();
   // the solid cubes' texture round the character, built again when it moved 16 cells or the ground changed (at most
   // twice a second)
   function solidFrame() {
@@ -1822,6 +1827,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     placeSun();
     waterFrame();
     falls?.frame({ x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, camera, _fxLight);
+    // (the snow: under the open sky only, no map cube over our head (the cut plane's height, set each frame: a roof, a
+    // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
+    renderer.getDrawingBufferSize(_snowBuf);
+    snow.frame({ x: S.x, y: S.y, z: S.z, covered: cut.constant < 1000, cave: sunState.count }, camera, _fxLight, dt, _snowBuf.y);
     // (the light look draws no torch models: their flames are left out there, their light kept, or a cave on a phone
     // would be black)
     if (torches) {
@@ -2485,6 +2494,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFalls(on) { falls?.setOn(on); },
     setFallSplash(on) { falls?.setSplash(on); },
     fallsNow: () => (falls ? falls.now() : null),
+    // the event's snow: the server's word (on), the Weather option's (off), what is drawn now; hold: the share drawn kept still (tests)
+    setSnow(on) { snow.setOn(on); },
+    setWeatherOff(off) { snow.setWeatherOff(off); },
+    snowNow: () => snow.now(),
+    holdSnow(share) { snow.hold(share); },
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)

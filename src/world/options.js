@@ -14,6 +14,7 @@ export const OPTION_DEFAULTS = {
   shadowsOff: null,           // null: the page's choice for this device
   fallSplashOff: null,        // the splash at a waterfall's foot (null: the page's choice: on, off on a slow device)
   waterFoamOff: null,         // the foam where water meets walls and banks (null: the page's choice: on, off on a slow device)
+  weatherOff: false,          // Turn Off Weather: the event's snow is not drawn (the desktop's own option, off by default)
   gloveMouse: false,          // the game's glove as the mouse pointer (else the system's arrow)
   tooltipShift: false,        // tooltips only while Shift is held
   blockDMs: false,            // private messages ignored (told to the server)
@@ -126,7 +127,9 @@ export const ROWS = {
     { id: "resolution", text: "UIForceRender", skip: "the browser draws at the screen's own resolution" },
     { id: "vsync", text: "UISwitchVsync", skip: "the browser always draws in step with the screen" },
     { id: "grass", text: "UITurnOffGrass", skip: "the page has no grass switch" },
-    { id: "weather", text: "UITurnOffWeather", skip: "the page draws no weather" },
+    // (the desktop's own switch: the only weather the page draws is the event's snow, view/snow.js)
+    { id: "weather", kind: "toggle", text: "UITurnOffWeather", needs: "weather",
+      read: (o) => !!o.get("weatherOff"), write: (o, v, h) => { o.set("weatherOff", !!v); h.setWeatherOff?.(!!v); } },
     { id: "post", text: "UITurnOffPostProcss", skip: "the page has no post-processing switch" },
     { id: "edges", text: "UITurnOffEdgeDark", skip: "the page has no edge darkness switch" },
     { id: "fps", kind: "bar", text: "OptionsFPSLimit", min: RANGES.fpsLimit.min, max: RANGES.fpsLimit.max, step: RANGES.fpsLimit.step,

@@ -71,6 +71,7 @@ export class World {
     this.partyBonus = null;     // the party's class bonus as the server last told it (net/partybonusrec.js; null: none came)
     this.xpBonus = null;        // the world's XP bonus window as the server last told it (net/worldbonusrec.js; null: none)
     this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master; net/staffrosterrec.js)
+    this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -108,6 +109,7 @@ export class World {
     this.partyBonus = null;
     this.xpBonus = null;
     this.deathMarks.clear();
+    this.snow = false;   // (a new connection: no snow until the server says so again)
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
@@ -137,6 +139,8 @@ export class World {
   _WorldBonus(r) { if (!r.ignored && r.kind === "xp") this.xpBonus = r.bonus; }
   // the whole roster each time (a record that did not read changes nothing)
   _StaffRoster(r) { if (r.staff) this.staff = r.staff; }
+  // (a record too short to read changes nothing; any other: its bit 0, a version the page does not know = no snow)
+  _WorldEffects(r) { if (!r.ignored) this.snow = !!r.snow; }
   _ConditionFlags(r) {
     if (r.entityId === this.meId) { this.me.conditions = r.flags; return; }
     const c = this._any(r.entityId);   // (another creature's: the Battle List's PvP and party filters read them)

@@ -15,6 +15,7 @@ import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
 import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
+import { snowBudget } from "./view/snow.js";
 import { configUrl } from "./config.js";
 import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors } from "./world/assets-cache.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
@@ -567,6 +568,11 @@ async function play(cfg, ch) {
   let gameHud = null, uiFont = null, uiMessages = null, bigMap = null, optUi = null, frameDt = 0;
   view.setFallSplash?.(!(options.get("fallSplashOff") ?? slowDevice()));   // (the waterfalls' splash: the player's choice, else on but on a slow device)
   view.setFoam?.(!(options.get("waterFoamOff") ?? slowDevice()));   // (the water's foam: the player's choice, else on but on a slow device)
+  // the event's snow (view/snow.js): falls while the server's WorldEffects says so (world/state.js snow; a new login clears
+  // it), never with the Weather option off
+  view.setWeatherOff?.(!!options.get("weatherOff"));
+  view.setSnow?.(!!s.world.snow);
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
@@ -737,10 +743,11 @@ async function play(cfg, ch) {
     const layout = window.__og.layout = new PanelLayout({ root, store: inventory.layoutStore, movable: inventory.movable, lang: L, on: () => inventory.floating(),
       onEdit: () => { inventory.dirty = true; } });
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
-      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "waterFoam" ? typeof view.setFoam === "function" && !!view.waterNow?.().on : n === "fallSplash" ? !!view.fallsNow?.() : n === "tooltips" || n === "mouse" ? !TOUCH : n === "touch" ? !!TOUCH : true),
+      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "waterFoam" ? typeof view.setFoam === "function" && !!view.waterNow?.().on : n === "fallSplash" ? !!view.fallsNow?.() : n === "weather" ? typeof view.setWeatherOff === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : n === "touch" ? !!TOUCH : true),
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       waterFoamOff: () => options.get("waterFoamOff") ?? slowDevice(), setWaterFoamOff: (off) => view.setFoam?.(!off),
       fallSplashOff: () => options.get("fallSplashOff") ?? slowDevice(), setFallSplashOff: (off) => view.setFallSplash?.(!off),
+      setWeatherOff: (off) => view.setWeatherOff?.(!!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset(),
         // (the walk stick's switch is the Movement option's: shown = "Stick and camera", hidden = "Tap to walk only")
@@ -1267,7 +1274,8 @@ async function worldView(cfg, root) {
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
   const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc };
-  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
+  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
+    snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
   const ground = false;   // (the grid's cells only: the ground is the full look's)
