@@ -102,16 +102,16 @@ export function groundSpot(cellAt, x, stand, z) {
   return { x: cx, y: l ? l.f + 1 : Math.round(stand + 0.2), z: cz };
 }
 
-// A drag from the map, the desktop's own rule (its drag from the map): the item's target lies under DRAG_REACH cubes
-// from the item (CHESS_REACH for the chess pieces) and under DRAG_FLOORS in height; into the inventory or a bag the
+// A drag from the map, the server's reach: the item's target lies within DRAG_REACH cubes flat from the item
+// (CHESS_REACH for the chess pieces) and under DRAG_FLOORS in height; into the inventory or a bag the
 // target is the player. Past it the move is not sent and the game's "Too far away." shows.
-export const DRAG_REACH = 6, CHESS_REACH = 12, DRAG_FLOORS = 2;
+export const DRAG_REACH = 6.5, CHESS_REACH = 12, DRAG_FLOORS = 3;
 export const CHESS_TYPES = [428, 439];   // (first, last)
 export const TOO_FAR = { pt: "Muito longe.", en: "Too far away.", es: "Demasiado lejos.", zh: "距离太远。" };
 export function dragInReach(itemType, from, target) {
   if (!from || !target) return true;   // (no place known yet: the server decides)
   const reach = itemType >= CHESS_TYPES[0] && itemType <= CHESS_TYPES[1] ? CHESS_REACH : DRAG_REACH;
-  return Math.hypot(from.x - target.x, from.z - target.z) < reach && Math.abs(from.y - target.y) < DRAG_FLOORS;
+  return Math.hypot(from.x - target.x, from.z - target.z) <= reach && Math.abs(from.y - target.y) < DRAG_FLOORS;
 }
 
 // the move request of a drag (one of the nine), or null for no move (the same place)
