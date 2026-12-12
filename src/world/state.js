@@ -125,7 +125,11 @@ export class World {
     this.me.accountItems = r.accountItems || [];
   }
   _UpdateAccountItems(r) { this.me.accountItems = r.items; }
-  _PartyBonus(r) { this.partyBonus = r.inParty ? { inParty: true, percent: r.percent, classes: r.classes, reason: r.reason } : null; }
+  _PartyBonus(r) {
+    this.partyBonus = r.inParty ? { inParty: true, percent: r.percent, classes: r.classes, reason: r.reason } : null;
+    // (the experience share only when the server said it: an older server's record leaves it out)
+    if (this.partyBonus && r.share) this.partyBonus.share = r.share;
+  }
   // (a record the page leaves alone, or a kind with no icon here, changes nothing)
   _WorldBonus(r) { if (!r.ignored && r.kind === "xp") this.xpBonus = r.bonus; }
   // the whole roster each time (a record that did not read changes nothing)
