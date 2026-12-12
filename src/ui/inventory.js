@@ -790,15 +790,16 @@ export class Inventory {
     return to ? this.moveTo(at, item, to, count, true) : false;
   }
   // a move of `count` from `at` to `to` (a drop, the quick move, the sheet's choices)
-  moveTo(at, item, to, count, quick = false) {
+  moveTo(at, item, to, count, quick = false, walked = false) {
     const me = this.s.walker?.predicted?.() || this.s.world.pos;
     if (at.kind === "ground" && !dragInReach(item.itemType, at.pos, to.kind === "ground" ? to.pos : me)) {
       this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
       return false;
     }
     // a drag from the map, as the desktop: the player walks next to the item first, then the move goes out
-    if (at.kind === "ground" && me && Math.hypot(me.x - at.pos.x, me.z - at.pos.z) > OPEN_REACH) {
-      if (this.menu?.walkTo?.(item, at, () => this.moveTo(at, item, to, count, quick))) return true;
+    if (at.kind === "ground" && !walked && me && Math.hypot(me.x - at.pos.x, me.z - at.pos.z) > OPEN_REACH) {
+      const then = (near) => near ? this.moveTo(at, item, to, count, quick, true) : this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      if (this.menu?.walkTo?.(item, at, then)) return true;
       this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
       return false;
     }
