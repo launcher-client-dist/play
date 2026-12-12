@@ -9,6 +9,7 @@ import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
 import "./net/worldbonusrec.js"; // (the world's bonus windows: the XP bonus icon)
 import "./net/staffrosterrec.js"; // (the staff roster: the chat's Developer and Game Master marks)
+import "./net/deathmarkrec.js";  // (the Morte Certa stacks on a monster: the purple part of its health bars)
 import { UnstableWatch } from "./net/unstable.js";
 import { queueInfo } from "./ui/queue.js";
 import { World } from "./world/state.js";

@@ -1157,6 +1157,7 @@ async function play(cfg, ch) {
       .map((c) => ({ id: c.id, hidden: hiddenNow(c), name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale,   // (one of the server's own creatures: world/state.js creatureLook)
+        mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
         hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0 }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
       female: w.me.female, health: w.me.health, maxHealth: w.me.maxHealth, mana: w.me.mana, maxMana: w.me.maxMana, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,

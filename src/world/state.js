@@ -3,6 +3,7 @@
 import { mergeTimers, effectClocks } from "./conditions.js";
 import { npcShown, gatedBySide } from "./npcgate.js";
 import { zhRecord } from "./zhtexts.js";
+import { DeathMarks } from "./deathmark.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -55,6 +56,7 @@ export class World {
     this.zh = null;             // a Chinese page: the game's Chinese texts (world/zhtexts.js) the records are shown through
     this.counts = {};          // record type -> how many came
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
+    this.deathMarks = new DeathMarks();   // the Morte Certa stacks on monsters (world/deathmark.js)
     this.spells = new Set();    // the spells we know (EnterGame, KnownSpell)
     this.dead = null;           // {lostExp, levelsLost, at, moved}: from YouAreDead (255) to alive again at the temple
     this.battle = 0;            // the battle timer's seconds (UpdateTimers)
@@ -105,6 +107,7 @@ export class World {
     this.clocks = {};
     this.partyBonus = null;
     this.xpBonus = null;
+    this.deathMarks.clear();
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
@@ -172,7 +175,10 @@ export class World {
     if (!c) return;
     Object.assign(c, { health: r.health, maxHealth: r.maxHealth });
     if (r.health === 0 && !c.dying) c.dying = Date.now();   // (its death clip; the server removes it ~1.5 s later)
+    if (r.health === 0) this.deathMarks.forget(r.targetId);
   }
+  // the Morte Certa stacks on a monster: kept with their time (the bars read them)
+  _DeathMarkBar(r) { this.deathMarks.apply(r); }
   _KnownSpell(r) { this.spells.add(r.spellType); }
   // ---- the items (net/itemrecs.js)
   _UpdateInventory(r) {
@@ -219,7 +225,10 @@ export class World {
     (shown ? this.creatures : this.unseen).set(c.id, c);
   }
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light) }); }
-  _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); if (r.creature) this.unseen.delete(r.entityId); }
+  _EntityDisappear(r) {
+    (r.creature ? this.creatures : this.items).delete(r.entityId);
+    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); }
+  }
   _EntityUpdate(r) {
     if (r.entityId === this.meId) {
       Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, mana: r.mana, maxMana: r.maxMana });

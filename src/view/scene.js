@@ -10,6 +10,7 @@ import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunk
 import { doorFrame, byDoor, toDoorFrame, doorAt as doorRowAt, OPEN_DEG as DOOR_DEG } from "../world/doors.js";
 import { liftFor, childDrop, childNode, HOVER, hoverAt } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
+import { markFraction, MARK_RGB } from "../world/deathmark.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
 import { creatureKeys } from "../world/state.js";
 import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
@@ -1259,7 +1260,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
   // 25 x 4 interface pixels with a flat fill inset by one pixel (23 x 2) whose width is the shown health over the maximum
   // (clamped 0..1), its colour by bands at 75/50/35/25/15/10/5 %. Our own character's carries a second, blue bar (the
-  // mana) under it in the same frame (25 x 6); an NPC shows its bar full. It keeps its size on the screen at any zoom (an
+  // mana) under it in the same frame (25 x 6); an NPC shows its bar full. A monster's Morte Certa stacks (`e.mark`) are a
+  // purple part over the fill from its left edge, stacks / current health of it (world/deathmark.js). It keeps its size on the screen at any zoom (an
   // interface pixel is plateSc buffer pixels, as the name's font pixel), centred under the name plate. A creature at 0
   // health shows none.
   const BAR_W = 25, BAR_INNER = 23, MANA_RGB = "#16a0cd";
@@ -1273,7 +1275,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (!show) { if (it.bar) it.bar.visible = false; return; }
     const mana = e.kind === "me" && e.maxMana > 0 ? Math.min(1, Math.max(0, e.mana / e.maxMana)) : null;
     const rows = mana == null ? 4 : 6;
-    const fill = Math.max(1, Math.round(BAR_INNER * u * frac)), mfill = mana == null ? 0 : Math.round(BAR_INNER * u * mana), key = `${u}:${rows}:${fill}:${mfill}`;
+    const fill = Math.max(1, Math.round(BAR_INNER * u * frac)), mfill = mana == null ? 0 : Math.round(BAR_INNER * u * mana);
+    const mark = Math.round(fill * markFraction(e.mark, e.health)), key = `${u}:${rows}:${fill}:${mfill}:${mark}`;
     if (!it.bar) {
       const tex = new THREE.CanvasTexture(document.createElement("canvas"));
       tex.colorSpace = THREE.LinearSRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
@@ -1282,7 +1285,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.grp.add(sp); it.bar = sp; it.barKey = null;
     }
     it.bar.visible = true;
-    it.barFrac = frac; it.barColor = healthBarColor(frac * 100);
+    it.barFrac = frac; it.barColor = healthBarColor(frac * 100); it.barMark = mark;
     if (it.barKey === key) return;
     it.barKey = key;
     it.bar.userData.rows = rows;
@@ -1294,6 +1297,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     g.fillRect(u, 0, c.width - 2 * u, c.height);   // the frame: a black rounded rectangle (its corner pixels left clear)
     g.fillRect(0, u, c.width, c.height - 2 * u);
     g.fillStyle = it.barColor; g.fillRect(u, u, fill, 2 * u);
+    if (mark > 0) { g.fillStyle = MARK_RGB; g.fillRect(u, u, mark, 2 * u); }
     if (mana != null) { g.fillStyle = MANA_RGB; g.fillRect(u, 4 * u, mfill, u); }
     if (resized) it.bar.material.map.dispose();   // (a canvas that changed size is uploaded whole)
     it.bar.material.map.needsUpdate = true;
@@ -2420,7 +2424,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
 
   return {
     portrait, portraitStats: () => portraits?.stats() || null,   // (the Task panel's cards; the tests' look at them)
-    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, setPlateIcons, plateIconsOf, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
+    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, setPlateIcons, plateIconsOf, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, mark: it.barMark || 0, inner: BAR_INNER * plateSc, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
     setTarget(id, mode = "attack") { targetId = id; targetMode = mode === "select" ? "select" : "attack"; },
     // the target's mark as drawn in the last frame (the tests): its creature, whether it is the picked ring or the
     // attack's outline (and of how many meshes), the colour
