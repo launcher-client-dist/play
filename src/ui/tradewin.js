@@ -37,6 +37,7 @@ export class TradeWindow {
     this.el.className = "trade-panel og-panel";
     this.el.hidden = true;
     root.append(this.el);
+    s?.world?.on?.((rec) => { if (rec.type === "ItemRunes") this.dirty = true; });   // (a second rune came or went)
     social.on((rec) => {
       this.dirty = true;
       if (rec.type === "Message") {

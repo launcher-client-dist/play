@@ -20,10 +20,12 @@ export const RUNE_COLOR = {
 const NO_COLOR = { pip: "#C8C8C8", text: "#D8E0E8" };
 export const runeColor = (enchant) => RUNE_COLOR[RUNE_TEXTS[enchant]?.color] || NO_COLOR;
 
-// the runes an item shows, in order: its enchant byte (the server's records; a look answer's when one came)
-export function itemRunes(item, look = null) {
+// the runes an item shows, in order: its enchant byte (the server's records; a look answer's when one came), then its
+// second rune (runes2: the world's item id -> {enchant, counts}, the server's ItemRunes record)
+export function itemRunes(item, look = null, runes2 = null) {
   const first = look ? look.enchant || 0 : item?.enchant || 0;
-  return validEnchant(first) ? [first] : [];
+  const second = item?.itemId != null ? runes2?.get?.(item.itemId)?.enchant || 0 : 0;
+  return [first, second].filter(validEnchant);
 }
 
 const pick = (o, lang) => (o ? o[lang] || o.en || "" : "");
@@ -45,9 +47,16 @@ export function runeLines(table, runes, lang = "en", effectColor = "#90D8B8") {
   });
 }
 
-// the worn runes for the spell numbers: enchant -> count, over the equipment slots' items
-export function wornRunes(inventory) {
+// the worn runes for the spell numbers: enchant -> count, over the equipment slots' items; a second rune counts only when
+// the server says it counts for this player ("counts")
+export function wornRunes(inventory, runes2 = null) {
   const runes = new Map();
-  for (const it of inventory?.values?.() || []) for (const e of itemRunes(it)) runes.set(e, (runes.get(e) || 0) + 1);
+  const add = (e) => { if (validEnchant(e)) runes.set(e, (runes.get(e) || 0) + 1); };
+  for (const it of inventory?.values?.() || []) {
+    if (!it) continue;
+    add(it.enchant || 0);
+    const r2 = it.itemId != null ? runes2?.get?.(it.itemId) : null;
+    if (r2?.counts) add(r2.enchant);
+  }
   return runes;
 }

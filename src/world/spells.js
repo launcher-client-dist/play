@@ -42,11 +42,12 @@ const int = (x) => Math.trunc(x);
 export const less = (cost, factor) => cost - int(f32(f32(cost) * f32(factor)));
 const lessPct = (cost, v) => cost - int(f32(f32(f32(cost) * f32(v)) * f32(0.01)));
 
-// world: world/state.js's World -> {ability, magic, damage, mana, traits: Set, runes: Map enchant -> count}
+// world: world/state.js's World -> {ability, magic, damage, mana, traits: Set, runes: Map enchant -> count (a second rune
+// only when it counts for this player)}
 export function casterOf(world) {
   const sk = world?.me?.skills || {};
   const words = world?.me?.traits?.words;
-  const runes = wornRunes(world?.inventory);
+  const runes = wornRunes(world?.inventory, world?.runes2);
   return { ability: sk.skill ?? 0, magic: sk.magic ?? 0, damage: sk.damage ?? 0, mana: world?.me?.mana ?? sk.mana ?? 0,
     traits: words ? heldTraits(words) : new Set(), runes };
 }

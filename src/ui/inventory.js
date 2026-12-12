@@ -237,7 +237,7 @@ export class Inventory {
     addEventListener("pointerdown", (ev) => this.heldDown(ev), true);
     addEventListener("pointerup", (ev) => this.heldUp(ev), true);
     s.world.on((rec) => {
-      if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame"].includes(rec.type)) this.dirty = true;
+      if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame", "ItemRunes"].includes(rec.type)) this.dirty = true;
       const line = inboxLine(rec);
       if (line) { if (line.title) this.titles.set(line.index, line.title); else this.titles.delete(line.index); this.dirty = true; }
       // (a container opened, a corpse, a bag, a chest, the depot: its own window, the equipment left as it is, as the
@@ -652,7 +652,7 @@ export class Inventory {
     return img;
   }
   // the runes an item shows on its slot (world/runes.js)
-  runesOf(it) { return itemRunes(it); }
+  runesOf(it) { return itemRunes(it, null, this.s?.world?.runes2); }
   itemEl(it, at) {
     const el = document.createElement("div");
     el.className = "inv-item";

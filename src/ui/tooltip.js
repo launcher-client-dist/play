@@ -15,6 +15,7 @@ import { itemTipLines, creatureLookLines, lookLineText, isAltKey, tipPlace, Look
 import { lookItemRequest, lookCreatureRequest } from "../net/lookrecs.js";
 import { slotPos, windowPos, SLOT_X } from "../net/itemrecs.js";
 import { settings } from "../world/options.js";
+import { itemRunes } from "../world/runes.js";
 
 export const CARD_MS = 4000;   // a touch screen's look card stays this long (or until the next touch)
 const NOWHERE = { x: SLOT_X, y: 0, z: 0 };
@@ -64,6 +65,7 @@ export class Tooltips {
       if (rec.type === "UpdateInventory" || rec.type === "ContainerAdd" || rec.type === "ContainerUpdate") this.looks.forget("item", rec.itemId ?? rec.item?.itemId);
       // (after the windows' redraw, a frame later)
       if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EntityDisappear"].includes(rec.type)) setTimeout(() => this.recheck(), 50);
+      if (rec.type === "ItemRunes") this.redraw();   // (a second rune came or went: the open box says it)
     });
     this.looks.on(() => { this.redraw(); this.drawLook(); });
     this.lookId = null;   // the creature whose look line is shown over its head (Alt with the mouse on it)
@@ -175,7 +177,7 @@ export class Tooltips {
     if (t.kind === "prop") return t.lines;
     if (t.kind === "item") {
       const look = t.item.itemId != null ? this.looks.get("item", t.item.itemId) : null;
-      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch, sale: t.sale ?? null, ...this.traitView(t.item) });
+      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch, sale: t.sale ?? null, runes: itemRunes(t.item, look, this.s?.world?.runes2), ...this.traitView(t.item) });
     }
     // (its look drawn over its head: no box by the mouse, as the desktop shows none)
     if (t.id === this.lookId && this.looks.get("creature", t.id)) return [];
@@ -213,7 +215,10 @@ export class Tooltips {
   // an item's sheet: the lines in `into`, asked for at once, kept up to date while `into` is shown
   fillSheet(into, item, at) {
     // (the sheet's own head has the name: the lines after it)
-    const draw = () => renderLines(into, itemTipLines(this.items, item, item.itemId != null ? this.looks.get("item", item.itemId) : null, { lang: this.lang, touch: true, ...this.traitView(item) }).slice(1), this.iconOf);
+    const draw = () => {
+      const look = item.itemId != null ? this.looks.get("item", item.itemId) : null;
+      renderLines(into, itemTipLines(this.items, item, look, { lang: this.lang, touch: true, runes: itemRunes(item, look, this.s?.world?.runes2), ...this.traitView(item) }).slice(1), this.iconOf);
+    };
     draw();
     if (item.itemId == null) return;
     this.looks.ask("item", item.itemId, lookItemRequest(item.itemId, lookPos(at)));

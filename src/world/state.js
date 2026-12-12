@@ -12,6 +12,7 @@ export const NPC_ID_BASE = 50000, MONSTER_ID_BASE = 100000, TIMED_ID_BASE = 9000
 
 export const MSG_YOU_ARE_DEAD = 255;
 export const MSG_CHEST_FOUND = 70;  // "You found something in the chest": its one argument is the chest's quest
+export const RUNES2_CAP = 4096;    // the second runes kept at most (the oldest go first)
 export const PVP_ENFORCED = 0x10;   // EnterGame's flags: the world enforces PvP (the desktop's isPvPEnforced)
 const QUEST_OK = 16;                // an NpcDialog reply's "done"
 
@@ -95,6 +96,7 @@ export class World {
     this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master; net/staffrosterrec.js)
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
+    this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -133,6 +135,7 @@ export class World {
     this.xpBonus = null;
     this.deathMarks.clear();
     this.snow = false;   // (a new connection: no snow until the server says so again)
+    this.runes2 = new Map();    // (a new connection: its server says each second rune again)
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
@@ -164,6 +167,16 @@ export class World {
   _StaffRoster(r) { if (r.staff) this.staff = r.staff; }
   // (a record too short to read changes nothing; any other: its bit 0, a version the page does not know = no snow)
   _WorldEffects(r) { if (!r.ignored) this.snow = !!r.snow; }
+  // an item's second rune: set, or gone with a 0 (a record the page leaves alone changes nothing); the oldest entries
+  // go past RUNES2_CAP (an entry for an item long gone is harmless)
+  _ItemRunes(r) {
+    if (r.ignored) return;
+    for (const e of r.entries) {
+      this.runes2.delete(e.itemId);
+      if (e.enchant) this.runes2.set(e.itemId, { enchant: e.enchant, counts: e.counts });
+    }
+    for (const id of this.runes2.keys()) { if (this.runes2.size <= RUNES2_CAP) break; this.runes2.delete(id); }
+  }
   _ConditionFlags(r) {
     if (r.entityId === this.meId) { this.me.conditions = r.flags; return; }
     const c = this._any(r.entityId);   // (another creature's: the Battle List's PvP and party filters read them)
