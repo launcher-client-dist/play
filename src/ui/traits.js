@@ -8,14 +8,17 @@
 // Desktop: the whole tree on one board, dragged to move it, the mouse wheel and the +/- buttons zoom (the spacing grows;
 // the icons grow up to two screen pixels a pixel). Phone (COMPACT_QUERY): the window fills the screen, one branch at a
 // time (a strip of the ten branches' first icons), fitted to the screen; a long press shows the tooltip, a tap learns;
-// the confirm covers the screen. The data (traits.json, traits.png) is the assets site's: an older site has none, and
+// the confirm covers the screen. ALT held with the mouse on a trait shows every level of it in place of its tooltip (the
+// desktop's levels panel: one box a level, the current one marked; let go, the tooltip comes back); a finger has no ALT,
+// so a held tooltip carries a "Levels (n/m)" button that opens the same list in it. The data (traits.json, traits.png) is the assets site's: an older site has none, and
 // then the button never shows.
 //
 // While the season's world is the one open world (`season()`, world/seasontree.js's gate) the window draws the Season's
 // tree instead, as the desktop does: its cells and places, its lines (the desktop's colours: one white line in a cell
 // that is open or learned), its new icons, the "?" buttons beside the cells that have one (hover or tap: their text),
 // and the server's rule for what can be learned (a trait not offered yet says so, and nothing is sent).
-import { TraitTree, fillText, lineEnds } from "../world/traits.js";
+import { TraitTree, fillText, lineEnds, valueParts } from "../world/traits.js";
+import { isAltKey } from "../world/look.js";
 import { SeasonTraitTree, seasonData } from "../world/seasontree.js";
 import { unlockTrait, resetTraits, MSG_TRAITS_RESET, MSG_CANT_RESET_TRAITS, TRAIT_RESET_ITEM } from "../net/traitrecs.js";
 import { setBadge, isIconized } from "./menu.js";
@@ -28,34 +31,69 @@ const LONG_PRESS_MS = 450;
 // the title's colour by the cell's look (the desktop's), and the next value's
 export const LOOK_COLOR = { locked: "#fa6a0a", open: "#ffd541", maxed: "#a6fcdb" };
 export const NEXT_COLOR = "#9cdb43";
+// the levels list (ALT held over a trait; a phone's "Levels" button in the held tooltip): one box a level, side by side
+// (up to 3 a row) once the stacked list would stand taller than this share of the screen's height (or than the window)
+export const LEVELS_TALL = 0.75;
+export const levelsSide = (h, screenH, roomH = Infinity) => h > Math.min(LEVELS_TALL * screenH, roomH);
+const LEVELS_KEY = "og.traits.levels";   // (a phone's levels list open or shut, remembered)
+const fill = (t, ...v) => String(t).replace(/\{(\d)\}/g, (m, i) => (v[i] != null ? v[i] : m));
+// which cell is under the pointer at (x, y): the one whose box holds it (of several, the nearest centre), else null.
+// cells: [{base, left, top, right, bottom}] in the pointer's space. The pick is always the pointer's place now, never a
+// cell remembered from an earlier hover.
+export function cellUnder(cells, x, y) {
+  if (x == null || y == null) return null;
+  let best = null, bd = Infinity;
+  for (const c of cells || []) {
+    if (x < c.left || x > c.right || y < c.top || y > c.bottom) continue;
+    const d = Math.hypot((c.left + c.right) / 2 - x, (c.top + c.bottom) / 2 - y);
+    if (d < bd) { bd = d; best = c.base; }
+  }
+  return best;
+}
+// the levels list's line under the name: "level 2 of 5", "level 5 of 5 (max)", "not learned, 3 levels" (L: WORDS[lang].lv)
+export const levelLine = (L, rank, max) => (rank <= 0 ? (max === 1 ? L.none1 : fill(L.none, max)) : fill(rank >= max ? L.ofMax : L.of, rank, max));
+// a level's tag (the corner of its box, before "max."): learned / current / next, or "first point" on a trait not taken
+export const levelTag = (L, lv, rank) => (lv.state === "done" ? L.done : lv.state === "current" ? L.current : lv.state === "next" ? (rank === 0 ? L.first : L.next) : "");
 
 export const WORDS = {
   pt: { button: "Talentos", close: "Fechar", learn: "Aprender", cancel: "Cancelar", rank: "Nível", needs: "Precisa de",
     excludes: "Não combina com", refused: "Não foi possível aprender.", zoomIn: "Aproximar", zoomOut: "Afastar",
-    hintDesk: "Arraste para mover, roda do mouse para aproximar; passe o mouse num talento para ver, clique para aprender",
+    hintDesk: "Arraste para mover, roda do mouse para aproximar; passe o mouse num talento para ver, clique para aprender, ALT: todos os níveis",
     hintPhone: "Toque num talento para aprender; segure para ver",
     hintTablet: "Arraste para mover, + e − para aproximar; toque num talento para aprender, segure para ver", charges: "disponíveis", resetGo: "Reiniciar",
+    lv: { level: "Nível {0}", done: "aprendido", current: "atual", next: "próximo", first: "primeiro ponto", max: "máx.",
+      of: "nível {0} de {1}", ofMax: "nível {0} de {1} (máximo)", none: "não aprendido, {0} níveis", none1: "não aprendido, 1 nível",
+      nextPoint: "Próximo: 1 ponto", all: "Todos aprendidos", release: "solte para voltar", toggle: "Níveis ({0}/{1})" },
     branches: { sword: "Espada", axe: "Machado", glove: "Luvas", orb: "Orbe", dagger: "Adaga", staff: "Cajado", bow: "Arco",
       shield: "Escudo", heavyarmor: "Armadura pesada", lightarmor: "Armadura leve" } },
   en: { button: "Traits", close: "Close", learn: "Learn", cancel: "Cancel", rank: "Rank", needs: "Needs",
     excludes: "Can't be taken with", refused: "It could not be learned.", zoomIn: "Zoom in", zoomOut: "Zoom out",
-    hintDesk: "Drag to move, mouse wheel to zoom; hover a trait to read it, click to learn",
+    hintDesk: "Drag to move, mouse wheel to zoom; hover a trait to read it, click to learn, ALT: every level",
     hintPhone: "Tap a trait to learn it; hold to read it",
     hintTablet: "Drag to move, + and − to zoom; tap a trait to learn it, hold to read it", charges: "available", resetGo: "Reset",
+    lv: { level: "Level {0}", done: "learned", current: "current", next: "next", first: "first point", max: "max.",
+      of: "level {0} of {1}", ofMax: "level {0} of {1} (max)", none: "not learned, {0} levels", none1: "not learned, 1 level",
+      nextPoint: "Next: 1 point", all: "All learned", release: "release to go back", toggle: "Levels ({0}/{1})" },
     branches: { sword: "Sword", axe: "Axe", glove: "Gloves", orb: "Orb", dagger: "Dagger", staff: "Staff", bow: "Bow",
       shield: "Shield", heavyarmor: "Heavy armor", lightarmor: "Light armor" } },
   es: { button: "Talentos", close: "Cerrar", learn: "Aprender", cancel: "Cancelar", rank: "Nivel", needs: "Necesita",
     excludes: "No se combina con", refused: "No se pudo aprender.", zoomIn: "Acercar", zoomOut: "Alejar",
-    hintDesk: "Arrastra para mover, rueda del ratón para acercar; pasa el ratón sobre un talento para verlo, haz clic para aprenderlo",
+    hintDesk: "Arrastra para mover, rueda del ratón para acercar; pasa el ratón sobre un talento para verlo, haz clic para aprenderlo, ALT: todos los niveles",
     hintPhone: "Toca un talento para aprenderlo; mantén pulsado para verlo",
     hintTablet: "Arrastra para mover, + y − para acercar; toca un talento para aprenderlo, mantén pulsado para verlo", charges: "disponibles", resetGo: "Reiniciar",
+    lv: { level: "Nivel {0}", done: "aprendido", current: "actual", next: "siguiente", first: "primer punto", max: "máx.",
+      of: "nivel {0} de {1}", ofMax: "nivel {0} de {1} (máximo)", none: "no aprendido, {0} niveles", none1: "no aprendido, 1 nivel",
+      nextPoint: "Siguiente: 1 punto", all: "Todos aprendidos", release: "suelta para volver", toggle: "Niveles ({0}/{1})" },
     branches: { sword: "Espada", axe: "Hacha", glove: "Guantes", orb: "Orbe", dagger: "Daga", staff: "Bastón", bow: "Arco",
       shield: "Escudo", heavyarmor: "Armadura pesada", lightarmor: "Armadura ligera" } },
   zh: { button: "天赋", close: "关闭", learn: "学习", cancel: "取消", rank: "等级", needs: "需要",
     excludes: "不能与之同时选择", refused: "无法学习。", zoomIn: "放大", zoomOut: "缩小",
-    hintDesk: "拖动来移动，滚动鼠标滚轮来缩放；把鼠标悬停在天赋上查看说明，点击学习",
+    hintDesk: "拖动来移动，滚动鼠标滚轮来缩放；把鼠标悬停在天赋上查看说明，点击学习，ALT：所有等级",
     hintPhone: "点击天赋来学习；长按查看说明",
     hintTablet: "拖动来移动，用 + 和 − 缩放；点击天赋来学习，长按查看说明", charges: "可用", resetGo: "重置",
+    lv: { level: "等级 {0}", done: "已学", current: "当前", next: "下一级", first: "第一点", max: "最高",
+      of: "等级 {0}/{1}", ofMax: "等级 {0}/{1}（最高）", none: "未学习，共 {0} 级", none1: "未学习，共 1 级",
+      nextPoint: "下一级：1 点", all: "全部已学", release: "松开返回", toggle: "等级 ({0}/{1})" },
     branches: { sword: "剑", axe: "斧", glove: "手套", orb: "法球", dagger: "匕首", staff: "法杖", bow: "弓",
       shield: "盾", heavyarmor: "重甲", lightarmor: "轻甲" } },
 };
@@ -102,6 +140,9 @@ export class TraitWindow {
     this.branch = null;       // a phone's branch on show
     this.zoom = null;         // a desktop's spacing (null: fitted at the first open)
     this.pan = [0, 0];
+    this.alt = false;         // ALT held (a keyboard): the trait under the pointer shows every level
+    this.ptr = null;          // the mouse's last place on the page (clientX, clientY): what ALT picks from
+    try { this.levelsOpen = localStorage.getItem(LEVELS_KEY) === "1"; } catch { this.levelsOpen = false; }
     this.mq = typeof matchMedia === "function" ? matchMedia(COMPACT_QUERY) : null;
     this.button = btn("traits-button og-btn og-btn-small og-outline", this.W.button, () => this.toggle());
     this.button.hidden = true;   // (until the tree's data is here)
@@ -114,7 +155,18 @@ export class TraitWindow {
       if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
       if (hotkeys().matches(ev, "openSkills") && this.tree) { this.toggle(); ev.preventDefault(); }
       else if (ev.key === "Escape" && this.open) { if (this.dialog) this.closeDialog(); else this.toggle(false); ev.preventDefault(); }
+      else if (isAltKey(ev) && this.open) { ev.preventDefault(); this.setAlt(true); }
     });
+    // (Alt let go, or the page losing the keyboard while it is held: back to the one-level tooltip; the browser's own use
+    // of a lone Alt, its menu bar, is kept away while the tree is open)
+    addEventListener("keyup", (ev) => { if (isAltKey(ev) && (this.open || this.alt)) { ev.preventDefault(); this.setAlt(false); } });
+    addEventListener("blur", () => this.setAlt(false));
+    // (the mouse's place, for ALT's pick; a move with Alt no longer down is a release whose keyup never came)
+    addEventListener("pointermove", (ev) => {
+      if (ev.pointerType === "touch") return;
+      this.ptr = [ev.clientX, ev.clientY];
+      if (this.alt && !ev.altKey) this.setAlt(false);
+    }, { passive: true });
     this.mq?.addEventListener?.("change", () => { if (this.open) this.build(); });
     addEventListener("resize", () => { if (this.open) this.place(); });
     if (ui?.dir) this.load(fetchImpl);
@@ -196,7 +248,7 @@ export class TraitWindow {
     if (on) this.gate();
     this.host.hidden = !on;
     this.button.classList.toggle("on", on);
-    if (on) this.build(); else { this.closeDialog(); this.hideTip(); }
+    if (on) this.build(); else { this.closeDialog(); this.hideTip(); this.alt = false; }
   }
 
   // ---- the window
@@ -424,12 +476,12 @@ export class TraitWindow {
 
   wireCell(b, base) {
     let press = null;
-    b.addEventListener("pointerenter", (ev) => { if (ev.pointerType !== "touch") this.showTip(base); });
+    b.addEventListener("pointerenter", (ev) => { if (ev.pointerType !== "touch") this.showTip(base, false); });
     b.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "touch" && this.tipBase === base) this.hideTip(); });
     b.addEventListener("pointerdown", (ev) => {
       if (ev.pointerType !== "touch") return;
       press = { x: ev.clientX, y: ev.clientY, long: false };
-      press.t = setTimeout(() => { press.long = true; this.showTip(base); navigator.vibrate?.(10); }, LONG_PRESS_MS);
+      press.t = setTimeout(() => { press.long = true; this.showTip(base, true); navigator.vibrate?.(10); }, LONG_PRESS_MS);
     });
     b.addEventListener("pointermove", (ev) => { if (press && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 10) { clearTimeout(press.t); press = null; } });
     b.addEventListener("pointercancel", () => { if (press) clearTimeout(press.t); press = null; });
@@ -526,33 +578,121 @@ export class TraitWindow {
     if (text) this.lineT = setTimeout(() => { if (this.statusEl.textContent === text) this.statusEl.textContent = ""; }, 5000);
   }
 
-  // ---- the tooltip: name (its look's colour), rank, text with its value (the next one beside it), needs, exclusions
-  showTip(base) {
+  // ---- the tooltip: name (its look's colour), rank, text with its value (the next one beside it), needs, exclusions.
+  // With ALT held (a mouse's tooltip): every level instead (levelsBody). Opened by a finger (`touch`): a "Levels (n/m)"
+  // button under the rank opens the same list in place of the text, scrolled by finger, open or shut as last left.
+  showTip(base, touch = this.tipBase === base ? this.tipTouch : false) {
     if (!this.open || !this.win) return;
-    this.line(""); // a tooltip opening clears the line under the board (an older refusal no longer stands beside it)
+    if (this.tipBase !== base) this.line(""); // a tooltip opening clears the line under the board (an older refusal no longer stands beside it)
     const W = this.W, t = this.tree, st = t.state(base), [title, text] = this.T.traits[base] || [String(base), ""];
     const tip = this.tipEl || el("div", "tr-tip og-tipbox");
+    const keep = tip.querySelector?.(".tr-lv-list")?.scrollTop || 0;
     tip.replaceChildren();
-    const nm = el("div", "tr-tip-name", title); nm.style.color = LOOK_COLOR[st.look];
-    tip.append(nm);
-    if (st.max > 1) tip.append(el("div", "tr-tip-rank", `${W.rank} ${st.rank}/${st.max}`));
-    const { now, next } = t.values(base);
-    const body = el("div", "tr-tip-text", fillText(text, now));
-    if (next != null) { const n = el("span", "tr-tip-next", ` → ${fillText("{0}", next)}`); n.style.color = NEXT_COLOR; body.append(n); }
-    tip.append(body);
-    const names = (keys) => [...new Set(keys.map((k) => t.baseOf(k)))].map((b) => this.T.traits[b]?.[0] || String(b));
-    const row = st.row || {};
-    if (st.rank === 0 && row.needs?.length) {
-      const any = !row.excludes?.length && !row.multi;
-      const list = names(row.needs);
-      const d = el("div", `tr-tip-needs${st.can ? "" : " miss"}`, `${W.needs}: ${list.join(any ? " / " : ", ")}`);
-      tip.append(d);
+    const ladder = this.alt && !touch;
+    tip.classList.toggle("tr-ladder", ladder);
+    tip.classList.toggle("tr-touch", !!touch);
+    tip.classList.remove("tr-ladder-wide");
+    this.tipEl = tip; this.tipBase = base; this.tipInfo = null; this.tipTouch = !!touch;
+    if (ladder) this.levelsBody(tip, base, st, title);
+    else {
+      const nm = el("div", "tr-tip-name", title); nm.style.color = LOOK_COLOR[st.look];
+      tip.append(nm);
+      if (st.max > 1) tip.append(el("div", "tr-tip-rank", `${W.rank} ${st.rank}/${st.max}`));
+      if (touch && st.max > 1) {
+        const tg = btn("og-btn og-btn-small tr-lv-toggle", fill(W.lv.toggle, st.rank, st.max), (ev) => {
+          ev.stopPropagation();
+          this.levelsOpen = !this.levelsOpen;
+          try { localStorage.setItem(LEVELS_KEY, this.levelsOpen ? "1" : "0"); } catch { /* (a private window: not remembered) */ }
+          this.showTip(base, true);
+        });
+        tg.setAttribute("aria-expanded", String(this.levelsOpen));
+        tg.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        tip.append(tg);
+      }
+      if (touch && st.max > 1 && this.levelsOpen) {
+        const list = el("div", "tr-lv-list");
+        list.append(...this.levelBoxes(base));
+        tip.append(list);
+        list.scrollTop = keep;
+      } else {
+        const { now, next } = t.values(base);
+        const body = el("div", "tr-tip-text", fillText(text, now));
+        if (next != null) { const n = el("span", "tr-tip-next", ` → ${fillText("{0}", next)}`); n.style.color = NEXT_COLOR; body.append(n); }
+        tip.append(body);
+      }
+      const names = (keys) => [...new Set(keys.map((k) => t.baseOf(k)))].map((b) => this.T.traits[b]?.[0] || String(b));
+      const row = st.row || {};
+      if (st.rank === 0 && row.needs?.length) {
+        const any = !row.excludes?.length && !row.multi;
+        const list = names(row.needs);
+        const d = el("div", `tr-tip-needs${st.can ? "" : " miss"}`, `${W.needs}: ${list.join(any ? " / " : ", ")}`);
+        tip.append(d);
+      }
+      if (row.excludes?.length) tip.append(el("div", "tr-tip-excl", `${W.excludes}: ${names(row.excludes).join(", ")}`));
+      // (a Season trait the server does not offer yet: the desktop's line in its warning red)
+      if (this.data?.season && row.pending && st.rank < st.max) tip.append(el("div", "tr-tip-pending", this.T.pending));
     }
-    if (row.excludes?.length) tip.append(el("div", "tr-tip-excl", `${W.excludes}: ${names(row.excludes).join(", ")}`));
-    // (a Season trait the server does not offer yet: the desktop's line in its warning red)
-    if (this.data.season && row.pending && st.rank < st.max) tip.append(el("div", "tr-tip-pending", this.T.pending));
-    this.tipEl = tip; this.tipBase = base; this.tipInfo = null;
-    this.placeTip(tip, this.board.querySelector(`[data-base="${base}"]`));
+    const cellEl = this.board?.querySelector(`[data-base="${base}"]`);
+    if (!tip.parentElement) this.win.append(tip);
+    // (the stacked list taller than 3/4 of the screen, or than the window: its boxes side by side)
+    if (ladder && !this.compactNow && levelsSide(tip.offsetHeight, globalThis.innerHeight || 900, (this.win.clientHeight || 900) - 16)) tip.classList.add("tr-ladder-wide");
+    this.placeTip(tip, cellEl);
+  }
+
+  // ALT held or let go: the trait under the mouse NOW gets the levels list (held) or its one-level tooltip (let go);
+  // nothing under the mouse: no tooltip. (A finger's held tooltip is left as it is.)
+  setAlt(on) {
+    if (this.alt === on) return;
+    this.alt = on;
+    if (!this.open || !this.win || this.dialog || this.tipTouch) return;
+    const base = this.pickUnder();
+    if (base != null) this.showTip(base, false);
+    else if (this.tipBase != null) this.hideTip();
+  }
+
+  // the cell under the mouse's last place (only the cells the view shows: one scrolled under the head or out of the
+  // view's box is not there)
+  pickUnder() {
+    if (!this.ptr || !this.board || !this.view) return null;
+    const v = this.view.getBoundingClientRect();
+    const [x, y] = this.ptr;
+    if (x < v.left || x > v.right || y < v.top || y > v.bottom) return null;
+    const cells = [...this.board.querySelectorAll(".tr-cell")].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { base: +b.dataset.base, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    });
+    return cellUnder(cells, x, y);
+  }
+
+  // the levels list (ALT): the name, where the player stands, one box a level, what a point buys, how to go back
+  levelsBody(tip, base, st, title) {
+    const L = this.W.lv;
+    const nm = el("div", "tr-tip-name", title); nm.style.color = st.look === "maxed" ? LOOK_COLOR.maxed : LOOK_COLOR.open;
+    const sub = el("div", "tr-lv-sub", levelLine(L, st.rank, st.max));
+    const list = el("div", "tr-lv-list");
+    list.append(...this.levelBoxes(base));
+    const foot = el("div", "tr-lv-foot", st.rank >= st.max ? L.all : L.nextPoint);
+    const back = el("div", "tr-lv-foot");
+    back.append(el("b", "tr-lv-key", "[ALT]"), ` ${L.release}`);
+    tip.append(nm, sub, list, foot, back);
+  }
+
+  // one box a level: "Level N", its tag (learned, current, next or first point; "max." on the last) and the level's own
+  // sentence with its numbers
+  levelBoxes(base) {
+    const L = this.W.lv, st = this.tree.state(base);
+    return this.tree.levels(base, this.T).map((lv) => {
+      const box = el("div", `tr-lv tr-lv-${lv.state}`);
+      box.dataset.level = lv.n;
+      const head = el("div", "tr-lv-head");
+      const tag = el("span", "tr-lv-tag", levelTag(L, lv, st.rank));
+      if (lv.last) { if (tag.textContent) tag.append(", "); tag.append(el("span", "tr-lv-max", L.max)); }
+      head.append(el("span", "tr-lv-n", fill(L.level, lv.n)), tag);
+      const body = el("div", "tr-lv-text");
+      for (const p of valueParts(lv.text, lv.values)) body.append(p.value ? el("span", "tr-lv-val", p.text) : p.text);
+      box.append(head, body);
+      return box;
+    });
   }
 
   // a "?" button's text, in the same box
@@ -560,7 +700,8 @@ export class TraitWindow {
     if (!this.open || !this.win) return;
     const tip = this.tipEl || el("div", "tr-tip og-tipbox");
     tip.replaceChildren(el("div", "tr-tip-text tr-tip-info", this.T.info?.[base] || ""));
-    this.tipEl = tip; this.tipBase = null; this.tipInfo = base;
+    tip.classList.remove("tr-ladder", "tr-ladder-wide", "tr-touch");
+    this.tipEl = tip; this.tipBase = null; this.tipInfo = base; this.tipTouch = false;
     this.placeTip(tip, this.board.querySelector(`[data-info="${base}"]`));
   }
 
@@ -573,7 +714,7 @@ export class TraitWindow {
     let x = r.right - wr.left + 10, y = r.top - wr.top;
     if (x + tw > wr.width - 8) x = r.left - wr.left - tw - 10;
     y = Math.max(8, Math.min(y, wr.height - th - 8));
-    tip.style.left = `${Math.max(8, x)}px`; tip.style.top = `${y}px`;
+    tip.style.left = `${Math.max(8, Math.min(x, wr.width - tw - 8))}px`; tip.style.top = `${y}px`;
   }
-  hideTip() { this.tipEl?.remove(); this.tipEl = null; this.tipBase = null; this.tipInfo = null; }
+  hideTip() { this.tipEl?.remove(); this.tipEl = null; this.tipBase = null; this.tipInfo = null; this.tipTouch = false; }
 }

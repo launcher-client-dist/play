@@ -79,6 +79,22 @@ export class TraitTree {
     return { now, next };
   }
 
+  // every level of a trait, first to last, as the levels list shows them: each level's own sentence and numbers, and
+  // where it stands against the player's level: "done" (held, under the current one), "current" (the highest held),
+  // "next" (the one a point buys; level 1 of a trait not taken), "later". A level's sentence is the data's own for that
+  // level when it has one (words.ranks[key]), the trait's otherwise; its numbers are the level's `values` when given
+  // ({0}, {1}...), its one `number` otherwise. `words`: the data's words in the page's language.
+  levels(base, words = {}) {
+    const list = this.byBase.get(base) || [], rank = this.rankOf(base);
+    const text = words.traits?.[base]?.[1] || "";
+    return list.map((r, i) => ({
+      key: r.key, n: i + 1, last: i === list.length - 1,
+      state: i < rank - 1 ? "done" : i === rank - 1 ? "current" : i === rank ? "next" : "later",
+      text: typeof words.ranks?.[r.key] === "string" ? words.ranks[r.key] : text,
+      values: Array.isArray(r.values) && r.values.length ? r.values : [r.number ?? 0],
+    }));
+  }
+
   // the cells of one branch, and the box they fill (the scene's units: the canvas's centre 0,0, y up)
   branch(name) { return this.cells.filter((c) => c.branch === name); }
   static box(cells) {
@@ -91,6 +107,19 @@ export class TraitTree {
 export const fmtValue = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
 // a trait's text with its {0} filled
 export const fillText = (text, v) => String(text || "").replace(/\{0\}/g, fmtValue(v));
+// a level's sentence cut into plain runs and its numbers ({0}, {1}... filled from `values`; one with no value: "?")
+export function valueParts(text, values) {
+  const out = [], s = String(text || ""), re = /\{(\d+)\}/g;
+  let at = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index > at) out.push({ text: s.slice(at, m.index) });
+    const v = values?.[Number(m[1])];
+    out.push({ text: typeof v === "number" && Number.isFinite(v) ? fmtValue(v) : "?", value: true });
+    at = re.lastIndex;
+  }
+  if (at < s.length) out.push({ text: s.slice(at) });
+  return out;
+}
 
 // a line's two ends in the scene's units, relative to its cell (its centre, length and angle in degrees, y up)
 export function lineEnds(ln) {

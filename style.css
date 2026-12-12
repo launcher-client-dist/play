@@ -1767,6 +1767,35 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .tr-tip-needs { color: var(--ink-dim); } .tr-tip-needs.miss { color: #ff9a6a; }
 .tr-tip-text { white-space: pre-line; }
 .tr-tip-pending { color: #e86a73; }   /* (a Season trait not offered yet: the desktop's warning red) */
+/* the levels list (ALT held over a trait; a phone's "Levels" button): the desktop's ladder. An opaque panel (the tree
+   never shows through it), one framed box a level: learned blue, the current gold and filled, the next green, the later
+   ones dimmed; "Level N" at the box's top left, its tag at the top right ("max." on the last), then the level's sentence
+   with its numbers. Side by side, up to 3 a row, when the stacked list is too tall. */
+.tr-tip.tr-ladder, :root[data-look="game"] .tr-tip.tr-ladder.og-tipbox { width: min(432px, calc(100% - 16px)); background: #070606;
+  border: 2px solid #3a3733; padding: 8px 10px; text-align: left; gap: 6px; }
+.tr-tip.tr-ladder.tr-ladder-wide, :root[data-look="game"] .tr-tip.tr-ladder.tr-ladder-wide.og-tipbox { width: min(880px, calc(100% - 16px)); }
+.tr-lv-sub { color: var(--ink-dim); }
+.tr-lv-list { display: grid; gap: 6px; }
+.tr-ladder-wide .tr-lv-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tr-lv { border: 2px solid #2a2826; background: #0b0a0a; padding: 4px 7px 5px; display: grid; gap: 2px; text-align: left; align-content: start; }
+.tr-lv-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-family: var(--font-thick); }
+.tr-lv-tag { text-align: right; }
+.tr-lv-max { color: #a6fcdb; }
+.tr-lv-text { white-space: pre-line; overflow-wrap: anywhere; }
+.tr-lv-done { border-color: #1d3f63; background: #0d0c0c; } .tr-lv-done .tr-lv-head { color: #77746d; } .tr-lv-done .tr-lv-tag { color: #5e9fe0; }
+.tr-lv-done .tr-lv-text, .tr-lv-done .tr-lv-val { color: #b8b5ad; }
+.tr-lv-current { border-color: #ffd84a; background: #1f1a0b; } .tr-lv-current .tr-lv-head { color: #ffd84a; }
+.tr-lv-current .tr-lv-text { color: #f4f1ea; } .tr-lv-current .tr-lv-val { color: #ffd84a; }
+.tr-lv-next { border-color: #4f7a20; background: #0d0c0c; } .tr-lv-next .tr-lv-head { color: #9cdb43; }
+.tr-lv-next .tr-lv-text { color: #d9d6cf; } .tr-lv-next .tr-lv-val { color: #9cdb43; }
+.tr-lv-later .tr-lv-head { color: #77746d; } .tr-lv-later .tr-lv-text { color: #8a8780; } .tr-lv-later .tr-lv-val { color: #5f7f33; }
+.tr-lv-foot { color: #77746d; } .tr-lv-key { color: #f4f1ea; font-weight: normal; font-family: var(--font-thick); }
+/* a tooltip held open by a finger takes taps only on its Levels button and a finger's scroll of its list (a tap
+   anywhere else on it still reaches the cell under it, as before) */
+.tr-touch .tr-lv-toggle, .tr-touch .tr-lv-list { pointer-events: auto; }
+.tr-lv-toggle { justify-self: start; min-height: 44px; min-width: 44px; padding: 0 14px; }
+.tr-touch .tr-lv-list { max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.tr-tip.tr-sheet.tr-touch { text-align: left; }
 .tr-info { position: absolute; z-index: 1; padding: 0; border: 0; background: none; cursor: help; display: block; color: var(--gold);
   font: 14px/1 var(--font-thick); }   /* (a Season cell's "?" button: the desktop's own picture) */
 .tr-info .tr-icon { pointer-events: none; }
