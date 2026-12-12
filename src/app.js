@@ -5,6 +5,7 @@ import { connState, connWords } from "./net/unstable.js";
 import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
 import { openWorlds, isClosed, worldClosedText } from "./net/worlds.js";
+import { seasonOn, seasonOverride } from "./world/seasontree.js";
 import { checkSignup } from "./net/signup.js";
 import { Grid, worldBases } from "./world/grid.js";
 import { findPath, corners, layerNear, stepTo, diagTo, PathFollower } from "./world/path.js";
@@ -689,9 +690,11 @@ async function play(cfg, ch) {
     const charOpts = window.__og.charOpts = new CharOptions(root, s, { lang: L, ui,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
     stats = window.__og.stats = new StatsSheet(root, s, { lang: L, options: charOpts });
-    // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here)
+    // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here); the Season's tree while
+    // the season's world is the one open world of the sign-in's world list (world/seasontree.js), as the desktop's
     tips.traitTree = () => window.__og.traits?.tree || null;
     window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
+      season: () => seasonOn(openWorlds(signedIn?.worlds), seasonOverride(location.search, cfg)),
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     outfitWin = window.__og.outfit = new OutfitWindow(root, s, view, { lang: L, touch: TOUCH, toolbar: root.querySelector(".toolbar"), toast: (t) => fight?.toast(t) });
     // another player's menu, the trade window, the friends list (world/social.js's state)

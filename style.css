@@ -1766,6 +1766,10 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .tr-tip-rank, .tr-tip-excl { color: var(--ink-dim); }
 .tr-tip-needs { color: var(--ink-dim); } .tr-tip-needs.miss { color: #ff9a6a; }
 .tr-tip-text { white-space: pre-line; }
+.tr-tip-pending { color: #e86a73; }   /* (a Season trait not offered yet: the desktop's warning red) */
+.tr-info { position: absolute; z-index: 1; padding: 0; border: 0; background: none; cursor: help; display: block; color: var(--gold);
+  font: 14px/1 var(--font-thick); }   /* (a Season cell's "?" button: the desktop's own picture) */
+.tr-info .tr-icon { pointer-events: none; }
 .tr-veil { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); }
 .tr-dlg { width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 14px; }
 .tr-dlg-body { display: grid; gap: 8px; }

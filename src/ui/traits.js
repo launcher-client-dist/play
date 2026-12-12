@@ -10,7 +10,13 @@
 // time (a strip of the ten branches' first icons), fitted to the screen; a long press shows the tooltip, a tap learns;
 // the confirm covers the screen. The data (traits.json, traits.png) is the assets site's: an older site has none, and
 // then the button never shows.
+//
+// While the season's world is the one open world (`season()`, world/seasontree.js's gate) the window draws the Season's
+// tree instead, as the desktop does: its cells and places, its lines (the desktop's colours: one white line in a cell
+// that is open or learned), its new icons, the "?" buttons beside the cells that have one (hover or tap: their text),
+// and the server's rule for what can be learned (a trait not offered yet says so, and nothing is sent).
 import { TraitTree, fillText, lineEnds } from "../world/traits.js";
+import { SeasonTraitTree, seasonData } from "../world/seasontree.js";
 import { unlockTrait, resetTraits, MSG_TRAITS_RESET, MSG_CANT_RESET_TRAITS, TRAIT_RESET_ITEM } from "../net/traitrecs.js";
 import { setBadge, isIconized } from "./menu.js";
 import { wordsFor } from "./words.js";
@@ -84,8 +90,8 @@ const btn = (cls, text, fn) => { const b = el("button", cls, text); b.type = "bu
 export class TraitWindow {
   // root: the world's element; s: the GameSession; ui: loadUi()'s (its folder holds traits.json and traits.png)
   constructor(root, s, { ui, lang = "pt", toolbar = null, send = (recs) => s.conn.send(recs), fetchImpl = (...a) => fetch(...a),
-    say = () => {} } = {}) {
-    Object.assign(this, { root, s, ui, send, say });
+    say = () => {}, season = () => false } = {}) {
+    Object.assign(this, { root, s, ui, send, say, season });
     this.lang = lang === "pt" || lang === "es" || lang === "zh" ? lang : "en";
     this.W = wordsFor(WORDS, this.lang);
     this.sent = [];
@@ -120,8 +126,10 @@ export class TraitWindow {
       if (!r.ok) return;
       this.data = await r.json();
       this.atlas = new URL("traits.png", this.ui.dir).href;
+      this.classic = this.data;
       this.tree = new TraitTree(this.data);
       this.T = this.data.words[this.lang] || this.data.words.en;
+      this.gate();
       // (the login came before this window: the world keeps its traits block and the account's items)
       const me = this.s.world.me || {};
       if (me.traits) this.tree.read(me.traits);
@@ -131,6 +139,20 @@ export class TraitWindow {
     } catch (e) {
       console.warn("traits:", e.message);
     }
+  }
+
+  // the Season's tree or the classic one, by the gate (asked again at each open): the held traits and points kept
+  gate() {
+    if (!this.classic) return;
+    let on = false;
+    try { on = !!this.season(); } catch { on = false; }
+    if (on === !!this.data.season) return;
+    const held = this.tree?.held, points = this.tree?.points || 0;
+    this.data = on ? (this.seasonCache ||= seasonData(this.classic)) : this.classic;
+    this.tree = on ? new SeasonTraitTree(this.data) : new TraitTree(this.data);
+    if (held) { this.tree.held = held; this.tree.points = points; }
+    this.T = this.data.words[this.lang] || this.data.words.en;
+    this.branch = null; this.zoom = null; this.moved = false;
   }
 
   get open() { return !this.host.hidden; }
@@ -171,6 +193,7 @@ export class TraitWindow {
 
   toggle(on = !this.open) {
     if (!this.tree) return;
+    if (on) this.gate();
     this.host.hidden = !on;
     this.button.classList.toggle("on", on);
     if (on) this.build(); else { this.closeDialog(); this.hideTip(); }
@@ -207,7 +230,7 @@ export class TraitWindow {
         const root = this.tree.branch(b).find((c) => c.root) || this.tree.branch(b)[0];
         const t = btn(`tr-tab${b === this.branch ? " on" : ""}`, null, () => { this.branch = b; this.hideTip(); this.build(); });
         t.dataset.branch = b; t.title = W.branches[b] || b; t.setAttribute("aria-label", W.branches[b] || b);
-        t.append(this.icon(root.icon, 1.5));
+        t.append(this.icon(root.icon, 1.5, root.iconAtlas));
         this.tabs.append(t);
       }
       parts.push(this.tabs);
@@ -280,11 +303,13 @@ export class TraitWindow {
     this.redraw();
   }
 
-  icon(rect, p) {
+  icon(rect, p, atlas = null) {
     const s = el("span", "tr-icon");
     if (!rect) return s;
-    const [x, y, w, h] = rect, [aw, ah] = this.atlasSize();
-    Object.assign(s.style, { width: `${w * p}px`, height: `${h * p}px`, backgroundImage: `url("${this.atlas}")`,
+    // (the Season's new icons are in its own atlas)
+    const own = atlas === "season" && this.data.seasonAtlas;
+    const [x, y, w, h] = rect, [aw, ah] = own ? this.data.seasonAtlasSize : this.atlasSize();
+    Object.assign(s.style, { width: `${w * p}px`, height: `${h * p}px`, backgroundImage: `url("${own ? this.data.seasonAtlas : this.atlas}")`,
       backgroundSize: `${aw * p}px ${ah * p}px`, backgroundPosition: `${-x * p}px ${-y * p}px` });
     return s;
   }
@@ -300,11 +325,13 @@ export class TraitWindow {
     const thick = Math.max(2, Math.round(1.25 * p));
     for (const c of this.cells) {
       const [cx, cy] = L.at.get(c.id);
-      for (const ln of c.lines) {
+      const white = this.data.season ? t.whiteLine(c) : -1;
+      for (const [i, ln] of c.lines.entries()) {
         const [[ax, ay], [bx, by]] = lineEnds(ln);
         const x0 = cx + ax * k, y0 = cy - ay * k, x1 = cx + bx * k, y1 = cy - by * k;
         const len = Math.hypot(x1 - x0, y1 - y0);
-        const d = el("div", `tr-link${ln.to != null && t.holds(ln.to) ? " lit" : ""}`);
+        const lit = this.data.season ? i === white : ln.to != null && t.holds(ln.to);
+        const d = el("div", `tr-link${lit ? " lit" : ""}`);
         Object.assign(d.style, { left: `${(x0 + x1) / 2 - len / 2}px`, top: `${(y0 + y1) / 2 - thick / 2}px`, width: `${len}px`, height: `${thick}px`,
           transform: `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)` });
         out.push(d);
@@ -316,7 +343,7 @@ export class TraitWindow {
       b.dataset.base = c.id;
       const name = this.T.traits[c.id]?.[0] || String(c.id);
       b.setAttribute("aria-label", `${name} ${st.rank}/${st.max}`);
-      const ic = this.icon(c.icon, p);
+      const ic = this.icon(c.icon, p, c.iconAtlas);
       b.append(ic);
       const w = (c.icon?.[2] || 22) * p, h = (c.icon?.[3] || 23) * p;
       Object.assign(b.style, { left: `${cx - w / 2}px`, top: `${cy - h / 2}px`, width: `${w}px`, height: `${h}px` });
@@ -330,9 +357,26 @@ export class TraitWindow {
       this.wireCell(b, c.id);
       out.push(b);
     }
+    // the Season's "?" buttons, each beside its cell (the cell's own units: they keep the icons' size)
+    if (this.data.season) {
+      for (const c of this.cells) {
+        const text = this.T.info?.[c.id];
+        if (!c.info || !text) continue;
+        const [cx, cy] = L.at.get(c.id), sp = this.data.infoSprite;
+        const w = (sp?.[2] || 10) * p, h = (sp?.[3] || 11) * p;
+        const q = btn("tr-info");
+        q.dataset.info = c.id;
+        q.setAttribute("aria-label", "?");
+        if (sp) q.append(this.icon(sp, p, "season")); else q.textContent = "?";
+        Object.assign(q.style, { left: `${cx + c.info[0] * p - w / 2}px`, top: `${cy - c.info[1] * p - h / 2}px`, width: `${w}px`, height: `${h}px` });
+        this.wireInfo(q, c.id);
+        out.push(q);
+      }
+    }
     this.board.replaceChildren(...out);
     if (this.flash != null) { const f = this.flash; setTimeout(() => { if (this.flash === f) { this.flash = null; this.board.querySelector(`[data-base="${f}"]`)?.classList.remove("flash"); } }, 1200); }
     if (this.tipBase != null) this.showTip(this.tipBase);
+    else if (this.tipInfo != null) this.showInfo(this.tipInfo);
   }
 
   // ---- pointer: a desktop's drag and wheel on the board; each cell's hover, click, long press
@@ -398,10 +442,19 @@ export class TraitWindow {
     });
   }
 
+  // a "?" button: its text on hover (a finger: on a tap), never a learn
+  wireInfo(q, base) {
+    q.addEventListener("pointerenter", (ev) => { if (ev.pointerType !== "touch") this.showInfo(base); });
+    q.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "touch" && this.tipInfo === base) this.hideTip(); });
+    q.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    q.addEventListener("click", (ev) => { ev.stopPropagation(); this.showInfo(base); });
+  }
+
   // ---- what a click does
   press(base) {
     if (this.pending) return;
     const v = this.tree.click(base);
+    if (v.why === "pending") { this.line(this.T.pending, "bad"); return v; }
     if (v.why) {
       const T = this.T.ui;
       const names = v.names.map((b) => this.T.traits[b]?.[0] || String(b));
@@ -496,10 +549,24 @@ export class TraitWindow {
       tip.append(d);
     }
     if (row.excludes?.length) tip.append(el("div", "tr-tip-excl", `${W.excludes}: ${names(row.excludes).join(", ")}`));
-    this.tipEl = tip; this.tipBase = base;
+    // (a Season trait the server does not offer yet: the desktop's line in its warning red)
+    if (this.data.season && row.pending && st.rank < st.max) tip.append(el("div", "tr-tip-pending", this.T.pending));
+    this.tipEl = tip; this.tipBase = base; this.tipInfo = null;
+    this.placeTip(tip, this.board.querySelector(`[data-base="${base}"]`));
+  }
+
+  // a "?" button's text, in the same box
+  showInfo(base) {
+    if (!this.open || !this.win) return;
+    const tip = this.tipEl || el("div", "tr-tip og-tipbox");
+    tip.replaceChildren(el("div", "tr-tip-text tr-tip-info", this.T.info?.[base] || ""));
+    this.tipEl = tip; this.tipBase = null; this.tipInfo = base;
+    this.placeTip(tip, this.board.querySelector(`[data-info="${base}"]`));
+  }
+
+  placeTip(tip, cellEl) {
     if (!tip.parentElement) this.win.append(tip);
     if (this.compactNow) { tip.classList.add("tr-sheet"); return; }
-    const cellEl = this.board.querySelector(`[data-base="${base}"]`);
     if (!cellEl) return;
     const r = cellEl.getBoundingClientRect(), wr = this.win.getBoundingClientRect();
     const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -508,5 +575,5 @@ export class TraitWindow {
     y = Math.max(8, Math.min(y, wr.height - th - 8));
     tip.style.left = `${Math.max(8, x)}px`; tip.style.top = `${y}px`;
   }
-  hideTip() { this.tipEl?.remove(); this.tipEl = null; this.tipBase = null; }
+  hideTip() { this.tipEl?.remove(); this.tipEl = null; this.tipBase = null; this.tipInfo = null; }
 }
