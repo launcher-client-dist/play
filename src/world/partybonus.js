@@ -5,8 +5,8 @@
 //     effects, with their red arrow), and the reason, naming who blocks it;
 //   - in no party: nothing. Never both icons.
 // And the party's experience share (when the server says it), on the same icon: shared evenly, one more line "XP:
-// shared evenly"; not shared, a small "not shared" badge over the icon's bottom-left corner (a gold disc struck through
-// in red) and the lines "XP is not shared" and why (a level gap with both levels and the level the lowest member needs,
+// shared evenly"; not shared, a small "not shared" badge over the icon's bottom-left corner (a red "no" sign, as the
+// desktop's) and the lines "XP is not shared" and why (a level gap with both levels and the level the lowest member needs,
 // a member too far away or on another floor, a dead member, another reason), after the bonus's own lines.
 // The server decides all of it (net/partybonusrec.js reads its record); this file turns that into the icon's picture
 // and the tooltip's lines, in the page's own words: the record carries a reason's code and a name, no text.
@@ -180,8 +180,9 @@ export const ICON_W = 11, ICON_H = 12;
 const headOf = (c) => HEADS[c] || PLAIN_HEAD;
 const stamp = (g, art, ox, oy) => art.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") g[oy + y][ox + x] = ch; }));
 
-// the "not shared" badge, over the tile's bottom-left corner: a gold disc in the tile's dark outline, struck through in red
-const XP_BADGE = [".CCC.", "CmKKC", "CKmKC", "CKKmC", ".CCC."];
+// the "not shared" badge, over the tile's bottom-left corner: a red "no" sign (a red ring, white inside, struck through
+// from top left to bottom right), as the desktop draws it
+const XP_BADGE = [".mmm.", "mmEEm", "mEmEm", "mEEmm", ".mmm."];
 
 // the icon as letters: [12 rows of 11] (the "not shared" badge last, over either icon: the red arrow keeps the right
 // corner, the badge's outline takes the tile's there)
