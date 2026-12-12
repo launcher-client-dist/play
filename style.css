@@ -927,6 +927,31 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .rank-dot.on { box-shadow: inset 0 0 0 1px #0e4d2a; background: radial-gradient(circle at 36% 30%, #7cf2a4 0, #23a55a 60%, #0e4d2a 100%); }
 .rank-updated { text-align: center; color: var(--ink-dim); font-size: .9em; min-height: 1em; }
 @media (max-width: 520px) { .rank-panel { top: auto; bottom: 8px; max-height: 60%; } }
+/* ---- the Mount panel (ui/mountpanel.js): the mounts owned (a card each), the picked one's health, rows, description and its
+   one button (Ride / Dismount / Heal), the ride key under it */
+.mount-button { min-width: 0; }
+.mount-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; width: min(560px, calc(100% - 16px));
+  max-height: calc(100% - 190px); display: grid; grid-template-rows: auto 1fr; gap: 8px; padding: 10px; color: var(--ink);
+  font: var(--fs)/1.25 var(--font-long); }
+.mount-head { display: flex; align-items: center; } .mount-title { flex: 1; color: var(--gold); text-align: center; padding-left: 28px; }
+.mount-none { text-align: center; color: var(--ink-dim); padding: 8px; }
+.mount-body { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr; gap: 10px; min-height: 0; }
+.mount-list { display: grid; gap: 4px; align-content: start; overflow-y: auto; min-height: 0; padding: 4px; }
+.mount-card { display: grid; gap: 2px; text-align: left; padding: 5px 6px; color: var(--ink); font: inherit; cursor: pointer;
+  background: rgba(20, 18, 17, .82); border: 1px solid rgba(255, 255, 255, .14); }
+.mount-card.on { border-color: var(--gold); }
+.mount-state { color: var(--ink-dim); font-size: .9em; min-height: 1em; }
+.mount-detail { display: grid; gap: 6px; align-content: start; }
+.mount-dname { color: #fff; } .mount-pill { color: var(--ink-dim); font-size: .9em; }
+.mount-hp { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+.mount-bar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--fill, 0%); background: var(--hp); }
+.mount-bar-text { position: relative; display: block; text-align: center; font-size: .8em; line-height: calc(5 * var(--px)); }
+.mount-row { display: flex; justify-content: space-between; gap: 8px; font-size: .9em; }
+.mount-row-label { color: var(--ink-dim); }
+.mount-desc { color: var(--ink-dim); font-size: .9em; overflow-wrap: anywhere; }
+.mount-cost { color: var(--gold); font-size: .9em; }
+.mount-hint { text-align: center; color: var(--ink-faint); font-size: .9em; }
+@media (max-width: 520px) { .mount-panel { top: auto; bottom: 8px; max-height: 60%; } .mount-body { grid-template-columns: 1fr; } }
 @media (max-height: 500px) and (orientation: landscape) {
   .rank-panel { top: 8px; max-height: calc(100% - 16px); gap: 5px; padding: 8px; }
   /* (a short screen: the five tabs share one line when it fits, so the list keeps its rows) */

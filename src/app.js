@@ -107,6 +107,7 @@ import { TaskPanel } from "./ui/taskpanel.js";
 import { Tasks } from "./world/tasks.js";
 import { taskLine } from "./net/taskrec.js";
 import { RankPanel } from "./ui/rank.js";
+import { MountPanel } from "./ui/mountpanel.js";
 import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
@@ -726,6 +727,8 @@ async function play(cfg, ch) {
     // the ranking (ui/rank.js: the desktop's Leaderboard, H): the login service's list, asked at every open and tab
     window.__og.rank = new RankPanel(root, root.querySelector(".toolbar"), { api: cfg.loginUrl ? new LoginApi(new URL(cfg.loginUrl, location.href).href) : null,
       me: ch.name || "", world: ch.world || "", lang: L });
+    // the Mount panel (ui/mountpanel.js): its horseshoe once the server sent a roster; Ctrl+R gets on or off
+    mountPanel = window.__og.mounts = new MountPanel(root, root.querySelector(".toolbar"), s.world, { lang: L, send: (rec) => s.conn?.send([rec]) });
     window.__og.questLog = questLog;
     // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
     marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, s, lang: L,
@@ -759,7 +762,7 @@ async function play(cfg, ch) {
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
-  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   const CHASE_REROUTE_MS = 350;   // a chase's route again this often while the target is out of reach (it may be walking off)
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
@@ -1201,6 +1204,7 @@ async function play(cfg, ch) {
     friends?.tick();
     skillPanel?.tick();
     taskPanel?.tick();
+    mountPanel?.tick();
     quests?.tick();
     battle?.tick(now);
     bossBar?.tick();
