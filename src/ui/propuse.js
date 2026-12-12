@@ -14,8 +14,8 @@ import { corners } from "../world/path.js";
 import { wordsFor } from "./words.js";
 
 export const ARRIVE_MS = 12000;   // a walk that has not arrived by then is given up
-export const TAP_PX = 18;
-export const CHEST_NEXT = 1.5;    // a chest opens from this near (flat), on a short route: next to it, not through a wall         // a finger: this near a ladder's rungs (a tap on the ground beside it stays a walk)
+export const TAP_PX = 18;         // a finger: this near a ladder's rungs (a tap on the ground beside it stays a walk)
+export const CHEST_NEXT = 1.5;    // a chest opens from this near (flat), on a short route: next to it, not through a wall
 
 export const WORDS = {
   pt: { noWay: "Sem caminho até lá", oneWay: "Você tem um mau pressentimento sobre isso.", slippery: "A escada está escorregadia.",
