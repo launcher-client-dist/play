@@ -9,7 +9,12 @@
 // The desktop's tabs (the player's list in its own order; quest 1078, the hidden flag, never listed):
 //   0 Chest Quests: 0 < id < 1000, untracked;  1 NPC Quests: id >= 1000, untracked;  2 All Quests: id >= 1000.
 // Its fourth tab (Ignored Quests) is the desktop's own ignored list, which the page does not have.
+// The server's missions (MissionQuest 0x4F11: ids 2000-9999) are rows of their own, by quest id, apart from the held list
+// and QuestLog's rows: op 1 adds one (at the end of the list) or replaces it in place, op 0 takes it out; EnterGame
+// empties them. The desktop puts them in its quest table and the player's list, so they follow the same tab rules
+// (NPC Quests when untracked, All Quests always), after the held quests.
 import "../net/skillrecs.js";
+import { missionSymbol } from "../net/missionrec.js";
 
 export const HIDDEN_FLAG = 1078, CHEST_BELOW = 1000;
 export const TABS = ["chest", "npc", "all"];
@@ -41,6 +46,7 @@ export class QuestLog {
     this.parts = [];         // QuestLog's rows waiting for its last record
     this.complete = false;   // a whole QuestLog came
     this.gone = new Set();   // unset this session
+    this.missions = new Map();   // mission quest id -> {id, template, title, desc, chunk, pos, symbol, tracked, chain}
   }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   read(rec) {
@@ -64,17 +70,23 @@ export class QuestLog {
         if (rec.error !== 16 || (rec.state !== 8 && rec.state !== 9)) return false;
         if (rec.state === 9) this.gone.add(rec.questId); else this.gone.delete(rec.questId);
         return true;
+      case "MissionQuest":
+        if (!rec.held) return this.missions.delete(rec.questId);
+        this.missions.set(rec.questId, { id: rec.questId, template: rec.template, title: rec.title, desc: rec.desc, chunk: rec.chunk,
+          pos: rec.pos, symbol: missionSymbol(rec, (id) => this.rows.get(id)), tracked: rec.tracked, chain: rec.chain });
+        return true;
       default: return false;
     }
   }
   // the held quests, in the log's order
   held() {
     const seen = new Set(), out = [];
-    for (const id of [...this.order, ...(this.world.quests || [])]) if (!seen.has(id) && !this.gone.has(id)) { seen.add(id); out.push(id); }
+    for (const id of [...this.order, ...(this.world.quests || [])]) if (!seen.has(id) && !this.gone.has(id) && !this.missions.has(id)) { seen.add(id); out.push(id); }
     return out;
   }
-  ids(tab) { return tabIds(tab, this.held(), this.rows); }
-  row(id) { return this.rows.get(id) || null; }
+  // the held quests' ids tab `tab` lists, then the missions'
+  ids(tab) { return [...tabIds(tab, this.held(), this.rows), ...tabIds(tab, [...this.missions.keys()], this.missions)]; }
+  row(id) { return this.missions.get(id) || this.rows.get(id) || null; }
   // before a whole QuestLog: how many held quests All Quests would list that have no row here (0 once it came)
   unlisted() {
     if (this.complete) return 0;

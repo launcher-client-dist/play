@@ -1,7 +1,7 @@
 // The quest log (the desktop's map window list: its tabs Chest Quests, NPC Quests and All Quests, world/questlog.js's
 // rules): the held quests the server gave a row for, in the player's own order; a tap on one shows its text, and a quest
 // with a place says it is marked on the map (the map's notes come from the same QuestTrack: ui/talk.js). Its button sits
-// beside the professions'.
+// beside the professions'. The server's missions (world/questlog.js) are listed after them by the same tab rules.
 import { TABS } from "../world/questlog.js";
 
 import { wordsFor } from "./words.js";

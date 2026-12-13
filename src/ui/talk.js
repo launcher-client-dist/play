@@ -6,8 +6,9 @@
 // the two words every dialog has, hi and bye.
 // The scripts (kind-9 nodes: quests, map notes, travel; ui/npcscript.js) come in the NpcScript the server sends right after
 // the NpcDef. Every topic stays on the page: only the dialog's own requests reach the server (Start, Stop, Heal, Travel,
-// HasQuest, HasItems, SetQuest, UnsetQuest, ChangeClass), as on the desktop.
-import { npcDialogRequest, npcQuestRequest, npcHasItemsRequest, NPC_STATE } from "../net/dialogrecs.js";
+// HasQuest, HasItems, SetQuest, UnsetQuest, ChangeClass), as on the desktop, and a script node's label for an NPC with no
+// NpcScript (the server's own NPCs: it answers with their speech).
+import { npcDialogRequest, npcQuestRequest, npcHasItemsRequest, npcTopicRequest, NPC_STATE } from "../net/dialogrecs.js";
 import { speakRequest } from "../net/records.js";
 import { StockDialog, KIND } from "./stockdialog.js";
 import { ERR_OK, itemsKey } from "./npcscript.js";
@@ -261,6 +262,7 @@ export class NpcTalk {
     else if (w?.req === "setQuest") this.send([npcQuestRequest(NPC_STATE.setQuest, id, this._tx(), w.quest)]);
     else if (w?.req === "unsetQuest") this.send([npcQuestRequest(NPC_STATE.unsetQuest, id, this._tx(), w.quest)]);
     else if (w?.req === "hasItems") this.send([npcHasItemsRequest(id, this._tx(), w.items)]);
+    else if (w?.req === "topic") this.send([npcTopicRequest(id, w.label)]);
   }
   // a step 0.75 s later (a travel, a quest set before a disappearance, a delayed stop) or a delayed root (the trade offer)
   _late(e) {

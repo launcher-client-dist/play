@@ -4,7 +4,8 @@
 //   { lines: [text...], send: ["heal" | "travel" | {req, quest | items}...], ended, notes, central, lower, later, trade, log }
 // A node's kind (conversationType): 0 say, 1 say and end, 2 say and back to the greeting, 3 say (a yes/no: any other line plays the
 // second child), 4 trade (the text is said and the shop window opens: ui/shop.js), 5 heal, 6 fallback (says, the current node stays),
-// 7 travel, 8 class window (not on the page: the text is said), 9 a script (its program; with no NpcScript: says nothing),
+// 7 travel, 8 class window (not on the page: the text is said), 9 a script (its program; with no NpcScript: says nothing
+// here, sends its label to the server and becomes current),
 // 10 change class (says nothing yet: sends ChangeClass; the reply says the node's text, or a refusal line: classReply).
 import { ScriptRunner, LATER_MS } from "./npcscript.js";
 
@@ -122,7 +123,10 @@ export class StockDialog {
     this.elseOn = n.kind === KIND.ifElse;
     switch (n.kind) {
       case KIND.script: {
-        if (!this.runner) { this.cur = n.group === GROUP.greet && n.parent === 255 ? i : this.cur; return out; }   // no fake line
+        // no NpcScript for this type (the server's own NPCs): no line here; as the desktop, the node's label goes to the
+        // server ("topic": the NPC's id and the label on the NPC speak type), which answers with the NPC's speech, and
+        // the node becomes current (its own children, a yes and a no, answer next)
+        if (!this.runner) { out.send.push({ req: "topic", label: n.label }); this.cur = i; return out; }
         const prog = this.script.nodes?.[String(i)];
         if (!prog) { out.log.push(`script: no program for node ${i}`); return out; }
         this.runner.count = 0;
