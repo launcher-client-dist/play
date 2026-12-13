@@ -2841,7 +2841,8 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .mk-strip .mk-sname .mk-hname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mk-strip .mk-stats { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 .mk-strip .mk-cards { width: 390px; flex: none; }
-.mk-strip .mk-card { height: 72px; }
+.mk-strip .mk-card { height: 92px; overflow: hidden; }   /* (its line under the title in two lines, inside the card) */
+.mk-strip .mk-card .mk-l3 { display: none; }   /* (the strip's cards: the title and one line, as the desktop's) */
 .mk-strip .mk-shint { height: 100%; }
 .mk-dlg.mk-dlgform { width: 640px; max-height: calc(100% - 40px); overflow-y: auto; }
 .mk-dlgform .mk-box { gap: 10px; padding: 10px 12px; border-style: solid; }

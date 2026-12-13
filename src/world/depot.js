@@ -77,14 +77,19 @@ export function cellsOf(win, bagSize = 0) {
 
 // where a quick move (the desktop's shift-click; a tap on a phone with the depot open) sends an item: from the bag (or
 // any other window, or an equipment slot) into the depot; from the depot or the inbox into the first other window (the
-// backpack's); null when there is nowhere (no depot open). windows: Map index -> window
-export function quickTarget(from, windows) {
+// backpack's); null when there is nowhere (no depot open). windows: Map index -> window. With the Market's Depot tab
+// (`docked`: the indexes of the bags shown in it, `backpackId`: the worn backpack's id) a docked bag counts as the depot's
+// side: from the depot or a docked bag into the backpack's window (the tab's own line: "quick move to your backpack"),
+// never into another docked bag
+export function quickTarget(from, windows, { docked = null, backpackId = null } = {}) {
   const list = [...windows].sort((a, b) => a[0] - b[0]);
   const depot = list.find(([, w]) => isDepot(w));
   if (!depot) return null;
   const fromWin = from.kind === "window" ? windows.get(from.index) : null;
-  if (fromWin && isDepotWindow(fromWin)) {
-    const bag = list.find(([, w]) => !isDepotWindow(w));
+  const inDock = !!docked && from.kind === "window" && docked.has(from.index);
+  if ((fromWin && isDepotWindow(fromWin)) || inDock) {
+    const free = ([i, w]) => !isDepotWindow(w) && !(docked && docked.has(i));
+    const bag = (docked && backpackId != null && list.find(([i, w]) => free([i, w]) && w.containerId === backpackId)) || list.find(free);
     return bag ? { kind: "window", index: bag[0], slot: 255 } : null;
   }
   return { kind: "window", index: depot[0], slot: 255 };

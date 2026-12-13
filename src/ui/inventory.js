@@ -884,7 +884,7 @@ export class Inventory {
   }
   // the quick move: the whole stack (or `count`) to the other side (bag -> depot; depot or inbox -> the backpack's window)
   quickMove(at, item, count = item.count ?? 1) {
-    const to = quickTarget(at, this.s.world.windows);
+    const to = quickTarget(at, this.s.world.windows, this.dock ? { docked: this.docked, backpackId: this.s.world.inventory.get(SLOT_BACKPACK)?.itemId ?? null } : {});
     return to ? this.moveTo(at, item, to, count, true) : false;
   }
   // a move of `count` from `at` to `to` (a drop, the quick move, the sheet's choices)
