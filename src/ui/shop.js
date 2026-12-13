@@ -9,7 +9,7 @@
 // desktop (not enough gold, no room, not enough capacity, or its "I cannot do that"), in the chat and over its head
 // (ui/talk.js's trade hooks); the window's status line, always in view under the button, repeats it, and the offer
 // goes back, as the desktop's window empties). Closes with the talk.
-import { prices, forSale, buyRequest, sellRequest, goldRows, goldHeld, GOLD, SHOP_ERROR, isTrader, paidFor, refusalLine } from "../world/shop.js";
+import { prices, forSale, buyRequest, sellRequest, goldRows, goldHeld, GOLD, SHOP_ERROR, isTrader, paidFor, refusalLine, npcShopOf, npcShopTable } from "../world/shop.js";
 import { NPC_STATE } from "../net/dialogrecs.js";
 import { countText } from "../world/items.js";
 import { GameClock } from "../net/clockrec.js";
@@ -67,17 +67,23 @@ export class ShopWindow {
       if (this.npcId == null) return;
       if (rec.type === "NpcDialogReply" && (rec.state === NPC_STATE.buy || rec.state === NPC_STATE.sell)) this.replied(rec);
       if (["OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate"].includes(rec.type)) this.dirty = true;
+      if (rec.type === "NpcShop" && this.ownShop && rec.actorType === this.ownShop) this.restock();
     });
   }
 
   get open() { return this.npcId != null; }
   // the NPC `npcId` trades: its offers priced by the game's day (the clock's ticks; before the first, day 1)
+  // (an NPC of the server's own, the travelling trader: the goods and prices of his last NpcShop, net/npcshoprec.js)
   show(npcId) {
     const n = this.s.world.creatures.get(npcId);
-    if (!n || !isTrader(n.actorType)) return false;
+    if (!n) return false;
+    const own = isTrader(n.actorType) ? null : npcShopOf(this.s.world, npcId);
+    const table = own ? npcShopTable(own, this.inv.items || null) : isTrader(n.actorType) ? prices(n.actorType, this.clock.read() ?? 0) : null;
+    if (!table) return false;
     this.npcId = npcId;
     this.actor = n.actorType;
-    this.table = prices(this.actor, this.clock.read() ?? 0);
+    this.ownShop = own ? own.actorType : null;
+    this.table = table;
     this.offer = []; this.picked = null;
     this.status = "";
     // (the bag: what we sell, and our gold; a phone's bag floats on its own: the equipment stays shut there)
@@ -87,7 +93,16 @@ export class ShopWindow {
     this.draw();
     return true;
   }
-  close() { this.npcId = null; this.offer = []; this.picked = null; this.el.hidden = true; }
+  close() { this.npcId = null; this.ownShop = null; this.offer = []; this.picked = null; this.el.hidden = true; }
+  // his goods changed while the window is open (a sale, his stock, his shop closing): the lists anew, the pick let go, as the
+  // desktop rebuilds its window; what lies in "You" stays. A shop the item table refuses now: the window closes
+  restock() {
+    const t = npcShopTable(this.s.world.npcShops.get(this.ownShop), this.inv.items || null);
+    if (!t) { this.close(); return; }
+    this.table = t;
+    this.picked = null;
+    this.dirty = true;
+  }
 
   // ---- "You": what we offer
   // the offer as it is now: each entry's item where it lies in the open bags (one gone from them drops out)
@@ -153,7 +168,8 @@ export class ShopWindow {
     if (!this.picked) return 1;
     const stack = Math.max(1, this.inv.items?.[String(this.picked.type)]?.stack || 1), price = this.table.get(this.picked.type)?.sell || 0;
     const pays = price > 0 ? Math.floor(this.goldOffered() / price) : stack;
-    return pays < 1 ? 1 : Math.min(stack, pays);
+    const left = this.ownShop ? Math.max(1, this.table.get(this.picked.type)?.stock || 1) : stack;   // (the trader's: no more than he has left)
+    return pays < 1 ? 1 : Math.min(stack, pays, left);
   }
   setAmount(n) {
     if (!this.picked) return;

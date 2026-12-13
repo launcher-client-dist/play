@@ -97,6 +97,8 @@ export class World {
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)
+    this.npcShops = new Map();  // the server's own NPCs' goods by actor type, the last NpcShop of each (net/npcshoprec.js)
+    this.shopLinks = new Map(); // NPC id -> the actor type of the shop the server answered our Start with him by (ui/talk.js)
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -193,6 +195,8 @@ export class World {
     if (r.state === 9) this.quests?.delete(r.questId);
     if (r.state === 8 || r.state === 9) this.regate();   // (an NPC of the story may come or go with it)
   }
+  // an NPC of ours' goods (the last record of a type wins; one that comes before the type's NpcDef is kept the same)
+  _NpcShop(r) { this.npcShops.set(r.actorType, r); }
   _NpcScript(r) { (this.npcScripts ||= new Map()).set(r.actorType, r.script); }   // an NPC's scripts, by actor type
   _UpdateStats(r) {
     this.me.skills = r.skills;

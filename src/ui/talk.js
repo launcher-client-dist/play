@@ -11,6 +11,7 @@ import { npcDialogRequest, npcQuestRequest, npcHasItemsRequest, NPC_STATE } from
 import { speakRequest } from "../net/records.js";
 import { StockDialog, KIND } from "./stockdialog.js";
 import { ERR_OK, itemsKey } from "./npcscript.js";
+import { npcShopOf, START_LINK_MS } from "../world/shop.js";
 
 export const GREETING = "hi", FAREWELL = "bye", TRADE = "trade";
 // a trade word: with no tree (the live server sends a stock NPC's tree to the page only from its NPC-dialogs branch) the
@@ -93,6 +94,7 @@ export class NpcTalk {
       if (rec.type === "NpcScript") this.scriptArrived(rec.actorType);
       else if (rec.type === "NpcDialogReply") this.reply(rec);
       else if (rec.type === "QuestTrack") this.questTrack(rec);
+      else if (rec.type === "NpcShop") this.shopArrived(rec);
       else if (rec.type === "EnterGame") { this._end(); this.memory = null; }
     });
   }
@@ -115,6 +117,7 @@ export class NpcTalk {
     this.npcId = id;
     this.lastAt = this.clock();
     this.lastNpc = id;   // (a QuestTrack may come after the talk ended: a quest set as the NPC leaves)
+    this.startedAt = this.clock();   // (an NpcShop soon after is this NPC's: shopArrived)
     this.seq++;
     this.send([npcDialogRequest(NPC_STATE.start, id, this._tx()), speakRequest(1, GREETING)]);
     this.begin();   // (the NpcDef of a type already seen is here; the first one comes with the Start's answer: defArrived)
@@ -180,6 +183,16 @@ export class NpcTalk {
     for (const w of ws) if (this.npcId != null) this.say(w);
   }
   defArrived() { return this.begin(); }
+  // An NpcShop soon after our Start: the server answers a Start with the travelling trader by his goods. A page shown him as
+  // his body (a player's type, not his type of ours the record names) links him to that shop by it; a shop of the NPC's own
+  // type, a stock trader's prices or a tree of its own always win
+  shopArrived(rec) {
+    const id = this.npcId;
+    if (id == null || this.clock() - (this.startedAt ?? -Infinity) > START_LINK_MS) return;
+    const n = this.world.creatures.get(id);
+    if (!n || n.actorType === rec.actorType || this.world.npcShops?.has(n.actorType) || this.trader(n.actorType) || this._def()) return;
+    (this.world.shopLinks ||= new Map()).set(id, rec.actorType);
+  }
   // the NpcScript of the NPC talked to: the greeting that waited for it plays now; a talk already open (its tree had no
   // scripted text, so it did not wait) takes it from the next line on
   scriptArrived(type) {
@@ -356,7 +369,7 @@ export class NpcTalk {
     const n = this.world.creatures.get(this.npcId);
     const def = n && this.world.npcDefs?.get(n.actorType);
     const words = def?.suggestions?.length ? def.suggestions : [GREETING];
-    const trade = n && this.trader(n.actorType) ? [TRADE] : [];
+    const trade = n && (this.trader(n.actorType) || npcShopOf(this.world, this.npcId)?.goods.length) ? [TRADE] : [];
     return [...new Set([...words, ...trade, FAREWELL])];
   }
 }
