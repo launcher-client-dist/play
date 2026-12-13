@@ -323,7 +323,18 @@ export class Inventory {
   }
 
   send(rec) { this.sent.push(rec); this.s.conn.send([rec]); }
-  use(at, item) { this.send(useRequest(at, item, freeWindow(this.s.world.windows))); }
+  // a right-click use; an item lying on the map (a corpse's bag, a bag on the ground) is used from next to it, as the
+  // desktop: farther than OPEN_REACH the player walks there first, then it goes out (no route: the game's "Too far away.")
+  use(at, item) {
+    const me = this.s.walker?.predicted?.() || this.s.world.pos;
+    if (at?.kind === "ground" && me && Math.hypot(me.x - at.pos.x, me.z - at.pos.z) > OPEN_REACH) {
+      const then = (near) => near ? this.send(useRequest(at, item, freeWindow(this.s.world.windows)))
+        : this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      if (!this.menu?.walkTo?.(item, at, then)) this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      return;
+    }
+    this.send(useRequest(at, item, freeWindow(this.s.world.windows)));
+  }
 
   // ---- drawing (each frame when something changed)
   // every request that opens a window says where its thing lies (whoever sends it: a bag's click, a barrel's, a chest's)
