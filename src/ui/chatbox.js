@@ -444,6 +444,8 @@ export class ChatBox {
   drawWords() {
     const words = this.talk?.buttons({ phone: TOUCH }) || [];
     this.words.hidden = !words.length;
+    // (the page's first-time walk line steps aside while an NPC talk is open: style.css, ui/walkhint.js)
+    globalThis.document?.documentElement?.classList?.toggle?.("npc-talk", !!words.length);
     if (words.length && this.folded) this.fold(false);   // (an NPC talk: its keyword buttons live in the chat)
     const key = words.join("\n");
     if (key === this.wordsKey && this.words.children.length === words.length) return;
