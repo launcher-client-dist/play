@@ -10,6 +10,7 @@ import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunk
 import { doorFrame, byDoor, toDoorFrame, doorAt as doorRowAt, OPEN_DEG as DOOR_DEG } from "../world/doors.js";
 import { liftFor, childDrop, childNode, HOVER, hoverAt } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
+import { staffPlateColor } from "../world/staffplates.js";
 import { markFraction, MARK_RGB } from "../world/deathmark.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
 import { actorKeyOf } from "../world/state.js";
@@ -1301,11 +1302,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const BAR_W = 25, BAR_INNER = 23, MANA_RGB = "#16a0cd";
   const barFrac = (e) => (e.kind === "npc" ? 1 : e.maxHealth > 0 ? Math.min(1, Math.max(0, e.health / e.maxHealth)) : null);
   // the name's colour: the creature's health band (every kind the desktop was measured with shows its name in it: green
-  // at full health); a creature with no health to show keeps its kind's colour
-  const plateColor = (e, fallback) => { const f = barFrac(e); return f == null ? fallback : healthBarColor(f * 100); };
+  // at full health); a creature with no health to show keeps its kind's colour; a staff member's plate, its role's colour
+  // (world/staffplates.js)
+  const plateColor = (e, fallback) => {
+    const staff = staffPlateColor(e.staff);
+    if (staff) return staff;
+    const f = barFrac(e); return f == null ? fallback : healthBarColor(f * 100);
+  };
   function setBar(it, e) {
     const frac = barFrac(e), u = plateSc;
-    const show = frac != null && !(e.kind !== "npc" && !(e.health > 0));
+    const show = frac != null && !(e.kind !== "npc" && !(e.health > 0)) && !e.staff;   // (a staff member's plate has no bar)
     if (!show) { if (it.bar) it.bar.visible = false; return; }
     const mana = e.kind === "me" && e.maxMana > 0 ? Math.min(1, Math.max(0, e.mana / e.maxMana)) : null;
     const rows = mana == null ? 4 : 6;

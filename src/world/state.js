@@ -93,7 +93,7 @@ export class World {
     this.pvpEnforced = false;   // the world enforces PvP (EnterGame flags)
     this.partyBonus = null;     // the party's class bonus as the server last told it (net/partybonusrec.js; null: none came)
     this.xpBonus = null;        // the world's XP bonus window as the server last told it (net/worldbonusrec.js; null: none)
-    this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master; net/staffrosterrec.js)
+    this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master, 3 Tester; net/staffrosterrec.js)
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)
