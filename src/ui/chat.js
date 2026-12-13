@@ -33,6 +33,9 @@ export function broadcastOf(rec) {
 export const PAGE_TEXT = {
   // (a Logout refused in a fight: the desktop's own words in its three languages; the assets site's table has no row for it)
   11: { pt: "Você não pode deslogar durante um combate.", en: "You cannot logout during a fight.", es: "No puedes cerrar sesión durante una pelea." },
+  // (an empty loot bag, a monster's, opened or auto-looted: the desktop's own words in its languages, shown where and as
+  // long as "The chest is empty."; the game's table has no row for it)
+  69: { pt: "A bolsa está vazia.", en: "The bag is empty.", es: "La bolsa está vacía.", zh: "袋子是空的。" },
   70: { pt: "Você encontrou algo no baú.", en: "You found something in the chest.", es: "Encontraste algo en el cofre." },
   144: { pt: "A porta está trancada.", en: "The door is locked.", es: "La puerta está cerrada con llave." },   // (a house's door, for who is not its renter or guest)
 };
