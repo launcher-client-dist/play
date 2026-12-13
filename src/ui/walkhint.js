@@ -10,8 +10,8 @@ export function hintSeen(store) {
   try { return storage(store)?.getItem(WALK_HINT) === "1"; } catch { return false; }
 }
 
-// a panel, a dialog or a window over the line: the line steps aside while one covers it
-export const COVER = ".og-panel, .og-dialog, .og-window, [role=dialog]";
+// a panel, a dialog, a window or the open chat over the line: the line steps aside while one covers it
+export const COVER = ".og-panel, .og-dialog, .og-window, [role=dialog], .chat:not(.folded)";
 export function isCovered(el, doc = globalThis.document) {
   try {
     const r = el.getBoundingClientRect();
