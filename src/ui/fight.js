@@ -15,7 +15,7 @@ import { itemUse, iconOf } from "./potionslots.js";
 import { itemName } from "../world/items.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, aimsAtCell, gridCastPoint, gridReach, gridAimCell, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
-import { casterOf } from "../world/spells.js";
+import { casterOf, cooldownSeconds } from "../world/spells.js";
 import { castAimingSpell, castGridDirectSpell } from "../net/records.js";
 import { AimStrip, GridMark } from "./aim.js";
 
@@ -176,7 +176,7 @@ export class Fight {
     this.s.conn.send([req]);
     this.castEffect(sp);
     this.lastCast = { type: sp.type, at: Date.now() };
-    this.cd.start(sp);
+    this.cd.start(sp, cooldownSeconds(sp, casterOf(this.s.world)));
     this.cooling();
     return req;
   }
@@ -276,7 +276,7 @@ export class Fight {
     this.s.conn.send([req]);
     this.castEffect(sp);
     this.lastCast = { type: sp.type, at: Date.now(), pos };
-    this.cd.start(sp);
+    this.cd.start(sp, cooldownSeconds(sp, casterOf(this.s.world)));
     this.cooling();
     return req;
   }

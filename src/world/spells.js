@@ -1,6 +1,7 @@
 // The spells on the page, no DOM: the spell window's tabs and rows (the desktop's Skills window), each row's numbers as the
 // desktop shows them for this player (the mana cost by Ability, traits and worn runes; the base damage, the multipliers,
-// the area and the cooldown with the runes), and the hotbar's nine slots kept per character in the browser.
+// the area and the cooldown with the runes; the Season's Natural Economy on the cost and the cooldown), and the hotbar's
+// nine slots kept per character in the browser.
 //
 // The window lists the spells the player knows, by cooldown group: the first tab groups 0 (support) and 1 (offensive),
 // the second 2 and 3, the third 4 and 5, each under its group line ("Basic Support (2 seconds shared cooldown)"). A
@@ -8,6 +9,7 @@
 // descriptions are the server's (text 4). The server decides every cast and every cost: these numbers are what the
 // player reads, never a gate.
 import { SPELLS, SPELL_TEXTS, RUNES, MANA_TRAITS } from "./spells.data.js";
+import { SEASON_TREE } from "./seasontree.data.js";
 import { wornRunes } from "./runes.js";
 import { heldTraits } from "../net/traitrecs.js";
 
@@ -42,14 +44,47 @@ const int = (x) => Math.trunc(x);
 export const less = (cost, factor) => cost - int(f32(f32(cost) * f32(factor)));
 const lessPct = (cost, v) => cost - int(f32(f32(f32(cost) * f32(v)) * f32(0.01)));
 
+// Whether the Season's world is the one open world (the page sets it once: app.js, the trait window's own gate); the
+// Season's traits count only there. Anything that throws reads as "not the Season".
+let seasonGate = () => false;
+export function setSeasonGate(fn) { seasonGate = typeof fn === "function" ? fn : () => false; }
+const seasonNow = () => { try { return !!seasonGate(); } catch { return false; } };
+
 // world: world/state.js's World -> {ability, magic, damage, mana, traits: Set, runes: Map enchant -> count (a second rune
-// only when it counts for this player)}
+// only when it counts for this player), season: the Season's world, hands: the two held items' animation types}
 export function casterOf(world) {
   const sk = world?.me?.skills || {};
   const words = world?.me?.traits?.words;
   const runes = wornRunes(world?.inventory, world?.runes2);
+  const outfit = world?.me?.outfit;
   return { ability: sk.skill ?? 0, magic: sk.magic ?? 0, damage: sk.damage ?? 0, mana: world?.me?.mana ?? sk.mana ?? 0,
-    traits: words ? heldTraits(words) : new Set(), runes };
+    traits: words ? heldTraits(words) : new Set(), runes, season: seasonNow(), hands: [outfit?.leftHand | 0, outfit?.rightHand | 0] };
+}
+
+// ---- Natural Economy (Economia Natural), a Season trait of three ranks: Fire and Energy spells cost the held rank's
+// number in percent less mana and have that percent less cooldown, while a staff or a wand is in a hand; only in the
+// Season's world. The rank's number is the Season tree's own row (10 / 15 / 25). To follow a change, edit the table.
+export const ECONOMY = [{ base: 318, elements: [EL.FIRE, EL.ENERGY], staff: true }];
+export const STAFF_HANDS = [2, 26];   // a held item's animation type: staff, wand
+export const staffInHand = (c) => (c.hands || []).some((h) => STAFF_HANDS.includes(h));
+// the number of the held Season row of that base with the highest rank (0 with none)
+export function seasonRankNumber(c, base, rows = SEASON_TREE.rows) {
+  let best = null;
+  for (const k of c.traits || []) {
+    const r = rows?.[String(k)];
+    if (r && r.base === base && (!best || r.point > best.point)) best = r;
+  }
+  return best ? best.number | 0 : 0;
+}
+// the percent off a spell's cost and cooldown for this caster (0 when Natural Economy does not reach it)
+export function economyPct(sp, c, rows = SEASON_TREE.rows) {
+  if (!c.season) return 0;
+  let pct = 0;
+  for (const r of ECONOMY) {
+    if (!r.elements.includes(sp.element) || (r.staff && !staffInHand(c))) continue;
+    pct += Math.max(0, seasonRankNumber(c, r.base, rows));
+  }
+  return pct;
 }
 // the largest number of a held rank of the trait with that name (0 with none)
 export function rankNumber(c, name) {
@@ -84,6 +119,8 @@ export function manaCost(type, sp, c) {
   if (has(190) && (e === EL.EARTH || e === EL.WATER || e === EL.LIGHT)) cost = less(cost, 0.35);
   if ((e === EL.TIME || e === EL.MYSTIC) && value("Meditation")) cost = lessPct(cost, value("Meditation"));
   if (value("ElvishPractice")) cost = lessPct(cost, value("ElvishPractice"));
+  const economy = economyPct(sp, c);
+  if (economy) cost = lessPct(cost, economy);
   if (e === EL.BLADE) { cost -= value("FancingClasses"); if (has(140)) cost = less(cost, 0.5); }
   if (has(251)) cost = int(cost / 2);
   const pct = runeBonus("mana", sp, c);
@@ -104,12 +141,20 @@ export function areaOf(type, sp, c) {
   const plus = (sp.element === EL.FIRE && t.has(131)) || (sp.element === EL.HOLY && t.has(144)) || (type === 70 && t.has(226)) || (type === 49 && t.has(225));
   return sp.area + (plus ? 1 : 0) + runeBonus("area", sp, c);
 }
-// the cooldown the row shows: the group's seconds less the cooldown runes' %, to a tenth (half to even, as the desktop)
-export function cooldownOf(sp, c) {
+// the spell's group cooldown in seconds for this caster: the group's seconds less Natural Economy's %, then the cooldown
+// runes' %, each in float32 as the server cuts it
+export function cooldownSeconds(sp, c) {
+  const cut = (cd, v) => f32(cd - f32(f32(f32(v) * cd) * f32(0.01)));
   let cd = f32(sp.cd);
+  const economy = economyPct(sp, c);
+  if (economy) cd = cut(cd, economy);
   const pct = runeBonus("cd", sp, c);
-  if (pct) cd = f32(cd - f32(f32(f32(pct) * cd) * f32(0.01)));
-  return roundHalfEven(cd * 10) / 10;
+  if (pct) cd = cut(cd, pct);
+  return cd;
+}
+// the cooldown the row shows: cooldownSeconds to a tenth (half to even, as the desktop)
+export function cooldownOf(sp, c) {
+  return roundHalfEven(cooldownSeconds(sp, c) * 10) / 10;
 }
 export function roundHalfEven(x) {
   const r = Math.round(x);
