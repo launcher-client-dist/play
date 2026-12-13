@@ -123,6 +123,7 @@ import { BloodMoon } from "./ui/bloodmoon.js";
 import { hourOf } from "./view/light.js";
 import { LootButton } from "./ui/lootbutton.js";
 import { sittingHolds, sitBlocked } from "./world/sitpose.js";
+import { bodyLook } from "./world/state.js";
 import { onSpot as onDepotSpot } from "./world/depot.js";
 import { sorryText } from "./world/bannedwords.js";
 import { wireUpdateNotice } from "./ui/updatenotice.js"; import { cleanUrl } from "./net/update.js";
@@ -1179,9 +1180,9 @@ async function play(cfg, ch) {
     };
     if (sightSeen.size > w.creatures.size + 50) for (const id of sightSeen.keys()) if (!w.creatures.has(id)) sightSeen.delete(id);
     const list = [...w.creatures.values()]
-      .map((c) => ({ id: c.id, hidden: hiddenNow(c), name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
+      .map((c) => ({ id: c.id, hidden: hiddenNow(c), name: c.name, kind: c.kind, pos: c.pos, dir: c.dir, colors: c.colors,
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
-        creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale,   // (one of the server's own creatures: world/state.js creatureLook)
+        ...bodyLook(c),   // (its type, one of the server's own creatures' fields, an NPC's template body: world/state.js)
         mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
         hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id) }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,

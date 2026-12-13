@@ -12,7 +12,7 @@ import { liftFor, childDrop, childNode, HOVER, hoverAt } from "../world/lift.js"
 import { healthBarColor } from "../world/fight.js";
 import { markFraction, MARK_RGB } from "../world/deathmark.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
-import { creatureKeys } from "../world/state.js";
+import { actorKeyOf } from "../world/state.js";
 import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
@@ -868,25 +868,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const actorFiles = new Map();   // key -> Promise of {scene, animations} | null
   let skel = null;
   const SkeletonUtils = () => (skel ||= import("three/addons/utils/SkeletonUtils.js"));
-  // which file: a player's "<type>[f]_<level>" (the outfit level is the model variant, 0..2), any other actor "<type>"
+  // which file (world/state.js actorKeyOf): a player's "<type>[f]_<level>", one of the server's own creatures' (its model
+  // child set to the creature's scale: creatureScale), an NPC's on a player's or its template's body (its own colours), any
+  // other actor "<type>"
   function actorKey(e) {
     const store = look.actors;
-    if (!store || e.actorType == null) return null;
-    if (e.kind === "player" || e.kind === "me") {
-      const lv = Math.max(0, Math.min(2, e.variant | 0)), f = e.female ? "f" : "";
-      for (const k of [`${e.actorType}${f}_${lv}`, `${e.actorType}${f}_0`, `${e.actorType}_0`]) if (store.has(k)) return k;
-    }
-    // one of the server's own creatures (world/state.js creatureLook): its own file (its whole look, as the desktop builds it),
-    // else its body actor's (its model child set to the creature's scale: creatureScale), else its rows actor's, as before
-    for (const k of creatureKeys(e)) if (store.has(k)) return k;
-    // an NPC on a player's body (the server's own Bram: the Knight's, 11) has only the players' files: the male first
-    // outfit level, the type's own model on the desktop; one whose NpcDef names a template actor (a type the game has no
-    // model for) takes the template's body the same way, as the desktop builds it; both wear the NPC's own colours
-    for (const t of [e.actorType, e.template]) {
-      if (t == null) continue;
-      for (const k of [String(t), `${t}_0`]) if (store.has(k)) return k;
-    }
-    return null;
+    return store ? actorKeyOf(e, (k) => store.has(k)) : null;
   }
   // a creature drawn from its body actor's file: the model child (the first node of that name, depth first, as the desktop
   // finds it) at the creature's own local scale; its own file has it already

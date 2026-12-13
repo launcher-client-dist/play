@@ -42,6 +42,27 @@ export function creatureLook(defs, actorType) {
 // it), then its body actor's (view/scene.js sets its model child to the creature's scale); none for any other type (its
 // actor type's file, as before)
 export const creatureKeys = (e) => (e.creatureType != null ? [e.creatureType, e.body].filter((k) => k != null).map(String) : []);
+// what the scene needs of a creature to pick its model: its own creature's fields (creatureLook) and its NpcDef's template
+// actor (an NPC of the server's own on a body the game has: _NpcDef). Every field the model choice (actorKeyOf) reads.
+export const bodyLook = (c) => ({ actorType: c.actorType, creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale, template: c.template });
+// which actors file draws the entity `e` (has(key): the actors store holds it), or null (the map's model, else a capsule):
+// a player's "<type>[f]_<level>" (the outfit level is the model variant, 0..2), else one of the server's own creatures'
+// (creatureKeys), else its type's own; an NPC on a player's body (the Knight's, 11) has only the players' files: the male
+// first outfit level, the type's own model on the desktop; one whose NpcDef names a template actor (a type the game has no
+// model for) takes the template's body the same way, as the desktop builds it
+export function actorKeyOf(e, has) {
+  if (e.actorType == null) return null;
+  if (e.kind === "player" || e.kind === "me") {
+    const lv = Math.max(0, Math.min(2, e.variant | 0)), f = e.female ? "f" : "";
+    for (const k of [`${e.actorType}${f}_${lv}`, `${e.actorType}${f}_0`, `${e.actorType}_0`]) if (has(k)) return k;
+  }
+  for (const k of creatureKeys(e)) if (has(k)) return k;
+  for (const t of [e.actorType, e.template]) {
+    if (t == null) continue;
+    for (const k of [String(t), `${t}_0`]) if (has(k)) return k;
+  }
+  return null;
+}
 
 export class World {
   constructor() {
