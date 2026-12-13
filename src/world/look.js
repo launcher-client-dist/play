@@ -6,6 +6,7 @@
 // the look cache (one request per item or creature newly pointed at, answers kept a little while).
 import { wordsFor } from "../ui/words.js";
 import { itemRunes, runeLines } from "./runes.js";
+import { staffRange } from "./staffrange.js";
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
 export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
@@ -144,7 +145,11 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
     // (a stat's line: the item's own number, then what the character's traits add to it; a stat the item has at 0
     // shows when a trait raises it: "Health: 0+3")
     const tr = traits ? traitExtras(row, item.itemType, look.stats, traits, { collector }) : { extra: {}, noNegatives: false };
+    // (a staff with a fixed magic damage range: the range on its Damage line, no trait extra, as the item's own damage
+    // no longer makes its hit)
+    const band = staffRange(item.itemType, look.rarity);
     for (const k of TIP_STATS) {
+      if (k === "damage" && band) { out.push(line(part(`${W.stats[k]}: `, COLOR.title), part(`${band[0]} - ${band[1]}`, COLOR.value))); continue; }
       let v = look.stats[k] ?? 0;
       if (k === "range") v = v > RANGE_SHOWN_FROM ? v - RANGE_SHOWN_FROM : 0;
       const more = k === "range" || k === "moveSpeed" || k === "armor" ? 0 : tr.extra[k] || 0;
