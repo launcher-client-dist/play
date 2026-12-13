@@ -6,6 +6,9 @@
 //   seat: bone (the mount's bone the rider sits on), point (a point in that bone's own frame: the back's top), hips (the
 //     rider's hips over that point, metres, in the rider's own frame: x forward, y up, z to the side)
 //   legs: each leg bone's seated rotation, degrees, applied on its rest rotation in the order z, x, y
+//   hands: where each free hand reaches (metres from the seat point, in the rider's frame: x forward, y up, z to its left), the
+//     arm bending its elbow toward pole (the left arm's; the right arm's is its mirror, z negated); a hand that holds something,
+//     or a body playing anything but its idle, keeps its own pose
 //   hitch: where a cart's shafts meet the mount (metres, in the rider's frame: x forward, y up from the ground, z to the
 //     side); a mount without one: the carts' default
 //   names: [English, Portuguese]
@@ -13,6 +16,7 @@ export const MOUNTS = {
   1: {
     key: "rat_shipper", names: ["Rat Shipper", "Rato Carregador"], actorType: 123, child: "rat", scale: null, moveScale: 0.025,
     seat: { bone: "DEF-spine.006", point: [-0.000002, 0.000363, -0.003761], hips: [0, 0.11, -0.028] },
+    hands: { L: [0.235, 0.1425, 0.142], R: [0.235, 0.1425, -0.198], pole: [-1, 0.3, 0.5] },
     legs: {
       "DEF-thigh.L": [-29.6, 10.1, 25.2], "DEF-thigh.R": [-29.6, -10.1, -25.2],
       "DEF-shin.L": [37.1, 0, -0.6], "DEF-shin.R": [37.1, 0, 0.6], "DEF-foot.L": [-2, 0, 0], "DEF-foot.R": [-2, 0, 0],
@@ -21,6 +25,7 @@ export const MOUNTS = {
   2: {
     key: "wolf", names: ["Wolf", "Lobo"], actorType: 224, child: "pivot", scale: 1.3, moveScale: 0.025,
     seat: { bone: "DEF-spine.006", point: [0, 0.000051, 0.001276], hips: [0, 0.11, 0] },
+    hands: { L: [0.25, 0.1, 0.1], R: [0.25, 0.1, -0.1], pole: [-1, 0.3, 0.5] },
     legs: {
       "DEF-thigh.L": [-29.6, 10.1, 23.5], "DEF-thigh.R": [-29.6, -10.1, -23.5],
       "DEF-shin.L": [37.1, 0, -0.6], "DEF-shin.R": [37.1, 0, 0.6], "DEF-foot.L": [-2, 0, 0], "DEF-foot.R": [-2, 0, 0],
@@ -29,6 +34,7 @@ export const MOUNTS = {
   3: {
     key: "bear", names: ["Bear", "Urso"], actorType: 222, child: "pivot", scale: null, moveScale: 0.02, hitch: [-0.1, 0.75, 0],
     seat: { bone: "DEF-spine.002", point: [0, -0.000263, -0.00502], hips: [0, 0.11, 0] },
+    hands: { L: [0.28, 0.06, 0.18], R: [0.28, 0.06, -0.18], pole: [-1, 0.3, 0.5] },
     legs: {
       "DEF-thigh.L": [-29.6, 10.1, 36.2], "DEF-thigh.R": [-29.6, -10.1, -36.2],
       "DEF-shin.L": [37.1, 0, -0.6], "DEF-shin.R": [37.1, 0, 0.6], "DEF-foot.L": [-2, 0, 0], "DEF-foot.R": [-2, 0, 0],
@@ -39,6 +45,7 @@ export const MOUNTS = {
     // actors' files carry that look, else as nothing)
     key: "reindeer_rat", names: ["Reindeer Rat", "Rato-Rena"], actorType: 402, body: 123, child: "rat", scale: null, moveScale: 0.025, hitch: [-1.05, 0.75, 0],
     seat: { bone: "DEF-spine.006", point: [-0.0000016, 0.000458, -0.002947], hips: [0, 0.11, -0.028] },
+    hands: { L: [0.13, 0.14, 0.112], R: [0.13, 0.14, -0.168], pole: [-1, 0, 1] },
     legs: {
       "DEF-thigh.L": [-29.6, 10.1, 28.2], "DEF-thigh.R": [-29.6, -10.1, -28.2],
       "DEF-shin.L": [37.1, 0, -0.6], "DEF-shin.R": [37.1, 0, 0.6], "DEF-foot.L": [-2, 0, 0], "DEF-foot.R": [-2, 0, 0],
