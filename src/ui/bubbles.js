@@ -10,6 +10,9 @@
 // fits those within the measurement's 0.5 s). Several lines from one speaker stack (the page's own: the desktop's rule
 // for a second line while the first still shows is not measured).
 
+import { hasCjk } from "./cjk.js";
+import { cjkRows } from "./wrap.js";
+
 export const BASE_S = 3.1, PER_CHAR_S = 0.0275, MAX_S = 9, MAX_LINES = 3, WRAP = 26;
 export const WRAP_PX = 115, LINE_PX = 9, HEAD_GAP_PX = 11, OVER_NAME_PX = 3;
 export const SAY_RGB = [255, 230, 90], HEAD_RGB = [191, 179, 109];   // the desktop's say colour over a head, and its speaker line's
@@ -52,8 +55,9 @@ export class BubbleStack {
 }
 
 // a line cut at spaces to rows at most `max` wide, by a measure of its own (width(s) -> font pixels); a word wider
-// than a row is cut where it stands
+// than a row is cut where it stands. A line with Chinese also breaks between Chinese characters (ui/wrap.js).
 export function wrapWidth(text, width, max = WRAP_PX) {
+  if (hasCjk(text)) return cjkRows(String(text).replace(/\s+/g, " ").trim(), max, width);
   const rows = [];
   let row = "";
   for (let word of String(text).split(/\s+/).filter(Boolean)) {
@@ -86,7 +90,9 @@ export function bubbleRows(lines, width, head = null) {
 // the desktop's own yellow over a head); scale: screen pixels a font pixel; head: the speaker's line ("Name says:").
 // The canvas carries .lastCap: where its last row's capitals start (the scene hangs it by that over the name plate)
 export function composeBubble(font, lines, colors, { scale = 2, head = null } = {}) {
-  const rows = bubbleRows(lines, (s) => font.width(s, "ApogeaLong", 1), head);
+  // (a row with Chinese: measured as its picture is drawn, in font pixels; the pixel font has no width for it)
+  const measure = (s) => (hasCjk(s) && font.textWidth ? font.textWidth(s, { font: "ApogeaLong", scale }) / scale : font.width(s, "ApogeaLong", 1));
+  const rows = bubbleRows(lines, measure, head);
   const dim = (c) => c.map((v) => Math.round(v * 0.75));
   const tint = (r) => { const c = r.kind === "say" ? SAY_RGB : colors[r.kind] || SAY_RGB; return r.head ? (r.kind === "say" ? HEAD_RGB : dim(c)) : c; };
   const pics = rows.map((r) => font.text(r.text, { font: "ApogeaLong", scale, color: tint(r) }));

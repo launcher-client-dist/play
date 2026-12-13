@@ -4,27 +4,36 @@ import { Reconnector } from "./net/reconnect.js";
 import { connState, connWords } from "./net/unstable.js";
 import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
+import { openWorlds, isClosed, worldClosedText } from "./net/worlds.js";
+import { seasonOn, seasonOverride } from "./world/seasontree.js";
 import { checkSignup } from "./net/signup.js";
 import { Grid, worldBases } from "./world/grid.js";
-import { findPath, corners, layerNear, PathFollower } from "./world/path.js";
+import { findPath, corners, layerNear, stepTo, diagTo, PathFollower } from "./world/path.js";
 import { placeAt } from "./world/conditions.js";
 import { Follow } from "./world/follow.js"; import { mutes } from "./world/mutes.js";
 import { moveBody } from "./world/collide.js";
 import { LiveWalls } from "./world/livewalls.js";
 import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
+import { snowBudget } from "./view/snow.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender, loadGrass, loadLids } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts } from "./world/assets-cache.js";
+import { cartClick } from "./net/mountrecs.js";
+import { quickClick } from "./world/cartpose.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
+import { permanentLight } from "./view/carried.js";
 import { loadUi } from "./ui/font.js";
+import { useCjkFont, cjkReady } from "./ui/cjk.js";
+import { loadZhTexts } from "./world/zhtexts.js";
 import { PlateIcons } from "./ui/plateicons.js";
 import "./net/partybonusrec.js";
 import { wireCursor } from "./ui/cursor.js";
 import { Hud } from "./ui/hud.js";
 import { ChatBox } from "./ui/chatbox.js";
-import { COLORS, messageWords, speakerLine } from "./ui/chat.js";
-import { ScreenMessages, showMessage } from "./ui/screenmsg.js";
+import { COLORS, messageWords, speakerLine, broadcastOf } from "./ui/chat.js";
+import { ScreenMessages, showMessage, CHAR_MS } from "./ui/screenmsg.js";
+import { RestartTimer } from "./ui/restarttimer.js";
 import { MSG_SHOW } from "./world/messages.data.js";
 import { BubbleStack, composeBubble } from "./ui/bubbles.js";
 import { NpcTalk } from "./ui/talk.js";
@@ -38,12 +47,14 @@ import { chaseWalks, reachDistance, leftClickOnCreature } from "./world/fight.js
 import { CLIENT_VERSION } from "./version.js";
 import { versionTicket, STATUS_OUTDATED } from "./net/ticket.js";
 import { Screens } from "./ui/login.js";
+import { QueueClock, queueView } from "./ui/queue.js";
 import { rulesGate } from "./ui/rulesgate.js";
 import { receipt as rulesReceipt } from "./net/rules.js";
 import { loadLook } from "./ui/look.js";
-import { WORDS, pageLang, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES } from "./ui/words.js";
+import { WORDS, pageLang, wordsFor, loginError, ACCOUNT_CODES, CHAR_CODES, DELETE_CODES, HTML_LANG } from "./ui/words.js";
 import { checkName } from "./net/charname.js";
 import { Loading } from "./ui/loading.js";
+import { BlankCheck, blankAction } from "./view/blankcheck.js";
 import { TOUCH, PHONE, markDocument, renderOptions } from "./ui/device.js";
 // a slow device (at most 2 GB or 2 cores, as the browser says): the only one that starts with no shadows; every other
 // device, phones too, starts as the desktop's best setting (the player's own choice still wins)
@@ -94,7 +105,11 @@ import { ActionAnims } from "./world/actionanim.js";
 import { FishUi } from "./ui/fishing.js";
 import { QuestLog } from "./world/questlog.js";
 import { QuestPanel } from "./ui/questpanel.js";
+import { TaskPanel } from "./ui/taskpanel.js";
+import { Tasks } from "./world/tasks.js";
+import { taskLine } from "./net/taskrec.js";
 import { RankPanel } from "./ui/rank.js";
+import { MountPanel } from "./ui/mountpanel.js";
 import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
@@ -108,6 +123,7 @@ import { BloodMoon } from "./ui/bloodmoon.js";
 import { hourOf } from "./view/light.js";
 import { LootButton } from "./ui/lootbutton.js";
 import { sittingHolds, sitBlocked } from "./world/sitpose.js";
+import { bodyLook } from "./world/state.js";
 import { onSpot as onDepotSpot } from "./world/depot.js";
 import { sorryText } from "./world/bannedwords.js";
 import { wireUpdateNotice } from "./ui/updatenotice.js"; import { cleanUrl } from "./net/update.js";
@@ -119,16 +135,19 @@ watchInstall();   // (the browser's install offer, kept for the login card's "In
 // (ui/pageleave.js; the session: window.__og, set when a character enters)
 watchPageLeave(() => window.__og?.session, { touch: TOUCH });
 
-// the page's language: ?lang=pt-BR|es|en (as the game's below), else the browser's
+// the page's language: ?lang=pt-BR|es|en|zh-CN (as the game's below), else the browser's
 const L = pageLang();
+useCjkFont(L);   // (Chinese: the CJK font declared; any other language never fetches it)
 // a newer build of the page while it is open (net/update.js, ui/updatenotice.js): the notice, its Logout, the reload.
 // The address the reload used (?v=<build>) is put back as it was.
 { const clean = cleanUrl(location.href); if (clean) history.replaceState(history.state, "", clean); }
 const updater = window.__og_update = wireUpdateNotice({ lang: L, session: () => window.__og?.session, configUrl: configUrl(location.search, location.href),
   refusal: () => messageWords({ type: "Message", kind: MSG_CANT_LOGOUT }, uiPack?.messages, L) || "" });
-document.documentElement.lang = { pt: "pt-BR", es: "es", en: "en" }[L];
-// the game's language for the NPCs' trees (EnterGame's): ?lang=pt-BR|es|en, else the browser's
+document.documentElement.lang = HTML_LANG[L];
+// the game's language for the NPCs' trees (EnterGame's): ?lang=pt-BR|es|en, else the browser's. The server has no
+// Chinese trees: a Chinese page asks for the English ones and shows them in Chinese (world/zhtexts.js)
 const GAME_LANG = gameLang(new URLSearchParams(location.search).get("lang") || navigator.language || "pt");
+const ZH_TEXTS = L === "zh" ? loadZhTexts() : null;   // (fetched while the login shows)
 const T = {
   pt: { title: "Opengea", login: "Conta", password: "Senha", character: "Personagem", charId: "Id do personagem", enter: "Entrar",
     connecting: "Conectando…", entering: "Entrando no mundo…", noConfig: "Em breve no navegador.",
@@ -141,7 +160,7 @@ const T = {
     inventory: "Inventário (I)", armor: "Armadura", defense: "Defesa", damage: "Dano", weight: "Peso", close: "Fechar", up: "Voltar", lostExp: "Experiência perdida: {0}", lostLevels: "Níveis perdidos: {0}",
     toTemple: "Voltando ao templo…", atTemple: "No templo. Voltando à vida…",
     outdated: "Esta versão do jogo está desatualizada.", outdatedHow: "Atualize a página para jogar com a versão nova.",
-    reload: "Atualizar a página", outdatedHard: "Se continuar aparecendo, aguarde alguns minutos ou use Ctrl+F5.", updated: "O jogo foi atualizado: recarregue a página.",
+    reload: "Atualizar a página", outdatedHard: "Se continuar aparecendo, aguarde alguns minutos ou use Ctrl+F5.", updated: "O jogo foi atualizado: recarregue a página.", worldFailed: "O mundo não carregou: recarregue a página.",
     turn: "Gire o celular", turnWhy: "O jogo é feito para a tela deitada.", stayPortrait: "Jogar em pé", fullscreen: "Tela cheia" },
   en: { title: "Opengea", login: "Account", password: "Password", character: "Character", charId: "Character id", enter: "Enter",
     connecting: "Connecting…", entering: "Entering the world…", noConfig: "Coming soon to the browser.",
@@ -154,7 +173,7 @@ const T = {
     inventory: "Inventory (I)", armor: "Armor", defense: "Defense", damage: "Damage", weight: "Weight", close: "Close", up: "Up", lostExp: "Experience lost: {0}", lostLevels: "Levels lost: {0}",
     toTemple: "Going back to the temple…", atTemple: "At the temple. Coming back to life…",
     outdated: "This version of the game is out of date.", outdatedHow: "Reload the page to play the new version.",
-    reload: "Reload the page", outdatedHard: "If it keeps showing, wait a few minutes or press Ctrl+F5.", updated: "The game was updated: reload the page.",
+    reload: "Reload the page", outdatedHard: "If it keeps showing, wait a few minutes or press Ctrl+F5.", updated: "The game was updated: reload the page.", worldFailed: "The world did not load: reload the page.",
     turn: "Turn your phone", turnWhy: "The game is made for a sideways screen.", stayPortrait: "Play upright", fullscreen: "Full screen" },
   es: { title: "Opengea", login: "Cuenta", password: "Contraseña", character: "Personaje", charId: "Id del personaje", enter: "Entrar",
     connecting: "Conectando…", entering: "Entrando al mundo…", noConfig: "Pronto en el navegador.",
@@ -167,8 +186,21 @@ const T = {
     inventory: "Inventario (I)", armor: "Armadura", defense: "Defensa", damage: "Daño", weight: "Peso", close: "Cerrar", up: "Volver", lostExp: "Experiencia perdida: {0}", lostLevels: "Niveles perdidos: {0}",
     toTemple: "Volviendo al templo…", atTemple: "En el templo. Volviendo a la vida…",
     outdated: "Esta versión del juego está desactualizada.", outdatedHow: "Recarga la página para jugar con la versión nueva.",
-    reload: "Recargar la página", outdatedHard: "Si sigue apareciendo, espera unos minutos o usa Ctrl+F5.", updated: "El juego se actualizó: recarga la página.",
+    reload: "Recargar la página", outdatedHard: "Si sigue apareciendo, espera unos minutos o usa Ctrl+F5.", updated: "El juego se actualizó: recarga la página.", worldFailed: "El mundo no cargó: recarga la página.",
     turn: "Gira el celular", turnWhy: "El juego está hecho para la pantalla horizontal.", stayPortrait: "Jugar en vertical", fullscreen: "Pantalla completa" },
+  zh: { title: "Opengea", login: "账号", password: "密码", character: "角色", charId: "角色 ID", enter: "登录",
+    connecting: "正在连接……", entering: "正在进入世界……", noConfig: "即将登陆浏览器。",
+    choose: "选择角色", leave: "离开",
+    ended: "已断开连接", again: "重新进入", reconnecting: "连接中断。正在重新连接……", nextIn: "下次尝试：",
+    unstable: "连接不稳定", safe: "安全", connGood: "连接稳定", connSlow: "连接缓慢", connNone: "正在测量连接……",
+    back: "已重新连接。", gaveUp: "无法重新连接。", tryAgain: "重试", loading: "正在加载地图……", noRoute: "无法到达那里",
+    level: "等级", floor: "楼层", surface: "地表", chatHint: "Enter：说话 · #y 喊话 · *名字* 私聊",
+    noMana: "法力不足。", notInPz: "你不能在这里攻击。",
+    inventory: "背包 (I)", armor: "护甲", defense: "防御", damage: "伤害", weight: "重量", close: "关闭", up: "返回", lostExp: "失去的经验：{0}", lostLevels: "失去的等级：{0}",
+    toTemple: "正在返回神殿……", atTemple: "已在神殿。正在复活……",
+    outdated: "此游戏版本已过期。", outdatedHow: "刷新页面即可玩到新版本。",
+    reload: "刷新页面", outdatedHard: "如果仍然出现，请等几分钟或按 Ctrl+F5。", updated: "游戏已更新：请刷新页面。", worldFailed: "世界没有加载出来：请刷新页面。",
+    turn: "请横置手机", turnWhy: "游戏为横屏设计。", stayPortrait: "竖屏游玩", fullscreen: "全屏" },
 }[L];
 
 const $ = (sel) => document.querySelector(sel);
@@ -197,8 +229,8 @@ async function loadConfig() {
 // the screens before the world (ui/login.js: the real client's title and login look) in the page's language
 const LANG = pageLang();
 const screens = new Screens(document.getElementById("screen"), LANG);
-const W = WORDS[LANG] || WORDS.en;
-let uiPack = null;   // the game's UI pack (ui/look.js), once it came: its messages give the server's refusals their words
+const W = wordsFor(WORDS, LANG);
+let uiPack = null;  // the game's UI pack (ui/look.js), once it came: its messages give the server's refusals their words
 // the world links' pack (world/links.js): asked for at once, so it is in by the time the world shows; none yet: no
 // links, and it tries again
 const linksPack = new LinksPack();
@@ -212,22 +244,39 @@ const deleteWords = { codes: DELETE_CODES, fallback: "deleteFail" };
 const CHARACTER_DELETE = true;
 
 // the account's characters (the login service); one: straight in; several: the client's character list, with the way to
-// a new character while the account has a free slot; none: the new-character form first
-async function pickCharacter(cfg, creds) {
+// a new character while the account has a free slot; none: the new-character form first.
+// `again` (the character that left the login queue): the list the last sign-in gave, shown again without a new sign-in
+// (a single character too: the list, not straight back into the line), that character picked.
+// A character of a closed world (net/worlds.js: not in the world list, or a world the server refused as closed, `shut`) is
+// greyed in the list and never played: one such character alone shows the list too, with its notice. `shut`: {world, name}
+// from the server's "world_closed" refusal: signed in again, the list, that character picked, its notice shown.
+let signedIn = null;   // the last sign-in's {api, chars, slots, worlds, shut}
+async function pickCharacter(cfg, creds, { again = null, shut = null } = {}) {
   if (cfg.mode === "direct") return creds;
-  const api = new LoginApi(cfg.loginUrl);
-  let r;
-  try { r = await api.signin(creds.login, creds.password); }
-  catch (e) { throw Object.assign(e, { http: httpOf(e) }); }
-  if (!r || r.StatusCode !== 0) throw Object.assign(new Error(`Signin: ${r ? r.StatusCode : "?"}`), { code: r ? r.StatusCode : null });
-  const slots = Number.isFinite(r.CharacterSlots) ? r.CharacterSlots : Infinity;
-  let chars = (await api.characters()) || [];
-  if (chars.length === 1) return { ...creds, name: chars[0].Name, id: chars[0].Id, world: chars[0].World };
+  let api, chars, slots, worlds;
+  if (again && signedIn) ({ api, chars, slots, worlds, shut } = signedIn);
+  else {
+    api = new LoginApi(cfg.loginUrl);
+    let r;
+    try { r = await api.signin(creds.login, creds.password); }
+    catch (e) { throw Object.assign(e, { http: httpOf(e) }); }
+    if (!r || r.StatusCode !== 0) throw Object.assign(new Error(`Signin: ${r ? r.StatusCode : "?"}`), { code: r ? r.StatusCode : null });
+    slots = Number.isFinite(r.CharacterSlots) ? r.CharacterSlots : Infinity;
+    chars = (await api.characters()) || [];
+    // (the world list: the open worlds; asked once here, the new-character form uses it too; none: nothing greyed)
+    worlds = (await api.worlds().catch(() => null)) || [];
+  }
+  signedIn = { api, chars, slots, worlds, shut };
+  const open = openWorlds(worlds), shutWorlds = new Set(shut?.world ? [shut.world] : []);
+  // (the refused character itself is closed even when neither the world list nor the notice names its world: never a loop)
+  const closed = (c) => isClosed(c, open, shutWorlds) || (!!shut && c.Name === shut.name);
+  if (chars.length === 1 && !again && !closed(chars[0])) return { ...creds, name: chars[0].Name, id: chars[0].Id, world: chars[0].World };
   return new Promise((resolve, reject) => {
-    const enter = (c) => resolve({ ...creds, name: c.Name, id: c.Id, world: c.World });
+    const enter = (c) => { signedIn = { api, chars, slots, worlds, shut }; resolve({ ...creds, name: c.Name, id: c.Id, world: c.World }); };
     const list = (notice = "", chosen = 0) => screens.characters(chars, enter,
       { notice, chosen, onCreate: chars.length < slots ? () => form() : null, slots, onDelete: CHARACTER_DELETE ? remove : null,
-        onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })) });
+        onLogout: () => reject(Object.assign(new Error("logged out"), { back: true })),
+        closed, closedNote: (c) => worldClosedText(W, c.World || shut?.world || "?", open) });
     // a character deleted (the desktop's route, once per confirm): the list read again, or the first-character form when
     // none is left; a refusal -> {error} for the dialog (a refused sign-in token ends the session, as creating does)
     const remove = async (c, password) => {
@@ -246,9 +295,9 @@ async function pickCharacter(cfg, creds) {
     };
     // back from the form: to the list, or (no character yet) to the login
     const back = () => (chars.length ? list() : reject(Object.assign(new Error("back to the login"), { back: true })));
-    let worlds = null, busy = false;
+    let busy = false;
     const form = async (error = "", keep = {}) => {
-      if (!worlds) worlds = (await api.worlds().catch(() => null)) || [];
+      if (!worlds.length) worlds = (await api.worlds().catch(() => null)) || [];
       screens.newCharacter({ worlds, error, keep, notice: chars.length ? "" : W.firstChar, onBack: back, onSubmit: create });
     };
     // one request at a time; the name asked first (as the desktop does), then the character made, then the list read again
@@ -275,7 +324,10 @@ async function pickCharacter(cfg, creds) {
         form(loginError({ http, name: e.name, message: e.message }, LANG, null, charWords).text, keep);
       } finally { busy = false; }
     };
-    if (chars.length) list(); else form();
+    // (the list opens on the character back from the queue, else on the refused one, else on the first of an open world)
+    const at = again ? chars.findIndex((c) => c.Id === again.id)
+      : shut ? chars.findIndex((c) => c.Name === shut.name) : chars.findIndex((c) => !closed(c));
+    if (chars.length) list("", Math.max(at, 0)); else form();
   });
 }
 
@@ -290,23 +342,42 @@ async function main() {
   const outdatedScreen = () => screens.outdated();
   if (await outdated(cfg)) { outdatedScreen(); return; }
   window.__og_login_music ||= wireLoginMusic(settings(), { assetsBase: cfg.assetsBase, phone: PHONE });   // (the login screen's song: audio/wire.js)
-  const go = async (creds, err) => {
+  const go = async (creds, shut = null) => {
+    let ch = null;
     try {
       screens.status(W.connecting);
-      const ch = await pickCharacter(cfg, creds);
-      screens.status(W.entering);
-      await play(cfg, cfg.mode === "direct" ? ch : { ...ch, rules: rulesReceipt() });   // (the accepted rules' receipt rides EnterGame)
+      ch = await pickCharacter(cfg, creds, { shut });
+      for (;;) {
+        screens.status(W.entering);
+        try {
+          await play(cfg, cfg.mode === "direct" ? ch : { ...ch, rules: rulesReceipt() });   // (the accepted rules' receipt rides EnterGame)
+          break;
+        } catch (e) {
+          // out of the login queue (its Cancelar): back to the character list (the login form without a login service);
+          // the next Play opens a new game connection
+          if (!e.queueLeft) throw e;
+          if (cfg.mode === "direct") { showLogin({ account: creds.login }); return; }
+          ch = await pickCharacter(cfg, creds, { again: ch });
+        }
+      }
     } catch (e) {
       if (e.back) { showLogin(); return; }   // (the new-character form's way back, for an account with no character yet)
       console.warn(e);
       // the server's refusal notice (noticeSubprotocol on and agreed): an outdated client gets the update screen
       if (e.notice && e.notice.reason === "client_outdated") { window.__og_refused = e.notice; outdatedScreen(); return; }
+      // a character of a closed world (the season's frozen one): back to the list (signed in again), that character
+      // greyed and picked with its notice; never entered again by itself
+      if (e.notice && e.notice.reason === "world_closed" && ch && cfg.mode !== "direct") {
+        window.__og_refused = e.notice;
+        go(creds, { world: e.notice.world || ch.world || "", name: ch.name });
+        return;
+      }
+      if (e.notice && e.notice.reason === "world_closed") { showLogin({ error: worldClosedText(W, e.notice.world || "?", []) }); return; }
       // the failure in the game's own words (ui/words.js), never a raw code
       const why = loginError(e, LANG, uiPack?.messages);
       if (why.key === "outdated") { outdatedScreen(); return; }
       showLogin({ error: why.text });
     }
-    void err;
   };
   // the login screen, with the way to a new account when the page talks to a login service
   // the server rules first, as the desktop shows them on its login scene (ui/rulesgate.js; only with the login service)
@@ -371,9 +442,43 @@ function updateBanner(why) {
   b.hidden = false;
 }
 
+// the world drew nothing after the entry (view/blankcheck.js): the reason in the console as one line, and a banner over the
+// world asks for a reload (an update's banner already shown stays)
+function worldBanner(why) {
+  console.error(`the world did not draw: ${why}`);
+  const b = $("#banner");
+  if (!b.hidden) return;
+  b.replaceChildren(h("span", { class: "og-outline" }, T.worldFailed), h("button", { class: "og-btn og-btn-small og-outline", onclick: () => location.reload() }, T.reload));
+  b.dataset.why = why;
+  b.hidden = false;
+}
+
+// The login queue's screen while the session enters (ui/queue.js, ui/login.js queue): drawn at the first queue record,
+// drawn again at each one, and every quarter second while a countdown runs (from the page's monotonic clock, so a tab
+// whose timers were slowed shows the right time as soon as it ticks again). -> stop(), when the entering ended
+function queueScreen(s) {
+  const clock = new QueueClock();
+  let ui = null, timer = null;
+  const draw = () => { if (ui) ui.update(queueView(clock.info, clock.left(performance.now()), W)); };
+  s.onQueue = (info) => {
+    clock.set(info, performance.now());
+    if (!ui) ui = screens.queue({ onCancel: () => s.cancelQueue() });
+    draw();
+    if (clock.timed && !timer) timer = setInterval(draw, 250);
+    if (!clock.timed && timer) { clearInterval(timer); timer = null; }
+  };
+  return () => {
+    s.onQueue = null;
+    if (timer) clearInterval(timer);
+    if (ui) ui.close();
+  };
+}
+
 async function play(cfg, ch) {
   const log = (t) => console.log(t);
-  const s = new GameSession(cfg, { log, lang: GAME_LANG });
+  // (?taskopen=1: a TEST switch, task_open once after each login, for a task module build that does not push its state)
+  const s = new GameSession(cfg, { log, lang: GAME_LANG, taskHello: new URLSearchParams(location.search).get("taskopen") === "1" });
+  if (L === "zh") s.world.zh = await ZH_TEXTS;   // (before the first record: the server's English trees shown in Chinese)
   const options = window.__og_options = settings(); s.enterOptions = options.byte();   // (world/options.js: kept in this browser; the login carries its byte)
   const gameClock = new GameClock(s.world);   // (the game's hour: the sun, the light and the torches)
   // the world event (the Blood Night's window) comes right after the login, before the HUD: kept from the first record
@@ -383,6 +488,8 @@ async function play(cfg, ch) {
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
+  // the Task panel (world/tasks.js): a server with the task module pushes its state right after the login, so it listens from the first record
+  const tasks = new Tasks(s.world, L);
   // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
   const fishing = new Fishing(s.world, { lang: L });
   const actionAnims = new ActionAnims(s.world);   // (world/actionanim.js: the clips of the searches and fishers in view, from ActorAction)
@@ -397,15 +504,35 @@ async function play(cfg, ch) {
   window.__og_sound = wireSound(s.world, options, { assetsBase: cfg.assetsBase, listener: () => s.walker?.predicted?.() ?? s.world.pos,
     muted: (id) => mutes.speaker(s.world, id), phone: PHONE, lidAt: (p) => lidView?.lidAt?.(p) });
   s.onUpdate = updateBanner;
-  const entered = await s.enter(ch);
+  const stopQueue = queueScreen(s);
+  window.__og_entering = s;   // (the session while it enters: the tests' handle on the login queue)
+  let entered;
+  try { entered = await s.enter(ch); } finally { stopQueue(); window.__og_entering = null; }
   window.__og_login_music?.close();   // (the world's music from here)
   $("#screen").hidden = true;
   const root = $("#world");
   // the messages on the screen (ui/screenmsg.js): the central one over the character, the lower one over the bars
   const screenMsg = new ScreenMessages(root);
+  // the server's restart countdown at the top centre (ui/restarttimer.js): its notices from here, the last one heard while
+  // entering first (the server tells a countdown already running at the login)
+  const restartTimer = window.__og_restart = new RestartTimer(root, { lang: L });
+  if (s.lastRestart) restartTimer.notice(s.lastRestart.n, s.lastRestart.at);
+  s.onNotice = (n) => restartTimer.notice(n);
   const MSG_OWN = new Set([52, 60, 64, 110, 111, 145]);
   root.hidden = false;
   const loading = new Loading(root, W);   // (the real client's loading screen until the ground around us is drawn)
+  // A world that stays at the clear colour (view/blankcheck.js): drawn again on the plain path (no torch light, no
+  // shadows) when that may cure it, else the banner; each step one console line
+  const blank = new BlankCheck(performance.now());
+  let blankAt = 0;
+  const worldCheck = (now) => {
+    const h = view.health(), found = blank.check(now, h);
+    if (!found) return;
+    if (blankAction(found, h.plain) === "plain" && view.plainWorld()) {
+      console.warn(`the world did not draw, drawn again without the torch light and the shadows: ${found.why}`);
+      blank.rearm(now);
+    } else worldBanner(found.why);
+  };
   const { view, grid, stream, cutAt, store, assetsBase, look, tilesBase } = await worldView(cfg, root);
   lidView = view;
   portrait(root, view);
@@ -445,6 +572,11 @@ async function play(cfg, ch) {
   let gameHud = null, uiFont = null, uiMessages = null, bigMap = null, optUi = null, frameDt = 0;
   view.setFallSplash?.(!(options.get("fallSplashOff") ?? slowDevice()));   // (the waterfalls' splash: the player's choice, else on but on a slow device)
   view.setFoam?.(!(options.get("waterFoamOff") ?? slowDevice()));   // (the water's foam: the player's choice, else on but on a slow device)
+  // the event's snow (view/snow.js): falls while the server's WorldEffects says so (world/state.js snow; a new login clears
+  // it), never with the Weather option off
+  view.setWeatherOff?.(!!options.get("weatherOff"));
+  view.setSnow?.(!!s.world.snow);
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
@@ -467,8 +599,8 @@ async function play(cfg, ch) {
     onTrade: (id) => shop?.show(id),   // a trade node (or, with no tree, the trade word): the NPC's shop window (ui/shop.js)
     trader: isTrader,
     // the scripts' outputs (ui/npcscript.js): a central message (the toast), the lower one (a system line), a map note
-    // (the minimap draws them), in the trees' language
-    lang: GAME_LANG,
+    // (the minimap draws them), in the trees' language (a Chinese page: its English trees shown in Chinese)
+    lang: L === "zh" ? "zh" : GAME_LANG,
     onCentral: (text) => screenMsg.central(text),
     onLower: (text) => { screenMsg.lower(text); chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }); },
     onNote: (n) => { gameHud?.setNotes(talk.notes()); bigMap?.onNote(n); },
@@ -485,7 +617,8 @@ async function play(cfg, ch) {
   });
   const plateIcons = window.__og.plateIcons = new PlateIcons(view, () => s.world);
   let chatBox = null, bannedWords = null;   // (the desktop's family-name word lists, once the ui data came)
-  loadUi(assetsBase).then((ui) => {
+  // (in Chinese the CJK font first, a few seconds at most: the canvas text drawn now keeps the face it was drawn with)
+  Promise.all([loadUi(assetsBase), Promise.race([cjkReady(), new Promise((ok) => setTimeout(ok, 4000))])]).then(([ui]) => {
     uiFont = ui.font;
     uiMessages = ui.messages;
     pointer.setTable?.(ui.cursors, ui.dir);
@@ -499,18 +632,26 @@ async function play(cfg, ch) {
       // (the desktop's gate before a /sit goes out: a depot's spot, water, another body on the cell; staff skip it)
       sitGate: () => sitBlocked({ staff: !!((s.world.enterFlags ?? 0) & 3), me: s.walker.predicted() || s.world.pos, onDepot: (p) => onDepotSpot(p),
         layerAt: (p) => layerNear(planCellAt(Math.round(p.x), Math.round(p.z)), p.y), others: s.world.creatures.values() }) ? sorryText(bannedWords, L) : null });
+    chatBox.nameMenu = (info) => window.__og.playerMenu?.showChat(info);   // (a click on another player's chat line: the desktop's menu)
     window.__og.hud = gameHud;
     if (s.world.entered) gameHud.setNotes(talk.notes());
     bigMap = window.__og.bigmap = new BigMap(root, ui, { hud: gameHud, talk, lang: L, toast: (t) => fight?.toast(t), walk: { routeTo, follower, corners, grid, cellAt: planCellAt },
       cam: { S: view.S, desk: () => window.__og.deskCam } });
+    gameHud.onMapOpen = () => bigMap.show(true);   // (a click on the minimap, as the desktop's)
     // the map's cubes (the assets site's cells; none there or no WebGL: the flat map stays), for the big map and the minimap
     openMap2(assetsBase, { slow: slowDevice(), phone: PHONE }).then((r) => { if (r) { window.__og.map2 = r; bigMap.setMap2(r); gameHud.setMap2?.(r); } });
-    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, touch: TOUCH, options });
+    fight = new Fight(root, view, s, ui, { hud: gameHud, T, lang: L, cursor, cellAt: groundCellAt, floorCell, walkStep, touch: TOUCH, options });
     window.__og.fight = fight;
     fight.screen = screenMsg;
     // the server's messages on the screen, where the desktop draws each (ui/screenmsg.js); the ones a window of the page
     // answers itself (the loot's line, a report's answer, a refused attack, no mana, a house's guests) are left to it
-    s.world.on((rec) => { if (rec.type === "Message" && !MSG_OWN.has(rec.kind)) showMessage(screenMsg, MSG_SHOW, rec.kind, messageWords(rec, ui.messages, L)); });
+    s.world.on((rec) => {
+      if (rec.type !== "Message" || MSG_OWN.has(rec.kind)) return;
+      // (a broadcast: its sender and text in the desktop's colours, as long as the desktop's whole string)
+      const b = broadcastOf(rec);
+      if (b) screenMsg.central(b.parts, { stay: b.chars * CHAR_MS });
+      else showMessage(screenMsg, MSG_SHOW, rec.kind, messageWords(rec, ui.messages, L));
+    });
     bossBar = window.__og.bossBar = new BossBar(root, s, { lang: L, ui });   // (ui/bossbar.js: the nearest boss's bar)
     // the Blood Night's moon left of the minimap, its tooltip, the red light (ui/bloodmoon.js)
     window.__og.bloodMoon = new BloodMoon(root, s, { ui, lang: L, clock: gameClock, view, anchor: () => gameHud?.mapBox, touch: TOUCH, ev: worldEvent });
@@ -531,8 +672,9 @@ async function play(cfg, ch) {
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     // the items' names in the page's language (Spanish too: the items' table has it)
     const itemLang = L;
-    inventory = window.__og.inventory = new Inventory(root, view, s, ui, { lang: itemLang, T, standable, STAND });
+    inventory = window.__og.inventory = new Inventory(root, view, s, ui, { lang: itemLang, T, standable, STAND, cellAt: (x, z) => grid.cellAt(x, z) });
     inventory.onHotbar = (i, type) => fight.dropItem(i, type);   // (an item dragged onto the spell bar)
+    inventory.onTooFar = (text) => screenMsg.central(text, { low: true });   // (a move from the map out of reach: not sent)
     // the tooltips (ui/tooltip.js): items and creatures under the mouse, Alt for the look; a phone: the sheet and the card
     tips = window.__og.tips = new Tooltips(root, s, view, { items: ui.items || {}, lang: itemLang, touch: TOUCH, inventory });
     inventory.tips = tips;
@@ -559,9 +701,11 @@ async function play(cfg, ch) {
     const charOpts = window.__og.charOpts = new CharOptions(root, s, { lang: L, ui,
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
     stats = window.__og.stats = new StatsSheet(root, s, { lang: L, options: charOpts });
-    // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here)
+    // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here); the Season's tree while
+    // the season's world is the one open world of the sign-in's world list (world/seasontree.js), as the desktop's
     tips.traitTree = () => window.__og.traits?.tree || null;
     window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
+      season: () => seasonOn(openWorlds(signedIn?.worlds), seasonOverride(location.search, cfg)),
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     outfitWin = window.__og.outfit = new OutfitWindow(root, s, view, { lang: L, touch: TOUCH, toolbar: root.querySelector(".toolbar"), toast: (t) => fight?.toast(t) });
     // another player's menu, the trade window, the friends list (world/social.js's state)
@@ -571,16 +715,23 @@ async function play(cfg, ch) {
     inventory.trade = { get open() { return !!(shop?.open || trade.open); }, add: (at, item, count) => (shop?.open ? shop.add(at, item, count) : trade.add(at, item, count)) };
     window.__og.playerMenu = new SocialMenu(root, s, social, { grid, lang: L, follow, ui, toast: (t) => fight?.toast(t),
       attack: (id) => { if (fight) { fight.attack(id); chase = true; chaseAt = 0; } } });
-    friends = window.__og.friends = new FriendsPanel(root, root.querySelector(".toolbar"), s, social, { lang: L });
+    friends = window.__og.friends = new FriendsPanel(root, root.querySelector(".toolbar"), s, social, { lang: L, report: (n) => window.__og.playerMenu?.report?.show(n) });
     window.__og.social = social;
     fishItems = { items: ui.items || {}, itemIcon: ui.itemIcon };   // (the catch's card: its picture and name)
     if (fishUi) Object.assign(fishUi, fishItems);
     skillPanel = window.__og.skills = new SkillPanel(root, root.querySelector(".toolbar"), s, skills, { lang: L, ui, items: ui.items || {},
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     quests = window.__og.quests = new QuestPanel(root, root.querySelector(".toolbar"), questLog, { lang: L });
+    // the Task panel (ui/taskpanel.js): its button once the server sent a task state; a monster's head and shoulders from its model
+    // (the view's portrait), the atlas's head meanwhile; the Market and the panel never show at once
+    taskPanel = window.__og.tasks = new TaskPanel(root, root.querySelector(".toolbar"), tasks, { lang: L, ui, items: ui.items || {},
+      // (send: no task line to a server that sent no task record)
+      send: (line) => { if (tasks.has) s.conn?.send([taskLine(line)]); }, portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin].filter(Boolean) });
     // the ranking (ui/rank.js: the desktop's Leaderboard, H): the login service's list, asked at every open and tab
     window.__og.rank = new RankPanel(root, root.querySelector(".toolbar"), { api: cfg.loginUrl ? new LoginApi(new URL(cfg.loginUrl, location.href).href) : null,
       me: ch.name || "", world: ch.world || "", lang: L });
+    // the Mount panel (ui/mountpanel.js): its horseshoe once the server sent a roster; Ctrl+R gets on or off
+    mountPanel = window.__og.mounts = new MountPanel(root, root.querySelector(".toolbar"), s.world, { lang: L, send: (rec) => s.conn?.send([rec]) });
     window.__og.questLog = questLog;
     // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
     marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, inventory, s, lang: L,
@@ -598,10 +749,11 @@ async function play(cfg, ch) {
     const layout = window.__og.layout = new PanelLayout({ root, store: inventory.layoutStore, movable: inventory.movable, lang: L, on: () => inventory.floating(),
       onEdit: () => { inventory.dirty = true; } });
     optUi = window.__og.options = wireOptions({ root, s, opts: options, keys: keys(), lang: L, touch: TOUCH, hooks: {
-      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "waterFoam" ? typeof view.setFoam === "function" && !!view.waterNow?.().on : n === "fallSplash" ? !!view.fallsNow?.() : n === "tooltips" || n === "mouse" ? !TOUCH : n === "touch" ? !!TOUCH : true),
+      has: (n) => (n === "shadows" ? typeof view.setShadows === "function" : n === "waterFoam" ? typeof view.setFoam === "function" && !!view.waterNow?.().on : n === "fallSplash" ? !!view.fallsNow?.() : n === "weather" ? typeof view.setWeatherOff === "function" : n === "tooltips" || n === "mouse" ? !TOUCH : n === "touch" ? !!TOUCH : true),
       phone: () => PHONE, shadowsOff: () => options.get("shadowsOff") ?? slowDevice(), setShadowsOff: (off) => view.setShadows?.(!off),
       waterFoamOff: () => options.get("waterFoamOff") ?? slowDevice(), setWaterFoamOff: (off) => view.setFoam?.(!off),
       fallSplashOff: () => options.get("fallSplashOff") ?? slowDevice(), setFallSplashOff: (off) => view.setFallSplash?.(!off),
+      setWeatherOff: (off) => view.setWeatherOff?.(!!off),
       toast: (t) => fight?.toast(t), leave: () => leave.click(), feedback: () => root.querySelector(".feedback-button")?.click(), mutes, loot: window.__og.loot,
       layout: { available: () => inventory.floating(), words: layout.W, edit: (on) => layout.edit(on), reset: () => layout.reset(),
         // (the walk stick's switch is the Movement option's: shown = "Stick and camera", hidden = "Tap to walk only")
@@ -613,7 +765,7 @@ async function play(cfg, ch) {
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
-  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   const CHASE_REROUTE_MS = 350;   // a chase's route again this often while the target is out of reach (it may be walking off)
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
@@ -631,11 +783,44 @@ async function play(cfg, ch) {
     const p = mouse && view.pick(mouse[0], mouse[1], standable);
     return p ? { x: Math.round(p.x), y: p.y + STAND, z: Math.round(p.z) } : null;
   }
+  // the cell under a screen point (a spell aimed at a cell: its mark and its cast): {x, y: its floor's top, z, l: its
+  // layer}; the floor's top is the grid's (where a character there stands, less STAND), as the desktop's cell, not the
+  // drawn tile's (a grass tile sits a little higher)
+  function groundCellAt(clientX, clientY) {
+    const p = view.pick(clientX, clientY, standable);
+    if (!p) return null;
+    const x = Math.round(p.x), z = Math.round(p.z), l = layerNear(planCellAt(x, z), p.y + STAND);
+    return { x, y: l && !l.bad ? l.stand - STAND : p.y, z, l: l && !l.bad ? l : null };
+  }
+  // the floor cell under a standing position (the caster's, for a spell's reach): {x, y: its floor's top, z, l}
+  function floorCell(at) {
+    const x = Math.round(at.x), z = Math.round(at.z), l = layerNear(planCellAt(x, z), at.y);
+    return { x, y: l ? l.stand - STAND : at.y - STAND, z, l };
+  }
+  // one walking step from a cell {x, z, l} by (dx, dz), diagonals round open corners only: the cell reached, or null
+  function walkStep(c, dx, dz) {
+    if (!c.l) return null;
+    const nl = dx && dz ? diagTo(planCellAt, c.x, c.z, c.l, dx, dz) : stepTo(planCellAt, c.x, c.z, c.l, dx, dz);
+    return nl ? { x: c.x + dx, y: nl.stand - STAND, z: c.z + dz, l: nl } : null;
+  }
 
   // ---- input
   const held = new Map(), spun = new Map();   // key codes held -> the move action / the camera's turn
   // the camera under the mouse and the keys (ui/deskcam.js): right-drag turns it, Q/E turn it by eased 45-degree steps
   const deskCam = window.__og.deskCam = new DeskCam(view.S, options).attach(view.canvas);   // (the Options' camera speed and direction)
+  // A quick right-click (let go within 0.35 s) on any drawn cart, ridden or parked, anyone's, from any distance: "cart click
+  // <actor>" and nothing else (no attack, no talk); the server decides who may open it. In the capture phase, after the
+  // camera's (a drag's end is no click), before the creature's right-click.
+  let rightDown = null;
+  view.canvas.addEventListener("pointerdown", (ev) => { if (ev.button === 2) rightDown = performance.now(); });
+  view.canvas.addEventListener("contextmenu", (ev) => {
+    const quick = TOUCH || quickClick(rightDown, performance.now());
+    rightDown = null;
+    const id = quick ? view.cartAt?.(ev.clientX, ev.clientY) : null;
+    if (id == null) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    if (window.__og.mounts) window.__og.mounts.request(cartClick(id)); else s.conn?.send([cartClick(id)]);
+  }, true);
   // the walk: the Move keys (world/hotkeys.js: W A S D by default) and the arrows (fixed, as on the desktop); held by code
   const MOVE = { moveUp: [1, 0], moveDown: [-1, 0], moveRight: [0, 1], moveLeft: [0, -1] };
   const ARROWS = { ArrowUp: "moveUp", ArrowDown: "moveDown", ArrowRight: "moveRight", ArrowLeft: "moveLeft" };
@@ -853,8 +1038,17 @@ async function play(cfg, ch) {
   const netBanner = $("#netbanner");
   const back = new Reconnector({
     attempt: async () => { await s.reenter(); watchEnd(); return true; },
+    // the server's refusal notice (a closed world, an old client) is final: no retry changes it (the desktop's rule too)
+    final: (e) => !!e?.notice,
     onState: (st) => {
-      window.__og_net = { ...st, downs: back?.downs, backs: back?.backs };
+      window.__og_net = { ...st, error: undefined, notice: st.error?.notice, downs: back?.downs, backs: back?.backs };
+      if (st.state === "stopped") {
+        netBanner.hidden = true;
+        const n = st.error.notice;
+        if (n.reason === "client_outdated") { window.__og_refused = n; ended = { outdated: true }; return; }
+        ended = n.reason === "world_closed" ? worldClosedText(W, n.world || ch.world || "?", []) : (st.error.message || "refused");
+        return;
+      }
       if (st.state === "up") {
         netBanner.replaceChildren(h("span", {}, T.back));
         setTimeout(() => { if (back.state === "up") netBanner.hidden = true; }, 2500);
@@ -926,7 +1120,8 @@ async function play(cfg, ch) {
   function frameOnce(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (ended) { root.hidden = true; screens.ended(ended); return; }
+    if (ended) { root.hidden = true; if (ended.outdated) screens.outdated(); else screens.ended(ended); return; }
+    if (now - blankAt > 1000) { blankAt = now; worldCheck(now); }
     if (!loading.done) loading.update(view.stats(), grid.chunks.size);
     closeWarn?.update(s.world);
     const d = keyDir() || stick?.dir() || (touchWalk ? touchWalk.dir(s.walker.predicted()) : null);
@@ -985,19 +1180,26 @@ async function play(cfg, ch) {
     };
     if (sightSeen.size > w.creatures.size + 50) for (const id of sightSeen.keys()) if (!w.creatures.has(id)) sightSeen.delete(id);
     const list = [...w.creatures.values()]
-      .map((c) => ({ id: c.id, hidden: hiddenNow(c), name: c.name, kind: c.kind, actorType: c.actorType, pos: c.pos, dir: c.dir, colors: c.colors,
+      .map((c) => ({ id: c.id, hidden: hiddenNow(c), name: c.name, kind: c.kind, pos: c.pos, dir: c.dir, colors: c.colors,
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
-        creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale,   // (one of the server's own creatures: world/state.js creatureLook)
-        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0 }));
+        ...bodyLook(c),   // (its type, one of the server's own creatures' fields, an NPC's template body: world/state.js)
+        mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
+        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id) }));
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
       female: w.me.female, health: w.me.health, maxHealth: w.me.maxHealth, mana: w.me.mana, maxMana: w.me.maxMana, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,
-      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, ...outfitWin?.preview() });
+      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), ...outfitWin?.preview() });
     view.syncEntities(list);
     plateIcons.tick(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
     const lit = [];
     if (w.me.light) lit.push({ key: `c${w.meId}`, id: w.meId, pos: me, ...w.me.light });
-    for (const c of list) { const cr = c.kind !== "me" && w.creatures.get(c.id); if (cr && cr.light) lit.push({ key: `c${c.id}`, id: c.id, pos: cr.pos, ...cr.light }); }
+    for (const c of list) {
+      const cr = c.kind !== "me" && w.creatures.get(c.id);
+      if (!cr) continue;
+      if (cr.light) lit.push({ key: `c${c.id}`, id: c.id, pos: cr.pos, ...cr.light });
+      const own = permanentLight(c.actorType);   // (a creature's own light: the Obelisk's glow, a wisp's)
+      if (own) lit.push({ key: `p${c.id}`, id: c.id, pos: cr.pos, ...own });
+    }
     for (const it of w.items.values()) if (it.light) lit.push({ key: `i${it.id}`, id: null, pos: it.pos, ...it.light });
     view.setCarried?.(lit);
     // the bubbles over the heads: redrawn only when a speaker's lines change
@@ -1017,6 +1219,8 @@ async function play(cfg, ch) {
     trade?.tick();
     friends?.tick();
     skillPanel?.tick();
+    taskPanel?.tick();
+    mountPanel?.tick();
     quests?.tick();
     battle?.tick(now);
     bossBar?.tick();
@@ -1075,11 +1279,13 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, actors, shading, renderDoc, grassDoc, lidsDoc] = await Promise.all([open("full"), open("actors"),
+  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc] = await Promise.all([open("full"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
     loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; }),
-    loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; })]);
+    loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; }),
+    loadDoors(assetsBase).catch((e) => { console.warn("assets doors:", e.message); return null; }),
+    loadCarts(assetsBase).catch((e) => { console.warn("assets carts:", e.message); return null; })]);
   // (the walk grid and the minimap's tiles: the assets site's when its latest.json names them, else the map site's)
   const latest = await fetch(new URL("latest.json", assetsBase).href, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const bases = worldBases(latest, assetsBase, mapBase.href, cfg.tilesBase || "https://map.opengea.tech/tiles/");
@@ -1088,8 +1294,9 @@ async function worldView(cfg, root) {
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
-  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc };
-  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice() });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc };
+  const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
+    snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
   const ground = false;   // (the grid's cells only: the ground is the full look's)

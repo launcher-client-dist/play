@@ -37,3 +37,20 @@ export function solidBlock(cellAt, solid, cx, cy, cz) {
   }
   return { data, origin: [x0, y0, z0] };
 }
+
+// An item lying in water (a sewer's, a pond's shallows): the desktop's bag stands out of the surface, where a flat picture
+// of it would sink whole under the water sheet; the picture is raised until its bottom is on the surface. The surface: a
+// water cube's top less WATER_DOWN, as the sheets are drawn; water more than WATER_REACH over the picture's bottom keeps
+// it under (a lake's floor).
+export const WATER_DOWN = 0.2, WATER_REACH = 1;
+// cell: {cubes: [{y, kind}]} (the map's grid) or null; y: the picture's bottom; water: the water's kind
+// -> how far to raise the picture (0: no water over it)
+export function upOutOfWater(cell, y, water) {
+  let up = 0;
+  for (const c of cell?.cubes || []) {
+    if (c.kind !== water) continue;
+    const d = c.y - WATER_DOWN - y;
+    if (d > 0 && d < WATER_REACH) up = Math.max(up, d);
+  }
+  return up;
+}

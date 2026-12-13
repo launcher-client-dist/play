@@ -57,6 +57,7 @@ const T = {
   pt: { edit: "Editar layout", reset: "Restaurar layout", done: "Pronto", hint: "Arraste um painel para mover; o canto muda o tamanho.", turn: "Botões de girar a câmera", camstick: "Joystick da câmera", walkstick: "Joystick de andar", potions: "Espaços de poção", attack: "Botão de ataque", skills: "Botões de habilidade" },
   en: { edit: "Edit layout", reset: "Reset layout", done: "Done", hint: "Drag a panel to move it; the corner resizes it.", turn: "Camera turn buttons", camstick: "Camera stick", walkstick: "Walk stick", potions: "Potion slots", attack: "Attack button", skills: "Skill buttons" },
   es: { edit: "Editar diseño", reset: "Restablecer diseño", done: "Listo", hint: "Arrastra un panel para moverlo; la esquina cambia el tamaño.", turn: "Botones para girar la cámara", camstick: "Joystick de cámara", walkstick: "Joystick de caminar", potions: "Ranuras de poción", attack: "Botón de ataque", skills: "Botones de habilidad" },
+  zh: { edit: "编辑布局", reset: "重置布局", done: "完成", hint: "拖动面板来移动；拖动角落来调整大小。", turn: "镜头旋转按钮", camstick: "镜头摇杆", walkstick: "移动摇杆", potions: "药水栏位", attack: "攻击按钮", skills: "技能按钮" },
 };
 
 export class PanelLayout {

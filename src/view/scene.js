@@ -6,29 +6,41 @@ import { parseGlb } from "../vendor/glb.js";
 import { KINDS, K } from "../vendor/cdata.js";
 import { unpack } from "../world/grid.js";
 import { glbJson } from "../world/assets-cache.js";
-import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey } from "../world/lids.js";
-import { liftFor } from "../world/lift.js";
+import { byChunk as lidsByChunk, lidAngle, swingMatrix, lidAt as lidRowAt, chunkKey as lidChunkKey, HOLD_S, contentsShown } from "../world/lids.js";
+import { doorFrame, byDoor, toDoorFrame, doorAt as doorRowAt, OPEN_DEG as DOOR_DEG } from "../world/doors.js";
+import { liftFor, childDrop, childNode, HOVER, hoverAt } from "../world/lift.js";
 import { healthBarColor } from "../world/fight.js";
+import { markFraction, MARK_RGB } from "../world/deathmark.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
-import { creatureKeys } from "../world/state.js";
+import { actorKeyOf } from "../world/state.js";
 import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
 import { waterUniforms, waterMaterial, renderTexture, solidBlock, SOLID_W, SOLID_H } from "./water.js";
+import { upOutOfWater } from "./watermath.js";
 import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
-import { createEffects, hasEffect } from "./effects.js";
-import { glowOf, glowShader, GLOW_KEY } from "./glow.js";
+import { WORLD_PROGRAM, firstLogLine, ROWS_SAMPLED, FLAT_SHARE } from "./blankcheck.js";
+import { createEffects, hasEffect, hasProjectile, carriedOf } from "./effects.js";
+import { createOrbs } from "./orbs.js";
+import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
+import { glowOf, glowShader, glowClock, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
 import { createGrass } from "./grass.js";
 import { yawFor, facingOf, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
 import { MARK, markOf, outlineSteps, outlineVertex } from "./targetmark.js";
 import { sparksOf, maxSparks, Sparks, sparkColor, sparkSize, bagGlow } from "./bagfx.js";
+import { bagLook, bagFrame, bagHop } from "./bagpose.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
+import { createPortraits } from "./portraits.js";
+import { createRiding } from "./riding.js";
+import { createCarts } from "./carts.js";
+import { mountDef } from "../world/mountpose.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
+import { createSnow, SNOW } from "./snow.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
 // The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
@@ -68,7 +80,8 @@ const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
 // render: the WebGL context's options, fixed at its making (ui/device.js renderOptions: {pixelRatio, antialias,
 //        preserveDrawingBuffer}); none: a desktop's, as always
 // shadows: the sun's shadows on (a desktop's default) or off (a phone's); the render file (look.render) must be there too
-export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {}, shadows = true }) {
+// snowCount: how many flakes the event's snow has (view/snow.js snowBudget: fewer on a phone or a slow device)
+export function createView(host, { mapBase, look = { mode: "simplified", full: null }, render = {}, shadows = true, snowCount = SNOW.count.full }) {
   // (stencil: the attack target's outline is cut out of its own body with it, view/targetmark.js)
   const renderer = new THREE.WebGLRenderer({ antialias: render.antialias ?? true, preserveDrawingBuffer: render.preserveDrawingBuffer ?? true, stencil: true });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -77,6 +90,36 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const canvas = renderer.domElement;
   canvas.className = "world-canvas";
   host.append(canvas);
+  // (the context lost now: nothing is drawn until the browser gives it back; health() tells the page's blank check)
+  let ctxLost = false;
+  canvas.addEventListener("webglcontextlost", () => { ctxLost = true; });
+  canvas.addEventListener("webglcontextrestored", () => { ctxLost = false; });
+  // Is the picture just drawn more than the clear colour? A few rows of the drawing buffer, read right after the draw
+  // (asked by health() until a varied picture is seen once): the clear colour alone means the world's draws were all
+  // skipped, whatever skipped them (a dark place drawn dark is not the clear colour). -> true | false
+  let drawnAsked = false, drawnLast = null, drawnSeen = false;
+  const _rowPx = { buf: null, w: 0 };
+  function pictureVaried() {
+    const gl = renderer.getContext(), w = gl.drawingBufferWidth, hgt = gl.drawingBufferHeight;
+    if (!w || !hgt) return null;
+    if (_rowPx.w !== w) { _rowPx.buf = new Uint8Array(w * 4); _rowPx.w = w; }
+    const counts = new Map();
+    let n = 0;
+    for (let i = 1; i <= ROWS_SAMPLED; i++) {
+      gl.readPixels(0, Math.floor((i * hgt) / (ROWS_SAMPLED + 1)), w, 1, gl.RGBA, gl.UNSIGNED_BYTE, _rowPx.buf);
+      for (let x = 0; x < w; x += 4) {
+        const o = 4 * x, k = ((_rowPx.buf[o] >> 2) << 12) | ((_rowPx.buf[o + 1] >> 2) << 6) | (_rowPx.buf[o + 2] >> 2);
+        counts.set(k, (counts.get(k) || 0) + 1); n++;
+      }
+    }
+    let top = 0, topK = 0;
+    for (const [k, c] of counts) if (c > top) { top = c; topK = k; }
+    const bg = scene.background, near = (v, c) => Math.abs(v - (Math.round(c * 255) >> 2)) <= 1;
+    const clear = !!bg?.isColor && near(topK >> 12, bg.r) && near((topK >> 6) & 63, bg.g) && near(topK & 63, bg.b);
+    const varied = !(clear && top >= n * FLAT_SHARE);
+    if (varied) drawnSeen = true;
+    return varied;
+  }
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0d11");
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 600);
@@ -100,12 +143,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const NIGHT = !!(rdoc && rdoc.torches && rdoc.pieces && rdoc.pieces.boxes);
   // the torches' lights and flames (view/torches.js), with the render file
   const torches = NIGHT ? createTorches(rdoc, scene, TORCH_PAGE) : null;
-  // a world material lit by the torches too (its own shader changes kept)
+  // the plain path (plainWorld): the world's materials without the torches' light and the sun's shadows, for a graphics
+  // card that refuses those shaders
+  let plain = false;
+  // a world material lit by the torches too (its own shader changes kept); on the plain path built without them
   const torchy = (mat) => {
     if (!torches) return mat;
     const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
-    mat.onBeforeCompile = (s, r) => { if (prev) prev.call(mat, s, r); torchLit(s, torches.lights); };
-    mat.customProgramCacheKey = () => `${key ? key.call(mat) : ""}|torch`;
+    mat.onBeforeCompile = (s, r) => { if (prev) prev.call(mat, s, r); if (!plain) torchLit(s, torches.lights); };
+    mat.customProgramCacheKey = () => `${key ? key.call(mat) : ""}|${plain ? "plain" : "torch"}`;
     return mat;
   };
   // a mesh lit by its own torches, picked as the desktop picks an object's: a chunk's ground or a prop by its piece
@@ -239,6 +285,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     setup: (m) => { m.castShadow = false; m.receiveShadow = false; return objLit(m); },
   }) : null;
+  // the event's snow (view/snow.js): off until the server's WorldEffects says it falls; in the game's axes, round the player
+  const snow = createSnow(world, { count: snowCount });
+  const _snowBuf = new THREE.Vector2();
   // the solid cubes' texture round the character, built again when it moved 16 cells or the ground changed (at most
   // twice a second)
   function solidFrame() {
@@ -375,7 +424,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return src != null ? texName(j.images?.[src]?.uri) : null;
   }
   // ---- the chests' lids (world/lids.js): a chunk's merged mesh has its props without their lids; each lid is its own model
-  // (the assets site's lids file), set on its prop's place in the chunk and swung about its pivot when the chest opens
+  // (the assets site's lids file), set on its prop's place in the chunk and swung about its pivot when the chest opens.
+  // A chest's contents (what lies under its lid) the same, when the lids file has them: drawn on the prop's place, not
+  // swung, and hidden once a lid that stays open has waited its half second, as the desktop does (world/lids.js
+  // contentsShown); an ordinary open of that chest later draws them again
   const lidDoc = look.lids || null;
   const lidRows = lidDoc ? lidsByChunk(lidDoc) : new Map();
   const lidProtos = new Map();      // prefab index -> Promise of {meshes: [{geo, mat, tex}]} or null
@@ -383,11 +435,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const lidSwing = new Map();       // row index -> seconds since its chest's effect
   const lidStay = new Set();        // the rows whose lid stays open after this swing (a quest chest's first open)
   let lidTick = 0;                  // (counts the frames a lid moved: the tests' proof)
-  async function lidProto(i) {
-    if (!lidProtos.has(i)) lidProtos.set(i, (async () => {
-      const info = Object.values(lidDoc.prefabs)[i];
-      if (!info) return null;
-      const url = new URL(`${info.glb}.glb.gz`, lidDoc.base).href;
+  const contProtos = new Map();     // prefab index -> Promise of its contents' {meshes, info} or null
+  async function lidProto(i, doc = lidDoc, protos = lidProtos, part = "glb") {
+    if (!protos.has(i)) protos.set(i, (async () => {
+      const info = Object.values(doc.prefabs)[i];
+      if (!info?.[part]) return null;
+      const url = new URL(`${info[part]}.glb.gz`, doc.base).href;
       const r = await fetch(url);
       if (!r.ok) return null;
       const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
@@ -398,18 +451,37 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       // (the file's positions are quantized: each mesh node carries the scale and offset that undo it)
       g.scene.traverse((n) => { if (n.isMesh) meshes.push({ geo: n.geometry, src: n.material, tex: texOf(g, n.material), matrix: n.matrixWorld.clone() }); });
       return { meshes, info };
-    })().catch((e) => { console.warn("lid", i, e); return null; }));
-    return lidProtos.get(i);
+    })().catch((e) => { console.warn("lid", part, i, e); return null; }));
+    return protos.get(i);
+  }
+  // a model's meshes as drawn pieces under `parent` (a lid's or its contents')
+  function lidPieces(parent, proto, key) {
+    for (const m of proto.meshes) {
+      const n = new THREE.Mesh(m.geo.clone(), fullMaterial(m.src, !!m.geo.attributes.color, m.tex));
+      n.matrixAutoUpdate = false;
+      n.matrix.copy(m.matrix);
+      n.userData.tex = m.tex;
+      n.castShadow = !!rdoc && !noCast.has(m.tex);
+      n.receiveShadow = !!rdoc;
+      torches?.setPiece(n, "full", key, m.tex);
+      objLit(n);
+      parent.add(n);
+    }
   }
   async function addLids(key, root) {
     const rows = lidRows.get(key);
-    const baked = [];   // (the chunk file's own shut lids: dropped when the lids file's models are drawn in their place)
-    root.traverse((n) => { if (n.isMesh && n.material?.userData?.lid) baked.push(n); });
+    const baked = [], bakedC = [];   // (the chunk file's own shut lids and contents: dropped when the lids file's models are drawn in their place)
+    root.traverse((n) => { if (n.isMesh && n.material?.userData?.lid) baked.push(n); else if (n.isMesh && n.material?.userData?.contents) bakedC.push(n); });
     if (!rows || !baked.length) return;
     // (every model first: one that does not come leaves the chunk's own shut lids as they are)
     const protos = await Promise.all(rows.map((i) => lidProto(lidDoc.instances[i][0])));
     if (protos.some((p) => !p)) return;
+    // (the contents: drawn from the lids file only when every model it names came, else the chunk's own stay)
+    const named = rows.map((i) => !!Object.values(lidDoc.prefabs)[lidDoc.instances[i][0]]?.contents);
+    let conts = bakedC.length && named.some(Boolean) ? await Promise.all(rows.map((i, k) => (named[k] ? lidProto(lidDoc.instances[i][0], lidDoc, contProtos, "contents") : null))) : null;
+    if (conts && conts.some((p, k) => named[k] && !p)) conts = null;
     for (const n of baked) { n.parent.remove(n); n.geometry.dispose(); }
+    if (conts) for (const n of bakedC) { n.parent.remove(n); n.geometry.dispose(); }
     rows.forEach((i, k) => {
       const row = lidDoc.instances[i], proto = protos[k];
       const holder = new THREE.Group();
@@ -417,20 +489,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       holder.rotation.set((row[4] * Math.PI) / 180, (row[5] * Math.PI) / 180, (row[6] * Math.PI) / 180, "YXZ");
       const lid = new THREE.Group();
       lid.matrixAutoUpdate = false;
-      for (const m of proto.meshes) {
-        const n = new THREE.Mesh(m.geo.clone(), fullMaterial(m.src, !!m.geo.attributes.color, m.tex));
-        n.matrixAutoUpdate = false;
-        n.matrix.copy(m.matrix);
-        n.userData.tex = m.tex;
-        n.castShadow = !!rdoc && !noCast.has(m.tex);
-        n.receiveShadow = !!rdoc;
-        torches?.setPiece(n, "full", key, m.tex);
-        objLit(n);
-        lid.add(n);
-      }
+      lidPieces(lid, proto, key);
       holder.add(lid);
+      let contents = null;
+      if (conts?.[k]) { contents = new THREE.Group(); contents.name = "contents"; lidPieces(contents, conts[k], key); holder.add(contents); }
       root.add(holder);
-      lidDrawn.set(i, { group: lid, holder, info: proto.info, key });
+      lidDrawn.set(i, { group: lid, holder, info: proto.info, key, contents, emptied: false });
     });
   }
   function dropLids(key) {
@@ -444,17 +508,20 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function lidNow(i) {   // a lid at its pose now: its swing's angle, or shut
     const d = lidDrawn.get(i);
     if (!d) return;
-    const t = lidSwing.get(i);
-    const a = t == null ? { angle: 0, done: true } : lidAngle(d.info.deg, t, lidStay.has(i));
-    d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle));
+    const t = lidSwing.get(i), stay = lidStay.has(i);
+    const a = t == null ? { angle: 0, done: true } : lidAngle(d.info.deg, t, stay);
+    d.angle = stay && d.emptied ? d.info.deg : a.angle;
+    d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, d.angle));
     d.group.matrixWorldNeedsUpdate = true;
-    d.angle = a.angle;
-    if (a.done) lidSwing.delete(i);
+    // (a lid that stays open: its contents go once its wait is over; its swing keeps ticking until then)
+    if (t != null && stay && t >= HOLD_S) d.emptied = true;
+    if (d.contents) d.contents.visible = contentsShown(d.emptied);
+    if (a.done && !(stay && !d.emptied)) lidSwing.delete(i);
   }
   function openLid(pos, o = {}) {   // the server said the chest at `pos` opened (o.stay: it stays open)
     const i = lidRowAt2(pos);
     if (i < 0 || !lidDrawn.has(i)) return false;
-    if (o.stay) lidStay.add(i); else lidStay.delete(i);
+    if (o.stay) lidStay.add(i); else { lidStay.delete(i); lidDrawn.get(i).emptied = false; }   // (an ordinary open: the contents are back)
     lidSwing.set(i, 0);
     lidNow(i);
     return true;
@@ -468,6 +535,95 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (i < 0) return null;
     const info = Object.values(lidDoc.prefabs)[lidDoc.instances[i][0]];
     return info ? { open: info.open, close: info.close, row: i } : null;
+  }
+  // ---- the doors' leaves (world/doors.js): as the lids, each leaf its own model (the assets site's doors file) set on its
+  // door's place in the chunk; each frame a leaf opens while a body stands by its door and shuts when none does
+  const doorDoc = look.doors || null;
+  const doorRows = doorDoc ? lidsByChunk(doorDoc) : new Map();
+  const doorProtos = new Map();     // prefab index -> Promise of {meshes, info} or null
+  const doorDrawn = new Map();      // row index -> {group, holder, info, key, row, centre, angle, side, held}
+  let doorTick = 0;                 // (counts the frames a leaf moved: the tests' proof)
+  async function addDoors(key, root) {
+    const rows = doorRows.get(key);
+    const baked = [];   // (the chunk file's own shut leaves: dropped when the doors file's models are drawn in their place)
+    root.traverse((n) => { if (n.isMesh && n.material?.userData?.door) baked.push(n); });
+    if (!rows || !baked.length) return;
+    const protos = await Promise.all(rows.map((i) => lidProto(doorDoc.instances[i][0], doorDoc, doorProtos)));
+    if (protos.some((p) => !p)) return;
+    for (const n of baked) { n.parent.remove(n); n.geometry.dispose(); }
+    rows.forEach((i, k) => {
+      const row = doorDoc.instances[i], proto = protos[k];
+      const holder = new THREE.Group();
+      holder.position.set(row[1], row[2], row[3]);
+      holder.rotation.set((row[4] * Math.PI) / 180, (row[5] * Math.PI) / 180, (row[6] * Math.PI) / 180, "YXZ");
+      const leaf = new THREE.Group();
+      leaf.matrixAutoUpdate = false;
+      const box = new THREE.Box3();
+      for (const m of proto.meshes) {
+        const n = new THREE.Mesh(m.geo.clone(), fullMaterial(m.src, !!m.geo.attributes.color, m.tex));
+        n.matrixAutoUpdate = false;
+        n.matrix.copy(m.matrix);
+        n.userData.tex = m.tex;
+        n.castShadow = !!rdoc && !noCast.has(m.tex);
+        n.receiveShadow = !!rdoc;
+        torches?.setPiece(n, "full", key, m.tex);
+        objLit(n);
+        leaf.add(n);
+        n.geometry.computeBoundingBox();
+        box.union(n.geometry.boundingBox.clone().applyMatrix4(m.matrix));
+      }
+      holder.add(leaf);
+      root.add(holder);
+      const c = box.getCenter(new THREE.Vector3());
+      doorDrawn.set(i, { group: leaf, holder, info: proto.info, key, row, centre: [c.x, c.y, c.z], angle: 0, side: 1, sided: false, held: false });
+    });
+  }
+  function dropDoors(key) {
+    for (const [i, d] of doorDrawn) if (d.key === key) doorDrawn.delete(i);
+  }
+  function doorPose(d) {
+    const axis = d.info.upward ? d.info.right : d.info.axis;
+    d.group.matrix.fromArray(swingMatrix(d.info.pivot, axis, d.side * d.angle));
+    d.group.matrixWorldNeedsUpdate = true;
+  }
+  // every drawn door near our character: the bodies by it (their points in its frame, the nearest first) -> its next pose
+  const DOOR_NEAR = 24;   // (cells from our character: the doors farther off keep their pose until it comes near)
+  function tickDoors() {
+    if (!doorDrawn.size) return;
+    const me = [...ents.values()].find((it) => it.kind === "me")?.shown;
+    const bodies = [...ents.values()].map((it) => it.shown).filter(Boolean);
+    for (const d of doorDrawn.values()) {
+      const r = d.row;
+      if (me && Math.abs(r[1] - me.x) > DOOR_NEAR && Math.abs(r[3] - me.z) > DOOR_NEAR && !d.angle) continue;
+      const by = bodies.filter((p) => byDoor(r, d.info, p)).map((p) => toDoorFrame(r, p))
+        .sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]));
+      const next = doorFrame(d, d.info, by, d.centre);
+      if (next.angle !== d.angle || next.side !== d.side) { Object.assign(d, next); doorPose(d); doorTick++; } else Object.assign(d, { held: next.held, sided: next.sided });
+    }
+  }
+  // the server let a player through the door at `pos` (its door effect): open at once (its side, or away from our character the first
+  // time); shut as usual once nobody is by it
+  function useDoor(pos) {
+    if (!doorDoc || !pos) return false;
+    const i = doorRowAt(doorDoc, doorRows.get(lidChunkKey(pos.x, pos.z)), pos), d = doorDrawn.get(i);
+    if (!d) return false;
+    const me = [...ents.values()].find((it) => it.kind === "me")?.shown;
+    if (!d.sided && me) Object.assign(d, { side: doorFrame({ angle: 0 }, { ...d.info, locked: 0 }, [toDoorFrame(d.row, me)], d.centre).side, sided: true });
+    Object.assign(d, { angle: DOOR_DEG, held: true });
+    doorPose(d);
+    return true;
+  }
+  // the leaves near (x, z) within r cells: [{x, z, angle (degrees, 0 shut), side, locked, row}] (the tests)
+  // the leaf's middle in the world now (x, z): which way it swung (the tests)
+  function leafAt(d) {
+    const v = new THREE.Vector3(...d.centre).applyMatrix4(d.group.matrix);
+    d.holder.updateMatrix();
+    v.applyMatrix4(d.holder.matrix);
+    return [Math.round(v.x * 100) / 100, Math.round(v.z * 100) / 100];
+  }
+  function doorsNear(x, z, r = 2) {
+    return [...doorDrawn].filter(([, d]) => Math.hypot(d.row[1] - x, d.row[3] - z) <= r)
+      .map(([i, d]) => ({ x: d.row[1], z: d.row[3], angle: d.angle, side: d.side, locked: !!d.info.locked, row: i, leaf: leafAt(d) }));
   }
   // The game's hole through a tree crown in front of its character (MeshHider; ogsdk.render's HOLE_R): a crown's pixels
   // nearer the camera than the character, within the radius of the character's point on the screen, are not drawn
@@ -560,7 +716,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         n.userData.water = { look: n.material, plain };
         n.renderOrder = 1; n.material.onBeforeRender = snapDepth;   // (after everything solid: the foam's depth is copied before the first sheet)
         if (!waterLook) n.material = plain;
-      } else { const lidPart = n.material.name === "lid"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; }
+      } else { const lidPart = n.material.name === "lid", doorPart = n.material.name === "door", contPart = n.material.name === "contents"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; if (doorPart) n.material.userData.door = true; if (contPart) n.material.userData.contents = true; }
       if (crown) crowns.push(n);
       // (the desktop's casters: every texture whose shader has a caster pass and whose renderers cast; the water never;
       // the grass cards are the page's stand-ins for the desktop's grass, which it grows itself: they cast none)
@@ -573,6 +729,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (grass && grass.cardTex.has(tex)) n.userData.grassCard = true;   // (a blade texture: only the cards use them, never a prop)
     });
     if (lidDoc) await addLids(key, g.scene);
+    if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
     lookStats.loaded++;
@@ -690,6 +847,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     torches?.dropChunk(ch.key);
     falls?.dropChunk(ch.key);
     dropLids(ch.key);
+    dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
   }
@@ -728,25 +886,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const actorFiles = new Map();   // key -> Promise of {scene, animations} | null
   let skel = null;
   const SkeletonUtils = () => (skel ||= import("three/addons/utils/SkeletonUtils.js"));
-  // which file: a player's "<type>[f]_<level>" (the outfit level is the model variant, 0..2), any other actor "<type>"
+  // which file (world/state.js actorKeyOf): a player's "<type>[f]_<level>", one of the server's own creatures' (its model
+  // child set to the creature's scale: creatureScale), an NPC's on a player's or its template's body (its own colours), any
+  // other actor "<type>"
   function actorKey(e) {
     const store = look.actors;
-    if (!store || e.actorType == null) return null;
-    if (e.kind === "player" || e.kind === "me") {
-      const lv = Math.max(0, Math.min(2, e.variant | 0)), f = e.female ? "f" : "";
-      for (const k of [`${e.actorType}${f}_${lv}`, `${e.actorType}${f}_0`, `${e.actorType}_0`]) if (store.has(k)) return k;
-    }
-    // one of the server's own creatures (world/state.js creatureLook): its own file (its whole look, as the desktop builds it),
-    // else its body actor's (its model child set to the creature's scale: creatureScale), else its rows actor's, as before
-    for (const k of creatureKeys(e)) if (store.has(k)) return k;
-    // an NPC on a player's body (the server's own Bram: the Knight's, 11) has only the players' files: the male first
-    // outfit level, the type's own model on the desktop; one whose NpcDef names a template actor (a type the game has no
-    // model for) takes the template's body the same way, as the desktop builds it; both wear the NPC's own colours
-    for (const t of [e.actorType, e.template]) {
-      if (t == null) continue;
-      for (const k of [String(t), `${t}_0`]) if (store.has(k)) return k;
-    }
-    return null;
+    return store ? actorKeyOf(e, (k) => store.has(k)) : null;
   }
   // a creature drawn from its body actor's file: the model child (the first node of that name, depth first, as the desktop
   // finds it) at the creature's own local scale; its own file has it already
@@ -792,12 +937,46 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     mat.customProgramCacheKey = () => "actor-tint";
     return tint;
   }
+  // the lowest point of a model's meshes at rest (skinned ones through their bones), in its own y; NaN with no mesh.
+  // Kept per model file and size: a vertex walk, once.
+  const bottoms = new WeakMap();
+  function restBottom(file, root, size) {
+    let m = bottoms.get(file);
+    if (!m) bottoms.set(file, (m = new Map()));
+    if (!m.has(size)) {
+      root.updateMatrixWorld(true);
+      root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
+      const b = new THREE.Box3().setFromObject(root, true);
+      m.set(size, b.isEmpty() ? NaN : b.min.y);
+    }
+    return m.get(size);
+  }
+  // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
+  // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
+  let portraits = null;
+  function portrait(type, done) {
+    if (!look.actors || type == null || type < 0) return null;
+    portraits ||= createPortraits({ THREE, renderer, yawFor,
+      file: async (t) => {
+        const k = [String(t), `${t}_0`].find((x) => look.actors?.has(x));
+        if (!k) return null;
+        const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
+        return f ? { scene: f.scene, animations: f.animations, clone } : null;
+      },
+      rest: (root) => {   // (the way it faces at a yaw of 0, from its bones at rest, as a body in the world)
+        const bones = {}, v = new THREE.Vector3();
+        root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
+        return modelRest(bones, false);
+      } });
+    return portraits.get(type, done);
+  }
+
   // a model of the file for one entity: its own skeleton, materials and mixer
   async function actorInstance(file, e, key = null) {
     const { clone } = await SkeletonUtils();
     const root = clone(file.scene);
-    creatureScale(root, e, key);
-    const tints = [], glows = [];
+    const sized = creatureScale(root, e, key);
+    const tints = [], glows = [], pulses = [];
     root.traverse((n) => {
       if (!n.isMesh) return;
       n.frustumCulled = false;   // (a skinned mesh's bind-pose bounds lag its animated pose)
@@ -818,10 +997,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         glow.map.colorSpace = THREE.NoColorSpace; glow.map.magFilter = glow.map.minFilter = THREE.NearestFilter; glow.map.generateMipmaps = false;
         out.emissiveMap = glow.map;
         out.emissive.setRGB(0, 0, 0);
-        const uGlow = { value: new THREE.Vector3(...glow.tint) }, prev = out.onBeforeCompile, key = out.customProgramCacheKey;
-        out.onBeforeCompile = (sh, r) => { if (prev) prev.call(out, sh, r); glowShader(sh, uGlow); };
+        const uGlow = { value: new THREE.Vector3(...glow.tint) }, uPulse = { value: glow.pulse }, prev = out.onBeforeCompile, key = out.customProgramCacheKey;
+        out.onBeforeCompile = (sh, r) => { if (prev) prev.call(out, sh, r); glowShader(sh, uGlow, uPulse); };
         out.customProgramCacheKey = () => `${key ? key.call(out) : ""}|${GLOW_KEY}`;
-        glows.push(glow.tint);
+        glows.push(glow.tint); pulses.push(glow.pulse);
       }
       n.material = torchy(out);
       n.castShadow = n.receiveShadow = !!rdoc;   // (the desktop's bodies cast and take shadows)
@@ -841,12 +1020,14 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // matrices, which are still empty until its first frame is drawn: it measured every body ~0 high, and the plate sat
     // on the head.) Monsters keep their plate where it was: the desktop places theirs by a rule of their own type.
     const playerBody = e.kind === "player" || e.kind === "me" || /_\d$/.test(key || "");
-    let head = null;
-    if (playerBody) {
+    // Every model's top from its posed vertices too: how high a click or a tap on it reaches (a big worm stands far
+    // over its name plate's height)
+    let head = null, drawnTop = null;
+    {
       root.updateMatrixWorld(true);
       root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
       const tall = new THREE.Box3().setFromObject(root, true);
-      if (Number.isFinite(tall.max.y)) head = tall.max.y;
+      if (Number.isFinite(tall.max.y)) { drawnTop = tall.max.y; if (playerBody) head = tall.max.y; }
     }
     // the way this model faces at a yaw of 0, from its own bones at rest (models differ: world/facing.js)
     root.updateMatrixWorld(true);
@@ -854,14 +1035,48 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
     const rest = modelRest(bones, playerBody);
     // where the feet hang at rest, from the lowest foot, toe or root bone (world/lift.js: the exported creatures hang 0.75 low)
-    let feet = Infinity;
-    root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
+    // A model with no such bone by its model child's own offset, as the desktop seats it whatever its shape (world/lift.js
+    // childDrop): a wisp's light floats over the floor, and a big worm or a snake stands half under it, risen out of the
+    // ground; only a model with no such child by the bottom of its posed vertices. (The box above is a skinned mesh's
+    // cached one, ~0 before its first frame, and left such a body sunk 0.75 under the floor.)
+    let feet = Infinity, skinned = false;
+    root.traverse((n) => { if (n.isSkinnedMesh) skinned = true; if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(v); feet = Math.min(feet, v.y); } });
+    const footless = !Number.isFinite(feet);
+    if (footless) feet = childDrop(root);
+    if (!Number.isFinite(feet)) feet = restBottom(file, root, sized ? e.scale : 1);
     const hung = Number.isFinite(feet) ? feet : (Number.isFinite(box.min.y) ? box.min.y : 0);
     const lift = liftFor(hung);
+    // (a skinned body seated by its child, half under the floor, keeps its name plate where it was over its posed bottom:
+    // that is where the desktop shows it, over the head, not sunk with the body: a big worm's 4.2, a Rotwurm's 2.5)
+    const plateLift = footless && skinned && Number.isFinite(childDrop(root)) ? liftFor(restBottom(file, root, sized ? e.scale : 1)) : lift;
     root.position.y = lift;
-    const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + lift;
-    return { root, mixer, acts, tints, glows, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift };
+    const top = (Number.isFinite(box.max.y) ? box.max.y : 1.8) + plateLift;
+    // (its model child and where it rests: a hovering creature's is moved up and down over it, as the desktop's controller)
+    const child = footless ? childNode(root) : null;
+    return { root, file, mixer, acts, tints, glows, pulses, rest, lift, state: first === acts.walk ? "walk" : "idle", top, head: head == null ? null : head + lift,
+      drawnTop: drawnTop == null ? null : drawnTop + lift, child: child ? { node: child, y: child.position.y } : null };
   }
+
+  // ---- riders on their mounts (view/riding.js)
+  const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance });
+  // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
+  const carts = createCarts({ THREE, doc: look.carts || null, parent: entG,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (as an actor's mesh: the texture's own pixels, the torches' light, the sun's shadows)
+      const m = n.material;
+      if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; }
+      n.material = torchy(new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, vertexColors: !!n.geometry.attributes.color,
+        side: THREE.DoubleSide, alphaTest: m.alphaTest || 0 }));
+      n.castShadow = n.receiveShadow = !!rdoc;
+      objLit(n);
+    } });
+  const _cartV = new THREE.Vector3();
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
   // clips by state, the tables). Fetched once, after the first player's model is drawn; a site without it: nothing in
@@ -1079,7 +1294,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // The health bar over a creature, drawn as the desktop draws it: one per creature, always shown, a black rounded frame
   // 25 x 4 interface pixels with a flat fill inset by one pixel (23 x 2) whose width is the shown health over the maximum
   // (clamped 0..1), its colour by bands at 75/50/35/25/15/10/5 %. Our own character's carries a second, blue bar (the
-  // mana) under it in the same frame (25 x 6); an NPC shows its bar full. It keeps its size on the screen at any zoom (an
+  // mana) under it in the same frame (25 x 6); an NPC shows its bar full. A monster's Morte Certa stacks (`e.mark`) are a
+  // purple part over the fill from its left edge, stacks / current health of it (world/deathmark.js). It keeps its size on the screen at any zoom (an
   // interface pixel is plateSc buffer pixels, as the name's font pixel), centred under the name plate. A creature at 0
   // health shows none.
   const BAR_W = 25, BAR_INNER = 23, MANA_RGB = "#16a0cd";
@@ -1093,7 +1309,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (!show) { if (it.bar) it.bar.visible = false; return; }
     const mana = e.kind === "me" && e.maxMana > 0 ? Math.min(1, Math.max(0, e.mana / e.maxMana)) : null;
     const rows = mana == null ? 4 : 6;
-    const fill = Math.max(1, Math.round(BAR_INNER * u * frac)), mfill = mana == null ? 0 : Math.round(BAR_INNER * u * mana), key = `${u}:${rows}:${fill}:${mfill}`;
+    const fill = Math.max(1, Math.round(BAR_INNER * u * frac)), mfill = mana == null ? 0 : Math.round(BAR_INNER * u * mana);
+    const mark = Math.round(fill * markFraction(e.mark, e.health)), key = `${u}:${rows}:${fill}:${mfill}:${mark}`;
     if (!it.bar) {
       const tex = new THREE.CanvasTexture(document.createElement("canvas"));
       tex.colorSpace = THREE.LinearSRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
@@ -1102,7 +1319,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.grp.add(sp); it.bar = sp; it.barKey = null;
     }
     it.bar.visible = true;
-    it.barFrac = frac; it.barColor = healthBarColor(frac * 100);
+    it.barFrac = frac; it.barColor = healthBarColor(frac * 100); it.barMark = mark;
     if (it.barKey === key) return;
     it.barKey = key;
     it.bar.userData.rows = rows;
@@ -1114,6 +1331,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     g.fillRect(u, 0, c.width - 2 * u, c.height);   // the frame: a black rounded rectangle (its corner pixels left clear)
     g.fillRect(0, u, c.width, c.height - 2 * u);
     g.fillStyle = it.barColor; g.fillRect(u, u, fill, 2 * u);
+    if (mark > 0) { g.fillStyle = MARK_RGB; g.fillRect(u, u, mark, 2 * u); }
     if (mana != null) { g.fillStyle = MANA_RGB; g.fillRect(u, 4 * u, mfill, u); }
     if (resized) it.bar.material.map.dispose();   // (a canvas that changed size is uploaded whole)
     it.bar.material.map.needsUpdate = true;
@@ -1175,6 +1393,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     it.hands = (e.kind === "player" || e.kind === "me") && e.hands ? e.hands : null;
     it.handFlags = e.handFlags | 0;
     it.variant = Math.max(0, Math.min(2, e.variant | 0));
+    it.female = !!e.female;
     // facing (view/motion.js): every body, ours too, turns toward the way it is drawn moving; a turn record (e.turn:
     // {seq, dir}, a new seq each) turns it in place; a new body faces the way its appear gave it at once
     if (it.facing == null && e.kind !== "me" && e.dir && (e.dir[0] || e.dir[1])) it.facing = [e.dir[0], e.dir[1]];
@@ -1186,6 +1405,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.turnSeq = e.turn.seq;
     }
     it.moveSpeed = e.moveSpeed || 0;
+    riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
+    it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = actorKey(e);
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
     if (look !== it.look) {
@@ -1200,6 +1421,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
           it.actor = inst;
           it.grp.add(inst.root);
           it.lab.position.y = inst.head != null ? plateHeight(inst.head) : Math.min(6, Math.max(1.6, inst.top + 0.35));
+          it.labY = it.lab.position.y;   // (where the plate stands on foot: a rider's goes up with its seat)
           it.top = inst.head;   // (a player body's head's top: plateOf)
           if (it.ring) it.ring.visible = false;   // (the model shows who it is; the only ring under a creature is the target's)
           if (it.hands) weaponKit();
@@ -1265,7 +1487,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // (the plates' step or font changed: the speech drawn again with them)
   function rebubble(it) { if (it.bubbleMake) { try { drawBubble(it); } catch (err) { dropBubble(it); } } }
-  // The icons beside a creature's bars (the PvP skull, our own party bonus), as the desktop draws them by a name:
+  // The icons beside a creature's bars (the party's shields, the PvP skull), as the desktop draws them by a name:
   // `make(u)` -> [{key, canvas, w, h, drop}] (w x h and drop in interface pixels: view/plates.js plateIcons; the canvas
   // drawn for an interface pixel of u buffer pixels), redrawn only when `key` changes; null takes them away. They keep
   // their size on the screen as the name does, laid on whole pixels with it (placePlates).
@@ -1278,7 +1500,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (!it.iconsMake) return;
     it.icons = (it.iconsMake(plateSc) || []).map((ic) => {
       const sp = plateSprite(ic.canvas);
-      sp.userData.icon = { key: ic.key, w: ic.w, h: ic.h, drop: ic.drop || 0 };
+      sp.userData.icon = { key: ic.key, w: ic.w, h: ic.h, drop: ic.drop || 0, top: ic.top ?? null };
       sp.renderOrder = 11;
       sp.position.y = it.lab.position.y;
       it.grp.add(sp);
@@ -1421,6 +1643,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the server's y -4.2 on both). The page has no tile ids, so it reads that offset off the client's own ground mesh at
   // the cell's centre: the top found from 0.25 over the floor's height down to it (the tiles' offsets are 0 .. 0.2).
   const FLOOR_BAND = 0.25;
+  const FLAT_STEP = 0.6;   // (a flat-topped low thing's invisible step: its top over the floor the body stands on)
   // the walk clip's pace (ours walking with Shift: 0.02 a step, 1 cell a second); the run clip's is the body's Movespeed's
   // (view/motion.js runPace)
   const WALK_CLIP_PACE = 1.0;
@@ -1493,7 +1716,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const d = h - fy;
       if (d >= -0.004 && d <= FLOOR_BAND && d < low) low = d;
     }
-    return Number.isFinite(low) && low > 0.004 ? low : 0;
+    const up = Number.isFinite(low) && low > 0.004 ? low : 0;
+    // A low thing with a flat top over the floor (the grid's object cube right over the floor the body stands on, which
+    // the server lets it walk into: a small round rock, a tree stump, a log, a chair, an egg): the desktop stands the
+    // body on it, the position itself unchanged. Its height there is the thing's own: a small round rock's invisible
+    // step FLAT_STEP over the floor (measured at -240 161 and -264 146: the feet 0.5 over the road beside, at the
+    // step's top), a chair's seat 0.5, a stump or a log 0.7. The grid does not say which thing it is: every one stands
+    // the body on the rocks' step, the others within a tenth of a cell of the desktop's.
+    const cell = solid.cellAt?.(cx, cz), f = Math.round(fy);
+    return cell?.cubes.some((c) => c.y === f + 1 && c.kind === K.object) ? Math.max(up, FLAT_STEP) : up;
   }
   let floorBudget = 0;   // (lookups left this frame)
   const floorStat = { n: 0, ms: 0, max: 0 };   // (tests: the lookups' cost)
@@ -1509,12 +1740,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return it.floorUp || 0;
   }
+  let glowHeld = null;   // (the tests' still pulse: seconds into it, or null)
   // smooth each entity toward where the server put it (a jump of more than 3 cells is a teleport: no glide)
   function frame(dt) {
     lightNow.dt = dt;
+    // (the glows' pulse: one clock, kept within one beat, pi seconds, for a phone's shorter floats; the tests may hold it)
+    if (glowHeld == null) glowClock.value = (glowClock.value + dt) % Math.PI;
     blood.k = Math.min(1, Math.max(0, blood.k + (blood.on ? dt : -dt)));   // (the Blood Night's red, in and out over a second)
     grass?.tick(dt);
     if (lidSwing.size) tickLids(dt);
+    tickDoors();
     if ((caveClock -= dt) <= 0) {
       caveClock = 0.1;
       sunState.count = caveCount(S, darkCols, undefined, caveRule);
@@ -1568,7 +1803,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         if (!busy && a.once) { a.state = a.once.name; a.once = null; }
         // (a weapon in hand: its own idle and run states, world/weapons.js; the pace and the blend are the plain clip's)
         const walking = it.kind === "me" && it.slow;
-        const plain = !moving ? "idle" : walking && a.acts.walk ? "walk" : a.acts.run ? "run" : a.acts.walk ? "walk" : "idle";
+        // (a rider plays its idle while its mount walks: view/riding.js)
+        const plain = !moving || it.ride?.inst ? "idle" : walking && a.acts.walk ? "walk" : a.acts.run ? "run" : a.acts.walk ? "walk" : "idle";
         // (a skill action's clip while the body stands: searching, fishing; a running body runs, and the clip is back when it stands)
         const held = !busy && !moving && it.action ? actionAct(it, a) : null;
         const want = held || stanceOf(it, a, plain);
@@ -1586,6 +1822,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         }
         if (plain !== "idle" && a.acts[want]) a.acts[want].timeScale = pace * (want !== plain ? a.acts[want].rate || 1 : 1);
         a.mixer.update(dt);
+        if (it.ride) riding.frame(it, moving, it.moveSpeed, dt);
       }
     }
     // the camera on our body where this frame draws it (not where the frame before did: the body would shake on the
@@ -1602,17 +1839,47 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     itemsFrame();
     // (the lit effects take the sky's and the sun's light, as the torches' lit flames do; never over their own colour)
     _fxLight.copy(hemi.color).add(sun.color); _fxLight.setRGB(Math.min(1, _fxLight.r), Math.min(1, _fxLight.g), Math.min(1, _fxLight.b));
+    // (the hovering ones' model child rises and sinks over its seat, as the desktop's own controller moves it: world/lift.js
+    // hoverAt; what hangs outside that child (the unstable quartz's base) and the name plate stay)
+    hoverTime += dt;
+    for (const it of ents.values()) {
+      const a = it.actor;
+      if (a?.child && HOVER.has(Number(it.actorType)) && !a.dead) a.child.node.position.y = a.child.y + hoverAt(hoverTime);
+    }
+    // (the creatures that carry their own particles, the Wisp's glow: each shown one's origin, its model's, this frame)
+    for (const [id, it] of ents) {
+      const root = it.actor?.root;
+      if (!root || !it.grp.visible || it.actor.dead || !carriedOf(it.actorType)) continue;
+      root.getWorldPosition(_carry);
+      // (its particles hang under the model child: they rise and sink with a hovering one's)
+      const ch = it.actor.child;
+      if (ch && HOVER.has(Number(it.actorType))) _carry.y += (ch.node.position.y - ch.y) * root.scale.y;
+      effects.carry(id, it.actorType, { x: _carry.x, y: _carry.y, z: -_carry.z });
+    }
+    // the carts behind their mounts (view/carts.js), where this frame draws each mount
+    const cartList = [];
+    for (const [id, it] of ents) {
+      if (!it.cart) continue;
+      cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), shown: it.grp.visible, pos: it.grp.position,
+        facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch });
+    }
+    carts.sync(cartList);
     effects.frame(dt, camera, _fxLight);
+    orbs.frame(orbHolders(), dt, camera, _fxLight);
     placePlates();
     placeSun();
     waterFrame();
     falls?.frame({ x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, camera, _fxLight);
+    // (the snow: under the open sky only, no map cube over our head (the cut plane's height, set each frame: a roof, a
+    // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
+    renderer.getDrawingBufferSize(_snowBuf);
+    snow.frame({ x: S.x, y: S.y, z: S.z, covered: cut.constant < 1000, cave: sunState.count }, camera, _fxLight, dt, _snowBuf.y);
     // (the light look draws no torch models: their flames are left out there, their light kept, or a cave on a phone
     // would be black)
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow());
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()));
     }
     placeHole();
     hideFrame();
@@ -1624,6 +1891,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       lvU.uLvRes.value.copy(_buf);
     }
     renderer.render(scene, camera);
+    if (drawnAsked) { drawnAsked = false; drawnLast = pictureVaried(); }   // (the blank check's sample, right after the draw)
     markDrawn = mark.outline ? drawOutline(tg) : 0;
   }
 
@@ -1781,7 +2049,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     let best = null, bestD = Infinity;
     for (const [id, it] of ents) {
       if (id === skip || !it.grp.visible) continue;
-      const top = Math.max(1.2, it.lab.position.y - 0.3);
+      // (up to the name plate, or to the drawn model's top where it stands higher: a big worm risen out of the ground)
+      const top = Math.max(1.2, it.lab.position.y - 0.3, it.actor?.drawnTop ?? 0);
       const [fx, fy, fz] = at(it.shown, 0), [, ty] = at(it.shown, top);
       if (fz > 1) continue;   // (behind the camera)
       const half = Math.max(10, (fy - ty) / 3) + slack;
@@ -1903,7 +2172,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const flashGeo = new THREE.SphereGeometry(0.5, 16, 10);
   function flash(pos, color = "#ffd24a", size = 1) {
     const m = new THREE.Mesh(flashGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false }));
-    m.position.set(pos.x, pos.y - STAND + 0.6, pos.z);
+    m.position.set(pos.x, groundOfEffect(pos.y) + 0.6, pos.z);
     m.scale.setScalar(0.2 * size);
     markG.add(m);
     fx.push({ kind: "flash", obj: m, t: 0, life: 0.45, size });
@@ -1945,6 +2214,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return m;
   }
   const ITEM_SIZE = 0.55, ITEM_UP = 0.32, BAG_SIZE = 0.72;
+  // (an item lying in water stands out of the surface: view/watermath.js upOutOfWater)
+  const overWater = (x, z, y) => upOutOfWater(solid.cellAt?.(Math.round(x), Math.round(z)), y, K.water);
   // a bag's sparkles: a few unlit squares, each its own colour and size
   const sparkGeo = new THREE.PlaneGeometry(1, 1);
   function sparkMeshes(cfg) {
@@ -1976,8 +2247,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
   // list: [{id, itemType, pos}]; iconUrl(type, count) -> the picture's URL, null (none: a small plain square) or false
   // (nothing drawn)
+  // (a loot bag hops when it appears, as the desktop's does when one drops, not when the page meets bags already lying
+  // there: one that comes near the character once the page has shown its items for a while)
+  let itemsSince = 0;
+  const HOP_NEAR = 12, HOP_AFTER = 2;
   function syncItems(list, iconUrl) {
-    const keep = new Set();
+    const keep = new Set(), now = performance.now() / 1000;
+    if (!itemsSince) itemsSince = now;
     for (const it of list) {
       keep.add(it.id);
       let g = groundItems.get(it.id);
@@ -1992,17 +2268,26 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         mesh.renderOrder = 3;
         scene.add(mesh);   // (beside the mirrored world group: its turn to the camera is a plain rotation)
         g = { mesh, at: new THREE.Vector3(), type: it.itemType, pos: it.pos, rarity: it.rarity || 0, pic };
+        // (a loot bag: the desktop's own size and pose, view/bagpose.js; its hop if it just dropped near)
+        g.bag = pic !== false ? bagLook(it.itemType) : null;
+        if (g.bag) {
+          mesh.scale.set(g.bag.w, g.bag.h, 1);
+          const fresh = !groundItems.has(it.id) && now - itemsSince > HOP_AFTER && Math.hypot(it.pos.x - S.x, it.pos.z - S.z) < HOP_NEAR;
+          g.born = fresh ? now : null; g.hopped = fresh;
+        }
         const cfg = sparksOf(it.itemType), url = iconUrl(it.itemType), tint = cfg && url ? bagGlow(g.rarity) : null;
         if (cfg) { g.sparks = new Sparks(cfg); g.sparkMeshes = sparkMeshes(cfg); }
         if (tint) {
           g.glow = new THREE.Mesh(itemGeo, glowMaterial(url, tint));
-          g.glow.scale.set(ITEM_SIZE * GLOW_GROW, ITEM_SIZE * GLOW_GROW, 1); g.glow.renderOrder = 2;
+          g.glow.scale.set(mesh.scale.x * GLOW_GROW, mesh.scale.y * GLOW_GROW, 1); g.glow.renderOrder = 2;
           scene.add(g.glow);
         }
         groundItems.set(it.id, g);
       }
       g.pos = it.pos;
-      g.at.set(it.pos.x, it.pos.y - STAND + ITEM_UP, it.pos.z);
+      g.at.set(it.pos.x, it.pos.y - STAND + (g.bag ? 0 : ITEM_UP), it.pos.z);   // (a bag: its floor; its frame places it)
+      g.up = overWater(it.pos.x, it.pos.z, g.bag ? g.at.y : g.at.y - ITEM_SIZE / 2);
+      g.at.y += g.up;
       g.mesh.position.set(g.at.x, g.at.y, -g.at.z);
     }
     for (const [id, g] of groundItems) if (!keep.has(id)) { scene.remove(g.mesh); dropExtras(g); groundItems.delete(id); }
@@ -2015,9 +2300,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const now = performance.now() / 1000, dt = sparkClock ? Math.min(0.1, Math.max(0, now - sparkClock)) : 0;
     sparkClock = now;
     camera.matrixWorld.extractBasis(camRight, camUp, camBack);
-    for (const g of groundItems.values()) {
-      g.mesh.quaternion.copy(camera.quaternion);
-      if (g.glow) { g.glow.quaternion.copy(camera.quaternion); g.glow.position.copy(g.mesh.position).addScaledVector(camBack, -0.02); g.glow.scale.set(g.mesh.scale.x * GLOW_GROW, g.mesh.scale.y * GLOW_GROW, 1); }
+    for (const [id, g] of groundItems) {
+      if (g.bag) bagPose(g, now, id === bagId);
+      else g.mesh.quaternion.copy(camera.quaternion);
+      if (g.glow) { g.glow.quaternion.copy(g.mesh.quaternion); g.glow.position.copy(g.mesh.position).addScaledVector(g.bag ? _bN : camBack, -0.02); g.glow.scale.set(g.mesh.scale.x * GLOW_GROW, g.mesh.scale.y * GLOW_GROW, 1); }
       if (!g.sparks) continue;
       g.sparks.step(dt);
       const list = g.sparks.list();
@@ -2035,17 +2321,63 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       }
     }
   }
+  // a loot bag's picture where the desktop draws it this frame (view/bagpose.js): lying flat, tilted up toward the camera,
+  // its middle over the floor; a size up while chosen; hopping just after it dropped
+  const _bR = new THREE.Vector3(), _bU = new THREE.Vector3(), _bN = new THREE.Vector3(), _bM = new THREE.Matrix4();
+  const BAG_CHOSEN = 1.3;
+  function bagPose(g, now, chosen) {
+    const f = bagFrame(g.type, [camRight.x, camRight.y, camRight.z], [camBack.x, camBack.y, camBack.z]);
+    _bR.fromArray(f.right); _bU.fromArray(f.up); _bN.fromArray(f.normal);
+    const hop = g.born != null ? bagHop(g.type, now - g.born) : null;
+    if (g.born != null && !hop) g.born = null;
+    const across = hop ? hop.across : 1, k = chosen ? BAG_CHOSEN : 1;
+    g.mesh.quaternion.setFromRotationMatrix(_bM.makeBasis(_bR, _bU, _bN));
+    g.tilt = f.tilt; g.lift = f.lift;
+    g.mesh.scale.set(g.bag.w * across * k, g.bag.h * k, 1);
+    g.mesh.position.set(g.at.x, g.at.y + f.lift, -g.at.z)
+      .addScaledVector(_bR, g.bag.dx * across * k).addScaledVector(_bU, g.bag.dy * k).addScaledVector(_bN, hop ? hop.up : 0);
+  }
   // the ground item under a screen point (within its picture), or null. prefer(id) -> true for the items a tap should
   // reach first (a touch screen's loot bags, world/lootpick.js): one of those within a slightly wider box wins over
   // anything nearer, so the bones and skulls lying on a bag's spot never hide it
+  // A loot bag is picked as the desktop picks it: anywhere on its drawn picture, and where two pictures overlap (a big
+  // bag's top over the bag behind it) the bag lying on the floor cell under the pointer first, as the desktop takes the
+  // cell its mouse is over; a creature over a bag is the caller's, first, as on the desktop.
+  const _bc = new THREE.Vector3(), _bx = new THREE.Vector3(), _by = new THREE.Vector3();
+  function bagScreenBox(g, r) {
+    _bx.set(1, 0, 0).applyQuaternion(g.mesh.quaternion).multiplyScalar(g.mesh.scale.x / 2);
+    _by.set(0, 1, 0).applyQuaternion(g.mesh.quaternion).multiplyScalar(g.mesh.scale.y / 2);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, behind = false;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      _bc.copy(g.mesh.position).addScaledVector(_bx, a).addScaledVector(_by, b).project(camera);
+      if (_bc.z > 1) behind = true;
+      const sx = (_bc.x + 1) / 2 * r.width, sy = (1 - _bc.y) / 2 * r.height;
+      x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+    }
+    return behind ? null : { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  }
   function pickItem(clientX, clientY, prefer = null) {
     const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
-    let best = null, bestD = Infinity, fav = null, favD = Infinity;
+    let best = null, bestD = Infinity, fav = null, favD = Infinity, cell;
     for (const [id, g] of groundItems) {
-      const p = new THREE.Vector3(g.at.x, g.at.y, -g.at.z).project(camera);   // (the world group mirrors z)
+      if (g.bag) {
+        const box = bagScreenBox(g, r);
+        if (!box) continue;
+        const out = Math.max(box.x0 - x, x - box.x1, box.y0 - y, y - box.y1, 0);   // (px outside its picture)
+        if (out > 14) continue;
+        if (cell === undefined) { const h = pick(clientX, clientY); cell = h ? [Math.round(h.x), Math.round(h.z)] : null; }
+        const onCell = !!cell && Math.round(g.at.x) === cell[0] && Math.round(g.at.z) === cell[1];
+        const d = (onCell ? -1000 : 0) + Math.hypot(x - box.cx, y - box.cy);
+        if (out <= 2 && d < bestD) { bestD = d; best = id; }
+        if (prefer && d < favD && prefer(id)) { favD = d; fav = id; }
+        continue;
+      }
+      // (a loot bag: its picture's middle where it is drawn, its top half its height up the picture)
+      const mid = g.bag ? g.mesh.position.clone() : new THREE.Vector3(g.at.x, g.at.y, -g.at.z);   // (the world group mirrors z)
+      const p = mid.clone().project(camera);
       if (p.z > 1) continue;
       const sx = (p.x + 1) / 2 * r.width, sy = (1 - p.y) / 2 * r.height;
-      const top = new THREE.Vector3(g.at.x, g.at.y + 0.3, -g.at.z).project(camera);
+      const top = (g.bag ? mid.clone().add(new THREE.Vector3(0, 1, 0).applyQuaternion(g.mesh.quaternion).multiplyScalar(g.mesh.scale.y / 2)) : new THREE.Vector3(g.at.x, g.at.y + 0.3, -g.at.z)).project(camera);
       const half = Math.max(8, Math.abs((1 - top.y) / 2 * r.height - sy)) + 4;
       const d = Math.hypot(x - sx, y - sy);
       if (d < half && d < bestD) { bestD = d; best = id; }
@@ -2064,12 +2396,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const g = bagId != null ? groundItems.get(bagId) : null;
     bagMesh.visible = !!g;
     if (!g) { bagId = null; return; }
-    bagMesh.position.set(g.at.x, g.at.y - ITEM_UP + 0.04, g.at.z);
-    g.mesh.scale.set(BAG_SIZE, BAG_SIZE, 1);
+    bagMesh.position.set(g.at.x, g.at.y - (g.bag ? 0 : ITEM_UP) + 0.04 + (g.up > 0 ? 0.05 : 0), g.at.z);   // (on water: just over the surface)
+    if (!g.bag) g.mesh.scale.set(BAG_SIZE, BAG_SIZE, 1);
   }
   function highlightBag(id) {
     const old = bagId != null ? groundItems.get(bagId) : null;
-    if (old && bagId !== id) old.mesh.scale.set(ITEM_SIZE, ITEM_SIZE, 1);
+    if (old && bagId !== id && !old.bag) old.mesh.scale.set(ITEM_SIZE, ITEM_SIZE, 1);
     bagId = id ?? null;
     placeBag();
   }
@@ -2083,8 +2415,39 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the desktop's own particle effects (view/effects.js): an Effect whose type the page has the desktop's emitters for
   // (a monster back at its spot, the pulses before it) -> true; any other type: false (the caller's placeholder flash)
   const effects = createEffects(scene);
-  const _fxLight = new THREE.Color();
-  function effect(type, pos) { return hasEffect(type) && effects.spawn(type, { x: pos.x, y: pos.y - STAND, z: pos.z }); }
+  const _fxLight = new THREE.Color(), _carry = new THREE.Vector3();
+  let hoverTime = 0;
+  // the orb followers (view/orbs.js): every character shown holding an orb, its head where its model's head bone is
+  // drawn this frame (game axes), its facing, its hands and whether an attack clip plays
+  const orbs = createOrbs(scene);
+  const _head = new THREE.Vector3();
+  function orbHolders() {
+    const out = [];
+    for (const [id, it] of ents) {
+      const a = it.actor;
+      if (!a || a.dead || !it.hands || !holdsOrb(it.hands[0], it.hands[1]) || it.grp.visible === false) continue;
+      if (a.headOf !== a.root) {   // (the model's head bone, the desktop's own one; found again when the model changes)
+        a.headOf = a.root; a.headBone = null;
+        a.root.traverse((n) => { if (!a.headBone && HEAD_BONE.test(n.name || "")) a.headBone = n; });
+      }
+      if (a.headBone) a.headBone.getWorldPosition(_head);
+      else it.grp.localToWorld(_head.set(0, 1.5, 0));   // (no head bone: a cell and a half over the feet)
+      out.push({ key: id, actorType: it.actorType, head: [_head.x, _head.y, -_head.z], facing: facingOf(it.grp.rotation.y, it.restAt),
+        left: it.hands[0], right: it.hands[1], attacking: /Attack/.test(a.once?.name || "") });
+    }
+    return out;
+  }
+  // an effect's ground: its place is a standing height (a creature's, ours: the stand above the ground), or for a spell
+  // aimed at a cell the cell's floor cube middle (half a cell under its top, as the desktop sends it: a height ending in .5)
+  function groundOfEffect(y) { return Math.abs(y + 0.5 - Math.round(y + 0.5)) < 0.02 ? y + 0.5 : y - STAND; }
+  function effect(type, pos) { return hasEffect(type) && effects.spawn(type, { x: pos.x, y: groundOfEffect(pos.y), z: pos.z }); }
+  // a projectile the page has the desktop's particles for, flying a cell over the ground from its thrower to where it
+  // goes (as the placeholder ball) -> true; any other type: false (the caller's placeholder ball)
+  const FLY_UP = 1;
+  function projectile(type, from, to) {
+    if (!hasProjectile(type) || !from || !to) return false;
+    return effects.launch(type, { x: from.x, y: from.y - STAND + FLY_UP, z: from.z }, { x: to.x, y: groundOfEffect(to.y) + FLY_UP, z: to.z });
+  }
   const fx = [];
   function fxFrame(dt) {
     for (let i = fx.length - 1; i >= 0; i--) {
@@ -2112,17 +2475,22 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   function mark(p) { if (!p) { markMesh.visible = false; return; } markMesh.visible = true; markMesh.position.set(p.x, p.y + 0.05, p.z); }
 
   return {
-    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, setPlateIcons, plateIconsOf, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
+    portrait, portraitStats: () => portraits?.stats() || null,   // (the Task panel's cards; the tests' look at them)
+    S, canvas, renderer, frame, pick, sightLine, pickPlane, pickEntity, mark, syncEntities, setCarried, setPlateIcons, plateIconsOf, barOf: (id) => { const it = ents.get(id); return it?.bar?.visible ? { frac: Math.round(it.barFrac * BAR_INNER * plateSc) / (BAR_INNER * plateSc), key: it.barKey, mark: it.barMark || 0, inner: BAR_INNER * plateSc, color: it.bar.material.map.image.getContext("2d").getImageData(plateSc, plateSc, 1, 1).data.slice(0, 3).join(",") } : null; }, platesNow, setFont, setBubble, setLookLine, lookLineOf, lookBoxOf, bubbleOf,
     setTarget(id, mode = "attack") { targetId = id; targetMode = mode === "select" ? "select" : "attack"; },
     // the target's mark as drawn in the last frame (the tests): its creature, whether it is the picked ring or the
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
-    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt,
+    holdGlow(s) { glowHeld = s ?? null; if (glowHeld != null) glowClock.value = glowHeld % Math.PI; return glowClock.value; },   // (tests)
+    bagBox: (id) => { const g = groundItems.get(id); return g?.bag ? bagScreenBox(g, canvas.getBoundingClientRect()) : null; },   // (tests)
+    isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, projectile, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null,
+      bag: g.bag ? { w: +g.bag.w.toFixed(4), h: +g.bag.h.toFixed(4), drawn: [+g.mesh.scale.x.toFixed(4), +g.mesh.scale.y.toFixed(4)], tilt: +(g.tilt ?? 0).toFixed(2), lift: +(g.lift ?? 0).toFixed(4), hopped: !!g.hopped } : null } : null; }, fxCount: () => fx.length, corpseCount: () => corpses.size, addChunk, dropChunk, indexReady, setLook, openLid, lidAt: lidInfoAt, useDoor, doorsNear, doorState: () => ({ drawn: doorDrawn.size, ticks: doorTick }),
     // (the tests' look at the lids: how many are drawn, which swing now and how far)
     // a lid at its pose t seconds into a swing (t < 0: shut), nothing else moving it (the tests' stepped clock)
     lidPose: (pos, t) => { const i = lidRowAt2(pos), d = lidDrawn.get(i); if (!d) return false; lidSwing.delete(i); lidStay.delete(i); const a = lidAngle(d.info.deg, t); d.group.matrix.fromArray(swingMatrix(d.info.pivot, d.info.axis, a.angle)); d.group.matrixWorldNeedsUpdate = true; d.angle = a.angle; return true; },
-    lidState: () => ({ drawn: lidDrawn.size, ticks: lidTick, open: [...lidDrawn].filter(([, d]) => d.angle > 0).map(([i, d]) => ({ row: i, angle: d.angle })), swinging: [...lidSwing].map(([i, t]) => ({ row: i, t, angle: lidDrawn.get(i)?.angle ?? 0, deg: lidDrawn.get(i)?.info.deg ?? 0 })) }),
+    lidState: () => ({ drawn: lidDrawn.size, ticks: lidTick, contents: [...lidDrawn.values()].filter((d) => d.contents).length,
+      emptied: [...lidDrawn].filter(([, d]) => d.contents && !d.contents.visible).map(([i]) => i), open: [...lidDrawn].filter(([, d]) => d.angle > 0).map(([i, d]) => ({ row: i, angle: d.angle })), swinging: [...lidSwing].map(([i, t]) => ({ row: i, t, angle: lidDrawn.get(i)?.angle ?? 0, deg: lidDrawn.get(i)?.info.deg ?? 0 })) }),
     // (a drawn body's own place, view.shown(id): the camera keeps on it as each frame moves it)
     focus(p) { S.x = p.x; S.y = p.y - STAND; S.z = p.z; followed = [...ents.values()].some((it) => it.shown === p) ? p : null; },
     // an object of the page's own in the world, in game axes (x east, y up, z north): fishing's rings, line and bobber
@@ -2170,6 +2538,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFalls(on) { falls?.setOn(on); },
     setFallSplash(on) { falls?.setSplash(on); },
     fallsNow: () => (falls ? falls.now() : null),
+    // the event's snow: the server's word (on), the Weather option's (off), what is drawn now; hold: the share drawn kept still (tests)
+    setSnow(on) { snow.setOn(on); },
+    setWeatherOff(off) { snow.setWeatherOff(off); },
+    snowNow: () => snow.now(),
+    holdSnow(share) { snow.hold(share); },
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)
@@ -2181,7 +2554,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setBlood(on) { blood.on = !!on; },
     bloodK: () => blood.k,
     // the sun's shadows on or off (a phone's default: off); only with the render file
-    setShadows(on) { sunState.shadows = !!(rdoc && on); renderer.shadowMap.enabled = sunState.shadows; sun.castShadow = sunState.shadows; },
+    setShadows(on) { sunState.shadows = !!(rdoc && on && !plain); renderer.shadowMap.enabled = sunState.shadows; sun.castShadow = sunState.shadows; },   // (none on the plain path)
     sunNow: () => ({ on: !!rdoc, shadows: sunState.shadows, hour: sunState.hour, cave: sunState.cave, count: sunState.count, share: sunState.share, sunK: sunState.sunK, travel: [...sunState.travel], strength: sunState.strength,
       mapSize: rdoc ? sun.shadow.mapSize.x : 0, shadowIntensity: sun.shadow.intensity ?? null, rev: THREE.REVISION }),   // (tests)
     levels: () => ({ on: !!shading, hidden: lvU.uLvHidden.value, block: lvU.uLvBlock.value, target: { ...lvTarget } }),
@@ -2213,6 +2586,24 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       root.traverse((n) => { if (n.isBone && /toe|foot|char_root|^root$/i.test(n.name || "")) { n.getWorldPosition(_a); low = Math.min(low, _a.y); } });   // (the bones the lift reads)
       if (!Number.isFinite(low)) { const b = new THREE.Box3().setFromObject(root); low = b.min.y; }
       return Number.isFinite(low) ? low : null;
+    },
+    // (tests) a drawn body's box in game axes [x0, y0, z0, x1, y1, z1] (its model's meshes, skinned ones as posed now)
+    boxOf(id) {
+      const it = ents.get(id);
+      if (!it) return null;
+      it.grp.updateMatrixWorld(true);
+      const b = new THREE.Box3(), m = new THREE.Box3();
+      it.grp.traverse((n) => { if ((n.isMesh || n.isSkinnedMesh) && n.visible && n !== it.lab && n !== it.bar) { if (n.isSkinnedMesh) n.computeBoundingBox?.(); m.setFromObject(n, true); if (!m.isEmpty()) b.union(m); } });
+      return b.isEmpty() ? null : [b.min.x, b.min.y, -b.max.z, b.max.x, b.max.y, -b.min.z].map((v) => +v.toFixed(2));
+    },
+    // (tests) a drawn model's bone, as posed now: its game y, or null
+    boneY(id, name) {
+      const root = ents.get(id)?.actor?.root;
+      if (!root) return null;
+      root.updateMatrixWorld(true);
+      let y = null;
+      root.traverse((n) => { if (y == null && n.isBone && n.name === name) { n.getWorldPosition(_a); y = +_a.y.toFixed(3); } });
+      return y;
     },
     // (tests) the five lowest bones of a drawn model: [[name, game y]]
     lowBones(id) {
@@ -2260,9 +2651,22 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     actorOf(id) {
       const it = ents.get(id), a = it?.actor;
       return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: lagOf(it.shown, it.target) * GLIDE_RATE,
-        clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null,
+        clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null, pulse: a ? a.pulses : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
         timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+    },
+    // the actor whose drawn cart is under a page point (CSS pixels), or null
+    cartAt(x, y) {
+      const r = canvas.getBoundingClientRect();
+      return carts.cartAt(x, y, camera, (wv) => { _cartV.copy(wv).project(camera); return { x: r.left + ((_cartV.x + 1) / 2) * r.width, y: r.top + ((1 - _cartV.y) / 2) * r.height }; });
+    },
+    // (tests) a cart as drawn: its type, shown, its model there (else the stand-in), its axle's place, yaw and pitch
+    cartOf(id) { return carts.stateOf(id); },
+    // (tests) a rider's mount: its id, its model there or not, its clip and pace, the rider's model raised by its seat
+    rideOf(id) {
+      const it = ents.get(id), r = it?.ride, m = r?.inst;
+      return r ? { id: r.id, loaded: !!m, state: r.state, pace: m && r.state ? m.acts[r.state].timeScale : null,
+        rider: it.actor ? it.actor.root.position.toArray() : null, lift: it.actor ? it.actor.lift : null, rot: m ? m.root.rotation.y : null } : null;
     },
     // (tests) what a player holds: the kit there or not, its hand bytes, each model (weapon, its level's model, the bone it
     // hangs on, where it is in the world), the state's clip
@@ -2277,6 +2681,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     // (tests) the weapons' tables once their files came; a player's held models shown or hidden
     weaponsDoc: () => kit?.doc || null,
+    // (tests) the orb followers now: [{key, kind, at (game axes), bob, hold, dots, extra, bone (the head bone's name)}] and
+    // the squares drawn
+    orbsNow: () => ({ orbs: orbs.state().map((o) => ({ ...o, bone: ents.get(o.key)?.actor?.headBone?.name ?? null })), squares: orbs.squares() }),
     showHeld(id, on) { for (const h of ents.get(id)?.actor?.held || []) h.visible = !!on; },
     // a character's skill action (world/actionanim.js stateOf: {state, seq, phase}) or null: the clip it holds while it stands
     setAction(id, spec) {
@@ -2308,5 +2715,33 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       actors: [...ents.values()].filter((it) => it.actor).length, bubbles: [...ents.values()].filter((it) => it.bubble).length,
       look: { mode: look.mode, ...lookStats, pending: [...fulls.values()].filter((v) => v === null).length },
       triangles: renderer.info.render.triangles, calls: renderer.info.render.calls }; },
+    // what the page's blank check reads (view/blankcheck.js): the chunks and bodies held, the context lost, and the
+    // programs the graphics card refused; a world one is a material of the ground, the props or the bodies (the levels'
+    // shading, the torches' light, the bodies' tint), whose refusal leaves the world at the clear colour
+    // drawn: whether the last sampled picture was more than the clear colour (null: not sampled yet); sampled each
+    // call until a varied one is seen. On the plain path a refused torch program is one no longer used.
+    health() {
+      const failed = [];
+      for (const p of renderer.info.programs || []) {
+        if (p.diagnostics?.runnable !== false) continue;
+        const key = p.cacheKey || "";
+        failed.push({ world: WORLD_PROGRAM.test(key) && !(plain && key.includes("|torch")), type: p.type, line: firstLogLine(p.diagnostics) });
+      }
+      let actors = 0;
+      for (const it of ents.values()) if (it.actor) actors++;
+      if (!drawnSeen) drawnAsked = true;
+      return { chunks: meshes.size, actors, lost: ctxLost, failed, drawn: drawnLast, plain };
+    },
+    // The plain path, once: every world material built again without the torches' light, and the sun's shadows off (its
+    // shadow map and casters gone); the picture is sampled again. -> false when it was already on (or there are no torches
+    // and no shadows to drop)
+    plainWorld() {
+      if (plain || (!torches && !sunState.shadows)) return false;
+      plain = true;
+      sunState.shadows = false; renderer.shadowMap.enabled = false; sun.castShadow = false;
+      scene.traverse((n) => { for (const m of [].concat(n.material || [])) m.needsUpdate = true; });
+      drawnSeen = false; drawnLast = null;
+      return true;
+    },
   };
 }

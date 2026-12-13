@@ -9,13 +9,15 @@ export function sitState(actorType, female) {
   const p = POSE[actorType];
   return p ? `SitGround${p}${female ? "Female" : ""}` : null;
 }
+// An NPC of the server's own (a type of its own on its NpcDef's template body) sits in its template's pose, as the desktop
+// plays it: its own type names none, and the body only has its template's clips.
 // every body sitting now -> {state, seq}, as world/actionanim.js hands its actions to the scene (a skill action, which
 // the server only starts on a standing player, keeps its place)
 export function sittingHolds(world, acting) {
   const out = new Map();
   const add = (id, c) => {
     if (id == null || acting.has(id) || !isSitting(c) || c.health === 0) return;
-    const state = sitState(c.actorType, !!c.female);
+    const state = sitState(c.actorType, !!c.female) ?? (c.template != null ? sitState(c.template, !!c.female) : null);
     if (state) out.set(id, { state, seq: 0 });
   };
   add(world.meId, world.me);

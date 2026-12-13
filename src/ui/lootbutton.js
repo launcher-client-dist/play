@@ -8,6 +8,7 @@ export const LOOT_BUTTON_WORDS = {
   pt: { loot: "Saquear", none: "Nenhuma bolsa de saque por perto." },
   en: { loot: "Loot", none: "No loot bag nearby." },
   es: { loot: "Saquear", none: "No hay bolsas de botín cerca." },
+  zh: { loot: "拾取", none: "附近没有战利品袋。" },
 };
 
 export class LootButton {

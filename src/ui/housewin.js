@@ -8,6 +8,7 @@ import { stateOf, actionsOf, missingOf, daysLeft, stamp, guestName, guestsOf, si
 
 import { wordsFor } from "./words.js";
 import { makeFilter, sorryText } from "../world/bannedwords.js";
+import { closeX } from "./closex.js";
 export const WORDS = {
   pt: { close: "Fechar", free: "Livre", rentedBy: "Alugada por", you: "Você é o inquilino", guestOf: "Você é convidado desta casa", price: "Aluguel",
     gold: "ouro", voucher: "Voucher de Casa", days: "dias", times: "Já foi alugada", timesUnit: "vez(es)", paidUntil: "Pago até", left: "faltam",
@@ -39,6 +40,16 @@ export const WORDS = {
      familyNoPvp: "You need PvP Enabled to do that.", familyNoVoucher: "Necesitas un Vale de Casa", familyNone: "Sin nombre de familia.",
     confirmFamily: "Estás definiendo el nombre de tu familia como: [{name}] Esto gastará un Vale de Casa, ¿seguro?", confirmFamilyRemove: "Estás quitando el nombre de familia de esta casa. ¿Seguro?",
     name: "Nombre del personaje", remove: "Quitar" },
+  zh: { close: "关闭", free: "空置", rentedBy: "租户", you: "你租下了这间房屋", guestOf: "你是这间房屋的客人", price: "租金",
+    gold: "金币", voucher: "房屋租券", days: "天", times: "租用次数", timesUnit: "次", paidUntil: "已付至", left: "剩余",
+    lastBy: "最近付款人", rentedAt: "租用日期", family: "家族", rent: "租下", renew: "续租", leave: "离开房屋",
+    confirmRent: "花费 {price} 金币和 1 张房屋租券租用（{days} 天）？", confirmLeave: "离开房屋？屋内的物品会送入你的仓库。",
+    confirm: "确认", cancel: "取消", missingGold: "金币不足", missingVoucher: "你需要一张房屋租券", missingBoth: "你需要金币和一张房屋租券",
+    renewWindow: "续租开放时间", renewOpen: "续租已开放", guests: "客人", noGuests: "没有客人。", invite: "邀请",
+    familyLabel: "家族名称", familySet: "设置", familyRemove: "移除名称", familyEmpty: "输入一个名称",
+    familyNoPvp: "你需要开启PvP才能这样做。", familyNoVoucher: "你需要一张房屋租券", familyNone: "没有家族名称。",
+    confirmFamily: "你将把家族名称设为：[{name}] 这会消耗一张房屋租券，确定吗？", confirmFamilyRemove: "你正在移除这间房屋的家族名称。确定吗？",
+    name: "角色名称", remove: "移除" },
 };
 
 export const CLOSE_FAR = 8;   // the window closes when we walk this far from its sign (cells)
@@ -128,8 +139,7 @@ export class HouseWindow {
     const btn = (label, fn, cls = "", disabled = false) => { const b = el("button", `og-btn og-btn-small ${cls}`, label); b.type = "button"; b.onclick = fn; b.disabled = disabled; return b; };
     const row = (k, v, cls = "") => { const r = el("div", `house-row ${cls}`); r.append(el("span", "house-k", k), el("span", "house-v", v)); return r; };
     const head = el("div", "house-head");
-    head.append(el("span", "house-title", i.name), btn("×", () => this.close(), "house-close"));
-    head.querySelector(".house-close").title = W.close;
+    head.append(el("span", "house-title", i.name), closeX(() => this.close(), { cls: "house-close", title: W.close }));
     const body = el("div", "house-body");
     if (i.description) body.append(el("div", "house-desc", i.description));
     const status = el("div", `house-status house-${st}`);

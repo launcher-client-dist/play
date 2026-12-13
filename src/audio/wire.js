@@ -76,7 +76,7 @@ export function wireSound(world, options, o = {}) {
     offWorld?.();
     st.music?.close();
     for (const ev of GESTURES) globalThis.removeEventListener?.(ev, unlock, { capture: true });
-    st.ready.then(() => { st.music?.close(); st.player?.ctx?.close?.(); }).catch(() => {});
+    st.ready.then(() => { st.music?.close(); return st.player?.ctx?.close?.(); }).catch(() => {});   // (an audio already closed: nothing to do)
   };
   return st;
 }

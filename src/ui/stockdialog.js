@@ -4,7 +4,8 @@
 //   { lines: [text...], send: ["heal" | "travel" | {req, quest | items}...], ended, notes, central, lower, later, trade, log }
 // A node's kind (conversationType): 0 say, 1 say and end, 2 say and back to the greeting, 3 say (a yes/no: any other line plays the
 // second child), 4 trade (the text is said and the shop window opens: ui/shop.js), 5 heal, 6 fallback (says, the current node stays),
-// 7 travel, 8 class window (not on the page: the text is said), 9 a script (its program; with no NpcScript: says nothing),
+// 7 travel, 8 class window (not on the page: the text is said), 9 a script (its program; with no NpcScript: says nothing
+// here, sends its label to the server and becomes current),
 // 10 change class (says nothing yet: sends ChangeClass; the reply says the node's text, or a refusal line: classReply).
 import { ScriptRunner, LATER_MS } from "./npcscript.js";
 
@@ -18,7 +19,11 @@ export const CLASS_FAIL_SHIFT = { 120: 4 };
 export const TRADE_OFFER_MS = 500;                                   // root 21: 0.5 s after the trade window's items change
 
 // the words an NPC's tree may use for its quests, per language (a button only for a word the tree itself has)
-export const QUEST_WORDS = { en: ["quest", "quests", "mission", "missions"], pt: ["missão", "missao", "missões", "missoes", "quest", "quests"], es: ["misión", "mision", "misiones", "quest", "quests"] };
+export const QUEST_WORDS = { en: ["quest", "quests", "mission", "missions"], pt: ["missão", "missao", "missões", "missoes", "quest", "quests"], es: ["misión", "mision", "misiones", "quest", "quests"],
+  zh: ["任务", "quest", "quests"] };
+// the farewell button's word per language: a word the tree's farewell node has (a Chinese tree carries the game's
+// Chinese keyword beside the English one: world/zhtexts.js)
+export const BYE_WORD = { zh: "再见" };
 
 export const result = () => ({ lines: [], send: [], ended: false, notes: [], central: [], lower: [], later: [], trade: false, log: [] });
 const linesOf = (text) => String(text || "").split("\n");
@@ -96,7 +101,9 @@ export class StockDialog {
     // a suggestion that already speaks of quests ("Any quest I could do?", "Alguma missão ...") is the quest button
     const set = this._questSet();
     const has = sug.some((x) => String(x).toLowerCase().split(/[^\p{L}]+/u).some((w) => set.includes(w)));
-    return [...new Set([...sug, ...(q && !has ? [q] : []), "bye"])];
+    const z = BYE_WORD[String(this.ctx.lang || "en").slice(0, 2).toLowerCase()];
+    const bye = z && this.nodes.some((n) => (n.words || []).includes(z)) ? z : "bye";
+    return [...new Set([...sug, ...(q && !has ? [q] : []), bye])];
   }
   _questSet() { return QUEST_WORDS[String(this.ctx.lang || "en").slice(0, 2).toLowerCase()] || QUEST_WORDS.en; }
   // the NPC's own word for its quests, in the talk's language (null: the tree has none)
@@ -116,7 +123,10 @@ export class StockDialog {
     this.elseOn = n.kind === KIND.ifElse;
     switch (n.kind) {
       case KIND.script: {
-        if (!this.runner) { this.cur = n.group === GROUP.greet && n.parent === 255 ? i : this.cur; return out; }   // no fake line
+        // no NpcScript for this type (the server's own NPCs): no line here; as the desktop, the node's label goes to the
+        // server ("topic": the NPC's id and the label on the NPC speak type), which answers with the NPC's speech, and
+        // the node becomes current (its own children, a yes and a no, answer next)
+        if (!this.runner) { out.send.push({ req: "topic", label: n.label }); this.cur = i; return out; }
         const prog = this.script.nodes?.[String(i)];
         if (!prog) { out.log.push(`script: no program for node ${i}`); return out; }
         this.runner.count = 0;

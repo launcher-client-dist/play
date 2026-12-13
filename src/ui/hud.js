@@ -5,12 +5,15 @@
 
 import { conditionRow, conditionState } from "../world/conditions.js";
 import { partyBonusDataUrl } from "../world/partybonus.js";
+import { xpBonusDataUrl } from "../world/xpbonus.js";
 import { toSide } from "./sidecol.js";
 import { BIGMAP } from "../world/bigmap.data.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { MiniMap } from "./minimap.js";
 
 const PX = 2;   // one sprite pixel on screen (the game's UI is drawn at whole multiples)
+const COND_TIP_GAP = 6;   // px between a condition icon and its tooltip band
+const COND_TIP_MS = 3000;   // a touch screen: how long a tapped icon's tooltip stays
 
 // a 9-slice box of a sprite (sprites.json's borders: top right bottom left)
 export function nineSlice(el, ui, name, px = PX) {
@@ -100,6 +103,22 @@ export class Hud {
     this.conds = el("div", "hud-conds");
     this.conds.setAttribute("role", "list");
     this.condKey = "";
+    // their tooltip, as the desktop's: the shared dark band right over the icon, its heading line in the titles' face; it
+    // follows a clock's seconds while shown. A touch screen has no hover: a tap on an icon shows it a moment.
+    this.condTip = el("div", "og-tip cond-tip");
+    this.condTip.hidden = true;
+    this.condTip.setAttribute("role", "tooltip");
+    this.condOn = null;
+    const iconAt = (e) => e.target?.closest?.(".hud-cond") || null;
+    this.conds.addEventListener("pointerover", (e) => { const i = iconAt(e); if (i && e.pointerType !== "touch") this.showCondTip(i); });
+    this.conds.addEventListener("pointerout", (e) => { if (e.pointerType !== "touch" && !e.relatedTarget?.closest?.(".hud-cond")) this.hideCondTip(); });
+    this.conds.addEventListener("pointerdown", (e) => {
+      const i = iconAt(e);
+      if (!i || e.pointerType !== "touch") return;
+      this.showCondTip(i);
+      clearTimeout(this.condTimer);
+      this.condTimer = setTimeout(() => this.hideCondTip(), COND_TIP_MS);
+    });
     this.me = el("div", "hud-me", el("div", "hud-title og-outline", this.name, this.level), this.conds, this.hp.row, this.mp.row);
 
     // ---- the minimap, its compass, the floor
@@ -111,12 +130,12 @@ export class Hud {
     this.map = nineSlice(el("div", "hud-map", this.mapCanvas, compass("n"), compass("s"), compass("w"), compass("e")), ui, "frame");
     // (the client's "Minimapa" window: its icon and title over the frame, its minimize and close, as every window of the
     // desktop's side column)
-    const mapName = lang === "pt" ? "Minimapa" : lang === "es" ? "Minimapa" : "Minimap";
+    const mapName = lang === "pt" ? "Minimapa" : lang === "es" ? "Minimapa" : lang === "zh" ? "小地图" : "Minimap";
     const icon = el("span", "og-icon"), title = el("div", "hud-map-title og-outline", icon, el("span", "hud-map-name", mapName));
     const mapMin = el("button", "og-min"), mapX = el("button", "og-x");
     mapMin.type = mapX.type = "button";
-    mapMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[lang] || "Minimize";
-    mapX.title = T.close || { pt: "Fechar", es: "Cerrar", en: "Close" }[lang] || "Close";
+    mapMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize", zh: "最小化" }[lang] || "Minimize";
+    mapX.title = T.close || { pt: "Fechar", es: "Cerrar", en: "Close", zh: "关闭" }[lang] || "Close";
     mapMin.onclick = (ev) => { ev.stopPropagation(); this.mapBox.classList.toggle("hud-map-min"); };
     mapX.onclick = (ev) => { ev.stopPropagation(); this.showMap(false); };
     title.append(mapMin, mapX);
@@ -131,10 +150,35 @@ export class Hud {
     // (a phone) keeps its own way: a tap on the map folds it to a small "Mapa" button. The choice is remembered in this
     // browser.
     this.small = typeof matchMedia === "function" ? matchMedia("(max-width: 520px), (max-height: 500px) and (orientation: landscape)") : null;
-    this.mapToggle = el("button", "map-toggle og-btn og-btn-small og-outline", lang === "pt" || lang === "es" ? "Mapa" : "Map");
+    this.mapToggle = el("button", "map-toggle og-btn og-btn-small og-outline", lang === "pt" || lang === "es" ? "Mapa" : lang === "zh" ? "地图" : "Map");
     this.mapToggle.type = "button";
     this.mapToggle.onclick = () => this.showMap(true);
     this.mapBox.addEventListener("click", () => { if (this.small?.matches) this.showMap(false); });
+    // a left click on the map opens the big map, as the desktop's does; the mouse over it shows the desktop's line for that
+    // (a small screen keeps its tap: the map folds)
+    // (the line in the shared dark band, left of the mouse and level with it, as the desktop's)
+    this.onMapOpen = null;   // (app.js: the big map's open)
+    this.mapTip = el("div", "og-tip map-tip");
+    this.mapTip.hidden = true;
+    this.mapTip.setAttribute("role", "tooltip");
+    this.mapTip.append(el("div", "og-tip-line", { pt: "[clique para abrir o mapa completo]", es: "[clic para abrir el mapa completo]", zh: "[点击打开完整地图]" }[lang] || "[click to open full map]"));
+    const tipAt = (ev) => {
+      if (ev.pointerType !== "mouse" || this.small?.matches) return;
+      const tip = this.mapTip;
+      if (!tip.isConnected) document.body.append(tip);
+      tip.hidden = false;
+      tip.style.left = `${Math.round(Math.max(4, ev.clientX - tip.offsetWidth - 4))}px`;
+      tip.style.top = `${Math.round(Math.max(4, ev.clientY - tip.offsetHeight / 2))}px`;
+    };
+    this.map.addEventListener("pointerover", tipAt);
+    this.map.addEventListener("pointermove", tipAt);
+    this.map.addEventListener("pointerleave", () => { this.mapTip.hidden = true; });
+    this.map.addEventListener("click", (ev) => {
+      if (ev.button !== 0 || this.small?.matches || !this.onMapOpen) return;
+      ev.stopPropagation();
+      this.mapTip.hidden = true;
+      this.onMapOpen();
+    });
     host.append(this.mapToggle);
     // the top bar's Minimap button (its icon and tooltip: ui/menu.js; a phone: folded away by ui/dock.js)
     this.mapButton = el("button", "minimap-button og-btn og-btn-small og-outline", mapName);
@@ -204,29 +248,55 @@ export class Hud {
     const key = list.map((c) => c.key).join("|");
     // the same icons: only their lines change (a clock's seconds), kept on the same elements so a hover stays on them
     if (key === this.condKey) {
-      list.forEach((c, i) => { const e = this.conds.children[i]; if (e && e.title !== (c.tip || "")) e.title = c.tip || ""; });
+      list.forEach((c, i) => {
+        const e = this.conds.children[i];
+        if (!e || e.dataset.tip === (c.tip || "")) return;
+        e.dataset.tip = c.tip || "";
+        e.setAttribute("aria-label", c.tip || "");
+        if (this.condOn === e) this.showCondTip(e);
+      });
       return;
     }
     this.condKey = key;
+    this.hideCondTip();
     this.conds.replaceChildren(...list.map((c) => {
-      // (the party's class bonus is no icon of the atlas: its own 11 x 12 picture, in the same icon's box)
-      const i = c.bonus ? this.bonusIcon(c.bonus) : this.ui.icon("conditions", c.key);
+      // (the party's class bonus and the world's XP bonus are no icons of the atlas: each its own 11 x 12 picture, in
+      // the same icon's box)
+      const i = c.bonus ? this.bonusIcon(c.bonus) : c.xp ? this.pictureIcon(xpBonusDataUrl()) : this.ui.icon("conditions", c.key);
       i.classList.add("hud-cond");
       i.dataset.cond = c.key;
       i.setAttribute("role", "listitem");
-      if (c.tip) i.title = c.tip;
+      i.dataset.tip = c.tip || "";
+      if (c.tip) i.setAttribute("aria-label", c.tip);   // (no title: the page's own band, not a second box from the browser)
       return i;
     }));
   }
+  // the band over icon `i`: its lines (the first one the heading), centred over it, kept inside the screen
+  showCondTip(i) {
+    const tip = this.condTip, text = i.dataset.tip || "";
+    if (!text) return this.hideCondTip();
+    if (!tip.isConnected) document.body.append(tip);
+    this.condOn = i;
+    tip.replaceChildren(...text.split(String.fromCharCode(10)).map((line, n) => { const d = document.createElement("div"); d.className = n ? "og-tip-line" : "og-tip-line cond-tip-head"; d.textContent = line; return d; }));
+    tip.hidden = false;
+    const r = i.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, vw = globalThis.innerWidth || 0;
+    let top = r.top - COND_TIP_GAP - h;
+    if (top < 4) top = r.bottom + COND_TIP_GAP;
+    tip.style.left = `${Math.round(Math.max(4, Math.min(vw - w - 4, r.left + r.width / 2 - w / 2)))}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  }
+  hideCondTip() { this.condOn = null; if (this.condTip) this.condTip.hidden = true; }
 
   // the party bonus icon as one of the row's: an icon box of 11 x 12 showing its own picture
-  bonusIcon(model) {
+  bonusIcon(model) { return this.pictureIcon(partyBonusDataUrl(model)); }
+  // an icon box of the row's (11 x 12) showing a picture of the page's own
+  pictureIcon(src) {
     const el = document.createElement("span");
     el.className = "og-icon og-icon-conditions";
     const st = el.style;
     st.setProperty("--iw", 11); st.setProperty("--ih", 12); st.setProperty("--ix", 0); st.setProperty("--iy", 0);
     st.setProperty("--aw", 11); st.setProperty("--ah", 12);
-    st.backgroundImage = `url("${partyBonusDataUrl(model)}")`;
+    st.backgroundImage = `url("${src}")`;
     return el;
   }
 

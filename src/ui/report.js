@@ -21,6 +21,9 @@ export const WORDS = {
   es: { title: "Reportar Jugador", reason: "Ingresa el motivo del reporte...", explain: "Explica qué pasó...", send: "Enviar",
     cancel: "Cancelar", support: "Para más soporte:", discord: "Únete al Discord", empty: "Por favor, explica qué pasó.",
     wrong: "Algo salió mal, por favor inténtalo de nuevo.", body: "\nEste es un reporte de {0} sobre el jugador {1}." },
+  zh: { title: "举报玩家", reason: "输入举报原因……", explain: "说明发生了什么……", send: "发送",
+    cancel: "取消", support: "如需更多支持：", discord: "加入Discord", empty: "请说明发生了什么。",
+    wrong: "出错了，请重试。", body: "\n这是{0}对玩家{1}提交的举报。" },
 };
 export const ANSWER_MS = 15000;   // a 110 / 111 this soon after a report is its answer
 

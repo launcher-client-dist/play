@@ -8,19 +8,71 @@ const SHOWN = new Set(Object.values(SPEAK));
 export const BUBBLE_ONLY = new Set(["monster", "boss", "summon", "mount"]);
 export const MSG_SERVER_WRITTEN = 239;   // a GM's line: its text is its first string argument
 
+// A broadcast (Message 251: [sender, text], two strings): the server's own announcements (a restart's warning, its
+// cancel) and a staff member's. The desktop writes it in its own colour marks, "<#BC4A9B>{sender}</color>:\n<#E86A73>
+// {text}</color>" (the text alone, in its red, with no sender): the sender in magenta, a white colon, the text on the
+// next line in red; in the centre of the screen and in the Event tab. As every central message it stays a tenth of a
+// second for each character of that whole string, its marks included.
+export const MSG_BROADCAST = 251;
+export const BROADCAST_NAME = "#BC4A9B", BROADCAST_TEXT = "#E86A73";
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+// -> null (not a broadcast, or no text) | {name, text, words (plain: "Server:\ntext"), parts [{text, color?}], chars}
+export function broadcastOf(rec) {
+  if (rec?.type !== "Message" || rec.kind !== MSG_BROADCAST) return null;
+  const strs = (rec.args || []).map(([, v]) => (v == null ? "" : String(v)));
+  const name = strs[0] || "", text = strs[1] ?? "";
+  if (!text) return null;
+  const parts = name ? [{ text: name, color: BROADCAST_NAME }, { text: ":\n" }, { text, color: BROADCAST_TEXT }] : [{ text, color: BROADCAST_TEXT }];
+  const marks = name ? `<${BROADCAST_NAME}></color>:\n<${BROADCAST_TEXT}></color>`.length : `<${BROADCAST_TEXT}></color>`.length;
+  return { name, text, words: name ? `${name}:\n${text}` : text, parts, chars: name.length + text.length + marks };
+}
+
 // the page's own words for the messages whose text the desktop takes from elsewhere: a quest chest's find (70) prints
 // that quest's own line, from a table the page does not hold, so the page says only that the chest gave something
 // (what it gave shows in the bag)
 export const PAGE_TEXT = {
   // (a Logout refused in a fight: the desktop's own words in its three languages; the assets site's table has no row for it)
   11: { pt: "Você não pode deslogar durante um combate.", en: "You cannot logout during a fight.", es: "No puedes cerrar sesión durante una pelea." },
+  // (an empty loot bag, a monster's, opened or auto-looted: the desktop's own words in its languages, shown where and as
+  // long as "The chest is empty."; the game's table has no row for it)
+  69: { pt: "A bolsa está vazia.", en: "The bag is empty.", es: "La bolsa está vacía.", zh: "袋子是空的。" },
   70: { pt: "Você encontrou algo no baú.", en: "You found something in the chest.", es: "Encontraste algo en el cofre." },
   144: { pt: "A porta está trancada.", en: "The door is locked.", es: "La puerta está cerrada con llave." },   // (a house's door, for who is not its renter or guest)
 };
 
+// A level gained (LevelUp, 90): the server's arguments are the old level, the new one and the stat points gained; the
+// table's line ends "...level {1}.{2}", where the desktop puts its own second line with those points (its words in its
+// three languages), not the number itself: "You advanced from level 9 to level 10." and under it "You gained 3 stat
+// points to spend." (The desktop leaves that second line out with its "Hide beginner tips" option on; the page has no
+// such tips.)
+export const MSG_LEVEL_UP = 90;
+export const GAINED_STATS = { en: "\nYou gained {0} stat points to spend.", pt: "\nVocê ganhou {0} pontos de atributo para gastar.",
+  es: "\nHas ganado {0} puntos de atributo para gastar." };
+
 // the chat's colours (the line's kind)
 export const COLORS = { say: [255, 236, 128], whisper: [200, 200, 215], yell: [255, 150, 90], private: [140, 200, 255],
   channel: [180, 220, 255], system: [255, 255, 255], refusal: [255, 120, 110] };
+
+// The staff's mark on their Global, Trade and private lines: a tag before the name and the name, both in the role's
+// colour (the tag says the role for who cannot tell the colours apart). Only the roster the server sends gives it (by the
+// sender's exact name): nothing a player types can, as a line's text is drawn as plain letters, never read for marks.
+export const ROLE_LOOK = { 1: { tag: "[DEV]", color: [255, 194, 26] }, 2: { tag: "[GM]", color: [25, 227, 160] } };
+const ROLE_LINES = new Set([SPEAK.global, SPEAK.trade, SPEAK.private]);
+// the role (1 or 2) of a channel line's sender, or null: staff is the roster (name -> role)
+export function lineRole(speakType, sender, staff) {
+  if (!ROLE_LINES.has(speakType) || !sender || !staff) return null;
+  const role = staff.get(sender);
+  return ROLE_LOOK[role] ? role : null;
+}
+// a line's head as drawn before its text, and its coloured pieces ({start, end, color}, offsets in the head):
+// "Name: ", "Name says: ", "[GM] Name: " (the tag and the name in the role's colour), "" for the game's own lines
+export function lineHead(l) {
+  if (!l.from) return { head: "", marks: [] };
+  const look = l.role && ROLE_LOOK[l.role];
+  const tag = look ? `${look.tag} ` : "";
+  const head = `${tag}${l.from}${l.verb ? ` ${l.verb}` : ""}: `;
+  return { head, marks: look ? [{ start: 0, end: tag.length + l.from.length, color: look.color }] : [] };
+}
 
 // a Message's text in the game's words: messages.json's (id -> {name, en, pt}), its {0}.. filled with the args' values
 export function messageText(rec, table, lang = "pt") {
@@ -28,6 +80,8 @@ export function messageText(rec, table, lang = "pt") {
   const vals = (rec.args || []).map(([, v]) => (typeof v === "bigint" ? v.toString() : v));
   if (rec.kind === MSG_SERVER_WRITTEN) return vals.find((v) => typeof v === "string") ?? "";
   const tpl = m && (m[lang] || m.en);
+  // (the points' line in the language of the line it ends: a language the table lacks reads the English line)
+  if (rec.kind === MSG_LEVEL_UP) vals[2] = vals[2] == null ? "" : (GAINED_STATS[m?.[lang] ? lang : "en"] || GAINED_STATS.en).replace("{0}", vals[2]);
   if (!tpl) return m ? `${m.name}${vals.length ? " " + vals.join(" ") : ""}` : `Message ${rec.kind}${vals.length ? " " + vals.join(" ") : ""}`;
   return tpl.replace(/\{(\d+)\}/g, (_, i) => (vals[+i] ?? `{${i}}`));
 }
@@ -35,6 +89,8 @@ export function messageText(rec, table, lang = "pt") {
 // a Message's words when the page has them (the game's table, or the page's own for 70 and 144; a GM's own line), else
 // null: the chat's Event line and the message drawn on the screen (ui/screenmsg.js) say the same
 export function messageWords(rec, table, lang = "pt") {
+  const b = broadcastOf(rec);
+  if (b || rec.kind === MSG_BROADCAST) return b ? b.words : null;   // (the table has no words for it: its own two strings)
   const m = table?.messages?.[String(rec.kind)];
   const own = PAGE_TEXT[rec.kind];
   if (own && !(m && (m[lang] || m.en))) return own[lang] || own.en;
@@ -43,7 +99,8 @@ export function messageWords(rec, table, lang = "pt") {
 }
 
 // the desktop's own words for the Event tab's two prefixes (EnumTranslations EventEvent, EventBattle)
-const PREFIX = { en: { event: "(Event)", battle: "(Battle)" }, pt: { event: "(Evento)", battle: "(Batalha)" }, es: { event: "(Evento)", battle: "(Batalla)" } };
+const PREFIX = { en: { event: "(Event)", battle: "(Battle)" }, pt: { event: "(Evento)", battle: "(Batalha)" }, es: { event: "(Evento)", battle: "(Batalla)" },
+  zh: { event: "（事件）", battle: "（战斗）" } };
 export const prefix = (lang, k) => (PREFIX[lang] || PREFIX.en)[k];
 
 // a damage record as the desktop's Event tab shows it: "(Battle) Rat dealt 4 physical damage to you." (to us), "(Battle) You
@@ -53,17 +110,19 @@ export function battleLine(rec, { world, lang = "pt" }) {
   const toMe = rec.targetId === world.meId, byMe = rec.attackerId === world.meId;
   if (!rec.damage || (!toMe && !byMe)) return null;
   const name = (id) => world.creatures.get(id)?.name;
-  const kind = rec.element === 0 ? { pt: "físico", es: "físico", en: "physical" }[lang] || "physical" : { pt: "mágico", es: "mágico", en: "magical" }[lang] || "magical";
+  const kind = rec.element === 0 ? { pt: "físico", es: "físico", en: "physical", zh: "物理" }[lang] || "physical" : { pt: "mágico", es: "mágico", en: "magical", zh: "魔法" }[lang] || "magical";
   let text;
   if (toMe) {
     const who = name(rec.attackerId);
     text = lang === "pt" ? `${who || "Algo"} causou ${rec.damage} de dano ${kind} em você.`
       : lang === "es" ? `${who || "Algo"} te causó ${rec.damage} de daño ${kind}.`
+      : lang === "zh" ? `${who || "某物"}对你造成了${rec.damage}点${kind}伤害。`
       : who ? `${who} dealt ${rec.damage} ${kind} damage to you.` : `Something dealt ${rec.damage} ${kind} damage to you.`;
   } else {
     const who = name(rec.targetId) || "?";
     text = lang === "pt" ? `Você causou ${rec.damage} de dano ${kind} em ${who}.`
-      : lang === "es" ? `Causaste ${rec.damage} de daño ${kind} a ${who}.` : `You dealt ${rec.damage} ${kind} damage to ${who}.`;
+      : lang === "es" ? `Causaste ${rec.damage} de daño ${kind} a ${who}.`
+      : lang === "zh" ? `你对${who}造成了${rec.damage}点${kind}伤害。` : `You dealt ${rec.damage} ${kind} damage to ${who}.`;
   }
   return { kind: "event", from: null, text: `${prefix(lang, "battle")} ${text}`, color: COLORS.system };
 }
@@ -83,7 +142,8 @@ export function chatLine(rec, { world, table, lang = "pt", muted = null }) {
     const verb = (k) => table?.speech?.[k]?.[lang] || table?.speech?.[k]?.en || "";
     if (rec.channel) {
       const kind = rec.speakType === SPEAK.private ? "private" : "channel";
-      return { kind, channel: rec.speakType, from: rec.sender, text: rec.text, color: COLORS[kind] };
+      const role = lineRole(rec.speakType, rec.sender, world.staff);
+      return { kind, channel: rec.speakType, from: rec.sender, text: rec.text, color: COLORS[kind], ...(role ? { role } : {}) };
     }
     const speaker = world.creatures.get(rec.speakerId);
     if (speaker && BUBBLE_ONLY.has(speaker.kind)) return null;
@@ -96,6 +156,14 @@ export function chatLine(rec, { world, table, lang = "pt", muted = null }) {
   if (rec.type === "Message") {
     // only the messages the client has a text for (or a GM's own line): the others are the client's own business
     // (a panel, a sound, a refresh), never a chat line of their own
+    const b = broadcastOf(rec);
+    if (b) {
+      // "(Event) Server:" and under it the text, in the desktop's colours: [start, end) of each coloured piece
+      const head = `${prefix(lang, "event")} `, text = `${head}${b.words}`, spans = [];
+      if (b.name) spans.push({ start: head.length, end: head.length + b.name.length, color: hexRgb(BROADCAST_NAME) });
+      spans.push({ start: text.length - b.text.length, end: text.length, color: hexRgb(BROADCAST_TEXT) });
+      return { kind: "event", from: null, text, color: COLORS.system, spans };
+    }
     const text = messageWords(rec, table, lang);
     if (!text) return null;
     // the desktop's Event tab: "(Event) You are dead." (its own prefix word: EnumTranslations EventEvent)

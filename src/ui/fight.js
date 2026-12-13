@@ -1,35 +1,44 @@
 // The fight on the page: the server's fight records shown (the damage numbers over heads, the swing / damaged / spell /
 // death clips, the effects and projectiles, the attack ring, the death screen), and the player's fight input sent
 // (a click attacks, Esc stops, keys 1-9 cast the hotbar's spells or use its items; a line spell's key aims it first: the
-// strip on the ground, world/aim.js's rule). world/fight.js holds the rules; this file the DOM.
+// strip on the ground, world/aim.js's rule; a spell aimed at a cell: the mark on the cell under the mouse). world/fight.js holds the rules; this file the DOM.
 // The hotbar's nine slots are the player's own (world/spells.js's SpellBar, kept per character); ui/spells.js's window
 // fills them (it sets onSlot / onSlotHover and `assigning` while it is open); an item dragged from the bag onto a slot
 // puts that item type there (ui/inventory.js calls dropItem): its key uses one, as the desktop's item hotkey.
 import { stayOpen } from "../world/lids.js";
 import { ANIM, CLIP_OF, DAMAGE_OUTLINE, HEAL_RGB, QUIET_EFFECTS, attackRequest, castRequest, healOf, hitView,
-  ATTACK_ANSWER_MS, MSG_NOT_IN_PZ, CORPSE_MS, CORPSE_CELLS, Cooldowns } from "../world/fight.js";
+  EXP_RGB, EXP_DELAY_MS, expGainOf, expText, ATTACK_ANSWER_MS, MSG_NOT_IN_PZ, CORPSE_MS, CORPSE_CELLS, Cooldowns } from "../world/fight.js";
 import { LONG_MS } from "./touchwalk.js";
 import { nineSlice } from "./hud.js";
 import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
 import { itemUse, iconOf } from "./potionslots.js";
 import { itemName } from "../world/items.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
-import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
-import { castAimingSpell } from "../net/records.js";
-import { AimStrip } from "./aim.js";
+import { Aim, stripOf, castPoint, tapPoint, facingFrom, payRefusal, aimsAtCell, gridCastPoint, gridReach, gridAimCell, FLASH_S, PLANE_DOWN, TAP_CASTS, DRAG_PX } from "../world/aim.js";
+import { casterOf } from "../world/spells.js";
+import { castAimingSpell, castGridDirectSpell } from "../net/records.js";
+import { AimStrip, GridMark } from "./aim.js";
 
-const MSG_NOT_ENOUGH_MANA = 60;   // (the client has no text for it: the page's own line)
+const MSG_NOT_ENOUGH_MANA = 60;
+export const SHORT_SLOTS = 4;            // the desktop's bar before its expand button: slots 1-4
+const EXPAND_KEY = "og.barExpanded";   // (the client has no text for it: the page's own line)
 
 export class Fight {
   // view: view/scene.js; s: the GameSession; ui: loadUi()'s (fonts, sprites, messages, spells); hud: ui/hud.js's
   // touch: a finger is the pointer: the hotbar is made of big buttons (a tap casts, a long press names the spell)
   // options: world/options.js's (Smartcast)
-  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, touch = false, options = null } = {}) {
-    Object.assign(this, { view, s, ui, hud, T, lang, cursor, touch, options });
-    this.aim = new Aim();      // a line spell being aimed (world/aim.js)
+  // floorCell(p) -> the floor cell under a standing position {x, y: its floor's top, z, ...} and walkStep(cell, dx, dz)
+  // -> the neighbour one can walk to that way, or null: a spell aimed at a cell keeps to its reach (world/aim.js's
+  // gridAimCell); without them the mark stays on the cell under the pointer
+  constructor(root, view, s, ui, { hud = null, T = {}, lang = "pt", cursor = () => null, cellAt = () => null, floorCell = null, walkStep = null, touch = false, options = null } = {}) {
+    Object.assign(this, { view, s, ui, hud, T, lang, cursor, cellAt, floorCell, walkStep, touch, options });
+    this.aim = new Aim();      // a line spell, or a spell aimed at a cell, being aimed (world/aim.js)
     this.aimStrip = new AimStrip(view);
+    this.gridMark = new GridMark(view);   // (cellAt(x, y): the cell under a screen point, {x, y: its ground's top, z})
     this.aimXY = null;         // the pointer (CSS pixels) the strip follows
     this.aimAt = null;         // the ground point it aims at now
+    this.aimOk = true;         // a spell aimed at a cell: the spell can go to aimAt (within its reach)
+    this.aimWaits = false;     // Smartcast: its key let go while no cell would do: cast as soon as one does
     this.buttons = 0;          // the mouse buttons held
     this.swallowClick = false; // the click that ends a cast's button release is the cast's
     this.cd = new Cooldowns();
@@ -40,20 +49,26 @@ export class Fight {
     let store = null;
     try { store = globalThis.localStorage ?? null; } catch { store = null; }
     this.barModel = new SpellBar(store, this.spells);
+    // the desktop's bar shows its first four slots until its expand button shows all nine (kept on this device)
+    this.store = store;
+    try { this.expanded = store?.getItem?.(EXPAND_KEY) === "1"; } catch { this.expanded = false; }
     this.assigning = false;    // the spell window is open: every slot shows, a click or tap fills it
     this.onSlot = null;        // (i, "click" | "remove"): set by the spell window
     this.onSlotHover = null;   // (i | null, the slot's box)
     this.onLockHover = null;   // (over, the padlock's box)
     this.seenHits = 0;         // (the tests read these)
     this.seenHeals = 0;
+    this.seenExp = [];         // the experience gains shown, in order (the tests read it)
     this.lastHealth = null;
+    this.lastExp = s.world.entered ? (s.world.me.skills?.experience ?? null) : null;
     // the death screen
     this.deathEl = document.createElement("div");
     this.deathEl.className = "death";
     this.deathEl.hidden = true;
     root.append(this.deathEl);
     // the hotbar
-    this.barEl = nineSlice(document.createElement("div"), ui, "panel");
+    // (a mouse's bar: no panel, between the desktop's brackets, style.css; a finger's: its panel)
+    this.barEl = touch ? nineSlice(document.createElement("div"), ui, "panel") : document.createElement("div");
     this.barEl.className = touch ? "hotbar touch" : "hotbar";
     root.append(this.barEl);
     if (touch) {   // the name and cost of the spell under a long press
@@ -88,7 +103,10 @@ export class Fight {
       if (!this.aim.on) return;
       for (let n = 1; n <= 9; n++) {
         if (!hotkeys().matches(ev, `castSpell${n}`)) continue;
-        const sp = this.aim.keyUp(n, { smartcast: !!this.options?.get?.("smartcast"), buttonHeld: (this.buttons & 1) === 1 });
+        const smartcast = !!this.options?.get?.("smartcast"), buttonHeld = (this.buttons & 1) === 1;
+        // (no cell the spell can go to: the desktop refuses and keeps aiming, and casts as soon as one will do)
+        if (smartcast && !buttonHeld && n === this.aim.key && !this.aimOk) { this.aimWaits = true; return; }
+        const sp = this.aim.keyUp(n, { smartcast, buttonHeld });
         if (sp) this.fireAim(sp, this.aimAt);
         return;
       }
@@ -106,6 +124,8 @@ export class Fight {
       if (!this.aim.on || ev.button !== 0 || !onWorld(ev)) return;
       this.aimXY = [ev.clientX, ev.clientY];
       this.followAim();
+      // (a spell aimed at a cell with no cell it can go to: refused, the aim stays on, as the desktop's)
+      if (!this.aimOk) { this.swallowClick = true; ev.stopImmediatePropagation(); return; }
       const sp = this.aim.release();
       if (sp) { this.fireAim(sp, this.aimAt); this.swallowClick = true; ev.stopImmediatePropagation(); }
     }, true);
@@ -148,12 +168,13 @@ export class Fight {
     this.cancelAim();
     if (!sp || this.s.world.dead) return null;
     if (sp.item) return this.useItem(sp.item);
-    if (stripOf(sp) && !(tap && TAP_CASTS)) return this.startAim(sp, n) ? "aim" : null;
+    if ((stripOf(sp) || aimsAtCell(sp)) && !(tap && TAP_CASTS)) return this.startAim(sp, n) ? "aim" : null;
     if (stripOf(sp)) return this.tapCast(sp);
     const w = this.s.world, t = w.target != null ? w.creatures.get(w.target) : null;
     const req = castRequest(sp, { target: t && t.pos, cursor: this.cursor(), me: this.s.walker.predicted() });
     if (!req) return null;
     this.s.conn.send([req]);
+    this.castEffect(sp);
     this.lastCast = { type: sp.type, at: Date.now() };
     this.cd.start(sp);
     this.cooling();
@@ -195,11 +216,18 @@ export class Fight {
     if (!this.mayCast(sp)) return false;
     if (!this.aim.start(sp, key)) return false;
     this.aimAt = null;
+    this.aimOk = true;
+    this.aimWaits = false;
     this.followAim();
     const step = () => {
       if (!this.aim.on) return;
       if (this.s.world.dead) { this.cancelAim(); return; }
       this.followAim();
+      if (this.aimWaits && this.aimOk && !(this.buttons & 1)) {   // (Smartcast's key let go earlier: a cell will do now)
+        const s2 = this.aim.release();
+        if (s2) this.fireAim(s2, this.aimAt);
+        return;
+      }
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -210,27 +238,53 @@ export class Fight {
   followAim() {
     const me = this.s.walker.predicted();
     if (!me || !this.aim.on) return;
+    if (this.aim.grid) {   // (the cell under the pointer, or the one within reach the desktop picks for it; the last one
+      //                       kept while the pointer is off the ground)
+      const c = this.aimXY ? this.cellAt(this.aimXY[0], this.aimXY[1]) : null;
+      if (c) { const a = this.gridAim(c, me); this.aimAt = a.cell; this.aimOk = a.ok; }
+      if (this.aimAt) this.gridMark.show(this.aimAt);
+      return;
+    }
     const p = this.aimXY && this.view?.pickPlane ? this.view.pickPlane(this.aimXY[0], this.aimXY[1], me.y - PLANE_DOWN) : null;
     if (p) this.aimAt = p;
     if (this.aimAt) this.aimStrip.show(me, this.aimAt, this.aim.strip, me.y);
   }
+  // the cell a spell aimed at a cell goes to for the cell under the pointer: {cell, ok} (world/aim.js's gridAimCell)
+  gridAim(hover, me) {
+    const from = this.floorCell?.(me);
+    if (!from || !this.walkStep) return { cell: hover, ok: true };
+    return gridAimCell(hover, from, gridReach(this.aim.spell, casterOf(this.s.world)), this.walkStep) || { cell: hover, ok: true };
+  }
   cancelAim() {
+    this.aimWaits = false;
+    this.aimOk = true;
     const was = this.aim.cancel();
     this.aimStrip.hide();
+    this.gridMark.hide();
     this.aimAt = null;
     return was;
   }
-  // the aimed spell cast at a ground point: its record (CastAimingSpell), the cooldown hint
+  // the aimed spell cast at a ground point: its record (CastAimingSpell; a spell aimed at a cell: CastGridDirectSpell at
+  // the cell's floor cube), the cooldown hint
   fireAim(sp, at) {
     this.aimStrip.hide();
+    this.gridMark.hide();
     const me = this.s.walker.predicted();
     if (!me || !at || this.s.world.dead) return null;
-    const pos = castPoint(at, me), req = castAimingSpell(sp.type, pos);
+    const grid = aimsAtCell(sp) && !stripOf(sp);
+    const pos = grid ? gridCastPoint(at) : castPoint(at, me), req = grid ? castGridDirectSpell(sp.type, pos) : castAimingSpell(sp.type, pos);
     this.s.conn.send([req]);
+    this.castEffect(sp);
     this.lastCast = { type: sp.type, at: Date.now(), pos };
     this.cd.start(sp);
     this.cooling();
     return req;
+  }
+  // the spell's cast effect on our own character, drawn by the page itself as the desktop does (the server sends it only
+  // to the others) where the page has the desktop's particles for it
+  castEffect(sp) {
+    const me = this.s.walker.predicted(), fx = this.spells[sp.type]?.onCast;
+    if (fx && me) this.view?.effect?.(fx, me);
   }
   // a phone's tap on a line spell: cast at once toward the target, else straight ahead; the strip shown there briefly
   tapCast(sp) {
@@ -315,11 +369,13 @@ export class Fight {
           if (!v.effect?.(rec.effectType, at || rec.pos)) v.flash(at || rec.pos, effectColor(rec.effectType), rec.actorId ? 1.2 : 0.9);
         }
         if (rec.effectType === 102 && !rec.actorId) v.openLid?.(rec.pos, { stay: stayOpen(w.lastChest, rec.pos) });   // a chest opens: its lid swings (world/lids.js)
+        if (rec.effectType === 94) v.useDoor?.(rec.pos);   // the server let a player through a door: it is open at once (world/doors.js)
         if (rec.effectType === 151 && rec.actorId === w.meId) this.cd.clear();   // a refused cast's refund: nothing is cooling
         break;
       case "CreatureThrowProjectile": {
         const from = rec.casterId === w.meId ? this.s.walker.predicted() : w.creatures.get(rec.casterId)?.pos;
-        if (from) v.shot(from, rec.pos, effectColor(rec.projectileType * 7 + 3));
+        // (the desktop's own particles where the page has them: the Energy Bolt; any other: the placeholder ball)
+        if (from && !v.projectile?.(rec.projectileType, from, rec.pos)) v.shot(from, rec.pos, effectColor(rec.projectileType * 7 + 3));
         break;
       }
       case "UpdateStats": case "EntityUpdate": {
@@ -332,6 +388,11 @@ export class Fight {
           v.floatText(w.meId, this.ui.font.text(`+${heal}`, { font: "ApogeaThick", scale: 2, color: HEAL_RGB, outline: DAMAGE_OUTLINE }));
         }
         this.lastHealth = now;
+        if (rec.type === "UpdateStats") {
+          const exp = rec.skills.experience, gain = expGainOf(this.lastExp, exp);
+          this.lastExp = exp;
+          if (gain) this.expGain(gain);
+        }
         if (rec.type === "UpdateStats" && !w.dead) this.deathScreen(false);
         break;
       }
@@ -352,6 +413,7 @@ export class Fight {
         if (rec.kind === MSG_NOT_ENOUGH_MANA) this.toast(this.T.noMana || "Mana insuficiente.");
         break;
       case "EnterGame":
+        this.lastExp = rec.skills?.experience ?? null;
         this.cancelAim();
         this.barModel.load(rec.name || w.me.name || "?", w.spells);
         this.drawBar();
@@ -365,6 +427,17 @@ export class Fight {
         break;
       default:
     }
+  }
+
+  // the experience gained: a white number over our character a second after the stats changed (the damage number's
+  // font, outline and motion)
+  expGain(gain) {
+    setTimeout(() => {
+      const w = this.s.world;
+      if (w.dead) return;
+      this.seenExp.push(gain);
+      this.view.floatText(w.meId, this.ui.font.text(expText(gain), { font: "ApogeaThick", scale: 2, color: EXP_RGB, outline: DAMAGE_OUTLINE }));
+    }, EXP_DELAY_MS);
   }
 
   // ---- the screens
@@ -392,7 +465,9 @@ export class Fight {
     this.barEl.classList.toggle("assigning", this.assigning);
     if (this.touch) { this.drawTouchBar(); return; }
     const slots = [];
-    for (let n = 1; n <= SLOTS; n++) {
+    const shown = this.expanded ? SLOTS : SHORT_SLOTS;
+    this.barEl.classList.toggle("expanded", this.expanded);
+    for (let n = 1; n <= shown; n++) {
       const sp = this.bar.find((b) => b.key === n);
       const slot = document.createElement("div");
       slot.className = `hot${sp ? (sp.item ? " item" : "") : " empty"}`;
@@ -401,9 +476,9 @@ export class Fight {
       slot.dataset.slot = String(n - 1);
       const k = document.createElement("span");
       k.className = "hot-key";
-      k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 1, color: [200, 200, 210] }));
-      slot.append(k);
+      k.append(this.ui.font.text(String(n), { font: "ApogeaLong", scale: 2, color: [255, 255, 255] }));   // (the desktop's: white, bottom left, over the icon)
       if (face) slot.append(face);
+      slot.append(k);
       if (sp?.item) slot.dataset.item = String(sp.item);
       // a click: the slot's item used, else the spell window for this slot (or the picked spell put here); a right click
       // takes its spell or item off
@@ -413,7 +488,10 @@ export class Fight {
       slot.addEventListener("mouseleave", () => this.onSlotHover?.(null, null));
       slots.push(slot);
     }
-    this.barEl.replaceChildren(...slots, this.lockButton());
+    const side = document.createElement("div");
+    side.className = "hot-side";
+    side.append(this.expandButton(), this.lockButton());
+    this.barEl.replaceChildren(...slots, side);
     this.barEl.hidden = !this.knowsAny() && !this.assigning && !this.bar.some((b) => b.item);
   }
 }
@@ -441,6 +519,27 @@ Fight.prototype.lockButton = function () {
   b.addEventListener("click", (e) => { e.stopPropagation(); this.toggleLock(); this.onLockHover?.(true, this.barEl.querySelector(".hot-lock")?.getBoundingClientRect()); });
   b.addEventListener("contextmenu", (e) => e.preventDefault());
   b.addEventListener("mouseenter", () => this.onLockHover?.(true, b.getBoundingClientRect()));
+  b.addEventListener("mouseleave", () => this.onLockHover?.(false, null));
+  return b;
+};
+// the expand button over the padlock (shown with it while the mouse is over the bar): all nine slots, or the first four
+Fight.prototype.expandButton = function () {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `hot-expand${this.expanded ? " on" : ""}`;
+  b.textContent = this.expanded ? "<" : ">";
+  const say = textsFor(this.lang).UIExpandAbilities || "Expand Skills.";
+  b.setAttribute("aria-label", say);
+  b.setAttribute("aria-pressed", String(!!this.expanded));
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    this.expanded = !this.expanded;
+    try { this.store?.setItem?.(EXPAND_KEY, this.expanded ? "1" : "0"); } catch { /* fine */ }
+    this.drawBar();
+    this.onLockHover?.(true, this.barEl.querySelector(".hot-expand")?.getBoundingClientRect(), "expand");
+  });
+  b.addEventListener("contextmenu", (e) => e.preventDefault());
+  b.addEventListener("mouseenter", () => this.onLockHover?.(true, b.getBoundingClientRect(), "expand"));
   b.addEventListener("mouseleave", () => this.onLockHover?.(false, null));
   return b;
 };
@@ -510,7 +609,8 @@ Fight.prototype.drawTouchBar = function () {
     else b.dataset.item = String(sp.item);
     // a tap casts (as the key does: at the target, else at the cell last touched, else at our feet; a line spell toward
     // the target, else ahead); held LONG_MS it names the spell instead and casts nothing. A line spell's drag out of the
-    // button aims it: the strip follows the finger, lifting it casts there, lifting it back on the button casts nothing.
+    // button aims it: the strip follows the finger, lifting it casts there, lifting it back on the button casts nothing;
+    // a spell aimed at a cell the same, its mark on the cell under the finger.
     let timer = 0, long = false, id = null, dragging = false;
     const inside = (e) => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
     const away = (e) => { const r = b.getBoundingClientRect(); return Math.max(r.left - e.clientX, e.clientX - r.right, r.top - e.clientY, e.clientY - r.bottom) > DRAG_PX; };
@@ -522,7 +622,7 @@ Fight.prototype.drawTouchBar = function () {
       e.preventDefault();
     });
     b.addEventListener("pointermove", (e) => {
-      if (e.pointerId !== id || long || !stripOf(sp)) return;
+      if (e.pointerId !== id || long || !(stripOf(sp) || aimsAtCell(sp))) return;
       if (!dragging && away(e)) {
         clearTimeout(timer);
         this.cancelAim();

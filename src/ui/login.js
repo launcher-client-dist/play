@@ -154,17 +154,67 @@ export class Screens {
   // a message in the dialog (connecting, entering...), with a pulse while it waits
   status(text) { this._showL1([this.card(this.W.login, null, h("div", { class: "og-status l1-status", role: "status" }, h("span", { class: "og-spin l1-spin" }), h("span", {}, text)), "l1-wait")]); }
 
+  // The login queue before the world (ui/queue.js reads it): one box in the confirm windows' look over the dark scene,
+  // the server's place in line, or before a season opens its countdown; Cancelar (and Escape) leaves the line through
+  // `onCancel`. -> {update(view), close()}: update draws a queueView (each second while counting, the same nodes kept, so
+  // the focus stays on Cancelar); close stops listening for Escape.
+  queue({ onCancel }) {
+    const W = this.W;
+    const title = h("h2", { class: "l1-h l1-q-title", id: "l1-q-title", "aria-live": "polite" });
+    const body = h("div", { class: "l1-q-body" });
+    const cancel = h("button", { class: "l1-btn l1-cancel l1-q-cancel", type: "button", onclick: () => leave() }, icon("back"), h("span", {}, W.cancel));
+    const box = h("section", { class: "l1-dlg l1-sm l1-queue", role: "region", "aria-labelledby": "l1-q-title" },
+      h("div", { class: "l1-dlg-hd" }, h("i", {}, icon("hourglass")), title), body, cancel);
+    const keys = new AbortController();
+    let gone = false, shape = "";
+    const leave = () => { if (gone) return; gone = true; cancel.disabled = true; keys.abort(); onCancel(); };
+    document.addEventListener("keydown", (ev) => {
+      if (!box.isConnected) { keys.abort(); return; }
+      if (ev.key === "Escape") { ev.preventDefault(); leave(); }
+    }, { signal: keys.signal });
+    let clock = null, entering = null, number = null;
+    const update = (v) => {
+      box.dataset.kind = v.timed ? "season" : "full";
+      if (title.textContent !== v.title) title.textContent = v.title;
+      const now = v.timed ? `t|${v.before}|${v.after}` : `f|${v.before}|${v.after}`;
+      if (now !== shape) {   // (the lines made again only when their words change; the clock and the number in place)
+        shape = now;
+        if (v.timed) {
+          clock = h("b", { class: "l1-q-clock" });
+          number = null;
+          entering = h("p", { class: "l1-q-entering", role: "status", hidden: true });
+          body.replaceChildren(h("p", { class: "l1-q-opens" }, v.before, clock, v.after),
+            h("p", { class: "l1-q-lines" }, v.lines.flatMap((l, i) => (i ? [h("br"), l] : [l]))), entering);
+        } else {
+          number = h("b", { class: "l1-q-num" });
+          clock = entering = null;
+          body.replaceChildren(h("p", { class: "l1-q-pos" }, v.before, number, v.after));
+        }
+      }
+      if (clock && clock.textContent !== v.clock) clock.textContent = v.clock;
+      if (number && number.textContent !== v.number) number.textContent = v.number;
+      if (entering) { entering.hidden = !v.entering; entering.textContent = v.entering || ""; }
+    };
+    this._showL1([box], { invite: false, top: "small", cls: "l1-queued" });
+    cancel.focus({ preventScroll: true });
+    return { update, close: () => keys.abort(), box };
+  }
+
   // the character list (the client's "Seus Personagens"), as cards: each one's figure (its class's outfit), name, level,
   // world and class; one picked (bigger, "Selecionado"), "Jogar com <name>"; a card picks, a double click plays.
   // `onCreate`: the empty slot's card (a free slot); `slots`: the account's slots (the line "3 de 4 espaços usados");
   // `notice`: a line above the cards; `chosen`: the one picked at first; `onDelete(c, password)`: called after the
   // desktop's two steps (the account's password, then "Tem certeza?"), resolving {error} on a refusal; `onLogout`: back to
-  // the login
-  characters(chars, onPick, { onCreate = null, notice = "", chosen: first = 0, slots = null, onDelete = null, onLogout = null } = {}) {
+  // the login; `closed(c)`: the character is of a closed world (a season's frozen one: net/worlds.js), its card greyed with
+  // "<world>: congelado" on its line; picking it shows `closedNote(c)` in the notice line and Play sends nothing
+  characters(chars, onPick, { onCreate = null, notice = "", chosen: first = 0, slots = null, onDelete = null, onLogout = null,
+    closed = () => false, closedNote = () => "" } = {}) {
     const W = this.W;
     let chosen = Math.min(Math.max(first, 0), chars.length - 1);
     const line = (c, withClass = false) => [fill(W.lineLevel, c.Level ?? "?"), withClass && c.Class ? classArt(c.Class).name : null,
-      c.World ? fill(W.lineWorld, c.World) : null].filter(Boolean).join(" · ");
+      c.World ? fill(closed(c) ? W.worldFrozen : W.lineWorld, c.World) : null].filter(Boolean).join(" · ");
+    // Play (the button, a double click) on a closed world's character: its notice, nothing sent
+    const tryPlay = (i) => { if (closed(chars[i])) { pick(i); return; } onPick(chars[i]); };
     const figure = (c, cls) => {
       const a = classArt(c.Class, c.Gender);
       return a.figure ? h("img", { class: cls, src: a.figure, alt: "" })
@@ -174,8 +224,8 @@ export class Screens {
       const a = classArt(c.Class);
       return a.name ? h("span", { class: "l1-cls" }, a.icon ? h("img", { src: a.icon, alt: "" }) : null, a.name) : null;
     };
-    const cards = chars.map((c, i) => h("button", { class: `og-char l1-char${i === chosen ? " on" : ""}`, type: "button", "data-i": i,
-      "aria-pressed": String(i === chosen), onclick: () => pick(i), ondblclick: () => onPick(chars[i]) },
+    const cards = chars.map((c, i) => h("button", { class: `og-char l1-char${i === chosen ? " on" : ""}${closed(c) ? " l1-closed" : ""}`, type: "button", "data-i": i,
+      "aria-pressed": String(i === chosen), onclick: () => pick(i), ondblclick: () => tryPlay(i) },
     h("span", { class: "l1-sel" }, W.selected),
     // (one layer filling the button: a button lays its content out at the content's height, so the figure's row needs a box
     // of the card's own height)
@@ -186,20 +236,33 @@ export class Screens {
     const empty = onCreate ? h("button", { class: "og-textbtn l1-char l1-empty", type: "button", onclick: onCreate, "data-sub": W.emptySlot },
       h("span", { class: "l1-plus", "aria-hidden": "true" }, icon("plus")), W.newChar) : null;
     const playLabel = h("span", {}, fill(W.playWith, chars[chosen]?.Name ?? ""));
-    const play = h("button", { class: "og-btn-gold l1-btn l1-go l1-big l1-play", type: "button", onclick: () => onPick(chars[chosen]) }, icon("play"), playLabel);
+    const play = h("button", { class: "og-btn-gold l1-btn l1-go l1-big l1-play", type: "button", onclick: () => tryPlay(chosen) }, icon("play"), playLabel);
+    // the notice line: the list's own notice, or the picked character's closed-world notice (an alert: it answers a pick)
+    const note = h("p", { class: "og-notice l1-msg", role: "status" });
+    const showNote = () => {
+      const c = chars[chosen], shut = !!c && closed(c), text = shut ? closedNote(c) : notice;
+      note.textContent = text || "";
+      note.hidden = !text;
+      note.className = shut ? "og-error l1-msg l1-world-note" : "og-notice l1-msg";
+      note.setAttribute("role", shut ? "alert" : "status");
+      play.classList.toggle("l1-off", shut);
+      play.setAttribute("aria-disabled", String(shut));
+    };
     const del = onDelete ? h("button", { class: "l1-minor l1-del", type: "button", onclick: () => this._deleteStep1(chars[chosen], onDelete) }, icon("trash"), h("span", {}, W.deleteChar)) : null;
     const out = onLogout ? h("button", { class: "l1-minor l1-out", type: "button", onclick: onLogout }, icon("logout"), h("span", {}, W.logout)) : null;
     const pick = (i) => {
       chosen = i;
       cards.forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-pressed", String(j === i)); });
       playLabel.textContent = fill(W.playWith, chars[i].Name);
+      showNote();
     };
+    showNote();
     const used = Number.isFinite(slots) ? fill(W.slotsUsed, chars.length, slots) : W.chooseWho;
     this._line = line;
     this._figure = figure;
     this._showL1([h("section", { class: "og-charsel l1-s2", "aria-label": W.chars },
       h("h1", { class: "l1-h l1-s2-h" }, W.chars), h("p", { class: "l1-sub l1-s2-sub" }, used),
-      notice ? h("p", { class: "og-notice l1-msg", role: "status" }, notice) : null,
+      note,
       h("div", { class: `l1-cards n${cards.length + (empty ? 1 : 0)}` }, cards, empty),
       h("div", { class: "l1-go-row" }, play, del || out ? h("div", { class: "l1-minors" }, del, out) : null))],
     { invite: false, top: "small", cls: "l1-list" });

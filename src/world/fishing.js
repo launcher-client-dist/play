@@ -58,6 +58,9 @@ export const WORDS = {
   es: { grades: ["¡Perfecto!", "Bien", "Fallaste", "Demasiado tarde", "Rechazado"], rarity: ["Común", "Poco común", "Raro", "Épico", "Legendario"],
     fish: "Pescar", hook: "Enganchar", stop: "Parar", nothing: "No salió nada.", record: "¡Récord personal!", serverRecord: "¡Récord del servidor!",
     creature: "¡Algo grande mordió el cebo!", walk: "Yendo al agua", noWay: "No hay camino al agua", key: "F" },
+  zh: { grades: ["完美！", "不错", "错过", "太迟了", "被拒绝"], rarity: ["普通", "优良", "稀有", "史诗", "传说"],
+    fish: "钓鱼", hook: "收竿", stop: "停止", nothing: "什么也没钓到。", record: "个人纪录！", serverRecord: "服务器纪录！",
+    creature: "有个大家伙咬钩了！", walk: "正在走向水边", noWay: "无法到达水边", key: "F" },
 };
 // the refusals and stops of a fishing action, by ActionEnd reason, for the pages whose language the server does not
 // speak (it writes English and Portuguese; a Spanish page shows its own)
@@ -66,6 +69,10 @@ export const END_WORDS = {
     [FISH_END.rodWeak]: "Tu caña no es lo bastante fuerte para este punto.", [FISH_END.levelLow]: "Tu nivel de pesca es muy bajo para esta caña.",
     [FISH_END.noRod]: "Necesitas una caña de pescar en la mano.", [FISH_END.notSpot]: "Acércate más al punto de pesca.",
     [FISH_END.notYours]: "Esa caña no es tuya: solo quien la ganó puede usarla." },
+  zh: { [FISH_END.bagFull]: "你的背包没有空间装下在这里钓到的东西。", [FISH_END.spotGone]: "这个钓点已经枯竭了。",
+    [FISH_END.rodWeak]: "你的鱼竿不够结实，无法在这个钓点使用。", [FISH_END.levelLow]: "你的钓鱼等级太低，无法使用这根鱼竿。",
+    [FISH_END.noRod]: "你需要手持一根鱼竿。", [FISH_END.notSpot]: "请靠近钓点一些。",
+    [FISH_END.notYours]: "那根鱼竿不是你的：只有赢得它的人才能使用。" },
 };
 
 export class Fishing {
@@ -131,7 +138,7 @@ export class Fishing {
         return "bite";
       case "FishCatch": {
         if (this.bite && this.bite.biteId === rec.biteId && this.bite.actionId === rec.actionId) this.bite = null;
-        const word = this.gradeWords.get(rec.grade) && this.lang !== "es" ? this.gradeWords.get(rec.grade) : this.W.grades[rec.grade] || "";
+        const word = this.gradeWords.get(rec.grade) && this.lang !== "es" && this.lang !== "zh" ? this.gradeWords.get(rec.grade) : this.W.grades[rec.grade] || "";
         this.result = { grade: rec.grade, word, at: this.now(), catch: rec };
         return "catch";
       }

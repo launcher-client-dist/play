@@ -70,11 +70,18 @@ export class ItemMenu {
     const me = this.me();
     if (!me) return null;
     if (Math.hypot(me.x - at.pos.x, me.z - at.pos.z) <= OPEN_REACH) { this.openGround(item, at); return "open"; }
+    return this.walkTo(item, at, null) ? "walk" : null;
+  }
+  // walk next to an item lying on the map, then its menu once the walk ends within OPEN_REACH, or `then(near)` when
+  // given (near: the walk ended within MENU_REACH); false when no route goes there (a drag from the map: the desktop walks to the item first, then picks it up)
+  walkTo(item, at, then) {
+    const me = this.me();
+    if (!me) return false;
     const r = this.walk?.routeTo(me, { x: Math.round(at.pos.x), z: Math.round(at.pos.z), y: at.pos.y - 0.2 });   // (an item lies 0.2 above where one stands)
-    if (!r) return null;
+    if (!r) return false;
     if (r.path.length) this.walk.follower.go(this.walk.corners(r.path));
-    this.pending = { item, at, since: performance.now() };
-    return "walk";
+    this.pending = { item, at, then, since: performance.now() };
+    return true;
   }
   openGround(item, at) {
     this.pending = null;
@@ -93,7 +100,13 @@ export class ItemMenu {
     if (p && me) {
       const near = Math.hypot(me.x - p.at.pos.x, me.z - p.at.pos.z) <= OPEN_REACH;
       if (!this.s.world.items.has(p.item.itemId)) this.pending = null;
-      else if (!this.walk?.follower.active) { if (near) this.openGround(p.item, p.at); else this.pending = null; }
+      else if (!this.walk?.follower.active) {
+        this.pending = null;
+        // a drag: the walk may end a little short (the item on a raised cell, a corner): it goes out within the menu's
+        // reach, else the game's "Too far away." (never dropped without a word)
+        if (p.then) p.then(Math.hypot(me.x - p.at.pos.x, me.z - p.at.pos.z) <= MENU_REACH);
+        else if (near) this.openGround(p.item, p.at);
+      }
       else if (performance.now() - p.since > 12000) this.pending = null;
     }
     const g = this.groundOpen;

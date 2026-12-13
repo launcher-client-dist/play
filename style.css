@@ -28,6 +28,12 @@
   --hp: #2fbe3b; --hp-dark: #1f8a29; --mana: #3659c9; --mana-dark: #253f96; --target: #d8433a; --target-dark: #962c26;
   --bg: #07080a;
 }
+/* the page in Chinese (ui/cjk.js declares "OG Noto Sans SC" then, for the CJK ranges only): the game's fonts keep every
+   letter and digit they have, the Chinese comes from that font, then the system's Chinese fonts */
+:root[lang="zh-CN"] {
+  --font-long: "Opengea Long", "OG Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-thick: "Opengea Thick", "OG Noto Sans SC", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: var(--fs)/1.15 var(--font-long); }
 body { -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset; text-rendering: optimizeSpeed; }
@@ -49,6 +55,11 @@ img, canvas { image-rendering: pixelated; }
   background: #3a3937; image-rendering: pixelated;
 }
 :root[data-look="game"] .og-panel, :root[data-look="game"] .og-btn { background: none; }
+/* the desktop's tooltip and notice band (measured on its client at 1600x900: near-black, about 80 % opaque, no border,
+   no frame, about 4 x 8 px round the text, white lines centred): every hover tooltip and notice wears it */
+:root { --tip-bg: rgba(5, 5, 5, 0.8); }
+.og-tipbox, :root[data-look="game"] .og-tipbox { background: var(--tip-bg); border: 0; border-image: none; border-radius: 0; box-shadow: none;
+  padding: 4px 8px; color: #fff; text-align: center; }
 .og-well {
   border-style: solid; border-color: #121110;
   border-width: calc(4 * var(--px)) calc(8 * var(--px)) calc(7 * var(--px)) calc(3 * var(--px));
@@ -84,11 +95,25 @@ img, canvas { image-rendering: pixelated; }
 :root[data-look="game"] .og-tab { background: none; }
 .og-tab.on { color: #ffefb0; filter: brightness(1.25); }
 .og-tab:hover { color: var(--ink); }
-.og-x, .og-min { width: calc(9 * var(--px)); height: calc(9 * var(--px)); border: 0; padding: 0; cursor: pointer;
+/* (the sprites are 11 x 12: drawn whole pixels at the page's scale, as the desktop's, so the X keeps its shape) */
+.og-x, .og-min { width: calc(11 * var(--px)); height: calc(12 * var(--px)); border: 0; padding: 0; cursor: pointer;
   background: var(--sp-win_close, none) center / 100% 100% no-repeat; image-rendering: pixelated; flex: none; }
 .og-min { background-image: var(--sp-win_min, none); }
 .og-x:hover, .og-min:hover { filter: brightness(1.35); }
+/* the windows' close button (ui/closex.js): the desktop's small close square, its X in the middle; a finger's: bigger */
+.og-close { display: inline-grid; place-items: center; align-self: center; margin-left: auto; }
+@media (pointer: coarse) { .og-close { width: 33px; height: 36px; } }
 :root:not([data-look="game"]) .og-x::before { content: "×"; }
+/* (with the game's sprites every window's close and minimize squares are the sprites alone, as the desktop's: no grey
+   fill, no typed "×" or "–" over them; the plain-look fallbacks below stay for a page without them) */
+:root[data-look="game"] :is(.hud-mapbox, .stats-dock, .inv-panel, .inv-float, .inv-anchored, .inv-windows-left, .battle-panel,
+  .battle-options, .report-titlebar, .shop-panel) :is(.og-x, .og-min) {
+  width: calc(11 * var(--px)); height: calc(12 * var(--px)); background-color: transparent; font-size: 0; }
+:root[data-look="game"] :is(.hud-mapbox, .stats-dock, .inv-panel, .inv-float, .inv-anchored, .inv-windows-left, .battle-panel,
+  .battle-options, .report-titlebar, .shop-panel) :is(.og-x, .og-min)::before { content: none; }
+/* (a folded window's button unfolds it: the game's "+" square of the same size) */
+:root[data-look="game"] :is(.inv-min .inv-titlebar, .hud-map-min, .battle-min .battle-titlebar, .stats-dock.stats-min) .og-min {
+  background-image: var(--sp-plus, var(--sp-win_min, none)); }
 .og-slot {   /* an item's square (the paper doll, a bag's cells, the HUD's bag button) */
   border-style: solid; border-color: #444; border-width: calc(3 * var(--px));
   border-image: var(--sp-slot, none) 3 fill / calc(3 * var(--px)); background: #2a2928; image-rendering: pixelated;
@@ -220,6 +245,10 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .hud-num canvas { margin-top: 6px; }   /* (the canvas keeps room for descenders under the digits) */
 .hud-mapbox { position: absolute; right: 8px; top: 8px; display: grid; gap: 4px; padding: calc(2 * var(--px)) calc(3 * var(--px)) calc(3 * var(--px));
   background: var(--panel-glass); }
+/* (as the desktop's: its title and map straight over the world, no panel round them; the words outlined to stay read) */
+:root[data-look="game"] .hud-mapbox:not(.side-col > *) { background: none; }
+:root[data-look="game"] .hud-mapbox:not(.side-col > *) :is(.hud-map-title, .hud-floor) {
+  text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000, -2px -2px #000, 2px -2px #000, -2px 2px #000; }
 .hud-map-title { display: flex; align-items: center; gap: 6px; font: var(--fs)/1 var(--font-long); color: var(--ink); }
 .hud-map-title .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
 .hud-map { position: relative; }
@@ -238,6 +267,10 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .chat-log { height: 170px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; display: flex; flex-direction: column;
   background: rgba(10, 10, 10, 0.45); padding: 4px 6px; }
 .chat-line { flex: none; position: relative; }
+/* another player's line under its menu (ui/chatbox.js nameClicks): marked, as the desktop marks it */
+/* a line that names the player's own character with an @ (ui/mentions.js): an amber band and a bar on its left */
+.chat-line.mention-me { background: rgba(250, 168, 26, 0.20); box-shadow: inset 3px 0 0 #faa81a; }
+.chat-line.picked { background: rgba(255, 255, 255, 0.14); }
 /* a see-through real text over each row's picture, stretched to the row's width (ui/chatbox.js copyText): a drag across
    rows and lines, Ctrl+A after a click in the log, Ctrl+C copy it (its font is chatbox.js's COPY_FONT) */
 .chat-copy { position: absolute; left: 0; top: 0; height: 100%; white-space: pre; transform-origin: 0 0; color: transparent; font: 16px/32px sans-serif; cursor: text;
@@ -305,11 +338,21 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .msg-central, .msg-lower { position: absolute; left: 50%; z-index: 6; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; text-align: center; color: #fff; pointer-events: none;
   font: 14px/1.15 var(--font-thick); opacity: 0; transition: opacity 0.143s linear; white-space: pre-line;
   text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px 1px #000, 1px -1px #000, -1px -1px #000; }
-.msg-central { top: calc(50% - 81px); transform: translate(-50%, -50%); padding: 8px 13px 7px; background: rgba(0, 0, 0, 0.5); }
+/* (the central message's rows 22 px apart, as the desktop's: a broadcast's sender over its text, measured on desk-msg) */
+.msg-central { top: calc(50% - 81px); transform: translate(-50%, -50%); padding: 8px 13px 7px; background: rgba(0, 0, 0, 0.5); line-height: 22px; }
 .msg-lower { bottom: 107px; transform: translateX(-50%); }
 #world:has(.hotbar:not([hidden])) .msg-lower { bottom: 146px; }
 @media (max-width: 1000px) { .msg-lower { bottom: calc(107px + var(--conds-h, 0px)); } #world:has(.hotbar:not([hidden])) .msg-lower { bottom: calc(146px + var(--conds-h, 0px)); } }
 .msg-central.on, .msg-lower.on { opacity: 1; }
+/* the server's restart countdown (ui/restarttimer.js), as the desktop's: a pill at the top centre, 8 px under the edge,
+   24 px high (30 in the last 10 s), 14 px of room each side, its colours and the text's size set by its phase; over the
+   HUD (the minimap and the moons on a phone), as the desktop draws it last, under the windows */
+.restart-timer { position: absolute; left: 50%; top: 8px; z-index: 7; transform: translateX(-50%); box-sizing: border-box; height: 24px;
+  min-width: 48px; padding: 0 14px; border-radius: 15px; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  font: 14px/1 var(--font-thick); pointer-events: none;
+  text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px 1px #000, 1px -1px #000, -1px -1px #000; }
+.restart-timer[hidden] { display: none; }
+.restart-timer[data-phase="2"] { height: 30px; min-width: 60px; }
 /* (as the desktop's, it stands at one height whatever the conditions: over the bars' box with one row of condition icons
    (its 10 px margin, the row, the bars: 102 px) and 4 px apart) */
 /* (the desktop's bar: slots of 22x23 sprite pixels (the empty slot's picture, a spell's icon in its place) 5 apart, the
@@ -317,6 +360,20 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
    edge is 3 of those 5) */
 .hotbar { position: absolute; left: 50%; bottom: 94px; transform: translateX(-50%); display: flex; gap: 10px; padding: 0 4px; }
 .hot { position: relative; width: 44px; height: 46px; display: grid; place-items: center; }
+/* the mouse's bar as the desktop's: no panel, its slots between the HUD's brackets, a faint band while the mouse is over
+   it, the slot's key white at its bottom left; its expand button over its padlock right of the right bracket (both shown
+   while the mouse is over the bar); slots 1-4, all nine once expanded */
+.hotbar:not(.touch) { padding: 3px calc(9 * var(--px)); align-items: center; }
+.hotbar:not(.touch)::before, .hotbar:not(.touch)::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(5 * var(--px));
+  background: var(--sp-bracket, none) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; }
+.hotbar:not(.touch)::before { left: 0; } .hotbar:not(.touch)::after { right: 0; transform: scaleX(-1); }
+.hotbar:not(.touch):hover { background: rgba(0, 0, 0, 0.22); }
+.hotbar:not(.touch) .hot-key { left: 2px; top: auto; bottom: 0; }
+.hot-side { position: absolute; left: calc(100% + 4px); top: 2px; bottom: 2px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+.hot-expand { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; cursor: pointer; visibility: hidden;
+  color: #cfd6de; font: 14px/1 var(--font-long); background: #2a2a2e; border: 2px solid #5a5a5e; border-radius: 2px; }
+.hotbar:hover .hot-expand, .hot-expand:focus-visible { visibility: visible; }
+.hot-expand:hover { filter: brightness(1.3); }
 .hot.empty { opacity: 0.5; }
 .hot-key { position: absolute; left: 3px; top: 2px; z-index: 1; }
 .hot-name { max-width: 44px; overflow: hidden; }
@@ -484,8 +541,7 @@ html.og-cursor, html.og-cursor * { cursor: var(--og-cursor, default) !important;
 .hot-cd { position: absolute; left: 0; right: 0; top: 0; height: 0; background: rgba(0, 0, 0, 0.62); pointer-events: none; }
 .hot-btn.cooling { filter: saturate(0.5); }
 .hot-tip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(118px + var(--conds-h)); z-index: 12; padding: 4px 10px; max-width: calc(100vw - 24px); white-space: nowrap;
-  color: var(--ink); font: var(--fs)/1.2 var(--font-long); background: var(--panel); border: 2px solid var(--edge); pointer-events: none;
-  text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
+  color: #fff; font: var(--fs)/1.2 var(--font-long); background: var(--tip-bg); border: 0; pointer-events: none; text-align: center; }
 .hot-tip[hidden] { display: none; }
 @media (max-width: 520px) { .hotbar.touch { bottom: calc(64px + var(--conds-h)); } }
 /* (a tablet, or any wider touch screen: right of the open chat, above the bars) */
@@ -584,8 +640,12 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .shop-label .shop-x { margin-left: auto; }
 .shop-panel .trade-grid { grid-template-columns: repeat(4, 44px); grid-auto-rows: 44px; gap: 2px; padding: 3px; background: rgba(22, 22, 22, 0.94); border: 2px solid #151515; }
 .shop-panel .trade-grid.shop-many { max-height: 96px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6a6866 transparent; }
-.shop-panel .trade-cell { width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; }
-.shop-panel .trade-item { width: 44px; height: 44px; }
+.shop-panel .trade-cell { width: 44px; height: 44px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; box-sizing: border-box; }
+/* (the item as big as the whole cell, laid over its frame from the middle: its picture in the cell's middle, its count
+   on the cell's bottom right, as the desktop draws them; inside the frame alone it hung off to the bottom right) */
+.shop-panel .trade-item { width: 44px; height: 44px; place-self: unsafe center; }
+.shop-line { text-align: center; color: #fff; font: var(--fs)/1.2 var(--font-thick); text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+.shop-line.short { color: var(--danger); }   /* (more than the gold in "You" pays for, as the desktop colours it) */
 .shop-panel .trade-item > .inv-icon { width: 36px; height: 36px; image-rendering: pixelated; }
 .shop-panel .trade-count { right: 1px; bottom: 0; font: 16px/1 var(--font-long); color: #fff; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 1px 0 0 #000; }
 .shop-panel .og-x { width: 18px; height: 18px; min-width: 0; min-height: 0; padding: 0; border: 0; border-image: none; background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
@@ -660,6 +720,13 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   font: var(--fs)/1 var(--font-long); color: #e8e6e0; background: #464542; border: var(--px) solid #1c1c1c; border-radius: var(--px); box-sizing: border-box; }
 .stats-dock .stats-plus { position: absolute; left: calc(100% + 2 * var(--px)); top: 50%; transform: translateY(-50%); }
 .stats-dock .stats-plus:hover, .stats-dock .stats-fold:hover { filter: brightness(1.25); }
+/* (with the game's sprites: the desktop's own "+" square (and its "–" for an open Details), 11 x 12 a whole pixel each,
+   no typed sign over it; a stat's sits right against the panel's edge, the fold's ends at the row's edge) */
+:root[data-look="game"] .stats-dock :is(.stats-plus, .stats-fold) { width: calc(11 * var(--px)); height: calc(12 * var(--px)); border: 0; border-radius: 0;
+  font-size: 0; color: transparent; background: var(--sp-plus, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+:root[data-look="game"] .stats-dock .stats-fold[aria-expanded="true"] { background-image: var(--sp-win_min, none); }
+:root[data-look="game"] .stats-dock .stats-plus { left: 100%; }
+:root[data-look="game"] .stats-dock .stats-fold { margin-right: calc(-3 * var(--px)); }
 .stats-dock .stats-row.stats-pvp { display: flex; cursor: help; }
 .stats-dock .stats-pvp .stats-name { flex: 1; font: var(--fs)/1 var(--font-long); color: #fff; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
 .stats-dock .stats-pvp > span:empty { display: none; }
@@ -711,14 +778,38 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .trade-count { position: absolute; right: -2px; bottom: -3px; font: 12px/1 var(--font-long); color: #fff; text-shadow: 1px 1px 0 #000; pointer-events: none; }
 .trade-acts { display: flex; justify-content: center; } .trade-hint { color: var(--ink-dim); text-align: center; }
 .friends-button { min-width: 0; }
-.friends-panel { position: absolute; left: 10px; top: calc(120px + var(--upd-friends, 0px)); z-index: 7; width: 260px; display: grid; gap: 6px; padding: 10px; color: var(--ink);
-  font: var(--fs)/1.2 var(--font-long); max-height: calc(100% - 240px); overflow-y: auto; }
-.friends-head { display: flex; align-items: center; } .friends-title { flex: 1; color: var(--gold); }
-.friends-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.friends-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; } .friends-row.on .friends-dot { background: #4cd964; }
-.friends-name { flex: 1; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; cursor: pointer; padding: 4px 0; }
-.friends-acts { display: flex; gap: 6px; width: 100%; padding-left: 14px; }
-.friends-add { display: flex; gap: 6px; } .friends-add input { flex: 1; min-width: 0; font: var(--fs)/1 var(--font-long); }
+/* the friends list as the desktop's VIP List (measured at 1600x900: 200 px wide under the top bar, the title over the
+   world (no panel), the names in a near-black list with a 2 px grey edge, 28 px rows, the name in the HUD's font, salmon
+   while offline and green online, its round dot at the row's right); a name's menu (or Add New VIP) beside the list */
+.friends-panel { position: absolute; left: 4px; top: calc(46px + var(--upd-friends, 0px)); z-index: 7; width: 200px; display: grid; gap: 2px; color: var(--ink);
+  font: var(--fs)/1.2 var(--font-long); }
+.friends-head { display: flex; align-items: center; gap: 4px; height: 22px; }
+.friends-head .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.friends-title { flex: 1; color: #fff; white-space: nowrap; }
+.friends-head .og-x, .friends-head .og-min { margin-left: 0; }
+.friends-box { position: relative; border: 2px solid #373737; background: rgb(17, 14, 14); }
+.friends-box[hidden] { display: none; }
+.friends-list { display: grid; max-height: calc(8 * 28px); overflow-y: auto; padding-bottom: 22px; }
+.friends-row { display: flex; align-items: center; height: 28px; padding: 0 6px; }
+.friends-row.picked { background: rgba(255, 255, 255, 0.08); }
+.friends-name { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: rgb(196, 124, 112); font: inherit; cursor: pointer; padding: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.friends-row.on .friends-name { color: #7ee07e; }
+.friends-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c44a74 0, #7a1430 70%); }
+.friends-row.on .friends-dot { background: radial-gradient(circle at 35% 30%, #7cf2a4 0, #23a55a 60%, #0e4d2a 100%); }
+.friends-none { padding: 4px 6px; color: var(--ink-dim); font-size: 16px; }
+.friends-addbtn { position: absolute; left: 2px; bottom: 2px; width: 20px; height: 18px; padding: 0; cursor: pointer; border: 2px solid #5a5a5e; border-radius: 2px;
+  background: #2a2a2e; color: #cfd6de; font: 14px/1 var(--font-long); }
+.friends-addbtn::before { content: "+"; }
+.friends-addbtn:hover { filter: brightness(1.3); }
+.friends-menu, .friends-add { position: absolute; left: calc(100% + 6px); top: 0; width: max-content; min-width: 200px; max-width: calc(100vw - 230px); display: grid; gap: 3px; }
+.friends-add { min-width: 236px; }
+.friends-menu-head { display: flex; align-items: center; gap: 4px; height: 22px; }
+/* (the desktop's: the name and the options in the HUD's small long font, one line each, as wide as the longest) */
+.friends-menu-title { flex: 1; text-align: center; color: #fff; font: var(--fs)/1.3 var(--font-long); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.friends-menu .og-btn, .friends-add .og-btn { width: 100%; min-height: 0; padding: 2px 10px; font: var(--fs)/1.2 var(--font-long); white-space: nowrap; }
+.friends-add .og-input { font: var(--fs)/1.2 var(--font-long); padding: 2px 6px; }
+.friends-add .og-field { min-width: 0; } .friends-add .og-btn { justify-self: center; width: auto; min-width: 120px; }
 /* a phone with a trade open: the bag's window alone beside it (no paper doll, no stats line); the offers side by side */
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
   .trade-open .inv-panel.has-bags .inv-doll, .trade-open .inv-panel.has-bags .inv-stats { display: none; }
@@ -729,11 +820,14 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   /* (upright: the toolbar's second row sits over the picked player's box: the button goes under the bag's instead) */
   .friends-button { position: absolute; right: 8px; top: 234px; z-index: 5; }
   .trade-panel { top: auto; bottom: 8px; }
-  .friends-panel { left: 6px; right: 6px; width: auto; top: auto; bottom: 8px; max-height: 50%; }
+  .friends-panel { left: 6px; right: 6px; width: auto; top: auto; bottom: 8px; max-height: 50%; overflow-y: auto; }
+  /* (upright: no room beside the list: the name's menu and the Add box under it, the full width) */
+  .friends-menu, .friends-add { position: static; width: auto; min-width: 0; max-width: none; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .trade-panel { top: 8px; left: 8px; transform: none; width: 380px; max-height: calc(100% - 16px); overflow-y: auto; }   /* (left: the bag's window is on the right) */
   .friends-panel { top: 8px; max-height: calc(100% - 16px); }
+  .friends-list { max-height: calc(100vh - 90px); }
 }
 
 /* ---- a house's sign window (ui/housewin.js): the name, who rents it, the buttons; for the owner the guests */
@@ -758,7 +852,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 
 /* ---- the professions (ui/skillpanel.js): the window in the middle, the professions on its left (a phone: a strip on top),
    the action bar over the HUD's bars; the quest log (ui/questpanel.js) beside it */
-.skills-button, .quests-button { min-width: 0; }
+.skills-button, .quests-button, .tasks-button { min-width: 0; }
 .skills-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; width: min(640px, calc(100% - 16px));
   max-height: calc(100% - 190px); display: grid; grid-template-columns: 200px 1fr; grid-template-rows: auto 1fr; gap: 8px; padding: 10px;
   color: var(--ink); font: var(--fs)/1.25 var(--font-long); }
@@ -833,6 +927,31 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .rank-dot.on { box-shadow: inset 0 0 0 1px #0e4d2a; background: radial-gradient(circle at 36% 30%, #7cf2a4 0, #23a55a 60%, #0e4d2a 100%); }
 .rank-updated { text-align: center; color: var(--ink-dim); font-size: .9em; min-height: 1em; }
 @media (max-width: 520px) { .rank-panel { top: auto; bottom: 8px; max-height: 60%; } }
+/* ---- the Mount panel (ui/mountpanel.js): the mounts owned (a card each), the picked one's health, rows, description and its
+   one button (Ride / Dismount / Heal), the ride key under it */
+.mount-button { min-width: 0; }
+.mount-panel { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 8; width: min(560px, calc(100% - 16px));
+  max-height: calc(100% - 190px); display: grid; grid-template-rows: auto 1fr; gap: 8px; padding: 10px; color: var(--ink);
+  font: var(--fs)/1.25 var(--font-long); }
+.mount-head { display: flex; align-items: center; } .mount-title { flex: 1; color: var(--gold); text-align: center; padding-left: 28px; }
+.mount-none { text-align: center; color: var(--ink-dim); padding: 8px; }
+.mount-body { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr; gap: 10px; min-height: 0; }
+.mount-list { display: grid; gap: 4px; align-content: start; overflow-y: auto; min-height: 0; padding: 4px; }
+.mount-card { display: grid; gap: 2px; text-align: left; padding: 5px 6px; color: var(--ink); font: inherit; cursor: pointer;
+  background: rgba(20, 18, 17, .82); border: 1px solid rgba(255, 255, 255, .14); }
+.mount-card.on { border-color: var(--gold); }
+.mount-state { color: var(--ink-dim); font-size: .9em; min-height: 1em; }
+.mount-detail { display: grid; gap: 6px; align-content: start; }
+.mount-dname { color: #fff; } .mount-pill { color: var(--ink-dim); font-size: .9em; }
+.mount-hp { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+.mount-bar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--fill, 0%); background: var(--hp); }
+.mount-bar-text { position: relative; display: block; text-align: center; font-size: .8em; line-height: calc(5 * var(--px)); }
+.mount-row { display: flex; justify-content: space-between; gap: 8px; font-size: .9em; }
+.mount-row-label { color: var(--ink-dim); }
+.mount-desc { color: var(--ink-dim); font-size: .9em; overflow-wrap: anywhere; }
+.mount-cost { color: var(--gold); font-size: .9em; }
+.mount-hint { text-align: center; color: var(--ink-faint); font-size: .9em; }
+@media (max-width: 520px) { .mount-panel { top: auto; bottom: 8px; max-height: 60%; } .mount-body { grid-template-columns: 1fr; } }
 @media (max-height: 500px) and (orientation: landscape) {
   .rank-panel { top: 8px; max-height: calc(100% - 16px); gap: 5px; padding: 8px; }
   /* (a short screen: the five tabs share one line when it fits, so the list keeps its rows) */
@@ -842,6 +961,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   /* (upright: the toolbar is full: the two buttons under the friends', on the left) */
   .skills-button { position: absolute; left: 0; top: 234px; z-index: 5; }
   .quests-button { position: absolute; left: 0; top: 272px; z-index: 5; }
+  .tasks-button { position: absolute; left: 0; top: 310px; z-index: 5; }
   .skills-panel { top: auto; bottom: 8px; max-height: 70%; grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
   .skills-list { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
   .skills-cols { grid-template-columns: 1fr; }
@@ -1386,7 +1506,7 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .mk-dlg .mk-cancel { height: 44px; text-align: center; }
 .mk-dlg .mk-main { transition: filter 300ms ease; }   /* (the desktop's: the buy button's panel and font beside a grey button of the same height) */
 /* the item's tooltip: a dark box beside the picture, its lines centred in their colours */
-.mk-tip { position: absolute; z-index: 20; width: 320px; padding: 8px 10px; background: #050508; background-clip: padding-box; color: #f8f8f8; text-align: center; pointer-events: none; animation: mkFade 120ms ease-out; }
+.mk-tip { position: absolute; z-index: 20; width: 320px; padding: 8px 10px; background: var(--tip-bg); background-clip: padding-box; color: #f8f8f8; text-align: center; pointer-events: none; animation: mkFade 120ms ease-out; }
 .mk-sellto { display: flex; align-items: baseline; gap: 8px; min-height: 24px; }
 .mk-sellto .mk-lb { color: var(--mk-good); }
 .mk-sellto .mk-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1402,12 +1522,34 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .toolbar > .menu-icon { position: relative; }   /* (the tooltip's and the mark's anchor; the buttons on the right are placed absolutely already) */
 .menu-icon .og-icon-menu { --icon-k: 2; }
 .menu-icon .menu-label, .fs-button .menu-label { display: none; white-space: nowrap; }
-.toolbar > .menu-icon { width: 36px; height: 36px; justify-content: center; }
+/* the top bar as the desktop's: every button is the desktop's framed square at 2x (28x30) with no frame, backdrop or shadow
+   of its own, 4 px apart, in the desktop's order (Options, Minimap, Stats, Inventory, Battle List, VIP, Overworld, Skill
+   Tree, Outfit, Leaderboard, Market) between the HUD's brackets; the page's own buttons, which the desktop's bar has not
+   (the spells, the professions, the quests, the feedback, leave), follow in a second pair of brackets (ui/menu.js barBrackets) */
+.toolbar > .menu-icon { width: 28px; height: 30px; justify-content: center; }
 .toolbar { align-items: center; }
-.toolbar > * { order: 10; }
-.toolbar > .look, .toolbar > .leave { order: 0; }
-.toolbar > .minimap-button { order: 1; } .toolbar > .stats-button { order: 2; } .toolbar > .inv-button { order: 3; }
-.toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; } .toolbar > .traits-button { order: 7; }
+.toolbar > * { order: 19; }
+.toolbar > .look { order: 0; } .toolbar > .minimap-button { order: 1; } .toolbar > .stats-button { order: 2; }
+.toolbar > .inv-button { order: 3; } .toolbar > .battle-button { order: 4; } .toolbar > .friends-button { order: 5; }
+.toolbar > .bigmap-button { order: 6; } .toolbar > .traits-button { order: 7; } .toolbar > .outfit-button { order: 8; }
+.toolbar > .rank-button { order: 9; } .toolbar > .market-button { order: 10; }
+.toolbar > .spells-button { order: 13; } .toolbar > .skills-button { order: 14; } .toolbar > .tasks-button { order: 15; } .toolbar > .quests-button { order: 16; }
+.toolbar > .feedback-button { order: 17; } .toolbar > .leave { order: 18; }
+.bar-bracket { flex: none; width: calc(5 * var(--px)); height: calc(19 * var(--px)); pointer-events: none;
+  background: var(--sp-bracket, none) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.bar-bracket.r { transform: scaleX(-1); }
+.bar-bracket.g1.l { order: -1; } .bar-bracket.g1.r { order: 11; } .bar-bracket.g2.l { order: 12; margin-left: 4px; } .bar-bracket.g2.r { order: 20; }
+.toolbar > .inv-button.menu-icon { border: 0; border-image: none; background: none; box-shadow: none; padding: 0; }
+.toolbar > .menu-icon .menu-badge { right: -5px; top: -6px; min-width: 10px; padding: 0 2px; font-size: 12px; line-height: 12px; }
+/* the trait tree's button lit while points wait (the desktop's mark: its "!" and a light edge), no number */
+.menu-glyph-lit { display: none; }
+.toolbar > .traits-button:not([data-badge=""])[data-badge] .menu-glyph-lit { display: block; }
+.toolbar > .traits-button:not([data-badge=""])[data-badge] .menu-glyph:not(.menu-glyph-lit),
+.toolbar > .traits-button .menu-badge { display: none; }
+@media (min-width: 521px) and (min-height: 501px), (min-width: 521px) and (orientation: portrait) {
+  .toolbar:has(> .bar-bracket) { left: 2px; top: 4px; gap: 4px; }   /* (the desktop's: the first bracket at the edge, the buttons 8 px down) */
+}
+@media (max-width: 800px), (max-height: 500px) and (orientation: landscape) { .bar-bracket { display: none; } }   /* (a tablet's bar wraps; a phone's buttons are in its column and its menu) */
 .og-icon-item { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }   /* (a button's item picture: ui/menu.js ICON_ITEM) */
 /* the gold "+" of the points to spend, the menu's mark: a small number on the icon's corner */
 .menu-badge { position: absolute; right: -4px; top: -4px; min-width: 16px; padding: 0 3px; font: 16px/16px var(--font-long);
@@ -1417,54 +1559,62 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 /* the name on hover or keyboard focus, under the button (the buttons on the right: their right edges aligned) */
 @media (hover: hover) {
   .menu-icon[data-tip]:hover::after, .menu-icon[data-tip]:focus-visible::after {
-    content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; white-space: nowrap; pointer-events: none;
-    padding: 3px 7px; font: var(--fs)/1 var(--font-long); color: var(--ink); background: rgba(20, 19, 18, 0.92);
-    border: 1px solid var(--edge-dark); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+    content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30; white-space: pre; pointer-events: none;
+    padding: 4px 8px; font: calc(var(--fs-thick) / 2)/1.3 var(--font-thick); text-align: center; color: #fff; background: var(--tip-bg); border: 0; box-shadow: none; }
+  /* (as the desktop's: the name, its key "[I]" under it, centred under the button; the bar's first button's from its left edge) */
+  .toolbar > .look.menu-icon[data-tip]:hover::after { left: 0; transform: none; }
 }
-/* the phone: the menu button in the column (a 44 px square like the bag's); the list it opens left of the column, its top
-   level with the menu button's (the bag's square and a gap above), over the world and the chat only; two columns sideways,
-   where the screen is short */
+/* the phone: a short column (the menu button, the Options, the target button with the Loot button at its left, the depot's
+   button beside a depot), 44 px squares; the menu button opens the sheet: every other button a tile (its icon at 3x over its
+   name), in three groups, over the world, on the desktop's dark band (no frame). Upright: across the screen under the menu button, four tiles a row, each group
+   under its heading; sideways: left of the column, seven a row (one group a row, no headings), so all of them fit. The
+   sheet scrolls inside itself when a screen is too short. test: e2e/phone_layout.mjs, e2e/web_menu.mjs */
 .menu-button { display: none; }
-/* a phone's bag button (ui/inventory.js): the backpack's window in one tap, in the side column under the equipment's; none elsewhere */
+/* a phone's bag button (ui/inventory.js): the backpack's window in one tap, a tile of the menu's sheet; none elsewhere */
 .bag-button { display: none; }
+.menu-group { display: none; }
 @media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
-  .dock > .bag-button:not([hidden]) { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background-color: transparent; }
-  .dock > .bag-button.on { filter: brightness(0.75); }
-}
-@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
+  .dock .bag-button:not([hidden]) { display: grid; place-items: center; padding: 0; background-color: transparent; }
+  .dock .bag-button.on { filter: brightness(0.75); }
   .dock > .menu-button { display: inline-flex; min-width: 44px; min-height: 44px; }
-  .dock > .menu-button.menu-icon, .dock > .depot-go.menu-icon { width: 44px; height: 44px; justify-content: center; }
+  .dock > .menu-button.menu-icon, .dock > .depot-go.menu-icon, .dock > .look.menu-icon { width: 44px; height: 44px; justify-content: center; }
   .dock > .menu-button.on { filter: brightness(1.3); }
   .dock > .menu-button:not(.menu-icon) { padding-right: calc(3 * var(--px) + 8px); }   /* (the word, before the icons come: room for its mark) */
-  .dock > .menu-button, .dock > .depot-go.menu-icon, .dock .menu-list > .menu-icon { position: relative; }
-  .dock > .depot-go.menu-icon .menu-label, .dock > .inv-button.menu-icon .menu-label { display: none; }
-  .dock > .inv-button.menu-icon { width: 44px; height: 44px; justify-content: center; position: relative; }
-  .dock > .menu-list { position: absolute; top: 50px; right: calc(100% + 6px); z-index: 9; width: max-content; display: flex; flex-direction: column;
-    gap: 2px; padding: 6px; max-height: calc(100vh - 300px); overflow-y: auto; overscroll-behavior: contain; }
+  .dock > .menu-button, .dock > .depot-go.menu-icon, .dock > .look.menu-icon, .dock .menu-list > * { position: relative; }
+  .dock > .depot-go.menu-icon .menu-label, .dock > .look.menu-icon .menu-label { display: none; }
+  .dock > .menu-list { position: fixed; z-index: 9; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 2px; align-content: start; padding: 6px; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--tip-bg, rgba(5, 5, 5, 0.8)); border: 0; border-image: none; box-shadow: none;   /* (the desktop's band, as its tooltips: near-black, the world faintly through, no frame) */
+    left: 8px; right: 8px; top: 232px; max-height: calc(100% - 232px - var(--bars-clear, 62px)); }   /* (under the menu button: the column's top, 180 px, its square and a gap) */
   .dock > .menu-list[hidden] { display: none; }
-  .dock .menu-list > * { position: static; left: auto; right: auto; top: auto; bottom: auto; margin: 0; transform: none; width: 100%;
-    justify-content: flex-start; white-space: nowrap; text-align: left; }
-  .dock .menu-list > .menu-icon { min-height: 36px; padding: 0 8px 0 2px; gap: 10px; }
-  .dock .menu-list > .menu-icon .menu-label, .dock .menu-list > .fs-button .menu-label { display: inline; }
-  .dock .menu-list > .fs-button { gap: 10px; }
-  .dock .menu-list > .fs-button .fs-icon { margin: 0 7px; }   /* (its 14 px corners in the 28 px of an icon) */
+  .dock .menu-list > .menu-group { display: block; grid-column: 1 / -1; padding: 6px 4px 2px; font: calc(var(--fs) - 2px)/1 var(--font-long);
+    color: var(--ink-dim); background: none; border: 0; }
+  .dock .menu-list > :not(.menu-group) { left: auto; right: auto; top: auto; bottom: auto; margin: 0; transform: none; width: auto; height: auto;
+    min-width: 0; min-height: 66px; display: grid; justify-items: center; align-content: start; gap: 3px; padding: 4px 0 2px;
+    border: 0; border-image: none; background: none; box-shadow: none; white-space: normal; text-align: center;
+    font: calc(var(--fs) - 2px)/1.05 var(--font-long); color: var(--ink); }
+  .dock .menu-list > .menu-icon .menu-glyph { --icon-k: 3; }
+  .dock .menu-list > .menu-icon .og-icon-item.menu-glyph { width: 42px; height: 42px; }
+  .dock .menu-list > .menu-icon .menu-label, .dock .menu-list > .fs-button .menu-label { display: block; overflow-wrap: anywhere; }
+  .dock .menu-list > .fs-button .fs-icon { margin: 8px 0; }
+  .dock .menu-list > .menu-icon .menu-badge, .dock .menu-list > .menu-icon .chat-badge { left: calc(50% + 12px); right: auto; top: 0; }
   .dock .menu-list > .menu-icon:hover::after, .dock .menu-list > .menu-icon:focus-visible::after { content: none; }
-  .dock .menu-list .feedback-button { width: 100%; white-space: nowrap; padding: 0 8px 0 2px; font-size: var(--fs); line-height: 1; }
+  .dock .menu-list > :active { filter: brightness(0.82); }
+  .dock .menu-list > * .menu-label { white-space: normal; }
+  /* the tiles whose picture is no framed button (the backpack's own item, a spell's picture, the full screen's corners): the
+     game's slot frame behind it, the size of a framed button, so every tile reads alike; the backpack's name under it */
+  .dock .menu-list > :is(.bag-button, .spells-button, .fs-button)::before { content: ""; position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+    box-sizing: border-box; width: 42px; height: 45px; border: 6px solid #444; border-image: var(--sp-slot, none) 3 fill / 6px; image-rendering: pixelated; pointer-events: none; }
+  .dock .menu-list > .bag-button > :first-child { position: relative; width: 28px; height: 28px; margin: 8px 0 9px; object-fit: contain; image-rendering: pixelated; }
+  .dock .menu-list > .spells-button .menu-glyph { position: relative; --icon-k: calc(28 / var(--iw)); margin: 8px 0 9px; }   /* (a spell's picture 28 px wide, as the backpack's) */
+  .dock .menu-list > .fs-button .fs-icon { position: relative; margin: 15px 0 16px; }
+  .dock .menu-list > .bag-button::after { content: attr(aria-label); display: block; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .dock > .menu-list { display: grid; grid-template-columns: auto auto; grid-auto-rows: 36px; column-gap: 8px; max-height: calc(100vh - 130px); }
-  #world:has(.hud-cond) .dock > .menu-list { max-height: calc(100vh - 130px - 30px); grid-auto-rows: 30px; }   /* (the condition row over the bars: 24 px icons, 6 px gaps; seven rows of 30 px, Leave across both columns, still fit) */
-  #world:has(.hud-cond) .dock .menu-list > *, #world:has(.hud-cond) .dock .menu-list > .menu-icon { min-height: 0; }
-  .dock > .menu-list:has(> :nth-child(13)) { grid-template-columns: auto auto auto; }   /* (more than two columns hold: three; the chat's button stands in the column, so the list is one shorter than it was) */
-}
-/* an upright phone: the list ends above the health and mana bars (its top 50 px under the column's, which is 180 px down;
-   the bars 62 px tall with their gap), and when its rows do not fit at 36 px each one shrinks (to 28 px at the least),
-   so every button, Leave the last, stays inside the list whatever their number. test: e2e/phone_layout.mjs (1b-menu-open) */
-@media (max-width: 520px) {
-  .dock > .menu-list { max-height: calc(100vh - 180px - 50px - 62px); }
-  #world:has(.hud-cond) .dock > .menu-list { max-height: calc(100vh - 180px - 50px - 62px - 30px); }   /* (and the condition row over them: */
-  #world:has(.hud-cond) .dock .menu-list > *, #world:has(.hud-cond) .dock .menu-list > .menu-icon { min-height: 26px; }   /* 14 rows fit a 360x740 at 26 px) */
-  .dock .menu-list > *, .dock .menu-list > .menu-icon { flex: 0 1 36px; min-height: 28px; }
+  .dock > .menu-list { grid-template-columns: repeat(7, minmax(0, 1fr)); left: 8px; right: var(--side-r, 246px); top: 8px;
+    max-height: calc(100% - 8px - var(--bars-clear, 60px)); }
+  .dock .menu-list > .menu-group { height: 0; padding: 0; border: 0; font-size: 0; margin-bottom: -4px; overflow: hidden; }   /* (no heading: each group still starts its own row) */
+  .dock .menu-list > :not(.menu-group) { min-height: 62px; }
 }
 /* ---- the Market on a phone (ui/market.js COMPACT_QUERY: under 768 px wide, or a landscape phone): the window fills
    the screen, the tabs are a strip that scrolls sideways, one pane at a time with a back bar, the item's form pinned
@@ -1609,8 +1759,8 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .tr-gap { flex: 1 1 auto; }
 .tr-title { min-width: 0; line-height: 1.25; padding-top: 2px; }
 .tr-points.on { color: var(--gold); }
-.tr-reset, .tr-x { flex: none; min-height: 36px; }
-.tr-x { min-width: 40px; }
+.tr-reset { flex: none; min-height: 36px; }
+.tr-x { flex: none; }
 .tr-view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; cursor: grab; touch-action: none;
   background: radial-gradient(ellipse at center, rgba(40, 44, 58, .55), rgba(8, 9, 12, .92)); border: 2px solid var(--edge-dark); }
 .tr-view.dragging { cursor: grabbing; }
@@ -1643,6 +1793,39 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .tr-tip-rank, .tr-tip-excl { color: var(--ink-dim); }
 .tr-tip-needs { color: var(--ink-dim); } .tr-tip-needs.miss { color: #ff9a6a; }
 .tr-tip-text { white-space: pre-line; }
+.tr-tip-pending { color: #e86a73; }   /* (a Season trait not offered yet: the desktop's warning red) */
+/* the levels list (ALT held over a trait; a phone's "Levels" button): the desktop's ladder. An opaque panel (the tree
+   never shows through it), one framed box a level: learned blue, the current gold and filled, the next green, the later
+   ones dimmed; "Level N" at the box's top left, its tag at the top right ("max." on the last), then the level's sentence
+   with its numbers. Side by side, up to 3 a row, when the stacked list is too tall. */
+.tr-tip.tr-ladder, :root[data-look="game"] .tr-tip.tr-ladder.og-tipbox { width: min(432px, calc(100% - 16px)); background: #070606;
+  border: 2px solid #3a3733; padding: 8px 10px; text-align: left; gap: 6px; }
+.tr-tip.tr-ladder.tr-ladder-wide, :root[data-look="game"] .tr-tip.tr-ladder.tr-ladder-wide.og-tipbox { width: min(880px, calc(100% - 16px)); }
+.tr-lv-sub { color: var(--ink-dim); }
+.tr-lv-list { display: grid; gap: 6px; }
+.tr-ladder-wide .tr-lv-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tr-lv { border: 2px solid #2a2826; background: #0b0a0a; padding: 4px 7px 5px; display: grid; gap: 2px; text-align: left; align-content: start; }
+.tr-lv-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-family: var(--font-thick); }
+.tr-lv-tag { text-align: right; }
+.tr-lv-max { color: #a6fcdb; }
+.tr-lv-text { white-space: pre-line; overflow-wrap: anywhere; }
+.tr-lv-done { border-color: #1d3f63; background: #0d0c0c; } .tr-lv-done .tr-lv-head { color: #77746d; } .tr-lv-done .tr-lv-tag { color: #5e9fe0; }
+.tr-lv-done .tr-lv-text, .tr-lv-done .tr-lv-val { color: #b8b5ad; }
+.tr-lv-current { border-color: #ffd84a; background: #1f1a0b; } .tr-lv-current .tr-lv-head { color: #ffd84a; }
+.tr-lv-current .tr-lv-text { color: #f4f1ea; } .tr-lv-current .tr-lv-val { color: #ffd84a; }
+.tr-lv-next { border-color: #4f7a20; background: #0d0c0c; } .tr-lv-next .tr-lv-head { color: #9cdb43; }
+.tr-lv-next .tr-lv-text { color: #d9d6cf; } .tr-lv-next .tr-lv-val { color: #9cdb43; }
+.tr-lv-later .tr-lv-head { color: #77746d; } .tr-lv-later .tr-lv-text { color: #8a8780; } .tr-lv-later .tr-lv-val { color: #5f7f33; }
+.tr-lv-foot { color: #77746d; } .tr-lv-key { color: #f4f1ea; font-weight: normal; font-family: var(--font-thick); }
+/* a tooltip held open by a finger takes taps only on its Levels button and a finger's scroll of its list (a tap
+   anywhere else on it still reaches the cell under it, as before) */
+.tr-touch .tr-lv-toggle, .tr-touch .tr-lv-list { pointer-events: auto; }
+.tr-lv-toggle { justify-self: start; min-height: 44px; min-width: 44px; padding: 0 14px; }
+.tr-touch .tr-lv-list { max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.tr-tip.tr-sheet.tr-touch { text-align: left; }
+.tr-info { position: absolute; z-index: 1; padding: 0; border: 0; background: none; cursor: help; display: block; color: var(--gold);
+  font: 14px/1 var(--font-thick); }   /* (a Season cell's "?" button: the desktop's own picture) */
+.tr-info .tr-icon { pointer-events: none; }
 .tr-veil { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); }
 .tr-dlg { width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 14px; }
 .tr-dlg-body { display: grid; gap: 8px; }
@@ -1662,7 +1845,6 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .tr-compact .tr-title { display: none; }
 .tr-compact .tr-points { flex: 1 1 auto; font-size: 17px; }
 .tr-reset-icon { padding: 0; border: 0; border-image: none; background: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
-.tr-compact .tr-x { min-width: 44px; min-height: 40px; }
 .tr-tabs { flex: none; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
 .tr-tabs::-webkit-scrollbar { display: none; }
 .tr-tab { flex: 1 1 0; min-width: 30px; max-width: 52px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
@@ -1714,12 +1896,17 @@ button.mk-after { height: 34px; padding: 0 8px; margin: 0; color: var(--mk-text)
 .fish-card-line { color: var(--ink-dim); }
 /* an item above common in a bag wears its rarity's frame */
 .inv-item[data-rarity] { box-shadow: inset 0 0 0 2px var(--rarity); }
+/* an item with a rune: a pip in the rune's colour at the slot's top left, one per rune (ui/runepips.js) */
+.rune-pips { position: absolute; left: 1px; top: 1px; display: flex; gap: 1px; pointer-events: none; z-index: 1; }
+.rune-pip { width: 6px; height: 6px; border-radius: 50%; background: var(--rune); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75), 0 0 3px var(--rune); }
+/* a rune's line in a tooltip: the rune's picture before its words */
+.og-tip-icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; image-rendering: pixelated; }
 html.touch .fish-track { width: 180px; height: 18px; }
 
 /* ---- the tooltips (ui/tooltip.js): a dark box by the mouse, its lines centred in their colours, as the desktop's;
    on a touch screen the look card by the finger, and the item sheet's lines under its head ---- */
-.og-tip { position: absolute; z-index: 40; width: max-content; max-width: min(340px, calc(100% - 8px)); padding: 6px 10px; background: rgba(5, 5, 8, 0.94);
-  border: 1px solid #2a2a34; border-radius: 2px; color: #d8e0e8; font: 18px/1.25 var(--font-long); text-align: center;
+.og-tip { position: absolute; z-index: 40; width: max-content; max-width: min(340px, calc(100% - 8px)); padding: 4px 8px; background: var(--tip-bg);
+  border: 0; border-radius: 0; color: #fff; font: 18px/1.25 var(--font-long); text-align: center;
   pointer-events: none; white-space: pre-line; overflow-wrap: anywhere; }
 .og-tip[hidden] { display: none; }
 .og-tip > .og-tip-line:first-child { font-size: 20px; }
@@ -1727,6 +1914,9 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .og-tip.og-tip-plain, .og-tip.og-tip-titled { max-width: min(560px, calc(100% - 8px)); }   /* (a hint's line is written whole) */
 .og-tip.og-tip-plain > .og-tip-line:first-child { font-size: inherit; }
 .og-tip.og-tip-titled > .og-tip-line:first-child { font-size: inherit; font-weight: bold; }
+/* a condition icon's (ui/hud.js): over the icon, by the screen, its heading line in the titles' face as the desktop's */
+.og-tip.cond-tip { position: fixed; z-index: 60; }
+.og-tip.map-tip { position: fixed; z-index: 60; pointer-events: none; white-space: nowrap; }   /* (the minimap's line: left of the mouse) */.cond-tip > .cond-tip-head { font: calc(var(--fs-thick) / 2 + 4px)/1.3 var(--font-thick); }
 .og-tip-card { width: max-content; max-width: min(300px, calc(100% - 16px)); font-size: 17px; }
 .item-sheet-tip { display: grid; gap: 1px; font: 17px/1.2 var(--font-long); color: #d8e0e8; text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
 .item-sheet-tip:empty { display: none; }
@@ -1741,9 +1931,9 @@ html.touch .fish-track { width: 180px; height: 18px; }
   max-height: calc(100% - 56px - 190px); pointer-events: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 8px;
   color: var(--ink); font: 18px/1.2 var(--font-long); user-select: none; }
 .sp-head { display: flex; align-items: center; gap: 10px; flex: none; min-height: 36px; }
-.sp-title { color: var(--ink); font: var(--fs-thick)/1 var(--font-thick); white-space: nowrap; margin: 0 auto; padding-left: 40px; }
+.sp-title { color: var(--ink); font: 20px/1 var(--font-long); white-space: nowrap; margin: 0 auto; padding-left: 40px; }
 .sp-gap { display: none; }
-.sp-x { flex: none; min-width: 40px; min-height: 36px; }
+.sp-x { flex: none; }
 .sp-tabs { flex: none; display: flex; gap: 6px; flex-wrap: wrap; }
 .sp-tab { flex: 1 1 0; min-width: 0; min-height: 36px; justify-content: center; gap: 6px; border: 2px solid var(--edge-dark);
   background: rgba(0, 0, 0, .35); font: 16px/1.05 var(--font-thick); white-space: normal; text-align: center; overflow: hidden; padding: 2px 6px; }
@@ -1765,22 +1955,22 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .sp-icon-name { font: 18px/1 var(--font-thick); color: var(--gold); }
 .sp-card { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
 .sp-top { display: flex; align-items: baseline; gap: 8px; }
-.sp-line-text { flex: 1 1 auto; min-width: 0; }
-.sp-name { font: 19px/1.15 var(--font-thick); }
+.sp-line-text { flex: 1 1 auto; min-width: 0; font: bold var(--fs)/1.05 var(--font-long); letter-spacing: 1.5px; }   /* (the desktop's heading line: the body's face and size, in bold) */
+.sp-name { font: inherit; }
 .sp-meta, .sp-cost { color: #dae0ea; }
-.sp-school { flex: none; color: #f9a31b; font-size: 17px; white-space: nowrap; }
+.sp-school { flex: none; color: #f9a31b; font: var(--fs)/1.05 var(--font-long); white-space: nowrap; }
 .sp-key { flex: none; min-width: 22px; text-align: center; color: #111; background: var(--gold); font: 15px/20px var(--font-thick); }
 .sp-desc { color: #fff; }
-.sp-formula, .sp-buff, .sp-needs { font-size: 17px; }
+.sp-desc, .sp-formula, .sp-buff, .sp-needs { font: var(--fs)/18px var(--font-long); }   /* (the desktop's: the page's text size, 18 px apart) */
 .sp-empty { padding: 18px 10px; text-align: center; color: var(--ink-dim); }
 .sp-line { flex: none; min-height: 22px; color: var(--ink-dim); text-align: center; }
 .sp-line.bad { color: #ff9a6a; } .sp-line.good { color: var(--ok); }
 .sp-foot { flex: none; display: flex; justify-content: center; }
 .sp-foot .og-btn { min-height: 40px; }
 .sp-ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; opacity: .9; }
-.sp-tip { position: absolute; z-index: 40; width: min(520px, calc(100% - 16px)); padding: 6px 10px; display: grid; gap: 4px; pointer-events: none;
-  font: 17px/1.2 var(--font-long); background: rgba(16, 15, 14, .94); }
-.sp-tip-title { font: 19px/1.1 var(--font-thick); text-align: center; }
+.sp-tip { position: absolute; z-index: 40; width: max-content; max-width: min(520px, calc(100% - 16px)); padding: 4px 8px; display: grid; gap: 4px; pointer-events: none;
+  font: var(--fs)/18px var(--font-long); }
+.sp-tip-title { font: bold var(--fs)/1.1 var(--font-long); letter-spacing: 1.5px; text-align: center; }
 .sp-tip-hint { color: #dae0ea; text-align: center; }
 /* the bar while the window is open: every slot, empty ones too, each a target */
 .hotbar.assigning .hot, .hotbar.assigning .hot-btn { cursor: pointer; }
@@ -1799,7 +1989,6 @@ html.touch .fish-track { width: 180px; height: 18px; }
 /* a phone: the window from the top of the screen down to the bar, the rows tighter */
 .sp-win.sp-compact { top: 4px; width: calc(100% - 8px); max-height: calc(100% - 4px - 150px); padding: 4px 6px 6px; font-size: 17px; }
 .sp-compact .sp-title { font-size: 22px; padding-left: 44px; }
-.sp-compact .sp-x { min-width: 44px; min-height: 40px; }
 .sp-compact .sp-tab { font-size: 15px; line-height: 1.05; min-height: 40px; padding: 2px 4px; white-space: normal; text-align: center; overflow: visible; }
 .sp-compact .sp-group { font-size: 14px; padding: 5px 6px; white-space: normal; }
 .sp-compact .sp-count { display: none; }
@@ -1807,6 +1996,7 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .sp-compact .sp-icon { width: 36px; height: 36px; }
 .sp-compact .sp-school { font-size: 15px; }
 .sp-compact .sp-formula, .sp-compact .sp-buff, .sp-compact .sp-needs { font-size: 15px; }
+.sp-compact .sp-line-text { font-size: 17px; letter-spacing: 0.5px; }
 @media (max-height: 500px) and (orientation: landscape) {
   .sp-win.sp-compact { max-height: calc(100% - 4px - 112px); left: 8px; right: var(--side-r, 8px); width: auto; transform: none; }
   .sp-compact .sp-desc { font-size: 15px; }
@@ -1822,9 +2012,10 @@ html.touch .fish-track { width: 180px; height: 18px; }
    rows of a name in the health band's colour over its bar, the attacked one framed red; its options to the left of it.
    A phone: a sheet above the spell bar, the target button in the side column. */
 .battle-panel { position: absolute; right: 10px; top: 334px; width: 268px; max-height: min(40%, 320px); z-index: 6; display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto; gap: 4px; padding: 6px; box-sizing: border-box; }
+  grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px; box-sizing: border-box; }
 .battle-panel.og-panel { border: 0; border-image: none; background: rgba(12, 12, 14, 0.5); }
-.battle-titlebar { display: flex; align-items: center; gap: 6px; }
+/* (the title row as wide as the window, never wider: a long title ends in "..." and its minimize and close stay in it) */
+.battle-titlebar { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .battle-titlebar .og-icon { width: calc(10 * var(--px)); height: calc(10 * var(--px)); background: var(--sp-win_icon, none) center / 100% 100% no-repeat; image-rendering: pixelated; }
 .battle-title { flex: 1; font: var(--fs)/1 var(--font-long); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .battle-panel .og-x, .battle-panel .og-min, .battle-options .og-x { background-color: rgba(70, 69, 66, 0.95); color: #e8e6e0; display: grid; place-items: center; font: 12px/1 var(--font-long); }
@@ -1840,6 +2031,9 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .battle-name { font: var(--fs)/22px var(--font-long); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .battle-bar { display: block; height: 2px; margin-left: 2px; background: rgba(0, 0, 0, 0.55); }
 .battle-fill { display: block; height: 100%; }
+/* a monster's Morte Certa stacks: a purple part over its health from the left (its width: stacks / current health of the fill) */
+.battle-fill { position: relative; }
+.battle-mark { position: absolute; left: 0; top: 0; bottom: 0; max-width: 100%; background: #9e33e0; }
 .battle-foot { display: flex; }
 .battle-opt { min-width: 28px; }
 .battle-opt.on { filter: brightness(1.3); }
@@ -1867,10 +2061,6 @@ html.touch .fish-track { width: 180px; height: 18px; }
 .lootbag-button.menu-icon { display: grid; place-items: center; }
 .lootbag-button .menu-label { display: none; }
 .lootbag-button .og-icon-item { width: 32px; height: 32px; image-rendering: pixelated; }
-@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) {
-  .dock > .battle-button.menu-icon { width: 44px; height: 44px; display: inline-flex; justify-content: center; align-items: center; position: relative; }
-  .dock > .battle-button.menu-icon .menu-label { display: none; }
-}
 html.touch .battle-row { min-height: 40px; align-content: center; }
 @media (max-width: 520px) {
   .battle-panel { left: 6px; right: var(--side-r, 94px); top: auto; bottom: 140px; width: auto; max-height: 30%; }   /* (above the touch spell bar: 64 px up, 48 px buttons in a framed bar) */
@@ -1921,6 +2111,8 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .boss-name { text-align: center; height: 26px; font: 14.6px/18px var(--font-thick); color: #fff; white-space: nowrap; box-sizing: border-box; padding-left: 18px; transform: translateY(-2px); }
 .boss-track { position: relative; height: 18px; background: rgba(10, 10, 12, 0.85); box-shadow: inset 0 0 0 2px rgba(80, 80, 80, 0.9); }
 .boss-fill { position: absolute; left: 5px; top: 4px; bottom: 4px; max-width: calc(100% - 10px); width: 0; transition: width 0.15s linear; }
+.boss-mark { position: absolute; left: 0; top: 0; bottom: 0; max-width: 100%; background: #9e33e0; }
+.boss-mark[hidden] { display: none; }
 .boss-on .hud-target { top: calc(8px + var(--fs-thick) + 9 * var(--px) + 16px); }
 /* a phone: the bar takes the target box's own place, and the box waits while it shows (the desktop has no such box) */
 @media (max-width: 520px) {
@@ -2005,7 +2197,6 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
    message over it). Measured on the desktop at 1600 x 900: the title over the top centre, the compass's words about
    370 / 350 px from the centre, "Level:" on the left, "World Position:" under the bottom centre, the "Tracked Notations"
    side 296 px wide on the right. ------------------------------------------------------------------------------------- */
-.toolbar > .bigmap-button { order: 6; }
 .bigmap { position: fixed; inset: 0; z-index: 20; background: #160d0d; overflow: hidden; touch-action: none; user-select: none; }
 .bigmap.fade::after { content: ""; position: absolute; inset: 0; background: #000; pointer-events: none; animation: bigmap-fade 0.2s linear forwards; }
 @keyframes bigmap-fade { from { opacity: 1; } to { opacity: 0; } }
@@ -2069,9 +2260,10 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   max-width: calc(100vw - 16px); max-height: calc(100% - 16px); box-sizing: border-box; overflow: auto;
   background: var(--panel-glass, rgba(30, 29, 28, 0.86)); color: var(--ink); font: var(--fs)/1.2 var(--font-long); }
 .opt-win[hidden] { display: none; }
-.opt-close { position: absolute; left: calc(2 * var(--px)); top: calc(2 * var(--px)); }
-:root.touch .opt-close { width: 32px; height: 32px; }
-.opt-nav { display: grid; align-content: start; gap: calc(2 * var(--px)); width: calc(118 * var(--px)); }
+.opt-close { position: absolute; left: calc(5 * var(--px)); top: calc(6 * var(--px) + (var(--fs) * 1.2 - 12 * var(--px)) / 2); }
+:root.touch .opt-close { width: 32px; height: 32px; top: calc(6 * var(--px) + (var(--fs) * 1.2 - 32px) / 2); }
+/* (the close X sits on the panes' title row, the column starts under it, level with the panes' first row, as the desktop's) */
+.opt-nav { display: grid; align-content: start; gap: calc(2 * var(--px)); width: calc(118 * var(--px)); margin-top: calc(var(--fs) * 1.2 + 3 * var(--px)); }
 .opt-nav .og-btn { width: 100%; box-sizing: border-box; white-space: nowrap; font: var(--fs)/1 var(--font-long); min-height: calc(17 * var(--px)); padding: 0 calc(2 * var(--px)); }
 .opt-nav .og-btn.on, .opt-more .og-btn.on, .opt-hk-tabs .og-tab.on { color: #9aa6d8; filter: brightness(0.92); }
 .opt-fps { padding: calc(2 * var(--px)) calc(4 * var(--px)); color: var(--ink); white-space: pre; }
@@ -2116,6 +2308,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .fps-line[hidden] { display: none; }
 @media (max-width: 1000px) {
   .opt-win { grid-template-columns: 1fr; width: calc(100vw - 16px); }
+  .opt-close, :root.touch .opt-close { left: calc(2 * var(--px)); top: calc(2 * var(--px)); }
   .opt-nav { width: auto; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 26px; }
   .opt-nav .og-btn { white-space: normal; line-height: 1.1; }
   .opt-body { flex-direction: column; align-items: stretch; }
@@ -2212,6 +2405,8 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   animation: walk-hint-in 0.8s ease-out both; }
 /* (a panel or a dialog over it: it steps aside) */
 .walk-hint[hidden] { display: none; }
+:root.menu-open :is(.walk-hint, .close-warn) { visibility: hidden; }   /* (the menu's sheet open: no line through its band, ui/dock.js) */
+:root.npc-talk .walk-hint { visibility: hidden; }   /* (an NPC talk open: the chat and its keyword buttons stand there, ui/chatbox.js) */
 @keyframes walk-hint-in { from { opacity: 0; } to { opacity: 0.8; } }
 @media (prefers-reduced-motion: reduce) { .walk-hint { animation: none; } }
 
@@ -2446,11 +2641,176 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .blood-moon img { width: 42px; height: 42px; image-rendering: pixelated; display: block; pointer-events: none; }
 .blood-moon.bare { border-radius: 50%; background: #4a6a96; box-shadow: inset 0 0 0 3px #1c2438; }
 .blood-moon.bare.on { background: #a0283c; box-shadow: inset 0 0 0 3px #f0d070; }
-.blood-tip { position: absolute; z-index: 13; padding: 6px 12px; text-align: center; white-space: nowrap; max-width: calc(100vw - 16px); pointer-events: none;
+/* the night symbol (ui/bloodmoon.js), between that moon and the minimap: the desktop's 16x16 sprite at 2x, no tooltip */
+.night-moon { position: absolute; z-index: 6; width: 32px; height: 32px; pointer-events: none; }
+.night-moon[hidden] { display: none; }
+.night-moon img { width: 32px; height: 32px; image-rendering: pixelated; display: block; }
+.night-moon.bare { border-radius: 50%; background: #3a1418; box-shadow: inset -5px -3px 0 0 #f0d890; }
+.night-moon.bare img { display: none; }
+.blood-tip { position: absolute; z-index: 13; padding: 4px 8px; text-align: center; white-space: nowrap; width: max-content; box-sizing: border-box; max-width: calc(100vw - 16px); pointer-events: none;
   color: #fff; font: var(--fs)/1.1 var(--font-long); }
 .blood-tip[hidden] { display: none; }
 .blood-tip b { display: block; font: calc(var(--fs-thick) / 2)/1.4 var(--font-thick); }   /* (Thick at 1x: the desktop's title) */
-@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .blood-moon, .blood-moon img { width: 21px; height: 21px; } .blood-tip { white-space: normal; } }
+@media (max-width: 520px), (max-height: 500px) and (orientation: landscape) { .blood-moon, .blood-moon img { width: 21px; height: 21px; } .night-moon, .night-moon img { width: 16px; height: 16px; } .blood-tip { white-space: normal; } }
+
+/* ---- the Task panel (ui/taskpanel.js): the desktop's Task panel on the Market's 1240 x 880 board and kit -------------
+   Every piece sits at the desktop's own place on the board (board units); a phone lays the same pieces out for its
+   width (.tk-compact: the board as wide as the screen, two cards a row upright). */
+.tk-root { display: block; padding: 0; }
+.tk-root > *, .tk-root .tk-banner > *, .tk-card > *, .tk-pbox > * { position: absolute; }
+.tk-root .tk-pic { image-rendering: pixelated; display: block; }
+.tk-title { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.tk-title > * { position: static; }
+.tk-name { color: var(--mk-cream); letter-spacing: 4px; }
+.tk-name, .tk-title .tk-ticon, .tk-x { flex: none; }
+.tk-compact .tk-x { width: 33px; height: 36px; }   /* (a finger's size) */
+.tk-compact .tk-legend { flex-wrap: wrap; white-space: normal; height: auto !important; row-gap: 2px; }
+.tk-compact .tk-legend2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 4px; overflow: hidden; }
+.tk-legend2 .tk-lp { min-width: 0; } .tk-legend2 .tk-lw { margin-right: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tk-sub { color: var(--mk-text); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; margin-left: 2px; }
+.tk-grow { flex: 1; min-width: 0; }
+.tk-status { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; animation: mkFade 220ms ease-out; }
+.tk-status.ok { color: #8bdb5a; } .tk-status.bad { color: var(--mk-orange); }
+.tk-tabs { display: flex; align-items: flex-end; gap: 4px; }
+.tk-tabs > * { position: static; }
+.tk-tab { width: 150px; min-width: 0; height: 40px; padding: 0 10px; color: var(--mk-text); gap: 8px; }
+.tk-tab.on { height: 44px; color: var(--mk-hot); }
+.tk-tab.locked { color: var(--mk-dim2); }
+.tk-tab .tk-tl { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tk-compact .tk-tab .tk-tl { display: flex; align-items: center; }
+.tk-tab .tk-lock, .tk-cbtn .tk-lock { position: static; flex: none; }
+.tk-arrow { width: 28px; min-width: 0; padding: 0; color: var(--mk-text); }
+.tk-well, .tk-grid { border: 2px solid var(--mk-ink); background: var(--mk-deep); }
+.tk-none { display: grid; place-items: center; color: var(--mk-cream); }
+/* the chest's banner and the cards: no border of their own (every piece at the desktop's place from the box's corner); the
+   frame is drawn under them: the game's panel, or for a ready one its gold-edged frame 4 units out over the dark gold */
+.tk-banner, .tk-card { box-sizing: border-box; background: var(--mk-body); overflow: visible; }
+.tk-banner > *, .tk-card > * { box-sizing: border-box; }
+.tk-banner::before, .tk-card::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-style: solid; border-color: #5a5856;
+  border-width: 12px 6px 10px 6px; border-image: var(--sp-panel, none) 6 3 5 3 fill / 12px 6px 10px 6px; background: var(--mk-body); background-clip: padding-box; }
+.tk-banner.tk-ready, .tk-card.ready:not(.turned) { background: #3a2411; }
+.tk-banner.tk-ready::before, .tk-card.ready:not(.turned)::before { inset: -4px; border-color: #c9a04a; border-width: 10px 10px 14px 10px;
+  border-image: var(--sp-button_gold, none) 5 5 7 5 / 10px 10px 14px 10px; background: none; }
+.tk-banner.tk-claimed::after { content: ""; position: absolute; inset: 4px; border: 2px solid #5daa3b; pointer-events: none; }
+.tk-plinth { border: 2px solid var(--mk-ink); background: #1a1616; }
+.tk-banner.tk-ready .tk-plinth { box-shadow: inset 0 0 0 3px #b86a1c, inset 0 0 0 6px #7a4512, inset 0 0 0 9px #4a2a10; }
+.tk-plinth > * { position: absolute; }
+.tk-done { border: 2px solid #5daa3b; background: #173016; display: grid; place-items: center; }
+.tk-chead { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; overflow: hidden; }
+.tk-chead > * { position: static; }
+.tk-ctitle { color: var(--mk-cream); flex: none; }
+.tk-chead2 { display: block; }
+.tk-chead2 .tk-ctitle { display: flex; align-items: center; height: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-csub { color: var(--mk-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tk-csub.ready { color: var(--mk-gold); } .tk-csub.claimed { color: #8bdb5a; }
+.tk-segs { display: flex; gap: 4px; align-items: center; }
+.tk-segs > * { position: static; }
+.tk-seg { height: 26px; flex: none; box-sizing: border-box; border: 2px solid var(--mk-ink); background: #141212; }
+.tk-seg.g { background: #5daa3b; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.31); }
+.tk-seg.o { background: var(--mk-amber); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.31); }
+.tk-cprog { margin-left: 4px; color: #8bdb5a; } .tk-cprog.locked { color: var(--mk-text); }
+.tk-legend { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; color: var(--mk-dim); }
+.tk-legend > * { position: static; }
+.tk-sw { width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 2px solid var(--mk-ink); background: #141212; }
+.tk-sw.g { background: #5daa3b; } .tk-sw.o { background: var(--mk-amber); }
+.tk-lw { margin-right: 16px; }
+.tk-lp { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tk-lp > * { position: static; }
+.tk-have { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; }
+.tk-have > * { position: static; }
+.tk-hw { margin-right: 6px; }
+.tk-slot { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 0 2px; }
+.tk-slot > * { position: static; }
+.tk-slot .tk-scount { align-self: flex-end; font: var(--mk-fs)/18px var(--font-long); color: var(--mk-text); white-space: nowrap; margin-top: -4px; }
+.tk-slot .tk-coin { margin-top: 2px; }
+.tk-slot .mk-rk { position: absolute; }
+.tk-row { color: var(--mk-gold); }   /* (a reward the page has no picture for, Faith: the server's words) */
+.tk-rslot { justify-content: center; padding: 0 10px; min-width: 52px; max-width: 220px; box-sizing: border-box; }
+.tk-rslot .tk-row { color: var(--mk-cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tk-pill { border: 2px solid var(--mk-amber); background: #2a1a0c; color: var(--mk-gold); padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-cbtn { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.tk-cbtn-claimed { color: #8bdb5a; }
+.tk-cnote { color: var(--mk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the cards */
+.tk-grid { overflow-y: auto; overflow-x: hidden; box-sizing: border-box; }
+.tk-cards { position: relative; }
+.tk-cards > * { position: absolute; }
+.tk-card { cursor: pointer; }
+.tk-card::before { border-color: #4a4846; }
+.tk-card:not(.locked):hover { filter: brightness(1.12); }
+.tk-card.turned { box-shadow: inset 0 0 0 3px var(--mk-hot); }
+.tk-band { background: #3f3a31; } .tk-band.ready { background: #7a3e12; } .tk-band.claimed { background: #2d4a2b; } .tk-band.locked { background: #2a2a2a; }
+.tk-cname { display: block; line-height: 38px; text-align: center; color: var(--mk-cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-cname.tk-two { -webkit-box-pack: center; }   /* (two lines: centred in the band) */
+.tk-cname.locked { color: var(--mk-dim); }
+.tk-pbox { box-sizing: border-box; border: 2px solid var(--mk-ink); background: #1c1c1c; overflow: hidden; }
+.tk-face { display: block; }
+.tk-face img { width: 100%; height: 100%; display: block; image-rendering: pixelated; object-fit: contain; }
+.tk-face { display: grid; place-items: center; }
+.tk-face.locked { filter: brightness(0.18); } .tk-face.claimed { filter: brightness(0.54); }
+.tk-lockbox { box-sizing: border-box; border: 2px solid var(--mk-ink); background: #242424; display: grid; place-items: center; }
+.tk-bang { box-sizing: border-box; border: 2px solid var(--mk-amber); background: #1c1c1c; color: var(--mk-gold); display: grid; place-items: center; line-height: 1; }
+.tk-stamp { left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-9deg); padding: 6px 12px; border: 3px solid #7ce05a; background: rgba(18, 42, 18, 0.69);
+  color: #7ce05a; white-space: nowrap; }
+.tk-note, .tk-foot { text-align: center; color: var(--mk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-count { display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; }
+.tk-count > * { position: static; }
+.tk-big { color: var(--mk-text); } .tk-count:not(.active) .tk-big { color: #8bdb5a; }
+.tk-need { color: var(--mk-dim); }
+.tk-bar { box-sizing: border-box; border: 2px solid var(--mk-ink); background: var(--mk-deep); overflow: hidden; }
+.tk-bar .tk-fill { position: absolute; left: 0; top: 0; bottom: 0; background: #5daa3b; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25); }
+.tk-bar.active .tk-fill, .tk-bar.tall .tk-fill { background: var(--mk-amber); }
+.tk-btext { position: absolute; inset: 0; display: grid; place-items: center; white-space: nowrap; }
+.tk-plate { box-sizing: border-box; border: 2px solid var(--mk-amber); background: var(--mk-deep); display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.tk-plate > * { position: static; }
+.tk-plate.claimed, .tk-plate.locked { border-color: #4a4a4a; }
+.tk-gold { color: var(--mk-gold); } .tk-plate.claimed .tk-gold, .tk-plate.locked .tk-gold { color: var(--mk-text); }
+.tk-div { width: 2px; height: 18px; background: #5c5c5c; margin: 0 6px; }
+.tk-claim { box-sizing: border-box; border: 2px solid var(--mk-amber); background: var(--mk-wine); color: var(--mk-text); text-align: center !important; white-space: nowrap; overflow: hidden; }
+.tk-claim:hover:not(:disabled) { filter: brightness(1.15); } .tk-claim:active:not(:disabled) { transform: translateY(2px); }
+.tk-claim:disabled { filter: grayscale(1) brightness(0.7); }
+.tk-bline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-bleft, .tk-brew { color: var(--mk-dim); white-space: nowrap; overflow: hidden; }
+.tk-rule { box-shadow: inset 0 2px 0 var(--mk-ink), inset 0 4px 0 #5c5c5c; }
+.tk-brow { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tk-brow > * { position: static; }
+.tk-bgold { color: var(--mk-gold); }
+.tk-coin { overflow: visible; position: relative; }
+.tk-coin img { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; }
+/* a phone: the board fills the screen (scaled to its width), its corner at the screen's, inside the safe area (the notch,
+   the home bar: env() is 0 unless the page draws under them; the --tk-safe-* vars stand in for them in tests) */
+.tk-host .tk-root.tk-compact { transform-origin: 0 0; }
+.tk-host:has(.tk-compact) { box-sizing: border-box; padding: var(--tk-safe-t, env(safe-area-inset-top, 0px)) var(--tk-safe-r, env(safe-area-inset-right, 0px))
+  var(--tk-safe-b, env(safe-area-inset-bottom, 0px)) var(--tk-safe-l, env(safe-area-inset-left, 0px)); }
+.tk-compact .tk-grid { overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+/* one active task: the active card's amber ring and the server's word on its picture; a start on every other that can count */
+.tk-card.on:not(.turned) { box-shadow: inset 0 0 0 3px var(--mk-amber); }
+.tk-atag { box-sizing: border-box; border: 2px solid var(--mk-amber); background: #2a1a0c; color: var(--mk-gold); padding: 0 8px; display: flex; align-items: center; white-space: nowrap; }
+.tk-start { box-sizing: border-box; min-width: 0; padding: 0 6px; border: 2px solid #5c5c5c; background: var(--mk-mid); color: var(--mk-text); font: inherit;
+  display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.tk-start:hover:not(:disabled) { filter: brightness(1.15); } .tk-start:active:not(:disabled) { transform: translateY(2px); }
+.tk-start:disabled { filter: grayscale(1) brightness(0.7); }
+.tk-seg.c, .tk-sw.c { background: #8c8c8c; }
+.tk-more { color: var(--mk-cream); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 40%; }
+/* the question before a start zeroes the active task's progress: the Market's confirm (veil, gold box), no | yes */
+.tk-veil { background: rgba(8, 6, 6, 0.62); display: grid; place-items: center; z-index: 5; }
+.tk-ask { position: static !important; box-sizing: border-box; padding: 20px 22px 22px; border-style: solid; border-width: 10px 10px 14px 10px;
+  border-image: var(--sp-button_gold, none) 5 5 7 5 fill / 10px 10px 14px 10px; background: var(--mk-body); display: flex; flex-direction: column; gap: 20px; }
+.tk-ask > * { position: static; }
+.tk-ask-text { color: var(--mk-cream); text-align: center; white-space: normal; line-height: 24px; overflow-wrap: anywhere; }
+.tk-ask-row { display: flex; gap: 10px; }
+.tk-ask-row > * { position: static; flex: 1 1 0; min-width: 0; }
+/* a line the panel fitted: two lines at its small size (fitTexts) */
+.tk-root .tk-two { white-space: normal !important; line-height: 1.05; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  text-overflow: clip; text-align: center; overflow-wrap: anywhere; align-content: center; }
+.tk-csub2 { white-space: normal; overflow: hidden; line-height: 22px; }
+.tk-toast { box-sizing: border-box; padding: 8px 14px; border: 2px solid var(--mk-ink); background: rgba(20, 16, 14, 0.95); white-space: normal;
+  line-height: 1.3; overflow-wrap: anywhere; display: flex; align-items: center; z-index: 4; pointer-events: none; animation: mkFade 220ms ease-out; }   /* (a phone: the answer, whole) */
+.tk-toast.ok { color: #8bdb5a; border-color: #5daa3b; } .tk-toast.bad { color: var(--mk-orange); border-color: var(--mk-orange); }
+.tk-compact .tk-title { align-items: center; }
+.tk-compact .tk-veil { place-items: end center; padding-bottom: 24px; box-sizing: border-box; }   /* (a phone: the answers low, where a thumb is) */
+.tk-sticky { display: flex; align-items: center; background: linear-gradient(transparent, rgba(8, 6, 6, 0.85) 30%); padding: 6px 0; box-sizing: border-box; }
+.tk-sticky > * { position: static; flex: 1; }
 /* the Market's Depot tab with the depot docked (ui/market.js dockTab): the depot's own window on the left, the bags
    opened from it stacked on the right (ui/inventory.js draws both), the strip under them; the windows at the Market's
    size (a cell 60 units) */

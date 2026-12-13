@@ -46,7 +46,8 @@ export class ScreenMessages {
     this.shown.push({ where: "lower", text, low: false, at: this.timers.now(), ms });
     this.lowerT = this.timers.set(() => { this.lowerEl.classList.remove("on"); this.lowerNow = null; }, FADE_MS + ms);
   }
-  central(t, { low = false } = {}) {
+  // stay: ms it stays (its own: a broadcast counts the desktop's colour marks too), else a tenth of a second a character
+  central(t, { low = false, stay = null } = {}) {
     const text = plain(t);
     if (!text) return;
     if (low) {
@@ -56,18 +57,18 @@ export class ScreenMessages {
     }
     if (this.now?.text === text && !this.now.low) return;
     if (this.queue.some((q) => q.text === text)) return;
-    this.queue.push({ t, text });
+    this.queue.push({ t, text, stay });
     if (!this.now || this.now.low) this.next();
   }
   next() {
     const q = this.queue.shift();
-    if (q) this.show(q.t, q.text, false);
+    if (q) this.show(q.t, q.text, false, q.stay);
   }
-  show(t, text, low) {
+  show(t, text, low, stay = null) {
     this.timers.clear(this.centralT);
     this.now = { text, low };
     this.put(this.centralEl, t);
-    const ms = stayMs(text);
+    const ms = stay ?? stayMs(text);
     this.shown.push({ where: "central", text, low, at: this.timers.now(), ms });
     this.centralT = this.timers.set(() => {
       this.centralEl.classList.remove("on");

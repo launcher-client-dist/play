@@ -13,11 +13,13 @@
 // bag button puts it there (ui/tapmove.js: the rules); a double tap uses it; a long press opens the item's sheet (its
 // name, count, the amount to split, Use, Equip, Move to backpack, Drop, Choose where: ui/itemsheet.js). A stack asks how
 // many before a tap's move. Every tap on an item goes through `tapItem` (one place to change what a tap does).
-import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText } from "../world/items.js";
+import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText, groundSpot, dragInReach, TOO_FAR } from "../world/items.js";
 import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
 import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
+import { itemRunes } from "../world/runes.js";
+import { runePips } from "./runepips.js";
 import { revealScroll } from "./reveal.js";
 import { hasLootAll, lootable, ON_MAP } from "../world/loot.js";
 import { openPlace, anchorBox, MapWindows, ITEM_MIDDLE } from "./anchorwin.js";
@@ -39,10 +41,10 @@ const PX = 2;          // a sprite pixel on the screen
 // the middle of the slot's 20, so that is 2 sprite pixels right of the box and 1 under it (plus the outline's pixel).
 export const COUNT = { font: "ApogeaLong", scale: PX, right: -(2 * PX + 1), bottom: -(PX + 1) };
 const CELL = 40;       // a slot's size in CSS pixels
-const SLOT_LABEL = { necklace: ["Colar", "Necklace", "Collar"], head: ["Cabeça", "Head", "Cabeza"], backpack: ["Mochila", "Backpack", "Mochila"],
-  left: ["Mão esq.", "Left hand", "Mano izq."], body: ["Corpo", "Body", "Cuerpo"], right: ["Mão dir.", "Right hand", "Mano der."], ring: ["Anel", "Ring", "Anillo"],
-  legs: ["Pernas", "Legs", "Piernas"], ammo: ["Munição", "Ammo", "Munición"], feet: ["Pés", "Feet", "Botas"] };
-const LANG_IX = { pt: 0, en: 1, es: 2 };
+const SLOT_LABEL = { necklace: ["Colar", "Necklace", "Collar", "项链"], head: ["Cabeça", "Head", "Cabeza", "头部"], backpack: ["Mochila", "Backpack", "Mochila", "背包"],
+  left: ["Mão esq.", "Left hand", "Mano izq.", "左手"], body: ["Corpo", "Body", "Cuerpo", "身体"], right: ["Mão dir.", "Right hand", "Mano der.", "右手"], ring: ["Anel", "Ring", "Anillo", "戒指"],
+  legs: ["Pernas", "Legs", "Piernas", "腿部"], ammo: ["Munição", "Ammo", "Munición", "弹药"], feet: ["Pés", "Feet", "Botas", "脚部"] };
+const LANG_IX = { pt: 0, en: 1, es: 2, zh: 3 };
 // the small layout (style.css: 520 px wide, or 500 px tall sideways): on a touch screen the containers float as windows a
 // finger moves (ui/movable.js); a bigger touch screen and every mouse layout keep the side column
 const PHONE_QUERY = "(max-width: 520px), (max-height: 500px) and (orientation: landscape)";
@@ -93,8 +95,9 @@ function bindScrollbar(grid, rail, memory, key) {
 
 export class Inventory {
   // root: the world's element; view: view/scene.js; s: the GameSession; ui: loadUi()'s (sprites, font, items, itemIcon)
-  constructor(root, view, s, ui, { lang = "pt", T = {}, standable = null, STAND = 0.8 } = {}) {
-    Object.assign(this, { root, view, s, ui, lang, T, standable, STAND });
+  // cellAt(x, z): the walk grid's cell (a drop's height: world/items.js groundSpot)
+  constructor(root, view, s, ui, { lang = "pt", T = {}, standable = null, STAND = 0.8, cellAt = null } = {}) {
+    Object.assign(this, { root, view, s, ui, lang, T, standable, STAND, cellAt });
     this.items = ui.items || {};
     this.open = false;
     this.drag = null;      // {from, item, count, ghost, x0, y0, moved}
@@ -113,7 +116,7 @@ export class Inventory {
     this.bagButton = document.createElement("button");
     this.bagButton.className = "bag-button og-slot";
     this.bagButton.type = "button";
-    this.bagButton.title = SLOT_LABEL.backpack[{ pt: 0, en: 1, es: 2 }[lang] ?? 1];
+    this.bagButton.title = SLOT_LABEL.backpack[LANG_IX[lang] ?? 1];
     this.bagButton.setAttribute?.("aria-label", this.bagButton.title);
     // (a tap that put a held item into the backpack opens nothing)
     this.bagButton.addEventListener("click", () => { if (this.bagTapped) { this.bagTapped = false; return; } this.toggleBackpack(); });
@@ -155,8 +158,8 @@ export class Inventory {
     this.titlebar.className = "inv-titlebar";
     const tIcon = document.createElement("span"); tIcon.className = "og-icon";
     const tTitle = document.createElement("span"); tTitle.className = "inv-title";
-    tTitle.append(ui.font.text(T.inventoryTitle || ({ pt: "Inventário", es: "Inventario", en: "Inventory" }[lang] || "Inventory"), { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
-    const tMin = document.createElement("button"); tMin.className = "og-min"; tMin.type = "button"; tMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[lang] || "Minimize";
+    tTitle.append(ui.font.text(T.inventoryTitle || ({ pt: "Inventário", es: "Inventario", en: "Inventory", zh: "背包" }[lang] || "Inventory"), { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
+    const tMin = document.createElement("button"); tMin.className = "og-min"; tMin.type = "button"; tMin.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize", zh: "最小化" }[lang] || "Minimize";
     tMin.onclick = () => this.equip.classList.toggle("inv-min");   // (the doll and its line fold away: the title bar stays, the windows under it move up)
     const tX = document.createElement("button"); tX.className = "og-x"; tX.type = "button"; tX.title = T.close || "Fechar"; tX.onclick = () => this.toggle(false);
     this.titlebar.append(tIcon, tTitle, tMin, tX);
@@ -245,7 +248,7 @@ export class Inventory {
     addEventListener("pointerdown", (ev) => this.heldDown(ev), true);
     addEventListener("pointerup", (ev) => this.heldUp(ev), true);
     s.world.on((rec) => {
-      if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame"].includes(rec.type)) this.dirty = true;
+      if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame", "ItemRunes"].includes(rec.type)) this.dirty = true;
       const line = inboxLine(rec);
       if (line) { if (line.title) this.titles.set(line.index, line.title); else this.titles.delete(line.index); this.dirty = true; }
       // (a container opened, a corpse, a bag, a chest, the depot: its own window, the equipment left as it is, as the
@@ -331,7 +334,16 @@ export class Inventory {
   }
 
   send(rec) { this.sent.push(rec); this.s.conn.send([rec]); }
+  // a right-click use; an item lying on the map (a corpse's bag, a bag on the ground) is used from next to it, as the
+  // desktop: farther than OPEN_REACH the player walks there first, then it goes out (no route: the game's "Too far away.")
   use(at, item) {
+    const me = this.s.walker?.predicted?.() || this.s.world.pos;
+    if (at?.kind === "ground" && me && Math.hypot(me.x - at.pos.x, me.z - at.pos.z) > OPEN_REACH) {
+      const then = (near) => near ? this.send(useRequest(at, item, freeWindow(this.s.world.windows)))
+        : this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      if (!this.menu?.walkTo?.(item, at, then)) this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      return;
+    }
     // (a bag inside a docked bag opens in that same window; anywhere else, a bag opens in a free one)
     const inPlace = !!this.dock && at.kind === "window" && this.docked.has(at.index) && this.items[String(item.itemType)]?.bag > 0;
     this.send(useRequest(at, item, inPlace ? at.index : freeWindow(this.s.world.windows)));
@@ -464,7 +476,7 @@ export class Inventory {
       const col = (label, value, color) => { const d = document.createElement("div");
         d.append(this.ui.font.text(label, { font: "ApogeaLong", scale: 2, color: [255, 255, 255] }), this.ui.font.text(String(value), { font: "ApogeaLong", scale: 2, color })); return d; };
       const row = document.createElement("div"); row.className = "inv-faithcap";
-      row.append(col({ pt: "Fé:", es: "Fe:", en: "Faith:" }[this.lang] || "Faith:", faith, [170, 245, 220]), col({ pt: "Cap.:", es: "Cap.:", en: "Cap:" }[this.lang] || "Cap:", cap, [255, 255, 255]));
+      row.append(col({ pt: "Fé:", es: "Fe:", en: "Faith:", zh: "信仰：" }[this.lang] || "Faith:", faith, [170, 245, 220]), col({ pt: "Cap.:", es: "Cap.:", en: "Cap:", zh: "负重：" }[this.lang] || "Cap:", cap, [255, 255, 255]));
       this.stats.replaceChildren(row);
     }
     // the world containers: at most two open, the oldest closing (a phone keeps its own floating windows)
@@ -503,7 +515,7 @@ export class Inventory {
         head.append(up);
       }
       const mn = document.createElement("button");
-      mn.className = "inv-minwin og-min"; mn.type = "button"; mn.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize" }[this.lang] || "Minimize";
+      mn.className = "inv-minwin og-min"; mn.type = "button"; mn.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize", zh: "最小化" }[this.lang] || "Minimize";
       mn.onclick = () => { if (box.classList.toggle("inv-folded")) this.folded.add(index); else this.folded.delete(index); };
       if (this.folded.has(index)) box.classList.add("inv-folded");   // (a window minimized stays so while it is drawn again)
       head.append(mn);
@@ -717,6 +729,8 @@ export class Inventory {
     if (!drag) img.style.pointerEvents = "none";
     return img;
   }
+  // the runes an item shows on its slot (world/runes.js)
+  runesOf(it) { return itemRunes(it, null, this.s?.world?.runes2); }
   itemEl(it, at) {
     const el = document.createElement("div");
     el.className = "inv-item";
@@ -729,6 +743,9 @@ export class Inventory {
     el.append(this.iconEl(it.itemType, PX, true, it.count ?? 1));
     // an item above common (a fish's size, a crafted piece) wears its rarity's frame, as the desktop's slots do
     if (it.rarity > 0 && RARITY_FRAME[it.rarity]) { el.dataset.rarity = it.rarity; el.style.setProperty("--rarity", RARITY_FRAME[it.rarity]); }
+    // a rune in it: a pip in the rune's colour, one per rune (the desktop tints the slot in the rune's colour)
+    const pips = runePips(this.runesOf(it));
+    if (pips) el.append(pips);
     if (it.count > 1) {
       const n = document.createElement("span");
       n.className = "inv-count";
@@ -871,7 +888,19 @@ export class Inventory {
     return to ? this.moveTo(at, item, to, count, true) : false;
   }
   // a move of `count` from `at` to `to` (a drop, the quick move, the sheet's choices)
-  moveTo(at, item, to, count, quick = false) {
+  moveTo(at, item, to, count, quick = false, walked = false) {
+    const me = this.s.walker?.predicted?.() || this.s.world.pos;
+    if (at.kind === "ground" && !dragInReach(item.itemType, at.pos, to.kind === "ground" ? to.pos : me)) {
+      this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      return false;
+    }
+    // a drag from the map, as the desktop: the player walks next to the item first, then the move goes out
+    if (at.kind === "ground" && !walked && me && Math.hypot(me.x - at.pos.x, me.z - at.pos.z) > OPEN_REACH) {
+      const then = (near) => near ? this.moveTo(at, item, to, count, quick, true) : this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      if (this.menu?.walkTo?.(item, at, then)) return true;
+      this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
+      return false;
+    }
     const rec = moveRequest(at, to, item.itemId, count);
     if (rec) { this.send(rec); this.lastMove = { from: at, to, count, quick }; }
     return !!rec;
@@ -974,7 +1003,7 @@ export class Inventory {
       const fire = fireDrop(this.view.pick(x, y));
       if (fire) return { kind: "ground", pos: fire };
       const p = this.view.pick(x, y, this.standable);
-      if (p) return { kind: "ground", pos: { x: Math.round(p.x), y: p.y + this.STAND, z: Math.round(p.z) } };
+      if (p) return { kind: "ground", pos: groundSpot(this.cellAt, p.x, p.y + this.STAND, p.z) };
     }
     return null;
   }

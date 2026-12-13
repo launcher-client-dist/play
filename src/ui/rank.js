@@ -8,10 +8,11 @@ import { rankTab, highscoresPath, readHighscores, classIcon, sexIcon, rowTitle, 
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { wordsFor } from "./words.js";
 import { RANK } from "../world/rank.data.js";
+import { closeX } from "./closex.js";
 
 // the desktop's own texts (src/world/rank.data.js, from its EnumTranslations) and the close button's name
-const CLOSE = { en: "Close", pt: "Fechar", es: "Cerrar" };
-export const WORDS = Object.fromEntries(["en", "pt", "es"].map((l) => [l, { ...RANK.words[l], close: CLOSE[l] }]));
+const CLOSE = { en: "Close", pt: "Fechar", es: "Cerrar", zh: "关闭" };
+export const WORDS = Object.fromEntries(["en", "pt", "es", "zh"].map((l) => [l, { ...RANK.words[l], close: CLOSE[l] }]));
 // the tabs' two rows, as the desktop lays them out
 const TAB_ROWS = [["all", "frags"], ["knights", "mages", "rogues"]];
 
@@ -74,8 +75,7 @@ export class RankPanel {
     const W = this.W;
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const head = el("div", "rank-head");
-    const x = el("button", "og-btn og-btn-small rank-close", "×");
-    x.type = "button"; x.setAttribute("aria-label", W.close); x.onclick = () => this.toggle(false);
+    const x = closeX(() => this.toggle(false), { cls: "rank-close", title: W.close });
     head.append(el("span", "rank-title", W.UILeaderboard), x);
     const tabs = el("div", "rank-tabs");
     for (const row of TAB_ROWS) {

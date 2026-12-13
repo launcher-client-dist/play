@@ -9,28 +9,32 @@
 // desktop (not enough gold, no room, not enough capacity, or its "I cannot do that"), in the chat and over its head
 // (ui/talk.js's trade hooks); the window's status line, always in view under the button, repeats it, and the offer
 // goes back, as the desktop's window empties). Closes with the talk.
-import { prices, forSale, buyRequest, sellRequest, goldRows, goldHeld, GOLD, SHOP_ERROR, isTrader, paidFor, refusalLine } from "../world/shop.js";
+import { prices, forSale, buyRequest, sellRequest, goldRows, goldHeld, GOLD, SHOP_ERROR, isTrader, paidFor, refusalLine, npcShopOf, npcShopTable } from "../world/shop.js";
 import { NPC_STATE } from "../net/dialogrecs.js";
 import { countText } from "../world/items.js";
 import { GameClock } from "../net/clockrec.js";
 
 import { wordsFor } from "./words.js";
 export const SHOP_CELLS = 8;
-// the window's words: the desktop's own (its text tables: UIOfferTrade, UIShiftLeftClick, TradeGoldInfo, "You"); the
+// the window's words: the desktop's own (its text tables: UIOfferTrade, UIShiftLeftClick, TradeGoldInfo, TradeBarAmount, "You"); the
 // refusals' fallbacks and the touch hint are the page's
 export const WORDS = {
-  pt: { you: "Você", offer: "Oferecer Troca", hint: "[shift + clique esquerdo para mover rapidamente]", touchHint: "Toque num item da mochila para oferecê-lo",
+  pt: { you: "Você", bar: "{0}x {1} por {2} de ouro.", offer: "Oferecer Troca", hint: "[shift + clique esquerdo para mover rapidamente]", touchHint: "Toque num item da mochila para oferecê-lo",
     quickGold: "Mover Ouro Rapidamente", close: "Fechar", gold: "Ouro", done: "Feito.", amount: "Quantidade",
     errors: { gold: "Ouro insuficiente.", room: "Sem espaço na mochila.", weight: "Peso demais.",
       dontSell: "Não vende isso.", dontBuy: "Não compra isso.", price: "O preço mudou.", amount: "Acabou o estoque.", item: "Item não encontrado." } },
-  en: { you: "You", offer: "Offer Trade", hint: "[shift left-click to quick move]", touchHint: "Tap an item in your bag to offer it",
+  en: { you: "You", bar: "{0}x {1} for {2} gold.", offer: "Offer Trade", hint: "[shift left-click to quick move]", touchHint: "Tap an item in your bag to offer it",
     quickGold: "Quick Move Gold", close: "Close", gold: "Gold", done: "Done.", amount: "Amount",
     errors: { gold: "Not enough gold.", room: "No room in the bag.", weight: "Too heavy.",
       dontSell: "Not sold here.", dontBuy: "Not bought here.", price: "The price changed.", amount: "Out of stock.", item: "Item not found." } },
-  es: { you: "Tú", offer: "Ofrecer Trato", hint: "[shift + clic izquierdo para mover rápido]", touchHint: "Toca un objeto de la mochila para ofrecerlo",
+  es: { you: "Tú", bar: "{0}x {1} por {2} de oro.", offer: "Ofrecer Trato", hint: "[shift + clic izquierdo para mover rápido]", touchHint: "Toca un objeto de la mochila para ofrecerlo",
     quickGold: "Mover Oro Rápido", close: "Cerrar", gold: "Oro", done: "Listo.", amount: "Cantidad",
     errors: { gold: "Oro insuficiente.", room: "No hay espacio en la mochila.", weight: "Demasiado peso.",
       dontSell: "No vende eso.", dontBuy: "No compra eso.", price: "El precio cambió.", amount: "Se agotaron las existencias.", item: "Objeto no encontrado." } },
+  zh: { you: "你", bar: "{0}个{1}，{2}金币。", offer: "提出交易", hint: "[Shift + 鼠标左键快速移动]", touchHint: "点击背包中的物品来出售",
+    quickGold: "快速移动金币", close: "关闭", gold: "金币", done: "完成。", amount: "数量",
+    errors: { gold: "金币不足。", room: "背包没有空间。", weight: "太重了。",
+      dontSell: "这里不卖这个。", dontBuy: "这里不收这个。", price: "价格已变动。", amount: "已售罄。", item: "未找到该物品。" } },
 };
 
 // What the NPC's grid shows for what lies in "You" (no DOM). offered: [{item, count}]; table: prices()'s.
@@ -63,17 +67,23 @@ export class ShopWindow {
       if (this.npcId == null) return;
       if (rec.type === "NpcDialogReply" && (rec.state === NPC_STATE.buy || rec.state === NPC_STATE.sell)) this.replied(rec);
       if (["OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate"].includes(rec.type)) this.dirty = true;
+      if (rec.type === "NpcShop" && this.ownShop && rec.actorType === this.ownShop) this.restock();
     });
   }
 
   get open() { return this.npcId != null; }
   // the NPC `npcId` trades: its offers priced by the game's day (the clock's ticks; before the first, day 1)
+  // (an NPC of the server's own, the travelling trader: the goods and prices of his last NpcShop, net/npcshoprec.js)
   show(npcId) {
     const n = this.s.world.creatures.get(npcId);
-    if (!n || !isTrader(n.actorType)) return false;
+    if (!n) return false;
+    const own = isTrader(n.actorType) ? null : npcShopOf(this.s.world, npcId);
+    const table = own ? npcShopTable(own, this.inv.items || null) : isTrader(n.actorType) ? prices(n.actorType, this.clock.read() ?? 0) : null;
+    if (!table) return false;
     this.npcId = npcId;
     this.actor = n.actorType;
-    this.table = prices(this.actor, this.clock.read() ?? 0);
+    this.ownShop = own ? own.actorType : null;
+    this.table = table;
     this.offer = []; this.picked = null;
     this.status = "";
     // (the bag: what we sell, and our gold; a phone's bag floats on its own: the equipment stays shut there)
@@ -83,7 +93,16 @@ export class ShopWindow {
     this.draw();
     return true;
   }
-  close() { this.npcId = null; this.offer = []; this.picked = null; this.el.hidden = true; }
+  close() { this.npcId = null; this.ownShop = null; this.offer = []; this.picked = null; this.el.hidden = true; }
+  // his goods changed while the window is open (a sale, his stock, his shop closing): the lists anew, the pick let go, as the
+  // desktop rebuilds its window; what lies in "You" stays. A shop the item table refuses now: the window closes
+  restock() {
+    const t = npcShopTable(this.s.world.npcShops.get(this.ownShop), this.inv.items || null);
+    if (!t) { this.close(); return; }
+    this.table = t;
+    this.picked = null;
+    this.dirty = true;
+  }
 
   // ---- "You": what we offer
   // the offer as it is now: each entry's item where it lies in the open bags (one gone from them drops out)
@@ -129,6 +148,7 @@ export class ShopWindow {
   changed() {
     this.status = "";
     if (!this.offered().some((o) => o.item.itemType === GOLD)) this.picked = null;
+    if (this.picked) this.picked.amount = Math.min(this.picked.amount, this.most());   // (less gold in "You": no more than it pays for)
     this.talk.trade?.("itemsChanged");
     this.dirty = true;
   }
@@ -140,10 +160,20 @@ export class ShopWindow {
     this.status = "";
     this.dirty = true;
   }
+  // the gold lying in "You"
+  goldOffered() { return this.offered().filter((o) => o.item.itemType === GOLD).reduce((n, o) => n + o.count, 0); }
+  // the most of the picked good, as the desktop allows: what the gold in "You" pays for, never more than one stack of
+  // it, and at least one
+  most() {
+    if (!this.picked) return 1;
+    const stack = Math.max(1, this.inv.items?.[String(this.picked.type)]?.stack || 1), price = this.table.get(this.picked.type)?.sell || 0;
+    const pays = price > 0 ? Math.floor(this.goldOffered() / price) : stack;
+    const left = this.ownShop ? Math.max(1, this.table.get(this.picked.type)?.stock || 1) : stack;   // (the trader's: no more than he has left)
+    return pays < 1 ? 1 : Math.min(stack, pays, left);
+  }
   setAmount(n) {
     if (!this.picked) return;
-    const most = Math.max(1, this.inv.items?.[String(this.picked.type)]?.stack || 1);
-    this.picked.amount = Math.max(1, Math.min(most, n | 0));
+    this.picked.amount = Math.max(1, Math.min(this.most(), n | 0));
     this.dirty = true;
   }
   // Offer Trade: gold offered and a good picked: buy it; only items offered: sell them; gold and nothing picked: the
@@ -270,6 +300,13 @@ export class ShopWindow {
       side(name, theirs.map((g) => (g.price != null
         ? cellOf({ itemType: g.itemType }, { price: g.price, picked: this.picked?.type === g.itemType, cls: "shop-good", tipItem: { itemType: g.itemType, count: 1 }, tipSale: g.price, onclick: () => this.pick(g.itemType) })
         : cellOf({ itemType: g.itemType, count: g.count }, { count: g.count, cls: "shop-pay", tipItem: { itemType: g.itemType, count: g.count } }))), "npc"));
+    // a good picked: the desktop's line under the grids, how many, the good and what they cost together (the gold in "You"
+    // is left as it is); in the warning colour when that is more than the gold in "You"
+    let line = null;
+    if (this.picked) {
+      const n = this.picked.amount, total = n * (this.table.get(this.picked.type)?.sell || 0);
+      line = el("div", `shop-line${this.goldOffered() < total ? " short" : ""}`, W.bar.replace("{0}", n).replace("{1}", inv.name(this.picked.type)).replace("{2}", total));
+    }
     const acts = el("div", "trade-acts shop-acts");
     const stack = this.picked ? Math.max(1, inv.items?.[String(this.picked.type)]?.stack || 1) : 1;
     if (this.picked && stack > 1) {   // a good that stacks: how many (the desktop: typed on the keyboard)
@@ -281,7 +318,7 @@ export class ShopWindow {
     acts.append(btn(W.offer, () => this.offerTrade(), "shop-offer"));
     const hint = el("div", "trade-hint shop-hint", this.touch ? W.touchHint : W.hint);
     const foot = el("div", "shop-status", this.status);
-    this.el.replaceChildren(top, sides, acts, hint, foot);
+    this.el.replaceChildren(...[top, sides, line, acts, hint, foot].filter(Boolean));
     this.el.hidden = false;
   }
 }

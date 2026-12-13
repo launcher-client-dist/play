@@ -2,10 +2,12 @@
 // nearest one under 10 cells from the character (straight distance, height included) gets a bar at the top centre: its
 // name (the page's language) over its health, in the health bands' colours (as every health bar); none near: no bar.
 // The boss's small picture sits right of its name, as the desktop's (an assets site without the pictures: the name
-// alone). The name's size, the bar's size and place are the desktop's own at 1600x900 (style.css).
+// alone). The name's size, the bar's size and place are the desktop's own at 1600x900 (style.css). Its Morte Certa
+// stacks: a purple part over its health (world/deathmark.js).
 import { BOSSES } from "../world/actors.data.js";
 import { portraitEl } from "./portrait.js";
 import { healthBarColor } from "../world/fight.js";
+import { markFraction } from "../world/deathmark.js";
 
 export const BOSS_REACH = 10;
 // The server's own creatures (world/state.js creatureLook) are bosses by their rows actor's row, as any monster; these three have
@@ -42,6 +44,10 @@ export class BossBar {
     track.className = "boss-track";
     this.fillEl = document.createElement("div");
     this.fillEl.className = "boss-fill";
+    this.markEl = document.createElement("div");
+    this.markEl.className = "boss-mark";
+    this.markEl.hidden = true;
+    this.fillEl.append(this.markEl);
     track.append(this.fillEl);
     this.el.append(this.nameEl, track);
     root.append(this.el);
@@ -55,7 +61,8 @@ export class BossBar {
     this.el.hidden = !c;
     this.root.classList.toggle("boss-on", !!c);
     if (!c) { this.drawn = ""; return; }
-    const f = bossFill(c), key = `${c.id}|${Math.round(f * 200)}`;
+    const mark = w.deathMarks ? markFraction(w.deathMarks.stacks(c.id), c.health) : 0;
+    const f = bossFill(c), key = `${c.id}|${Math.round(f * 200)}|${Math.round(mark * 1000)}`;
     if (key === this.drawn) return;
     this.drawn = key;
     const text = document.createElement("span");
@@ -64,5 +71,7 @@ export class BossBar {
     this.nameEl.replaceChildren(...(face ? [text, face] : [text]));
     this.fillEl.style.width = `calc((100% - 10px) * ${Math.round(f * 1000) / 1000})`;   // (the fill's own room: the frame less 5 px a side)
     this.fillEl.style.background = healthBarColor(Math.floor(f * 100));
+    this.markEl.hidden = !(mark > 0);
+    this.markEl.style.width = `${Math.round(mark * 1000) / 10}%`;
   }
 }

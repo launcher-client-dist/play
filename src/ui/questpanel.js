@@ -1,14 +1,16 @@
 // The quest log (the desktop's map window list: its tabs Chest Quests, NPC Quests and All Quests, world/questlog.js's
 // rules): the held quests the server gave a row for, in the player's own order; a tap on one shows its text, and a quest
 // with a place says it is marked on the map (the map's notes come from the same QuestTrack: ui/talk.js). Its button sits
-// beside the professions'.
+// beside the professions'. The server's missions (world/questlog.js) are listed after them by the same tab rules.
 import { TABS } from "../world/questlog.js";
 
 import { wordsFor } from "./words.js";
+import { closeX } from "./closex.js";
 export const WORDS = {
   pt: { button: "Missões", title: "Missões", chest: "Baús", npc: "NPCs", all: "Todas", none: "Nenhuma missão aqui.", onMap: "Marcada no mapa", earlier: (n) => n === 1 ? "1 missão anterior" : `${n} missões anteriores` },
   en: { button: "Quests", title: "Quests", chest: "Chests", npc: "NPCs", all: "All", none: "No quests here.", onMap: "Marked on the map", earlier: (n) => n === 1 ? "1 earlier quest" : `${n} earlier quests` },
   es: { button: "Misiones", title: "Misiones", chest: "Cofres", npc: "NPCs", all: "Todas", none: "No hay misiones aquí.", onMap: "Marcada en el mapa", earlier: (n) => n === 1 ? "1 misión anterior" : `${n} misiones anteriores` },
+  zh: { button: "任务", title: "任务", chest: "宝箱", npc: "NPC", all: "全部", none: "这里没有任务。", onMap: "已在地图上标记", earlier: (n) => `${n} 个更早的任务` },
 };
 
 export class QuestPanel {
@@ -39,7 +41,7 @@ export class QuestPanel {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const btn = (label, fn, cls = "") => { const b = el("button", `og-btn og-btn-small ${cls}`, label); b.type = "button"; b.onclick = fn; return b; };
     const head = el("div", "quests-head");
-    head.append(el("span", "quests-title", W.title), btn("×", () => this.toggle(false)));
+    head.append(el("span", "quests-title", W.title), closeX(() => this.toggle(false), { cls: "quests-x" }));
     const tabs = el("div", "quests-tabs");
     for (const t of [...TABS].reverse()) {
       const b = btn(W[t], () => { this.tab = t; this.picked = null; this.draw(); }, `quests-tab${t === this.tab ? " og-btn-gold" : ""}`);

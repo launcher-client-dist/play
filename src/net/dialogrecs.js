@@ -3,7 +3,7 @@
 // OpenChatTab 34: both ways). Layouts as the server's codec writes them.
 //  Registered into net/records.js's table; importing this file is what makes the page read them.
 import { Reader, Writer } from "./bytes.js";
-import { TAG, registerServer } from "./records.js";
+import { TAG, registerServer, speakRequest } from "./records.js";
 
 export const NPC_STATE = { start: 1, stop: 2, heal: 3, travel: 4, changeClass: 5, sell: 6, buy: 7, setQuest: 8, unsetQuest: 9, hasQuest: 10, hasItems: 11 };
 export const CHANNEL = { global: 0, trade: 1, guild: 2 };   // OpenChannel's kinds
@@ -18,7 +18,13 @@ export function npcHasItemsRequest(npcId, tx, items) {
   for (const it of items) w.u16(it.type).u8(it.rarity ?? 255).u16(it.count);
   return [TAG.NPC_DIALOG, w.done()];
 }
-export const openChannelRequest = (kind) => [TAG.OPEN_CHANNEL, new Writer().u8(kind).done()];
+// a script node of the server's own NPCs (kind 9 with no program on the page): "<npc id> <node label>" said on the NPC
+// requests' speak type, as the desktop says it; the label as the desktop writes it (its first 47 characters, any one past
+// ASCII as "?"). The server answers with the NPC's speech.
+export const NPC_TOPIC_SPEAK = 202, TOPIC_LABEL_MAX = 47;
+export const topicLabel = (label) => String(label ?? "").split("").slice(0, TOPIC_LABEL_MAX).map((c) => (c.charCodeAt(0) < 128 ? c : "?")).join("");
+export const npcTopicRequest = (npcId, label) => speakRequest(NPC_TOPIC_SPEAK, `${npcId >>> 0} ${topicLabel(label)}`);
+export const openChannelRequest =(kind) => [TAG.OPEN_CHANNEL, new Writer().u8(kind).done()];
 export const closeChannelRequest = (kind) => [TAG.CLOSE_CHANNEL, new Writer().u8(kind).done()];
 export const openChatTabRequest = (name) => [TAG.OPEN_CHAT_TAB, new Writer().pstr(name).done()];
 

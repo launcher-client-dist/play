@@ -3,9 +3,18 @@ import { Connection } from "./net/connection.js";
 import { importServerKey } from "./net/crypto.js";
 import { decodeServer, enterGameRequest, leaveGameRequest, recordName, speakRequest } from "./net/records.js";
 import { skillsHello } from "./net/skillrecs.js";
+import { taskLine } from "./net/taskrec.js";   // (the Task panel's record joins the table; the test switch's task_open)
+import { OPEN_LINE as TASK_OPEN } from "./world/tasks.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
+import { SHOP_LINE } from "./net/npcshoprec.js";   // (the server's own NPCs' shops join the table; the line that asks for them)
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
+import "./net/worldbonusrec.js"; // (the world's bonus windows: the XP bonus icon)
+import "./net/staffrosterrec.js"; // (the staff roster: the chat's Developer and Game Master marks)
+import "./net/deathmarkrec.js";  // (the Morte Certa stacks on a monster: the purple part of its health bars)
+import "./net/worldfxrec.js";    // (the world's effects: the event's snow)
+import "./net/runesrec.js";      // (an item's second rune)
 import { UnstableWatch } from "./net/unstable.js";
+import { queueInfo } from "./ui/queue.js";
 import { World } from "./world/state.js";
 import { Walker } from "./world/walker.js";
 
@@ -16,6 +25,7 @@ export const noticeWanted = (config) => (config.noticeSubprotocol ?? config.noti
 // a refusal notice in words for the page's error line (the page shows its update screen itself for client_outdated)
 export function refusalText(n) {
   if (n.reason === "client_outdated") return `client_outdated: this version is older than the server's minimum ${n.min_client || ""}`.trim();
+  if (n.reason === "world_closed") return `world_closed: the character's world ${n.world || ""} is closed`.trim();
   return `refused: ${n.reason || "no reason given"}`;
 }
 
@@ -35,8 +45,11 @@ export const ENTER_OPTIONS = 0x01;
 
 export class GameSession {
   // web: say `web <lang>` after EnterGame (the page does; a desktop-like test session sets it false); lang: the language code
-  constructor(config, { log = () => {}, WebSocketImpl, web = true, lang = null } = {}) {
+  // taskHello: a TEST switch (off by default): task_open once after each login's hello, for a task module build that does not
+  // push its state yet (a module that does pushes it at login to every web client, after the web mark: the page never asks)
+  constructor(config, { log = () => {}, WebSocketImpl, web = true, lang = null, taskHello = false } = {}) {
     this.web = web;
+    this.taskHello = taskHello;
     this.lang = gameLang(lang ?? config.lang);
     this.enterOptions = null;   // the options byte EnterGame carries (the page's Options: world/options.js); null: the desktop's default
     this.config = config;
@@ -57,6 +70,8 @@ export class GameSession {
     this.refused = null;    // a {"og": "refused", ...} notice: why the server refused the login
     this.onNotice = null;   // (notice) -> the page
     this.unstable = new UnstableWatch();   // the "unstable connection" banner's model (net/unstable.js)
+    this.queued = null;     // the last queue record before the world (ui/queue.js: the place, the opening), while in line
+    this.onQueue = null;    // (info) -> the page: its queue screen
   }
 
   // the server's address and key from the runtime config; a character {login, password, name, id} (kept in memory
@@ -77,12 +92,28 @@ export class GameSession {
       this.walker = new Walker(this.world, (recs) => this.conn.send(recs));
       this.walker.rtt = () => this.conn?.rtt ?? null;   // (a full step queue waits the round trip's double: world/walker.js)
     }
+    this.queued = null;
+    this.queueLeft = false;
     const entered = new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`no EnterGame reply in ${timeoutMs / 1000} s`)), timeoutMs);
       const off = this.world.on((rec) => {
-        if (rec.type === "EnterGame") { clearTimeout(t); off(); resolve(rec); }
-        if (rec.type === "Message" && !this.world.entered) { this.log(`server message ${rec.kind} before entering`); this.preEnter = rec; }
+        if (rec.type === "EnterGame") { clearTimeout(t); off(); this._quitEnter = null; resolve(rec); }
+        if (rec.type === "Message" && !this.world.entered) {
+          // in line (the server full, or a season not open yet): no deadline while waiting, the server lets us in
+          const q = queueInfo(rec);
+          if (q) {
+            clearTimeout(t);
+            if (!this.queued) this.log(`in the login queue at #${q.position}${q.opensAt != null ? ", the world not open yet" : ""}`);
+            this.queued = q;
+            if (this.onQueue) this.onQueue(q);
+            return;
+          }
+          this.log(`server message ${rec.kind} before entering`);
+          this.preEnter = rec;
+        }
       });
+      // leaving the line (cancelQueue): the entering ends at once, as asked
+      this._quitEnter = (e) => { clearTimeout(t); off(); this._quitEnter = null; reject(e); };
       // (a refusal notice comes right before the bare Message 246 and the close: the ending carries its reason)
       this.onEnd = (why) => {
         clearTimeout(t);
@@ -106,8 +137,11 @@ export class GameSession {
     this.onEnd = null;
     // once, right after EnterGame: the web mark, the creatures' line, then the professions' hello (net/skillrecs.js: the panel's level, as the
     // desktop says its own on speak 204; the server answers with the professions' list only while they are on)
-    // the creatures' line right after the web mark, as the desktop says it right after its hello (each login and reconnect)
-    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), skillsHello()]);
+    // the creatures' line right after the web mark, as the desktop says it right after its hello (each login and reconnect);
+    // (nothing about tasks: a server with the task module pushes its state to a web client after its mark, and one without
+    // hears no task line at all; the taskHello test switch alone asks with task_open)
+    // the shop line after the creatures' one, as the desktop says it after its hello: the travelling trader's goods (NpcShop)
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), skillsHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
     this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }
@@ -155,7 +189,11 @@ export class GameSession {
   _notice(n) {
     this.notices.push(n);
     if (n.og === "refused") this.refused = n;
-    if (n.og === "restart") this.restarting = true;
+    if (n.og === "restart") {
+      this.restarting = true;
+      // (the last one and when it came, the page's clock: a countdown told before the page's timer was there)
+      this.lastRestart = { n, at: typeof performance !== "undefined" ? performance.now() : Date.now() };
+    }
     this.unstable.notice(n, typeof performance !== "undefined" ? performance.now() : Date.now());
     this.log(`notice: ${JSON.stringify(n)}`);
     if (this.onNotice) this.onNotice(n);
@@ -197,6 +235,22 @@ export class GameSession {
       this.extra[rec.type] = (this.extra[rec.type] || 0) + 1;
     }
     this.world.apply(rec);
+  }
+
+  // Out of the login queue (its Cancel): LeaveGame, as the stock client's, and the link closed once it went (the server
+  // drops the waiter and closes too; closing does the same on its side). The entering ends with `queueLeft` set: the
+  // page goes back to its character list and a later Play opens a new link. False when not in line.
+  cancelQueue() {
+    if (!this.queued || this.world.entered || this.queueLeft) return false;
+    this.queueLeft = true;
+    this.leaving = true;
+    const c = this.conn;
+    if (c && !c.closed) {
+      c.send([leaveGameRequest()]);
+      c.tx.then(() => c.close(), () => c.close());
+    }
+    if (this._quitEnter) this._quitEnter(Object.assign(new Error("left the login queue"), { queueLeft: true }));
+    return true;
   }
 
   // LeaveGame: the server saves the character and closes the link (an end, not a drop: no reconnect). In battle it

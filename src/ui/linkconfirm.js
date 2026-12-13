@@ -15,6 +15,9 @@ export const WORDS = {
   es: { title: "¿Abrir este enlace?", site: "Sitio", cancel: "Cancelar", open: "Abrir", hint: "Revisa la dirección antes de abrirla.",
     userinfo: "Atención: lo que va antes de la @ no es el sitio.", ip: "Atención: el sitio es un número (IP), no un nombre.",
     alphabet: "Atención: el nombre del sitio tiene letras de otro alfabeto." },
+  zh: { title: "打开此链接？", site: "网站", cancel: "取消", open: "打开", hint: "打开前请检查网址。",
+    userinfo: "注意：@ 前面的部分不是网站。", ip: "注意：该网站是一串数字（IP），不是名称。",
+    alphabet: "注意：该网站的名称含有其他字母表的字母。" },
 };
 
 // the default opener: a new tab that knows nothing of this page

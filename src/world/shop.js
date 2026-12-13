@@ -59,6 +59,32 @@ export function prices(actor, ticks, shops = SHOPS) {
   return out;
 }
 export const isTrader = (actor, shops = SHOPS) => !!shops[actor];
+
+// ---- the server's own NPCs' shops (NpcShop, net/npcshoprec.js: the travelling trader)
+// The shop of the NPC `npcId`: the one of its own actor type (a page shown his type of ours), else the one the server
+// answered our Start with him by (a page shown him as his body: the World's shopLinks, ui/talk.js); null: none
+export function npcShopOf(world, npcId) {
+  const c = world.creatures?.get(npcId) || world.unseen?.get(npcId);
+  if (!c) return null;
+  const own = world.npcShops?.get(c.actorType);
+  if (own) return own;
+  const linked = world.shopLinks?.get(npcId);
+  return linked != null ? world.npcShops?.get(linked) ?? null : null;
+}
+// An NpcShop answering a Start: how long after the Start it still counts as that NPC's (the server sends it in the same
+// batch as its answer)
+export const START_LINK_MS = 3000;
+// the window's table of a shop: Map item type -> {sell, buy, stock}, as prices() gives a stock NPC's. A good sold out
+// (stock 0) is not for sale (still bought when he buys it), as the desktop lists it. `items`: the game's item table, when
+// known: a shop with an item it lacks is refused whole (null)
+export function npcShopTable(shop, items = null) {
+  if (!shop) return null;
+  const known = items && Object.keys(items).length > 0;   // (an item table not loaded yet refuses nothing)
+  if (known) for (const g of shop.goods) if (!items[String(g.itemType)]) return null;
+  return new Map(shop.goods.map((g) => [g.itemType, { sell: g.stock === 0 ? 0 : g.sell, buy: g.buy, stock: g.stock }]));
+}
+// he buys something (a buy price above 0): the window takes our items for a Sell only then
+export const buysAny = (table) => [...(table?.values() || [])].some((p) => p.buy > 0);
 // what an NPC really pays a unit of `item` bought at `buy`: a fish (a species of fishing) by its rarity, round half up of
 // the price times the rarity's multiplier; anything else its price
 const FISH = new Set(FISH_SPECIES);

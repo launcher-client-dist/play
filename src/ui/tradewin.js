@@ -10,6 +10,8 @@ import { countText } from "../world/items.js";
 
 import { wordsFor } from "./words.js";
 import { itemOptWords } from "../world/itemopts.js";
+import { closeX } from "./closex.js";
+import { runePips } from "./runepips.js";
 export const TRADE_CELLS = 8;
 export const WORDS = {
   pt: { you: "Você", offer: "Oferecer", cancel: "Cancelar", close: "Fechar", accepted: "aceitou", hint: "Arraste itens da mochila para cá",
@@ -18,6 +20,8 @@ export const WORDS = {
     done: "Trade done.", cancelled: "Trade cancelled.", failed: "The trade failed." },
   es: { you: "Tú", offer: "Ofrecer", cancel: "Cancelar", close: "Cerrar", accepted: "aceptó", hint: "Arrastra objetos de la mochila aquí",
     done: "Comercio hecho.", cancelled: "Comercio cancelado.", failed: "El comercio falló." },
+  zh: { you: "你", offer: "发起交易", cancel: "取消", close: "关闭", accepted: "已接受", hint: "把背包里的物品拖到这里",
+    done: "交易完成。", cancelled: "交易已取消。", failed: "交易失败。" },
 };
 // where an item lies, as TradeAddItem carries it (the moves' positions: a window's slot, an equipment slot)
 export const posOf = (at) => (at.kind === "slot" ? slotPos(at.slot) : windowPos(at.index, at.slot ?? 255));
@@ -33,6 +37,7 @@ export class TradeWindow {
     this.el.className = "trade-panel og-panel";
     this.el.hidden = true;
     root.append(this.el);
+    s?.world?.on?.((rec) => { if (rec.type === "ItemRunes") this.dirty = true; });   // (a second rune came or went)
     social.on((rec) => {
       this.dirty = true;
       if (rec.type === "Message") {
@@ -78,6 +83,8 @@ export class TradeWindow {
           item.setAttribute("aria-label", item.dataset.name);
           item.dataset.tip = ""; item._tipItem = it;   // (its tooltip: ui/tooltip.js)
           item.append(this.inv.iconEl(it.itemType, 2, false, it.count ?? 1));
+          const pips = runePips(this.inv.runesOf ? this.inv.runesOf(it) : []);   // (its runes: ui/runepips.js)
+          if (pips) item.append(pips);
           if (it.count > 1) item.append(el("span", "trade-count", countText(it.count)));
           if (mine) {   // a right click, or a tap: back out of the offer
             item.oncontextmenu = (ev) => { ev.preventDefault(); this.remove(it.itemId); };
@@ -91,7 +98,7 @@ export class TradeWindow {
       return box;
     };
     const head = el("div", "trade-head");
-    head.append(el("span", "trade-title", name), btn("×", () => this.close(), "trade-x"));
+    head.append(el("span", "trade-title", name), closeX(() => this.close(), { cls: "trade-x" }));
     const sides = el("div", "trade-sides");
     sides.append(side(W.you, t.mine, true, t.accepted), side(name, t.theirs, false, t.partnerAccepted));
     const acts = el("div", "trade-acts");

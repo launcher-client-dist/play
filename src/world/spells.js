@@ -8,6 +8,7 @@
 // descriptions are the server's (text 4). The server decides every cast and every cost: these numbers are what the
 // player reads, never a gate.
 import { SPELLS, SPELL_TEXTS, RUNES, MANA_TRAITS } from "./spells.data.js";
+import { wornRunes } from "./runes.js";
 import { heldTraits } from "../net/traitrecs.js";
 
 export { SPELLS, SPELL_TEXTS };
@@ -41,12 +42,12 @@ const int = (x) => Math.trunc(x);
 export const less = (cost, factor) => cost - int(f32(f32(cost) * f32(factor)));
 const lessPct = (cost, v) => cost - int(f32(f32(f32(cost) * f32(v)) * f32(0.01)));
 
-// world: world/state.js's World -> {ability, magic, damage, mana, traits: Set, runes: Map enchant -> count}
+// world: world/state.js's World -> {ability, magic, damage, mana, traits: Set, runes: Map enchant -> count (a second rune
+// only when it counts for this player)}
 export function casterOf(world) {
   const sk = world?.me?.skills || {};
   const words = world?.me?.traits?.words;
-  const runes = new Map();
-  for (const it of world?.inventory?.values?.() || []) if (it && it.enchant) runes.set(it.enchant, (runes.get(it.enchant) || 0) + 1);
+  const runes = wornRunes(world?.inventory, world?.runes2);
   return { ability: sk.skill ?? 0, magic: sk.magic ?? 0, damage: sk.damage ?? 0, mana: world?.me?.mana ?? sk.mana ?? 0,
     traits: words ? heldTraits(words) : new Set(), runes };
 }

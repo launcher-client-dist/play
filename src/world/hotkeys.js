@@ -49,6 +49,7 @@ export const ACTIONS = [
   ["logout", "HotkeyLogout", "interface", "L", "ctrl"],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`castSpell${n}`, `HotkeyCastSpell${n}`, "spells", `Alpha${n}`]),
   ["openOptions", "HotkeyOpenOptions", null, "O"],
+  ["rideMount", "HotkeyRideMount", null, "R", "ctrl"],   // (the ride key: ui/mountpanel.js; the desktop's own default, Ctrl+R, set apart from its list)
 ].map(([id, text, tab, key, mod = "none"]) => ({ id, text, tab, key, mod, listed: tab != null }));
 // the keys a Rebind never takes (the desktop gives up on them: nothing changes): Escape, Enter, the arrows (the walk's
 // own), the lock keys, the modifiers, the system keys

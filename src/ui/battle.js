@@ -1,7 +1,8 @@
 // The Battle List window and the auto-target key (world/battle.js holds the rules). A side panel like the inventory's,
 // below the minimap, kept open or closed as the player left it: the creatures in reach as rows (the name in the health
 // band's colour over its health bar, the attacked one framed), live as they come, go and lose health; its options button
-// opens the desktop's options (sync, what to show, the sorts), kept in this browser.
+// opens the desktop's options (sync, what to show, the sorts), kept in this browser. A monster with Morte Certa stacks
+// shows them as a purple part over its health (world/deathmark.js).
 // A click on a row attacks that creature (the same request as the world's attack click) and the page walks into reach;
 // an NPC's row talks; a right click or Ctrl + click on a player's row opens that player's menu. B opens and closes the
 // window; Space attacks the next creature (Shift + Space: the nearest again). A phone: a tap on a row attacks, and the
@@ -9,6 +10,7 @@
 import { portraitEl } from "./portrait.js";
 import { AutoTarget, battleRows, nearbyOrder, readOptions, toggleOption, DEFAULT_OPTIONS, OPTION_ROWS, SORT_UP } from "../world/battle.js";
 import { healthBarColor } from "../world/fight.js";
+import { markFraction } from "../world/deathmark.js";
 import { wordsFor } from "./words.js";
 import { toSide } from "./sidecol.js";
 import { nineSlice } from "./hud.js";
@@ -31,6 +33,11 @@ export const WORDS = {
     sync: "Sincronizar objetivo automático:", players: "Mostrar jugadores:", monsters: "Mostrar monstruos:", npcs: "Mostrar NPCs:",
     pvp: "Mostrar PVP:", party: "Mostrar grupo:", sortHealthUp: "Ordenar vida ascendente:", sortHealthDown: "Ordenar vida descendente:",
     sortDistanceUp: "Ordenar distancia ascendente:", sortDistanceDown: "Ordenar distancia descendente:" },
+  zh: { button: "战斗", title: "战斗列表", options: "战斗列表选项", none: "未找到目标。",
+    target: "目标", targetName: "自动目标", close: "关闭", minimize: "最小化",
+    sync: "同步自动目标：", players: "显示玩家：", monsters: "显示怪物：", npcs: "显示NPC：",
+    pvp: "显示PvP：", party: "显示队伍：", sortHealthUp: "按血量升序：", sortHealthDown: "按血量降序：",
+    sortDistanceUp: "按距离升序：", sortDistanceDown: "按距离降序：" },
 };
 const OPTION_WORD = (key, sort) => (sort == null ? key : `${key}${sort === SORT_UP ? "Up" : "Down"}`);
 
@@ -248,7 +255,9 @@ export class BattleList {
     this.lastDraw = now;
     this.rows = this.listRows(now);
     const t = this.attacked();
-    const key = this.rows.map((c) => `${c.id}:${c.actorType}:${c.variant}:${c.name}:${Math.round((c.maxHealth > 0 ? c.health / c.maxHealth : 0) * 100)}:${c.id === t ? 1 : 0}`).join("|");
+    const marks = this.s.world.deathMarks;
+    const markOf = (c) => (marks ? markFraction(marks.stacks(c.id), c.health) : 0);
+    const key = this.rows.map((c) => `${c.id}:${c.actorType}:${c.variant}:${c.name}:${Math.round((c.maxHealth > 0 ? c.health / c.maxHealth : 0) * 100)}:${c.id === t ? 1 : 0}:${Math.round(markOf(c) * 1000)}`).join("|");
     if (key === this.drawnKey) return;
     this.drawnKey = key;
     const els = this.rows.map((c) => {
@@ -265,6 +274,9 @@ export class BattleList {
       const fill = mk("span", "battle-fill");
       fill.style.width = `${Math.round(pct * 100)}%`;
       fill.style.background = color;
+      // (the Morte Certa stacks: a purple part from the bar's left edge, stacks / current health of the health shown)
+      const mark = markOf(c);
+      if (mark > 0) { const m = mk("span", "battle-mark"); m.style.width = `${Math.round(mark * 1000) / 10}%`; fill.append(m); }
       bar.append(fill);
       // the desktop's small picture left of the name (an older assets site has none: the row as before)
       const face = portraitEl(this.ui, c);

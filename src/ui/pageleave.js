@@ -35,7 +35,7 @@ export function watchPageLeave(session, { touch = false, win = globalThis } = {}
 
 // a phone's line while in battle (no browser question to lean on there): shown with the battle icon, gone with it
 export const CLOSE_WORDS = { pt: "Se fechar agora, o personagem fica no jogo", en: "If you close now, your character stays in the game",
-  es: "Si cierras ahora, tu personaje se queda en el juego" };
+  es: "Si cierras ahora, tu personaje se queda en el juego", zh: "如果现在关闭，你的角色会留在游戏中" };
 export function closeWarning(root, lang = "pt") {
   const el = document.createElement("div");
   el.className = "close-warn og-outline";

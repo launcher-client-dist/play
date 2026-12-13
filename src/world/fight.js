@@ -2,6 +2,7 @@
 // plays, what a damage looks like, the hotbar's spells, a heal read from a health that rose. The server decides every
 // outcome; the page only asks and shows.
 import { rightClickCreature, castSelfSpell, castAimingSpell, castGridDirectSpell } from "../net/records.js";
+import { GRID_DOWN } from "./aim.js";
 
 // CreatureAnimation's types (the server's attack, spell, damage and block animations) -> the clip it plays (the assets' actors: attack, spell, damaged); a block has no clip of its own
 // (a special: a player's second casting move, one of the weapons' clips; a creature's model has none)
@@ -32,6 +33,19 @@ export function healOf(before, after, regen = 0) {
   return gain > Math.max(1, regen) ? gain : null;
 }
 
+// the experience a kill (or a quest) gave, read from our own stats: the desktop shows the gain as a white number over
+// the character, a second after the stats changed, in the damage number's font and size (no "+", no thousands
+// separator). Experience comes as a 64-bit count; before = null (the first stats after entering the world): nothing.
+// A loss (a death) shows nothing here: the death screen tells it.
+export const EXP_RGB = [255, 255, 255];
+export const EXP_DELAY_MS = 1000;
+export function expGainOf(before, after) {
+  if (before == null || after == null) return null;
+  const gain = Number(BigInt(after) - BigInt(before));
+  return gain > 0 ? gain : null;
+}
+export const expText = (gain) => String(Math.trunc(gain));
+
 // the attack request for a creature (the desktop's right click / the page's click): RightClickCreature at its place;
 // the same creature again toggles the attack off (the server answers SetTarget 0)
 export const attackRequest = (creature) => rightClickCreature(creature.id, creature.pos);
@@ -47,13 +61,14 @@ export function hotbar(known, table) {
 }
 
 // a spell's request: a self spell on us; a grid or an aimed spell at the target's place when there is a target, else
-// at the cell under the cursor, else at our own feet (the server checks the distance and the line)
+// at the cell under the cursor, else at our own feet (the server checks the distance and the line). The places are
+// standing heights; a grid spell's goes down to the floor cube's middle, as the desktop sends it (GRID_DOWN).
 export function castRequest(spell, { target = null, cursor = null, me = null } = {}) {
   if (spell.kind === "self") return castSelfSpell(spell.type);
   const at = target || cursor || me;
   if (!at) return null;
-  const pos = { x: at.x, y: at.y, z: at.z };
-  return spell.kind === "grid" ? castGridDirectSpell(spell.type, pos) : castAimingSpell(spell.type, pos);
+  if (spell.kind === "grid") return castGridDirectSpell(spell.type, { x: Math.round(at.x), y: at.y - GRID_DOWN, z: Math.round(at.z) });
+  return castAimingSpell(spell.type, { x: at.x, y: at.y, z: at.z });
 }
 
 // The cooldown the touch bar shows after a cast. The server holds the real one (a refused cast is answered with the refund

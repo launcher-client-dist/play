@@ -108,7 +108,8 @@ export function loginMusic(table, options, o = {}) {
   };
   step();
   const timer = setInterval(step, TICK_MS);
-  const unlock = () => { ctx.resume?.(); deck.resume(); };
+  // (a resume still waiting when the audio closes is refused: nothing to do)
+  const unlock = () => { Promise.resolve(ctx.resume?.()).catch(() => {}); deck.resume(); };
   const GESTURES = ["pointerdown", "keydown", "touchend"];
   for (const ev of GESTURES) globalThis.addEventListener?.(ev, unlock, { capture: true, passive: true });
   lm.close = () => {
@@ -117,7 +118,7 @@ export function loginMusic(table, options, o = {}) {
     clearInterval(timer);
     for (const ev of GESTURES) globalThis.removeEventListener?.(ev, unlock, { capture: true });
     deck.drop(); mb.off();
-    ctx.close?.();
+    Promise.resolve(ctx.close?.()).catch(() => {});   // (an audio the browser had already closed: nothing to do)
   };
   return lm;
 }

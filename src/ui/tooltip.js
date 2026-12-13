@@ -15,6 +15,7 @@ import { itemTipLines, creatureLookLines, lookLineText, isAltKey, tipPlace, Look
 import { lookItemRequest, lookCreatureRequest } from "../net/lookrecs.js";
 import { slotPos, windowPos, SLOT_X } from "../net/itemrecs.js";
 import { settings } from "../world/options.js";
+import { itemRunes } from "../world/runes.js";
 
 export const CARD_MS = 4000;   // a touch screen's look card stays this long (or until the next touch)
 const NOWHERE = { x: SLOT_X, y: 0, z: 0 };
@@ -27,11 +28,18 @@ export function lookPos(at) {
   return at.pos || NOWHERE;
 }
 
-// lines -> the box's children
-export function renderLines(box, lines) {
+// lines -> the box's children; iconOf(item type) -> a picture's URL for a line that names one (a rune's line: the rune's
+// picture before its words, as the desktop's tooltip shows the rune's icon)
+export function renderLines(box, lines, iconOf = null) {
   const rows = lines.map((l) => {
     const row = document.createElement("div");
     row.className = "og-tip-line";
+    const url = l.icon != null && iconOf ? iconOf(l.icon) : null;
+    if (url) {
+      const img = document.createElement("img");
+      img.className = "og-tip-icon"; img.src = url; img.alt = ""; img.draggable = false;
+      row.append(img);
+    }
     for (const p of l.parts) {
       const sp = document.createElement("span");
       sp.textContent = p.text;
@@ -47,6 +55,7 @@ export class Tooltips {
   // root: the world's element; s: the GameSession; view: view/scene.js's; items: the page's item table
   constructor(root, s, view, { items = {}, lang = "pt", touch = false, inventory = null, send = (rec) => s.conn?.send([rec]) } = {}) {
     Object.assign(this, { root, s, view, items, lang, touch, inventory });
+    this.iconOf = inventory?.icon ? (t) => inventory.icon(t) : null;   // (a rune line's picture)
     this.opts = settings();
     this.shift = false;
     this.looks = new LookCache(send);
@@ -56,6 +65,7 @@ export class Tooltips {
       if (rec.type === "UpdateInventory" || rec.type === "ContainerAdd" || rec.type === "ContainerUpdate") this.looks.forget("item", rec.itemId ?? rec.item?.itemId);
       // (after the windows' redraw, a frame later)
       if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EntityDisappear"].includes(rec.type)) setTimeout(() => this.recheck(), 50);
+      if (rec.type === "ItemRunes") this.redraw();   // (a second rune came or went: the open box says it)
     });
     this.looks.on(() => { this.redraw(); this.drawLook(); });
     this.lookId = null;   // the creature whose look line is shown over its head (Alt with the mouse on it)
@@ -124,7 +134,7 @@ export class Tooltips {
     if (cr) { this.point({ key: `c:${id}:${this.alt ? 1 : 0}`, kind: "creature", id, name: cr.name, x: m.x, y: m.y }); return; }
     const iid = this.view.pickItem?.(m.x, m.y);
     const it = iid != null ? w.items.get(iid) : null;
-    if (it) { this.point({ key: `g:${iid}`, kind: "item", item: { itemId: it.id, itemType: it.itemType, count: it.count ?? 1 }, at: { kind: "ground", pos: it.pos }, x: m.x, y: m.y }); return; }
+    if (it) { this.point({ key: `g:${iid}`, kind: "item", item: { itemId: it.id, itemType: it.itemType, count: it.count ?? 1, enchant: it.enchant || 0 }, at: { kind: "ground", pos: it.pos }, x: m.x, y: m.y }); return; }
     // a prop that says what it is or what its click does (propTip: the page gives it; -> {key, lines} or null)
     const pt = this.propTip ? this.propTip(m.x, m.y) : null;
     if (pt) { this.point({ key: `p:${pt.key}`, kind: "prop", lines: pt.lines, titled: !!pt.titled, x: m.x, y: m.y }); return; }
@@ -167,7 +177,7 @@ export class Tooltips {
     if (t.kind === "prop") return t.lines;
     if (t.kind === "item") {
       const look = t.item.itemId != null ? this.looks.get("item", t.item.itemId) : null;
-      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch, sale: t.sale ?? null, ...this.traitView(t.item) });
+      return itemTipLines(this.items, t.item, look, { lang: this.lang, touch: this.touch, sale: t.sale ?? null, runes: itemRunes(t.item, look, this.s?.world?.runes2), ...this.traitView(t.item) });
     }
     // (its look drawn over its head: no box by the mouse, as the desktop shows none)
     if (t.id === this.lookId && this.looks.get("creature", t.id)) return [];
@@ -179,7 +189,7 @@ export class Tooltips {
     const lines = this.lines(t);
     // (the Options' "Hold shift to show tooltip": the box only while Shift is held)
     if (!lines.length || (this.shiftOnly() && !this.shift)) { this.box.hidden = true; return; }
-    renderLines(this.box, lines);
+    renderLines(this.box, lines, this.iconOf);
     // (a prop's hint: plain lines, or a heading over them)
     this.box.classList?.toggle("og-tip-plain", t.kind === "prop" && !t.titled);
     this.box.classList?.toggle("og-tip-titled", t.kind === "prop" && !!t.titled);
@@ -205,7 +215,10 @@ export class Tooltips {
   // an item's sheet: the lines in `into`, asked for at once, kept up to date while `into` is shown
   fillSheet(into, item, at) {
     // (the sheet's own head has the name: the lines after it)
-    const draw = () => renderLines(into, itemTipLines(this.items, item, item.itemId != null ? this.looks.get("item", item.itemId) : null, { lang: this.lang, touch: true, ...this.traitView(item) }).slice(1));
+    const draw = () => {
+      const look = item.itemId != null ? this.looks.get("item", item.itemId) : null;
+      renderLines(into, itemTipLines(this.items, item, look, { lang: this.lang, touch: true, runes: itemRunes(item, look, this.s?.world?.runes2), ...this.traitView(item) }).slice(1), this.iconOf);
+    };
     draw();
     if (item.itemId == null) return;
     this.looks.ask("item", item.itemId, lookItemRequest(item.itemId, lookPos(at)));

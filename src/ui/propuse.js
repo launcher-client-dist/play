@@ -15,6 +15,7 @@ import { wordsFor } from "./words.js";
 
 export const ARRIVE_MS = 12000;   // a walk that has not arrived by then is given up
 export const TAP_PX = 18;         // a finger: this near a ladder's rungs (a tap on the ground beside it stays a walk)
+export const CHEST_NEXT = 1.5;    // a chest opens from this near (flat), on a short route: next to it, not through a wall
 
 export const WORDS = {
   pt: { noWay: "Sem caminho até lá", oneWay: "Você tem um mau pressentimento sobre isso.", slippery: "A escada está escorregadia.",
@@ -23,6 +24,8 @@ export const WORDS = {
     setSpawn: "[right-click to set new spawn point]" },
   es: { noWay: "No hay camino hasta allí", oneWay: "Tienes un mal presentimiento sobre esto.", slippery: "La escalera está resbaladiza.",
     setSpawn: "[clic derecho para fijar un nuevo punto de reaparición]" },
+  zh: { noWay: "无法到达那里", oneWay: "你对此有种不祥的预感。", slippery: "梯子很滑。",
+    setSpawn: "[右键设为新的出生点]" },
 };
 export const TIP_RGB = "#DAE0EA";   // the desktop's colour for a prop's hint line
 
@@ -137,11 +140,20 @@ export class PropUse {
     const r = REACH - 0.5;
     switch (prop.kind) {
       case "door": return doorInReach(prop.door, me, r);
-      case "chest": return chestInReach(prop.chest, me, r);
+      case "chest": return this.chestNext(prop, me, walked);
       case "link": return linkInReach(prop.link, me, r);
       case "sign": return signInReach(prop.sign, me, walked ? SIGN_REACH + 0.6 : SIGN_REACH);
       default: return ladderInReach(prop.ladder, prop.end, me, r);
     }
+  }
+  // a chest opens only from next to it with nothing in between, as the desktop's: within CHEST_NEXT cells flat and the
+  // page's own route to it a step or two long (a chest behind a wall is walked to, never opened through the wall)
+  chestNext(prop, me, walked = false) {
+    const [x, y, z] = prop.chest;
+    if (!chestInReach(prop.chest, me, REACH - 0.5)) return false;
+    if (Math.hypot(me.x - x, me.z - z) > CHEST_NEXT + (walked ? 0.3 : 0)) return false;
+    const r = this.routeTo(me, { x, z, y: y - 0.2 });
+    return !!r && r.path.length <= 2 && Math.hypot(r.x - x, r.z - z) <= CHEST_NEXT + 0.3;
   }
   request(prop, me) {
     const w = this.s.world.windows;

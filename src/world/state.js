@@ -2,6 +2,9 @@
 // and ground items in view. `apply(rec)` takes a record object from net/records.js; listeners hear each change.
 import { mergeTimers, effectClocks } from "./conditions.js";
 import { npcShown, gatedBySide } from "./npcgate.js";
+import { zhRecord } from "./zhtexts.js";
+import { DeathMarks } from "./deathmark.js";
+import { Mounts } from "../net/mountrecs.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -9,6 +12,7 @@ export const NPC_ID_BASE = 50000, MONSTER_ID_BASE = 100000, TIMED_ID_BASE = 9000
 
 export const MSG_YOU_ARE_DEAD = 255;
 export const MSG_CHEST_FOUND = 70;  // "You found something in the chest": its one argument is the chest's quest
+export const RUNES2_CAP = 4096;    // the second runes kept at most (the oldest go first)
 export const PVP_ENFORCED = 0x10;   // EnterGame's flags: the world enforces PvP (the desktop's isPvPEnforced)
 const QUEST_OK = 16;                // an NpcDialog reply's "done"
 
@@ -39,6 +43,27 @@ export function creatureLook(defs, actorType) {
 // it), then its body actor's (view/scene.js sets its model child to the creature's scale); none for any other type (its
 // actor type's file, as before)
 export const creatureKeys = (e) => (e.creatureType != null ? [e.creatureType, e.body].filter((k) => k != null).map(String) : []);
+// what the scene needs of a creature to pick its model: its own creature's fields (creatureLook) and its NpcDef's template
+// actor (an NPC of the server's own on a body the game has: _NpcDef). Every field the model choice (actorKeyOf) reads.
+export const bodyLook = (c) => ({ actorType: c.actorType, creatureType: c.creatureType, body: c.body, model: c.model, scale: c.scale, template: c.template });
+// which actors file draws the entity `e` (has(key): the actors store holds it), or null (the map's model, else a capsule):
+// a player's "<type>[f]_<level>" (the outfit level is the model variant, 0..2), else one of the server's own creatures'
+// (creatureKeys), else its type's own; an NPC on a player's body (the Knight's, 11) has only the players' files: the male
+// first outfit level, the type's own model on the desktop; one whose NpcDef names a template actor (a type the game has no
+// model for) takes the template's body the same way, as the desktop builds it
+export function actorKeyOf(e, has) {
+  if (e.actorType == null) return null;
+  if (e.kind === "player" || e.kind === "me") {
+    const lv = Math.max(0, Math.min(2, e.variant | 0)), f = e.female ? "f" : "";
+    for (const k of [`${e.actorType}${f}_${lv}`, `${e.actorType}${f}_0`, `${e.actorType}_0`]) if (has(k)) return k;
+  }
+  for (const k of creatureKeys(e)) if (has(k)) return k;
+  for (const t of [e.actorType, e.template]) {
+    if (t == null) continue;
+    for (const k of [String(t), `${t}_0`]) if (has(k)) return k;
+  }
+  return null;
+}
 
 export class World {
   constructor() {
@@ -48,11 +73,13 @@ export class World {
     this.epoch = 0;             // the movement epoch: bumped by a push on us
     this.creatures = new Map(); // id -> {id, name, kind, actorType, pos, health, maxHealth, dir, seen}
     this.unseen = new Map();    // the NPCs the server sent that this character's story hides (world/npcgate.js): same rows, kept apart
-    this.items = new Map();     // id -> {id, itemType, pos, count}
+    this.items = new Map();     // id -> {id, itemType, pos, count, rarity, enchant, light}
     this.messages = [];         // the last 50 Message records
     this.listeners = new Set();
-    this.counts = {};           // record type -> how many came
+    this.zh = null;             // a Chinese page: the game's Chinese texts (world/zhtexts.js) the records are shown through
+    this.counts = {};          // record type -> how many came
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
+    this.deathMarks = new DeathMarks();   // the Morte Certa stacks on monsters (world/deathmark.js)
     this.spells = new Set();    // the spells we know (EnterGame, KnownSpell)
     this.dead = null;           // {lostExp, levelsLost, at, moved}: from YouAreDead (255) to alive again at the temple
     this.battle = 0;            // the battle timer's seconds (UpdateTimers)
@@ -65,15 +92,24 @@ export class World {
     this.quests = new Set();    // the quests we hold (EnterGame, then the SetQuest / UnsetQuest replies)
     this.pvpEnforced = false;   // the world enforces PvP (EnterGame flags)
     this.partyBonus = null;     // the party's class bonus as the server last told it (net/partybonusrec.js; null: none came)
+    this.xpBonus = null;        // the world's XP bonus window as the server last told it (net/worldbonusrec.js; null: none)
+    this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master; net/staffrosterrec.js)
+    this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
+    this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
+    this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)
+    this.npcShops = new Map();  // the server's own NPCs' goods by actor type, the last NpcShop of each (net/npcshoprec.js)
+    this.shopLinks = new Map(); // NPC id -> the actor type of the shop the server answered our Start with him by (ui/talk.js)
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  // everything known cleared for a new login (a reconnect), its listeners kept (the page's views stay subscribed)
-  reset() { const keep = this.listeners; Object.assign(this, new World()); this.listeners = keep; }
+  // everything known cleared for a new login (a reconnect), its listeners and the Chinese table kept (the page's views
+  // stay subscribed)
+  reset() { const keep = this.listeners, zh = this.zh; Object.assign(this, new World()); this.listeners = keep; this.zh = zh; }
   emit(ev) { for (const fn of this.listeners) fn(ev); }
 
   apply(rec) {
     this.counts[rec.type] = (this.counts[rec.type] || 0) + 1;
+    if (this.zh) zhRecord(rec, this.zh, this);   // (a Chinese page: the server's English texts in the game's Chinese)
     const h = this["_" + rec.type];
     if (h) h.call(this, rec);
     this.emit(rec);
@@ -98,6 +134,10 @@ export class World {
     this.meId = r.playerId;
     this.clocks = {};
     this.partyBonus = null;
+    this.xpBonus = null;
+    this.deathMarks.clear();
+    this.snow = false;   // (a new connection: no snow until the server says so again)
+    this.runes2 = new Map();    // (a new connection: its server says each second rune again)
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
       mana: r.skills.mana, maxMana: r.skills.maxMana, actorType: r.outfit.actorType, outfit: r.outfit, dir: r.direction,
@@ -118,7 +158,27 @@ export class World {
     this.me.accountItems = r.accountItems || [];
   }
   _UpdateAccountItems(r) { this.me.accountItems = r.items; }
-  _PartyBonus(r) { this.partyBonus = r.inParty ? { inParty: true, percent: r.percent, classes: r.classes, reason: r.reason } : null; }
+  _PartyBonus(r) {
+    this.partyBonus = r.inParty ? { inParty: true, percent: r.percent, classes: r.classes, reason: r.reason } : null;
+    // (the experience share only when the server said it: an older server's record leaves it out)
+    if (this.partyBonus && r.share) this.partyBonus.share = r.share;
+  }
+  // (a record the page leaves alone, or a kind with no icon here, changes nothing)
+  _WorldBonus(r) { if (!r.ignored && r.kind === "xp") this.xpBonus = r.bonus; }
+  // the whole roster each time (a record that did not read changes nothing)
+  _StaffRoster(r) { if (r.staff) this.staff = r.staff; }
+  // (a record too short to read changes nothing; any other: its bit 0, a version the page does not know = no snow)
+  _WorldEffects(r) { if (!r.ignored) this.snow = !!r.snow; }
+  // an item's second rune: set, or gone with a 0 (a record the page leaves alone changes nothing); the oldest entries
+  // go past RUNES2_CAP (an entry for an item long gone is harmless)
+  _ItemRunes(r) {
+    if (r.ignored) return;
+    for (const e of r.entries) {
+      this.runes2.delete(e.itemId);
+      if (e.enchant) this.runes2.set(e.itemId, { enchant: e.enchant, counts: e.counts });
+    }
+    for (const id of this.runes2.keys()) { if (this.runes2.size <= RUNES2_CAP) break; this.runes2.delete(id); }
+  }
   _ConditionFlags(r) {
     if (r.entityId === this.meId) { this.me.conditions = r.flags; return; }
     const c = this._any(r.entityId);   // (another creature's: the Battle List's PvP and party filters read them)
@@ -135,6 +195,8 @@ export class World {
     if (r.state === 9) this.quests?.delete(r.questId);
     if (r.state === 8 || r.state === 9) this.regate();   // (an NPC of the story may come or go with it)
   }
+  // an NPC of ours' goods (the last record of a type wins; one that comes before the type's NpcDef is kept the same)
+  _NpcShop(r) { this.npcShops.set(r.actorType, r); }
   _NpcScript(r) { (this.npcScripts ||= new Map()).set(r.actorType, r.script); }   // an NPC's scripts, by actor type
   _UpdateStats(r) {
     this.me.skills = r.skills;
@@ -157,7 +219,10 @@ export class World {
     if (!c) return;
     Object.assign(c, { health: r.health, maxHealth: r.maxHealth });
     if (r.health === 0 && !c.dying) c.dying = Date.now();   // (its death clip; the server removes it ~1.5 s later)
+    if (r.health === 0) this.deathMarks.forget(r.targetId);
   }
+  // the Morte Certa stacks on a monster: kept with their time (the bars read them)
+  _DeathMarkBar(r) { this.deathMarks.apply(r); }
   _KnownSpell(r) { this.spells.add(r.spellType); }
   // ---- the items (net/itemrecs.js)
   _UpdateInventory(r) {
@@ -203,8 +268,20 @@ export class World {
     (shown ? this.unseen : this.creatures).delete(c.id);
     (shown ? this.creatures : this.unseen).set(c.id, c);
   }
-  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, light: lightPair(r.light) }); }
-  _EntityDisappear(r) { (r.creature ? this.creatures : this.items).delete(r.entityId); if (r.creature) this.unseen.delete(r.entityId); }
+  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light) }); }
+  _EntityDisappear(r) {
+    (r.creature ? this.creatures : this.items).delete(r.entityId);
+    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) this.mounts.forget(r.entityId); }
+  }
+  // ---- the mounts and carts (net/mountrecs.js): what each rider shows, our own roster and the catalog
+  _MountState(r) { this.mounts.apply(r); }
+  _MountRest(r) { this.mounts.apply(r); }
+  _MountRoster(r) { this.mounts.apply(r); }
+  _MountInfo(r) { this.mounts.apply(r); }
+  _MountText(r) { this.mounts.apply(r); }
+  _CartState(r) { this.mounts.apply(r); }
+  _CartInfo(r) { this.mounts.apply(r); }
+  _CartTypes(r) { this.mounts.apply(r); }
   _EntityUpdate(r) {
     if (r.entityId === this.meId) {
       Object.assign(this.me, { health: r.health, maxHealth: r.maxHealth, mana: r.mana, maxMana: r.maxMana });

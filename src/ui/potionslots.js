@@ -66,6 +66,7 @@ const WORDS = {
   pt: { pick: "Escolha o item deste espaço", none: "Nenhum item usável na mochila. Abra a mochila e tente de novo.", clear: "Esvaziar", close: "Fechar", slot: "Espaço de poção", empty: "vazio" },
   en: { pick: "Choose this slot's item", none: "No usable item in your bag. Open your bag and try again.", clear: "Clear", close: "Close", slot: "Potion slot", empty: "empty" },
   es: { pick: "Elige el objeto de esta ranura", none: "Ningún objeto usable en la mochila. Abre la mochila y vuelve a intentarlo.", clear: "Vaciar", close: "Cerrar", slot: "Ranura de poción", empty: "vacía" },
+  zh: { pick: "选择此栏位的物品", none: "背包中没有可使用的物品。打开背包后再试一次。", clear: "清空", close: "关闭", slot: "药水栏位", empty: "空" },
 };
 
 // an item's icon (the assets' picture: ui.itemIcon gives its address), or null

@@ -3,15 +3,15 @@
 // keeps that it was seen). Storage refused or full: the line shows each time until the first walk of that visit.
 export const WALK_HINT = "og.walkHint";
 export const WALK_WORDS = { pt: "Use o joystick ou segure o dedo no chão para andar", en: "Use the stick or hold your finger on the ground to walk",
-  es: "Usa el joystick o mantén el dedo en el suelo para caminar" };
+  es: "Usa el joystick o mantén el dedo en el suelo para caminar", zh: "使用摇杆或在地面上按住手指来行走" };
 
 const storage = (s) => { try { return s === undefined ? globalThis.localStorage : s; } catch { return null; } };
 export function hintSeen(store) {
   try { return storage(store)?.getItem(WALK_HINT) === "1"; } catch { return false; }
 }
 
-// a panel, a dialog or a window over the line: the line steps aside while one covers it
-export const COVER = ".og-panel, .og-dialog, .og-window, [role=dialog]";
+// a panel, a dialog, a window or the open chat over the line: the line steps aside while one covers it
+export const COVER = ".og-panel, .og-dialog, .og-window, [role=dialog], .chat:not(.folded)";
 export function isCovered(el, doc = globalThis.document) {
   try {
     const r = el.getBoundingClientRect();

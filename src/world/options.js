@@ -14,6 +14,7 @@ export const OPTION_DEFAULTS = {
   shadowsOff: null,           // null: the page's choice for this device
   fallSplashOff: null,        // the splash at a waterfall's foot (null: the page's choice: on, off on a slow device)
   waterFoamOff: null,         // the foam where water meets walls and banks (null: the page's choice: on, off on a slow device)
+  weatherOff: false,          // Turn Off Weather: the event's snow is not drawn (the desktop's own option, off by default)
   gloveMouse: false,          // the game's glove as the mouse pointer (else the system's arrow)
   tooltipShift: false,        // tooltips only while Shift is held
   blockDMs: false,            // private messages ignored (told to the server)
@@ -22,6 +23,7 @@ export const OPTION_DEFAULTS = {
   autoPressLoot: false,       // a corpse's window takes its loot as it opens
   smartcast: false,           // a line spell is cast when its key is let go (else by the left button)
   moveUpDrop: false,          // Move Up from the top bag drops the item at the feet (told to the server)
+  noSpellAim: false,          // Disable Spell Aim Assist: kept as the desktop's (measured there: no change to where a spell goes)
   invertScroll: false,        // the camera's drag turns the other way
   cameraSensitivity: 50,      // the camera's turn speed (0: the drag does not turn it)
   showFpsPing: false,         // the FPS and ping line on the screen
@@ -125,7 +127,9 @@ export const ROWS = {
     { id: "resolution", text: "UIForceRender", skip: "the browser draws at the screen's own resolution" },
     { id: "vsync", text: "UISwitchVsync", skip: "the browser always draws in step with the screen" },
     { id: "grass", text: "UITurnOffGrass", skip: "the page has no grass switch" },
-    { id: "weather", text: "UITurnOffWeather", skip: "the page draws no weather" },
+    // (the desktop's own switch: the only weather the page draws is the event's snow, view/snow.js)
+    { id: "weather", kind: "toggle", text: "UITurnOffWeather", needs: "weather",
+      read: (o) => !!o.get("weatherOff"), write: (o, v, h) => { o.set("weatherOff", !!v); h.setWeatherOff?.(!!v); } },
     { id: "post", text: "UITurnOffPostProcss", skip: "the page has no post-processing switch" },
     { id: "edges", text: "UITurnOffEdgeDark", skip: "the page has no edge darkness switch" },
     { id: "fps", kind: "bar", text: "OptionsFPSLimit", min: RANGES.fpsLimit.min, max: RANGES.fpsLimit.max, step: RANGES.fpsLimit.step,
@@ -157,7 +161,9 @@ export const ROWS = {
     toggle("dontFollowOnAttack", "UINeverAttackFollow", "dontFollowOnAttack"),
     toggle("autoPressLoot", "UIAutoLootPress", "autoPressLoot", { needs: "loot" }),
     toggle("moveUpDrop", "UIMoveUpDrop", "moveUpDrop", { needs: "mouse" }),   // (Move Up is a mouse's Alt + click)
-    { id: "spellAim", text: "UIDisableSpellAim", skip: "the page's spells aimed at a cell cast at once (no aiming of those yet); a line spell has no assist" },
+    // (the desktop's: shown and kept; in its sandbox it changed neither the cast's point nor the aim's look, for cell and
+    // line spells, a still or a walking target, a target picked or not: kept here the same, with nothing to change)
+    toggle("spellAim", "UIDisableSpellAim", "noSpellAim"),
   ],
   other: [
     toggle("invertScroll", "UIInvertCamera", "invertScroll"),   // (the mouse's right-drag, and a touch screen's turn finger: ui/touchcam.js)

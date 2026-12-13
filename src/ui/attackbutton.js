@@ -10,6 +10,7 @@ const WORDS = {
   pt: { name: "Atacar (toque: próximo alvo; segurar: parar o ataque)" },
   en: { name: "Attack (tap: next target; hold: stop the attack)" },
   es: { name: "Atacar (toque: siguiente objetivo; mantener: detener el ataque)" },
+  zh: { name: "攻击（点按：下一个目标；长按：停止攻击）" },
 };
 const SWORD = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M24.5 4.5 27.5 4.5 27.5 7.5 13 22 10 19z" /><path d="M7.5 17.5 14.5 24.5" /><path d="M11 21 5.5 26.5" /><circle cx="5" cy="27" r="1.6" /></svg>';
 

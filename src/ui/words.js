@@ -1,25 +1,32 @@
-// The login's words in the page's language (pt, en, es) and every login failure in the game's own words, never a raw
+// The login's words in the page's language (pt, en, es, zh) and every login failure in the game's own words, never a raw
 // code. The pt and en texts are the client's own (its EnumTranslations: LoginWrongPass, LoginAccNotFound, ...); es is
 // the page's own (the client ships no Spanish table yet), as are the few lines the client has none for (the web's
-// "reload the page", too many attempts without a time, the server not answering).
+// "reload the page", too many attempts without a time, the server not answering). zh (Simplified Chinese) is the game's
+// Chinese table where it has the line, else the page's own.
 
-// The page's language: ?lang=pt-BR|es|en first (as the game's), else the browser's.
+// The page's languages, as the language picker lists them
+export const LANGS = ["pt", "en", "es", "zh"];
+// The page's language: ?lang=pt-BR|es|en|zh first (as the game's), else the browser's.
 export function pageLang(nav = globalThis.navigator, search = globalThis.location?.search || "") {
   const l = (new URLSearchParams(search).get("lang") || nav?.language || "pt").toLowerCase();
-  return l.startsWith("pt") ? "pt" : l.startsWith("es") ? "es" : "en";
+  return l.startsWith("pt") ? "pt" : l.startsWith("es") ? "es" : l.startsWith("zh") ? "zh" : "en";
 }
+// the document's lang attribute for a page language
+export const HTML_LANG = { pt: "pt-BR", es: "es", en: "en", zh: "zh-CN" };
 
-// A window's table {pt, en, es} for a language; a key Spanish lacks falls back to the English (one level deep, for
-// nested groups like the shop's errors).
+// A window's table {pt, en, es, zh} for a language; a key Spanish or Chinese lacks falls back to the English (one level
+// deep, for nested groups like the shop's errors).
 export function wordsFor(table, lang) {
   if (lang === "pt") return table.pt;
-  if (lang !== "es" || !table.es) return table.en;
+  if ((lang !== "es" && lang !== "zh") || !table[lang]) return table.en;
   const out = { ...table.en };
-  for (const [k, v] of Object.entries(table.es)) {
+  for (const [k, v] of Object.entries(table[lang])) {
     out[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...table.en[k], ...v } : v;
   }
   return out;
 }
+// A table in the page's language picked straight by key ({pt, en, es, zh}[lang]): wordsFor's per-key English fallback
+export const pick = (table, lang) => (table[lang] ? wordsFor(table, lang) : table.en);
 
 export const WORDS = {
   pt: {
@@ -78,6 +85,13 @@ export const WORDS = {
     sureWhy: "Esteja ciente de que esta decisão não é reversível. {0} será deletado agora.", yesDelete: "Sim, deletar",
     deleting: "Deletando o personagem...", charDeleted: "Personagem deletado.",
     deleteFail: "Não foi possível deletar o personagem. Tente de novo em instantes.", charGone: "Este personagem não está mais na sua conta.",
+    // the login queue (Message 252: the desktop's own two lines) and, before a season opens, its countdown (the page's own)
+    queueFull: "Servidor está cheio.", queuePos: "Você está atualmente na posição #{0} da fila.",
+    seasonWait: "A temporada ainda não começou.", opensIn: "Yggdrasil abre em {0}",
+    together: "Todos entram juntos ao meio-dia (horário de Brasília).", canWait: "Você pode esperar aqui.", enteringNow: "Entrando...",
+    // a character of a closed world (the season): its card greyed, this hint on its line, the notice when it is picked or refused
+    worldFrozen: "{0}: congelado", worldClosed: "Este personagem está no mundo {0}, congelado durante a temporada. Crie um personagem em {1}.",
+    worldClosedNew: "Este personagem está no mundo {0}, congelado durante a temporada. Crie um personagem novo.",
   },
   en: {
     login: "Login", account: "Account:", password: "Password:", character: "Character:", charId: "Id:", remember: "Remember my account",
@@ -128,6 +142,11 @@ export const WORDS = {
     sureWhy: "Please be aware that this decision is not reversible. {0} will be deleted now.", yesDelete: "Yes, delete",
     deleting: "Deleting the character...", charDeleted: "Character deleted.",
     deleteFail: "The character could not be deleted. Try again in a moment.", charGone: "This character is no longer on your account.",
+    queueFull: "Server is full.", queuePos: "You are currently placed at position #{0} in the queue.",
+    seasonWait: "The season has not started yet.", opensIn: "Yggdrasil opens in {0}",
+    together: "Everyone enters together at noon (Brasília time).", canWait: "You can wait here.", enteringNow: "Entering...",
+    worldFrozen: "{0}: frozen", worldClosed: "This character is in the world {0}, frozen during the season. Create a character in {1}.",
+    worldClosedNew: "This character is in the world {0}, frozen during the season. Create a new character.",
   },
   es: {
     login: "Entrar", account: "Cuenta:", password: "Contraseña:", character: "Personaje:", charId: "Id:", remember: "Recordar mi cuenta",
@@ -178,7 +197,74 @@ export const WORDS = {
     sureWhy: "Ten en cuenta que esta decisión no es reversible. {0} será borrado ahora.", yesDelete: "Sí, borrar",
     deleting: "Borrando el personaje...", charDeleted: "Personaje borrado.",
     deleteFail: "No se pudo borrar el personaje. Inténtalo de nuevo en un momento.", charGone: "Este personaje ya no está en tu cuenta.",
+    queueFull: "El servidor está lleno.", queuePos: "Estás en la posición #{0} de la fila.",
+    seasonWait: "La temporada aún no comenzó.", opensIn: "Yggdrasil abre en {0}",
+    together: "Todos entran juntos al mediodía (hora de Brasilia).", canWait: "Puedes esperar aquí.", enteringNow: "Entrando...",
+    worldFrozen: "{0}: congelado", worldClosed: "Este personaje está en el mundo {0}, congelado durante la temporada. Crea un personaje en {1}.",
+    worldClosedNew: "Este personaje está en el mundo {0}, congelado durante la temporada. Crea un personaje nuevo.",
   },
+  zh: {
+    login: "登录", account: "账号：", password: "密码：", character: "角色：", charId: "ID：", remember: "记住我的账号",
+    enter: "登录", recover: "找回账号", create: "创建账号", typeHere: "输入文字……", version: "客户端版本",
+    web: "浏览器", connecting: "正在连接服务器……", entering: "正在进入世界……", chars: "你的角色",
+    play: "开始游戏", level: "等级", world: "世界", soon: "即将登陆浏览器。", loading: "正在加载世界",
+    loadingModels: "正在加载角色", ended: "与服务器断开连接。", again: "重新进入", close: "关闭",
+    outdated: "此游戏版本已过期。", outdatedHow: "刷新页面即可玩到新版本。",
+    reload: "刷新页面", outdatedHard: "如果仍然出现，请等几分钟或按 Ctrl+F5。",
+    wrongPass: "密码错误。", accNotFound: "未找到该账号。", invalidLogin: "登录凭据无效。",
+    loginShort: "账号名太短。", loginLong: "账号名太长。", passShort: "密码太短。", passLong: "密码太长。",
+    invalidPass: "密码无效。", banned: "你的账号已被封禁。\n如需了解详情，请联系社区管理员。",
+    tooMany: "登录尝试次数过多。请稍等片刻再试。", serverDown: "未找到服务器。请稍后再试。",
+    signFail: "登录失败。", noChars: "此账号没有角色。", accOnline: "同一个账号同一时间只能登录一个角色。",
+    serverFull: "服务器已满。\n请稍后再试。", internal: "系统内部错误。",
+    email: "邮箱：", repeat: "重复密码：", back: "返回", creating: "正在创建账号……", created: "账号已创建。请用它登录。",
+    infoCreate: "请在上方输入创建账号所需的信息。", passMismatch: "两次输入的密码不一致。",
+    passWeak: "密码强度太弱。\n密码需要包含大写字母、小写字母、数字和特殊字符各一个。",
+    emailEmpty: "邮箱不能为空。", emailBad: "邮箱地址无效。", emailNoPlus: "邮箱中不能包含“+”号。",
+    accInUse: "该账号已被使用。", emailInUse: "该邮箱已被使用。", createOff: "目前暂未开放账号创建。",
+    tooManyTries: "尝试次数过多。请稍等片刻再试。", createAccFail: "无法创建账号。请再试一次。",
+    newChar: "创建角色", charName: "角色名称：", sexMale: "性别：男", sexFemale: "性别：女", worldLabel: "世界：",
+    creatingChar: "正在创建角色……", charCreated: "角色创建成功。", charInvalid: "角色名称无效。",
+    charShort: "角色名称太短。", charLong: "角色名称太长。", charUsed: "角色名称已被使用。",
+    charTooMany: "创建的角色过多", charFail: "角色创建失败。", worldNotFound: "未找到服务器。",
+    firstChar: "你的账号还没有角色：创建第一个吧。", charRule: "只能使用字母和空格，3 到 20 个。",
+    sessionEnded: "你的会话已结束。请重新登录。",
+    loginSub: "在浏览器中游玩，无需下载。", createSub: "填几项即可创建新账号。", noAccount: "还没有账号？",
+    phAccount: "输入你的账号", phPassword: "输入你的密码", phNewAccount: "选择账号名",
+    phEmail: "you@example.com", phNewPass: "密码", phAgain: "再输一次",
+    passRule: "密码至少需要 8 个字符，包含大写字母、小写字母、数字和符号。",
+    playingAt: "正在浏览器中游玩：", langLabel: "语言",
+    dlTitle: "下载游戏", dlBest: "最佳体验", dlLine: "完整的游戏，始终保持最新。", dlButton: "下载",
+    installApp: "安装应用", fullscreenNow: "立即全屏", iosTitle: "安装到你的设备",
+    iosStep1: "点击 Safari 工具栏中的“分享”（如果看不到，先点 •••）。",
+    iosStep2: "向下滑动并点击“添加到主屏幕”。", iosAfter: "从图标打开时，游戏会像应用一样全屏显示。",
+    gotIt: "知道了",
+    stageBadge: "{0} · 等级 {1}", whoAreYou: "你是谁", yourPath: "你的道路", startAs: "你以{0}的身份开始",
+    trainerTeaches: "之后，职业导师会教你成为：", classCost: "需要 100 金币，且选择后无法更改。",
+    sexMaleShort: "男", sexFemaleShort: "女",
+    slotsUsed: "已使用 {0}/{1} 个栏位。选择要游玩的角色。", chooseWho: "选择要游玩的角色。", selected: "已选择",
+    playWith: "以 {0} 游玩", emptySlot: "空栏位", lineLevel: "等级 {0}", lineWorld: "世界 {0}",
+    deleteChar: "删除角色", logout: "登出", stepOf: "第 {0} 步，共 {1} 步", cantUndo: "此操作无法撤销。",
+    cantUndoWhy: "{0} 将永久离开你的账号，连同其携带的一切。之后无法找回。",
+    accountPassword: "账号密码", deleteBtn: "删除", cancel: "取消", sure: "你确定吗？",
+    sureWhy: "请注意，此决定无法撤销。{0} 将立即被删除。", yesDelete: "是，删除",
+    deleting: "正在删除角色……", charDeleted: "角色已删除。",
+    deleteFail: "无法删除角色。请稍后再试。", charGone: "此角色已不在你的账号中。",
+    queueFull: "服务器已满。", queuePos: "你目前排在队列中的第 #{0} 位。",
+    seasonWait: "赛季尚未开始。", opensIn: "Yggdrasil 将在 {0} 后开放",
+    together: "所有人将在中午（巴西利亚时间）一起进入。", canWait: "你可以在这里等待。", enteringNow: "正在进入……",
+    worldFrozen: "{0}：已冻结", worldClosed: "此角色位于 {0} 世界，该世界在赛季期间已冻结。请在 {1} 创建角色。",
+    worldClosedNew: "此角色位于 {0} 世界，该世界在赛季期间已冻结。请创建一个新角色。",
+  },
+};
+
+// the XP bonus icon's tooltip (world/xpbonus.js): the headline when the server's text has no line for the page's
+// language nor English, and the line with the window's end ({0}: "DD/MM HH:MM" in the PC's own time)
+export const XP_BONUS_WORDS = {
+  pt: { headline: "+{0}% XP", until: "até {0}" },
+  en: { headline: "+{0}% XP", until: "until {0}" },
+  es: { headline: "+{0}% XP", until: "hasta {0}" },
+  zh: { headline: "+{0}% 经验", until: "截至 {0}" },
 };
 
 // the login service's StatusCode -> the word for it
@@ -206,7 +292,7 @@ const REFUSALS = { AccountNotFound: "accNotFound", AccountBanned: "banned", Acco
 // For another call than the sign-in: `codes` (its StatusCode table) and `fallback` (the word for any other refusal, an
 // unknown StatusCode or none at all).
 export function loginError(err, lang = "pt", messages = null, { codes = CODES, fallback = "signFail" } = {}) {
-  const W = WORDS[lang] || WORDS.en;
+  const W = wordsFor(WORDS, lang);
   const pick = (key) => ({ key, text: W[key] });
   if (!err) return pick(fallback);
   if (err.notice?.reason === "client_outdated") return pick("outdated");
@@ -218,7 +304,7 @@ export function loginError(err, lang = "pt", messages = null, { codes = CODES, f
     const key = m && REFUSALS[m.name];
     if (key && lang !== "es" && m[lang]) return { key, text: m[lang].replace(/\{\d+\}/g, "").trim() };
     if (key) return pick(key);
-    if (m && (m[lang] || m.en) && lang !== "es") return { key: "server", text: m[lang] || m.en };
+    if (m && (m[lang] || m.en) && lang !== "es") return { key: "server", text: m[lang] || m.en };   // (zh: messages.json's zh, else English)
     return pick("ended");
   }
   // (a create call's answer with a StatusCode its table does not know, or none; the sign-in keeps its own path below)

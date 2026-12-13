@@ -9,6 +9,8 @@ import { BIGMAP } from "../world/bigmap.data.js";
 import { keys } from "../world/hotkeys.js";
 import { OUTFIT } from "../world/outfit.data.js";
 import { RANK } from "../world/rank.data.js";
+import { TOPBAR } from "../world/topbar.data.js";
+import { TASK_PICS } from "../world/task.data.js";
 
 // each button by its class -> the icon's key
 export const MENU_KEYS = {
@@ -16,7 +18,7 @@ export const MENU_KEYS = {
   "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
   "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target", "lootbag-button": "loot",
   "minimap-button": "minimap", "inv-button": "inventory", "bigmap-button": "overworld", "outfit-button": "outfit",
-  "rank-button": "rank",
+  "rank-button": "rank", "tasks-button": "tasks", "mount-button": "mounts",
 };
 
 // the buttons' names (the look's name is its current label: what a press switches to); the Outfit's: the first line of
@@ -25,27 +27,33 @@ const outfitName = (lang) => String(OUTFIT.words[lang]?.UIOutfitTip || OUTFIT.wo
 export const MENU_WORDS = {
   pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", loot: "Saquear", lookLight: "Visual leve", lookFull: "Visual completo",
-    minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo", outfit: outfitName("pt"), rank: RANK.words.pt.UILeaderboard },
+    minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo", outfit: outfitName("pt"), rank: RANK.words.pt.UILeaderboard, tasks: "Tarefas", mounts: "Montarias" },
   en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
     depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", loot: "Loot", lookLight: "Light look", lookFull: "Full look",
-    minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld, outfit: outfitName("en"), rank: RANK.words.en.UILeaderboard },
+    minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld, outfit: outfitName("en"), rank: RANK.words.en.UILeaderboard, tasks: "Tasks", mounts: "Mounts" },
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", loot: "Saquear", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
-    minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es"), rank: RANK.words.es.UILeaderboard },
+    minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es"), rank: RANK.words.es.UILeaderboard, tasks: "Tareas", mounts: "Monturas" },
+  zh: { menu: "菜单", leave: "离开", chat: "聊天", stats: "属性", traits: "天赋", spells: "技能", friends: "好友", skills: "专业", quests: "任务", market: "市场",
+    depot: "仓库", feedback: FEEDBACK_WORDS.zh, fullscreen: "全屏", battle: "战斗列表", target: "自动目标", loot: "拾取", lookLight: "简洁画面", lookFull: "完整画面",
+    minimap: "小地图", inventory: "背包", overworld: BIGMAP.words.zh?.UIOverworld || "世界地图", outfit: outfitName("zh"), rank: RANK.words.zh?.UILeaderboard || "排行榜", tasks: "任务板", mounts: "坐骑" },
 };
 // the keys that open the same windows (shown in the tooltip after the name): the player's own keys (world/hotkeys.js,
 // set in the Options), and the page's own fixed one (the professions)
 export const HOTKEY_ACTIONS = { stats: "openStats", traits: "openSkills", friends: "openVip", spells: "openAbilities", battle: "openBattle",
-  target: "autoTarget", minimap: "openMinimap", inventory: "openInventory", overworld: "openMap", look: "openOptions", outfit: "openOutfit", rank: "openRank" };
+  target: "autoTarget", minimap: "openMinimap", inventory: "openInventory", overworld: "openMap", look: "openOptions", outfit: "openOutfit", rank: "openRank", mounts: "rideMount" };
 export const HOTKEYS = { stats: "K", traits: "N", friends: "Y", spells: "J", battle: "B", target: "Space", minimap: "P", inventory: "I",
   overworld: "M", look: "O", skills: "Ctrl+G", outfit: "Minus", rank: "H" };   // (the defaults; the page's own fixed one: the professions)
 export const hotkeyOf = (key) => (HOTKEY_ACTIONS[key] ? keys().label(HOTKEY_ACTIONS[key]) : HOTKEYS[key] || "");
 // a button whose icon is not in the menu's group: another of the atlas's icons (the spell window: a spell's own icon)
 export const ICON_ELSEWHERE = { spells: ["spells", 18], target: ["sprites", "Interface_8"],   // (the auto-target key: the game's reticle)
   minimap: ["sprites", "Interface_9"] };   // (an atlas before the menu's own "minimap": the same desktop button in its sprites group)
-// a button whose icon is one of the interface's own sprites (sprites.json): the Battle List's is its window's title icon
-// (the atlas has not the desktop's own Battle List button yet)
-export const ICON_SPRITE = { battle: "win_icon" };
+// a mouse's top bar draws the desktop's own button where a finger's menu shows another picture: the spell window's is the
+// desktop bar's Abilities button (the reticle), a phone's list keeps a spell's picture (its reticle is the target button's)
+export const ICON_MOUSE = { spells: ["sprites", "Interface_8"] };
+// a button whose icon is one of the interface's own sprites (sprites.json); none left: the Battle List's is the desktop's
+// own button now (ICON_URL)
+export const ICON_SPRITE = {};
 // a button whose icon, on an atlas without its own, is an item's picture: the Inventory's is the Simple Bag (the page's
 // bag button before the atlas had the desktop's helmet)
 export const ICON_ITEM = { inventory: 99, loot: 36 };   // (the Loot button: a Loot Bag's own icon)
@@ -54,7 +62,9 @@ export const ICON_ITEM = { inventory: 99, loot: 36 };   // (the Loot button: a L
 // [atlas w, atlas h]]
 const outfitBar = OUTFIT.sprites?.rects?.bar;
 export const ICON_URL = { overworld: [BIGMAP.button.atlas, BIGMAP.button.size],
+  battle: [TOPBAR.battle.atlas, TOPBAR.battle.size], mounts: [TOPBAR.mounts.atlas, TOPBAR.mounts.size], traitsLit: [TOPBAR.traitsLit.atlas, TOPBAR.traitsLit.size],   // (world/topbar.data.js)
   rank: [RANK.atlas, RANK.button.slice(2), RANK.button.slice(0, 2), RANK.size],   // (the top bar's trophy: world/rank.data.js)
+  ...(TASK_PICS.button ? { tasks: [TASK_PICS.button.src, TASK_PICS.button.size] } : {}),   // (the Task panel's button: world/task.data.js)
   ...(outfitBar ? { outfit: [OUTFIT.sprites.atlas, outfitBar.slice(2), outfitBar.slice(0, 2), OUTFIT.sprites.size] } : {}) };
 export function urlIcon(key) {
   const u = ICON_URL[key];
@@ -87,7 +97,8 @@ export function spriteIcon(ui, name) {
 
 export const menuWords = (lang) => MENU_WORDS[lang] || MENU_WORDS.en;
 export const menuName = (key, lang) => menuWords(lang)[key] ?? key;
-export const tipFor = (key, name) => { const k = hotkeyOf(key); return k ? `${name} (${k})` : name; };
+// (as the desktop's top bar: the name, and the key in brackets on a line under it)
+export const tipFor = (key, name) => { const k = hotkeyOf(key); return k ? `${name}\n[${k}]` : name; };
 // every drawn button's tooltip again (a key set in the Options)
 export function refreshTips(root = typeof document !== "undefined" ? document : null) {
   for (const b of root?.querySelectorAll?.("[data-menu]") || []) b.dataset.tip = tipFor(b.dataset.menu, b.getAttribute("aria-label") || b.dataset.menu);
@@ -141,17 +152,37 @@ export function iconize(b, key, iconFor, name) {
   return true;
 }
 
+// the top bar's two pairs of brackets (style.css places them by order: the desktop's buttons between the first pair, the
+// page's own between the second); made once, only with the icons (a bar of words keeps no brackets)
+export function barBrackets(bar) {
+  if (!bar || typeof document === "undefined" || bar.querySelector(":scope > .bar-bracket")) return false;
+  for (const c of ["g1 l", "g1 r", "g2 l", "g2 r"]) {
+    const e = document.createElement("span");
+    e.className = `bar-bracket ${c}`;
+    e.setAttribute("aria-hidden", "true");
+    bar.append(e);
+  }
+  return true;
+}
+
 // every menu button in the world's element -> its icon (ui: loadUi()'s, with icon(group, key)); -> how many were drawn
 export function menuIcons(root, ui, lang) {
   if (!ui?.icon || !ui.icon("menu", "menu")) return 0;   // (an assets site without the menu's icons: every button as before)
   if (!root._tipsWatched) { root._tipsWatched = true; keys().on(() => refreshTips(root)); }
   let n = 0;
+  const mouse = !globalThis.document?.documentElement?.classList?.contains?.("touch");
   for (const [cls, key] of Object.entries(MENU_KEYS)) {
     for (const b of root.querySelectorAll(`.${cls}`)) {
       const name = key === "look" ? b.textContent.trim() || menuName("lookLight", lang) : menuName(key, lang);
-      if (iconize(b, key, (k) => ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null)
-        || (ICON_ITEM[k] ? itemIcon(ui, ICON_ITEM[k]) : null) || urlIcon(k), name)) n++;
+      if (iconize(b, key, (k) => (mouse && ICON_MOUSE[k] ? ui.icon(...ICON_MOUSE[k]) : null) || ui.icon("menu", k) || (ICON_ELSEWHERE[k] ? ui.icon(...ICON_ELSEWHERE[k]) : null) || (ICON_SPRITE[k] ? spriteIcon(ui, ICON_SPRITE[k]) : null)
+        || (ICON_ITEM[k] ? itemIcon(ui, ICON_ITEM[k]) : null) || urlIcon(k), name)) {
+        n++;
+        // the trait tree's button: the desktop's lit one beside it, shown instead while points wait (style.css)
+        const lit = key === "traits" ? urlIcon("traitsLit") : null;
+        if (lit) { lit.classList.add("menu-glyph", "menu-glyph-lit"); lit.setAttribute("aria-hidden", "true"); b.firstChild.after(lit); }
+      }
     }
   }
+  if (n) barBrackets(root.querySelector?.(".toolbar"));
   return n;
 }

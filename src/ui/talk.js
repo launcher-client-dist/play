@@ -6,16 +6,18 @@
 // the two words every dialog has, hi and bye.
 // The scripts (kind-9 nodes: quests, map notes, travel; ui/npcscript.js) come in the NpcScript the server sends right after
 // the NpcDef. Every topic stays on the page: only the dialog's own requests reach the server (Start, Stop, Heal, Travel,
-// HasQuest, HasItems, SetQuest, UnsetQuest, ChangeClass), as on the desktop.
-import { npcDialogRequest, npcQuestRequest, npcHasItemsRequest, NPC_STATE } from "../net/dialogrecs.js";
+// HasQuest, HasItems, SetQuest, UnsetQuest, ChangeClass), as on the desktop, and a script node's label for an NPC with no
+// NpcScript (the server's own NPCs: it answers with their speech).
+import { npcDialogRequest, npcQuestRequest, npcHasItemsRequest, npcTopicRequest, NPC_STATE } from "../net/dialogrecs.js";
 import { speakRequest } from "../net/records.js";
 import { StockDialog, KIND } from "./stockdialog.js";
 import { ERR_OK, itemsKey } from "./npcscript.js";
+import { npcShopOf, START_LINK_MS } from "../world/shop.js";
 
 export const GREETING = "hi", FAREWELL = "bye", TRADE = "trade";
 // a trade word: with no tree (the live server sends a stock NPC's tree to the page only from its NPC-dialogs branch) the
 // word opens a trader's shop, as its trade node does on the desktop
-export const TRADE_WORD = /\b(trade|negociar|comerciar|comprar|vender|troca)\b/i;
+export const TRADE_WORD = /\b(trade|negociar|comerciar|comprar|vender|troca)\b|交易/i;
 export const TALK_RANGE = 5;          // cells: farther than this from the NPC the talk ends (the desktop's: on at 5.0, over at 5.5)
 export const TALK_IDLE_MS = 30000;    // nothing said for this long ends the talk (the desktop's: about half a minute)
 export const SCRIPT_WAIT_MS = 2000;   // how long a greeting waits for the NpcScript of an NPC whose tree has scripted text
@@ -32,6 +34,7 @@ export const CLASS_CHANGED_TEXT = {
   en: "You are now a {0}.\nIf this is your first character, you will gain a free Stat and Trait reset.",
   "pt-BR": "Você agora é um {0}.\nSe este é seu primeiro personagem, você receberá um reset gratuito de atributos e habilidades.",
   es: "Ahora eres un {0}.\nSi es tu primer personaje, recibirás un reinicio gratuito de Atributos y Talentos.",
+  zh: "你现在是一名{0}。\n如果这是你的第一个角色，你将获得一次免费的属性和天赋重置。",
 };
 export const classChangedText = (lang, classType) =>
   (CLASS_CHANGED_TEXT[lang] ?? CLASS_CHANGED_TEXT[String(lang).slice(0, 2) === "pt" ? "pt-BR" : "en"]).replace("{0}", CLASS_NAME[classType] ?? String(classType));
@@ -92,6 +95,7 @@ export class NpcTalk {
       if (rec.type === "NpcScript") this.scriptArrived(rec.actorType);
       else if (rec.type === "NpcDialogReply") this.reply(rec);
       else if (rec.type === "QuestTrack") this.questTrack(rec);
+      else if (rec.type === "NpcShop") this.shopArrived(rec);
       else if (rec.type === "EnterGame") { this._end(); this.memory = null; }
     });
   }
@@ -114,6 +118,7 @@ export class NpcTalk {
     this.npcId = id;
     this.lastAt = this.clock();
     this.lastNpc = id;   // (a QuestTrack may come after the talk ended: a quest set as the NPC leaves)
+    this.startedAt = this.clock();   // (an NpcShop soon after is this NPC's: shopArrived)
     this.seq++;
     this.send([npcDialogRequest(NPC_STATE.start, id, this._tx()), speakRequest(1, GREETING)]);
     this.begin();   // (the NpcDef of a type already seen is here; the first one comes with the Start's answer: defArrived)
@@ -179,6 +184,16 @@ export class NpcTalk {
     for (const w of ws) if (this.npcId != null) this.say(w);
   }
   defArrived() { return this.begin(); }
+  // An NpcShop soon after our Start: the server answers a Start with the travelling trader by his goods. A page shown him as
+  // his body (a player's type, not his type of ours the record names) links him to that shop by it; a shop of the NPC's own
+  // type, a stock trader's prices or a tree of its own always win
+  shopArrived(rec) {
+    const id = this.npcId;
+    if (id == null || this.clock() - (this.startedAt ?? -Infinity) > START_LINK_MS) return;
+    const n = this.world.creatures.get(id);
+    if (!n || n.actorType === rec.actorType || this.world.npcShops?.has(n.actorType) || this.trader(n.actorType) || this._def()) return;
+    (this.world.shopLinks ||= new Map()).set(id, rec.actorType);
+  }
   // the NpcScript of the NPC talked to: the greeting that waited for it plays now; a talk already open (its tree had no
   // scripted text, so it did not wait) takes it from the next line on
   scriptArrived(type) {
@@ -247,6 +262,7 @@ export class NpcTalk {
     else if (w?.req === "setQuest") this.send([npcQuestRequest(NPC_STATE.setQuest, id, this._tx(), w.quest)]);
     else if (w?.req === "unsetQuest") this.send([npcQuestRequest(NPC_STATE.unsetQuest, id, this._tx(), w.quest)]);
     else if (w?.req === "hasItems") this.send([npcHasItemsRequest(id, this._tx(), w.items)]);
+    else if (w?.req === "topic") this.send([npcTopicRequest(id, w.label)]);
   }
   // a step 0.75 s later (a travel, a quest set before a disappearance, a delayed stop) or a delayed root (the trade offer)
   _late(e) {
@@ -355,7 +371,7 @@ export class NpcTalk {
     const n = this.world.creatures.get(this.npcId);
     const def = n && this.world.npcDefs?.get(n.actorType);
     const words = def?.suggestions?.length ? def.suggestions : [GREETING];
-    const trade = n && this.trader(n.actorType) ? [TRADE] : [];
+    const trade = n && (this.trader(n.actorType) || npcShopOf(this.world, this.npcId)?.goods.length) ? [TRADE] : [];
     return [...new Set([...words, ...trade, FAREWELL])];
   }
 }

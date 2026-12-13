@@ -2,7 +2,7 @@
 // conversation), the lines of the tab showing in the game's pixel font, an input line that sends to that tab, and the
 // keyword buttons of an NPC talk (ui/talk.js). Enter opens the input (and sends what is in it); Escape leaves it. Lines
 // go out through the server's flood limit (held back, never dropped).
-import { chatLine, battleLine, Flood, SPEAK, COLORS } from "./chat.js";
+import { chatLine, battleLine, Flood, SPEAK, COLORS, lineHead } from "./chat.js";
 import { speakRequest } from "../net/records.js";
 import { openChannelRequest, closeChannelRequest, CHANNEL } from "../net/dialogrecs.js";
 import { ChatTabs, LOCAL, NPC } from "./chattabs.js";
@@ -10,9 +10,11 @@ import { nineSlice } from "./hud.js";
 import { wrapRows } from "./wrap.js";
 import { TOUCH } from "./device.js";
 import { lineLinks, linksOnRows } from "./links.js";
+import { lineMentions } from "./mentions.js";
 import { confirmLink, openTab } from "./linkconfirm.js";
 import { mutes } from "../world/mutes.js";
 import { isSitLine } from "../world/sitpose.js";
+import { BYE_WORD } from "./stockdialog.js";
 
 // a finger held this long on a chat line brings Copiar
 export const LONG_PRESS_MS = 550, AFTER_LONG_PRESS_MS = 1500;
@@ -97,6 +99,7 @@ export const CHAT_COMMANDS = {
   pt: { title: "Comandos", list: [["/sit", "Sentar"], ["/pos", "Posição"], ["/discord", "Discord"]] },
   en: { title: "Commands", list: [["/sit", "Sit"], ["/pos", "Position"], ["/discord", "Discord"]] },
   es: { title: "Comandos", list: [["/sit", "Sentarse"], ["/pos", "Posición"], ["/discord", "Discord"]] },
+  zh: { title: "命令", list: [["/sit", "坐下"], ["/pos", "位置"], ["/discord", "Discord"]] },
 };
 
 // a keyword with the game's colour marks (<#RRGGBB> colours what follows, up to </color> or the end) -> [{text, color}]
@@ -133,6 +136,7 @@ export class ChatBox {
     host.hidden = false;
     this.host = host;
     this.menu = null;
+    this.nameMenu = null;   // ({name, text, box, tabs, onMessage, onClose}) -> the player's chat menu (app.js: ui/socialmenu.js showChat)
     // A small screen (a phone: 520 px wide, or 500 px tall in landscape): the chat folds behind a toolbar button that
     // counts the lines missed while it is folded; a desktop's chat stays open, as always (no button)
     this.small = typeof matchMedia === "function" ? matchMedia("(max-width: 520px), (max-height: 500px) and (orientation: landscape)") : null;
@@ -163,6 +167,7 @@ export class ChatBox {
   label(t) {
     const W = { pt: { local: "Local", event: "Evento", global: "Global", trade: "Comércio", guild: "Guilda", npc: "NPC" },
       es: { local: "Local", event: "Evento", global: "Global", trade: "Comercio", guild: "Gremio", npc: "NPC" },
+      zh: { local: "本地", event: "事件", global: "世界", trade: "交易", guild: "公会", npc: "NPC" },
       en: { local: "Local", event: "Event", global: "Global", trade: "Trade", guild: "Guild", npc: "NPC" } }[this.lang] || {};
     return t.label ?? W[t.id] ?? t.id;
   }
@@ -210,22 +215,33 @@ export class ChatBox {
 
   appendRow(l) {
     const row = el("div", `chat-line ${l.kind}`);
-    const head = l.from ? (l.verb ? `${l.from} ${l.verb}: ` : `${l.from}: `) : "";
+    // (a staff member's line: "[DEV] Name: " or "[GM] Name: ", the tag and the name in the role's colour: ui/chat.js)
+    const { head, marks: headMarks } = lineHead(l);
     const full = head + l.text;
     row.dataset.text = full;   // (the tests read it)
     // one picture per row: the line wraps to the log's width (the sender's prefix is on the first row only)
     const font = this.ui.font, opt = { font: "ApogeaLong", scale: 2 };
     const room = this.log.clientWidth - 12;   // (the log's side padding)
-    const rows = font.textWidth ? wrapRows(full, room, (t) => font.textWidth(t, opt)) : [full];
+    // (a line break in the text starts a new row: a broadcast's text under its sender, a level's points under it)
+    const rows = full.split("\n").flatMap((p) => (font.textWidth ? wrapRows(p, room, (t) => font.textWidth(t, opt)) : [p])).filter((r, i, a) => r || a.length === 1);
     row.dataset.rows = String(rows.length);
     // web links in what a player said (never in a name, an NPC's lines or the game's own lines): drawn as links in the
     // row's picture, a click asks first (ui/linkconfirm.js)
     const links = lineLinks(l).map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }));
     const onRows = linksOnRows(full, rows, links);
+    // the line's own coloured pieces (a broadcast's sender and text), each row's share
+    // and its @mentions (ui/mentions.js): white and underlined, the player's own name gold and bold, and the whole line
+    // marked when it names the player (not on the player's own lines)
+    const ment = lineMentions(l, this.s.world.me?.name);
+    const spans = [...headMarks, ...[...(l.spans || []), ...ment.marks].map((k) => ({ ...k, start: k.start + head.length, end: k.end + head.length }))];
+    const tints = linksOnRows(full, rows, spans);
     const texts = rowTexts(full, rows);
+    if (ment.mine) row.classList.add("mention-me");
     rows.forEach((r, n) => {
       const pieces = onRows[n];
-      const pic = font.text(r, { ...opt, color: l.color, marks: pieces.length ? pieces.map((k) => ({ from: k.from, to: k.to, color: LINK, underline: true })) : null });
+      const marks = [...tints[n].map((k) => ({ from: k.from, to: k.to, color: k.color, underline: k.underline, bold: k.bold })),
+        ...pieces.map((k) => ({ from: k.from, to: k.to, color: LINK, underline: true }))];
+      const pic = font.text(r, { ...opt, color: l.color, marks: marks.length ? marks : null });
       const wrap = el("div", "chat-row");
       wrap.append(pic, copyText(texts[n], r, pic));
       pieces.forEach((k, j) => wrap.append(this.linkSpot(pic, k, j, r)));
@@ -234,6 +250,7 @@ export class ChatBox {
     if (links.length) row.dataset.links = links.map((k) => k.url).join(" ");
     this.copyable(row, full);
     if (links.length) this.linkClicks(row);
+    if (this.isPlayerLine(l)) this.nameClicks(row, l);
     const atEnd = !this._drawing;
     this.log.append(row);
     while (this.log.children.length > 60) this.log.firstChild.remove();
@@ -282,6 +299,36 @@ export class ChatBox {
     row.addEventListener("mouseleave", () => hover(null));
   }
   askLink(url) { confirmLink(url, { lang: this.lang, open: this.openLink }); }
+  // another player's line (said, whispered, yelled, in a channel or private): not ours, not an NPC's, not the game's own
+  isPlayerLine(l) {
+    return !!l.from && !l.own && !l.npc && !l.talk && ["say", "whisper", "yell", "private", "channel"].includes(l.kind)
+      && l.from !== this.s.world.me?.name;
+  }
+  // The desktop's menu on a chat line: a click anywhere on another player's line (not a drag, not a selection, not a link,
+  // not the end of a long press) opens the menu named after that player (ui/socialmenu.js showChat); the line stays
+  // marked while it is open
+  nameClicks(row, l) {
+    let down = null;
+    row.addEventListener("pointerdown", (ev) => { down = [ev.clientX, ev.clientY]; });
+    row.addEventListener("click", (ev) => {
+      if (ev.defaultPrevented || ev.button !== 0 || !this.nameMenu) return;
+      const moved = down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4;
+      const selected = typeof getSelection === "function" && String(getSelection() || "") !== "";
+      if (moved || selected) return;
+      ev.stopPropagation();
+      this.log.querySelector(".chat-line.picked")?.classList.remove("picked");
+      row.classList.add("picked");
+      this.nameMenu({ name: l.from, text: l.text, box: this.host.getBoundingClientRect(), tabs: this.bar.getBoundingClientRect(),
+        onMessage: (name) => this.openPrivate(name), onClose: () => row.classList.remove("picked") });
+    });
+  }
+  // the private tab with `name` open and the input ready (the desktop's Message)
+  openPrivate(name) {
+    if (this.folded) this.fold(false);
+    this.tabs.setActive(this.tabs.openPrivate(name));
+    this.drawTabs(); this.drawLog();
+    this.input.focus();
+  }
   // The line is a picture (the game's pixel font), so a real, see-through text sits over each of its rows (copyText):
   // drag-select and Ctrl+C copy it as plain text (the /pos line too); on a phone a long press brings a "Copiar" button
   copyable(row, text) {
@@ -334,7 +381,7 @@ export class ChatBox {
   }
   copyButton(row, text) {
     this.log.querySelector(".chat-copy-btn")?.remove();
-    const b = el("button", "chat-copy-btn og-btn og-btn-small og-outline", { pt: "Copiar", es: "Copiar", en: "Copy" }[this.lang] || "Copy");
+    const b = el("button", "chat-copy-btn og-btn og-btn-small og-outline", { pt: "Copiar", es: "Copiar", en: "Copy", zh: "复制" }[this.lang] || "Copy");
     b.type = "button";
     b.onclick = async (ev) => {
       ev.stopPropagation();
@@ -369,7 +416,7 @@ export class ChatBox {
       return b;
     });
     const plus = el("button", "chat-tab plus", "+");
-    plus.title = { pt: "Abrir canal", es: "Abrir un canal", en: "Open a channel" }[this.lang] || "Open a channel";
+    plus.title = { pt: "Abrir canal", es: "Abrir un canal", en: "Open a channel", zh: "打开频道" }[this.lang] || "Open a channel";
     plus.onclick = () => this.toggleMenu(plus);
     this.bar.replaceChildren(...items, plus);
     if (this.menu) this.bar.append(this.menu);
@@ -397,6 +444,8 @@ export class ChatBox {
   drawWords() {
     const words = this.talk?.buttons({ phone: TOUCH }) || [];
     this.words.hidden = !words.length;
+    // (the page's first-time walk line steps aside while an NPC talk is open: style.css, ui/walkhint.js)
+    globalThis.document?.documentElement?.classList?.toggle?.("npc-talk", !!words.length);
     if (words.length && this.folded) this.fold(false);   // (an NPC talk: its keyword buttons live in the chat)
     const key = words.join("\n");
     if (key === this.wordsKey && this.words.children.length === words.length) return;
@@ -410,7 +459,7 @@ export class ChatBox {
         b.append(sp);
       }
       b.dataset.word = wordPlain(w);
-      b.onclick = () => { if (w === "bye") { this.talk.stop(true); this.drawWords(); } else this.talk.say(wordPlain(w)); };   // (a farewell ends the talk: its buttons go with it)
+      b.onclick = () => { if (w === "bye" || Object.values(BYE_WORD).includes(w)) { this.talk.stop(true); this.drawWords(); } else this.talk.say(wordPlain(w)); };   // (a farewell ends the talk: its buttons go with it)
       return b;
     }));
   }

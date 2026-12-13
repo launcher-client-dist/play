@@ -42,6 +42,13 @@ export function stayOpen(last, pos) {
   return Math.abs(last.x - pos.x) <= 0.6 && Math.abs(last.z - pos.z) <= 0.6 && Math.abs(last.y - pos.y) <= 1.5;
 }
 
+// A chest's contents (what lies under its lid, the lids file's "contents" model): the desktop draws them until a lid that
+// stays open has waited its half second (HOLD_S: the moment it plays STAY_SOUND), then hides them, since they were taken;
+// they come back when the chest is shut again. emptied: that wait passed on this chest's last open
+export function contentsShown(emptied) {
+  return !emptied;
+}
+
 // the angle (degrees, 0 = shut) t seconds after an opening effect, and whether the swing is over (the close landed; a lid that
 // stays open is over once it is up, left open)
 export function lidAngle(deg, t, stay = false) {

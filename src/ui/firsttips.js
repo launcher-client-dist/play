@@ -18,11 +18,15 @@ export const TIP_WORDS = {
   es: { title: "Primeros pasos", got: "Entendido", close: "Cerrar",
     walk: "Caminar: usa el joystick o mantén el dedo en el suelo.", attack: "Atacar: toca al monstruo o el botón de objetivo.",
     loot: "Saquear: toca la bolsa en el suelo o el botón de la bolsa, junto al objetivo.", sit: "Sentarse: en el chat, toca ☺ y elige Sentarse." },
+  zh: { title: "新手入门", got: "知道了", close: "关闭",
+    walk: "行走：使用摇杆，或用手指按住地面。", attack: "攻击：点击怪物或目标按钮。",
+    loot: "拾取：点击地上的袋子，或目标按钮旁的袋子按钮。", sit: "坐下：在聊天中点击 ☺ 并选择“坐下”。" },
 };
 export const HOME_WORDS = {
   pt: { ios: "Para jogar como app: toque em Compartilhar e depois em “Adicionar à Tela de Início”.", prompt: "Jogue como app: adicione à tela inicial.", install: "Adicionar", close: "Fechar" },
   en: { ios: "To play like an app: tap Share, then “Add to Home Screen”.", prompt: "Play like an app: add the page to your home screen.", install: "Add", close: "Close" },
   es: { ios: "Para jugar como app: toca Compartir y luego “Añadir a pantalla de inicio”.", prompt: "Juega como app: añade la página a tu pantalla de inicio.", install: "Añadir", close: "Cerrar" },
+  zh: { ios: "像应用一样游玩：点击“分享”，然后选择“添加到主屏幕”。", prompt: "像应用一样游玩：把页面添加到主屏幕。", install: "添加", close: "关闭" },
 };
 export const TIP_ICONS = { walk: "🕹️", attack: "⚔️", loot: "🎒", sit: "☺" };
 
