@@ -11,7 +11,7 @@
 // server's sentence). Unknown fields and unknown "og"s are ignored; a "v" under 1 is not read.
 // One active task at a time: the state's "active" {"tab","task"} | null (the key absent: a server before it, no starts);
 // task states locked | idle | counting (the active one) | ready | claimed; the start {"og":"task_select",...}, with
-// "confirm":true after the player's yes when the active task's progress would go back to zero; a refusal is a "select"
+// "confirm":true after the player's yes whenever a start replaces the active task (at 0 kills too); a refusal is a "select"
 // delta (its text shown as a claim's), then a fresh state. An older server's "waiting" and a task's "note" still show.
 import { TAG_TASK_PANEL } from "../net/taskrec.js";
 
@@ -110,11 +110,11 @@ export class TaskState {
   // ---- the raw state -> what the panel shows ----
   view() {
     const L = (k) => this.label(k), W = (k) => this.word(k), sel = this.selOn;
-    // one active task: the question a start asks when the active task's progress would go back to zero (its own fields)
+    // one active task: the question a start asks whenever it replaces the active task, even at 0 kills (the active task's own fields)
     let ask = "", askNeed = false;
     if (sel && this.active) {
       const a = this.tabs.find((x) => x.id === this.active.tab)?.tasks.find((x) => x.id === this.active.task);
-      if (a) { askNeed = /[1-9]/.test(a.done); ask = fill(W("switch_confirm"), { title: a.title, done: a.done, need: a.need, left: a.left, pct: a.pct }); }
+      if (a) { askNeed = true; ask = fill(W("switch_confirm"), { title: a.title, done: a.done, need: a.need, left: a.left, pct: a.pct }); }
     }
     const tabs = this.tabs.map((w) => {
       const sl = { tab: w.title, claimed: w.claimed, total: w.total, i: w.chest?.i ?? "", n: w.chest?.n ?? "", left: w.chest?.left ?? "" };
@@ -209,7 +209,7 @@ export class TaskLook {
       return line;
     }
     if (this.askLine) return null;   // (the question is up: only its answers)
-    if (a.startsWith("select:")) {   // a start: straight away, or the question first when the active task's progress would go
+    if (a.startsWith("select:")) {   // a start: straight away with a free slot, or the question first when it replaces the active task
       const c = this.current()?.cards[parseInt(a.slice(7), 10)];
       if (this.busy || !c?.sel) return null;
       if (this.view.askNeed) { this.askLine = c.selc; return null; }
