@@ -2,8 +2,9 @@
 // included. Each staff below has its range for a common item; the item's rarity raises both ends as it raises an item's
 // stats (floor((1 + bonus) * v) in single precision, bonus 0.2 / 0.3 / 0.4 / 0.5 for uncommon .. legendary, none for any
 // other rarity). The server sends no range: the tooltip knows it from the item and the rarity it already has. Any other
-// staff and every wand keep their Damage line. The hit ignores Defense and Armor; trait damage and True Damage come on
-// top of the range, not in it.
+// staff and every wand keep their Damage line. The hit ignores Defense and Armor. The range is the hit's base: the
+// player's Damage (less the staff's own Damage stat), then trait damage, then True Damage come on top of it, not in it;
+// the tooltip shows the item's own base range only, labelled as base.
 export const STAFF_BANDS = new Map([
   [89, [10, 20]],    // Wooden Staff
   [39, [15, 25]],    // Crystal Staff
