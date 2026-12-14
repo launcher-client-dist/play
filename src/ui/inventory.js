@@ -200,6 +200,17 @@ export class Inventory {
     this.depotPanel.className = "depot-panel og-panel";
     this.depotPanel.hidden = true;
     root.append(this.depotPanel);
+    // the Market's Depot tab (ui/market.js, its docked layout): the depot's window drawn in the tab's left pane, the bags
+    // opened from it stacked in its right pane, in the order they opened; everything else stays where it is (the inbox's
+    // window in the depot's panel). A bag right-clicked in the depot opens in a new window, docked on the right; one
+    // right-clicked inside a docked bag opens in that window (its path in the title, its up going back); a docked bag of
+    // the depot itself has no up. A click on an item there (no Shift, Ctrl or Alt; a finger's tap) picks it for the strip.
+    this.dockL = document.createElement("div");
+    this.dockL.className = "dock-wins dock-left";
+    this.dockR = document.createElement("div");
+    this.dockR.className = "dock-wins dock-right mk-scroll";
+    this.dock = null;          // {pick(item), picked: item id or null, onDraw(), onBag()} while the Depot tab shows
+    this.docked = new Map();   // a docked bag's window index -> its path [{id, type}] (the bag first, then those opened in it)
     this.titles = new Map();   // window index -> a title the server named (the inbox's OGINB1 line)
     this.sheet = new ItemSheet(root, this, { lang, T });
     this.slotEls = new Map();
@@ -219,7 +230,7 @@ export class Inventory {
       if (hotkeys().matches(ev, "openInventory")) { this.toggle(); ev.preventDefault(); }
     });
     // drags: from a slot or a window (pointerdown on an item), or from the ground (on the canvas over an item)
-    for (const el of [this.panel, this.leftWins, this.depotPanel, this.float, this.anchored]) {
+    for (const el of [this.panel, this.leftWins, this.depotPanel, this.float, this.anchored, this.dockL, this.dockR]) {
       el.addEventListener("pointerdown", (ev) => this.down(ev));
       el.addEventListener("contextmenu", (ev) => this.rightClick(ev));
     }
@@ -333,7 +344,54 @@ export class Inventory {
       if (!this.menu?.walkTo?.(item, at, then)) this.onTooFar?.(TOO_FAR[this.lang] || TOO_FAR.en);
       return;
     }
-    this.send(useRequest(at, item, freeWindow(this.s.world.windows)));
+    // (a bag inside a docked bag opens in that same window; anywhere else, a bag opens in a free one)
+    const inPlace = !!this.dock && at.kind === "window" && this.docked.has(at.index) && this.items[String(item.itemType)]?.bag > 0;
+    this.send(useRequest(at, item, inPlace ? at.index : freeWindow(this.s.world.windows)));
+  }
+  // ---- the Market's Depot tab
+  setDock(d) {
+    if (!d === !this.dock) { if (d) this.dock = d; return; }
+    this.dock = d;
+    if (!d) { this.docked.clear(); this.dockL.replaceChildren(); this.dockR.replaceChildren(); }
+    this.dirty = true;
+  }
+  // an item a click picks for the strip: in the docked depot or a docked bag
+  dockPicks(at) {
+    if (!this.dock || at.kind !== "window") return false;
+    return this.docked.has(at.index) || isDepot(this.s.world.windows.get(at.index));
+  }
+  // the depot's window index, and the docked bags brought up to date (the closed ones gone, the newly opened ones whose
+  // bag lies in the depot or in a docked bag added, each one's path where its window shows now); null: no depot open
+  dockedWindows(w) {
+    const wins = [...w.windows].sort((a, b) => a[0] - b[0]);
+    const depot = wins.find(([, x]) => isDepot(x));
+    if (!depot) { this.docked.clear(); return null; }
+    for (const i of [...this.docked.keys()]) if (!w.windows.has(i)) this.docked.delete(i);
+    const held = new Set(), see = (win) => { for (const it of win.items) if (it) held.add(it.itemId); };
+    see(depot[1]);
+    for (const i of this.docked.keys()) see(w.windows.get(i));
+    let grew = true, added = false;
+    while (grew) {
+      grew = false;
+      for (const [i, win] of wins) {
+        if (isDepotWindow(win) || this.docked.has(i) || !held.has(win.containerId)) continue;
+        this.docked.set(i, [{ id: win.containerId, type: win.itemType }]);
+        see(win); grew = added = true;
+      }
+    }
+    for (const [i, path] of this.docked) {
+      const win = w.windows.get(i), k = path.findIndex((p) => p.id === win.containerId);
+      if (k >= 0) path.length = k + 1; else path.push({ id: win.containerId, type: win.itemType });
+    }
+    if (added) this.dock?.onBag?.();
+    return depot[0];
+  }
+  // the picked item ringed where it shows in the docked windows
+  markPicked() {
+    for (const e of [...this.dockL.querySelectorAll(".dock-picked"), ...this.dockR.querySelectorAll(".dock-picked")]) e.classList.remove("dock-picked");
+    const id = this.dock?.picked;
+    if (id == null) return;
+    for (const e of [...this.dockL.querySelectorAll(`.inv-item[data-item="${id}"]`), ...this.dockR.querySelectorAll(`.inv-item[data-item="${id}"]`)]) e.parentElement?.classList.add("dock-picked");
   }
 
   // ---- drawing (each frame when something changed)
@@ -383,6 +441,8 @@ export class Inventory {
     if (this.bagButton.dataset.bagType !== bt) { this.bagButton.dataset.bagType = bt; this.bagButton.replaceChildren(...(bag ? [this.iconEl(+bt, 1, false)] : [])); this.bagButton.hidden = !bag; }
     this.bagButton.classList.toggle("on", this.backpackWindow() != null);
     const depotOpen = [...w.windows.values()].some(isDepotWindow);
+    if (this.dock && !this.dockSeen) { this.dockSeen = true; this.dirty = true; }
+    else if (!this.dock && this.dockSeen) this.dockSeen = false;
     if (!depotOpen && !this.depotPanel.hidden) this.depotPanel.hidden = true;
     this.root.classList.toggle("depot-open", depotOpen);   // (a phone shows the bag alone beside the depot: style.css)
     // (a desktop: the room in the side column changed, the minimap or the Battle List opened or folded, the window resized:
@@ -425,9 +485,12 @@ export class Inventory {
       for (const i of this.mapWins.see(onMap)) { this.send(closeContainerRequest(i)); w.windows.delete(i); this.scrolls.delete(i); this.folded.delete(i); }
     }
     for (const i of [...this.openAt.keys()]) if (!w.windows.has(i) && this.openAt.size > 8) this.openAt.delete(i);
-    // the windows the server opened (the depot's in their own panel)
-    const els = [], depotEls = [];
+    // the windows the server opened (the depot's in their own panel; with the Market's Depot tab, the depot and its bags
+    // in the tab's panes)
+    const els = [], depotEls = [], dockEls = new Map();
+    const dockAt = this.dock ? this.dockedWindows(w) : null;
     for (const [index, win] of [...w.windows].sort((a, b) => a[0] - b[0])) {
+      const path = this.docked.get(index);
       const box = document.createElement("div");
       box.className = "inv-window og-window";
       box.dataset.window = index;
@@ -435,9 +498,17 @@ export class Inventory {
       head.className = "inv-head og-window-head";
       const title = document.createElement("span");
       title.className = "inv-title";
-      title.append(this.ui.font.text(this.titles.get(index) || this.name(win.itemType), { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
+      const named = path && path.length > 1 ? path.map((p) => this.name(p.type)).join(" › ") : this.titles.get(index) || this.name(win.itemType);
+      title.append(this.ui.font.text(named, { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
       head.append(this.iconEl(win.itemType, 1, false), title);
-      if (win.flags & 1) {   // a bag inside another: its parent's button
+      if (path || index === dockAt) {   // (docked: how full it is, at the right of its title)
+        const size = cellsOf(win, this.items[String(win.itemType)]?.bag || 0);
+        const cnt = document.createElement("span");
+        cnt.className = "inv-fill";
+        cnt.textContent = `${win.items.filter(Boolean).length} / ${size}`;
+        head.append(cnt);
+      }
+      if ((win.flags & 1) && !(path && path.length === 1)) {   // a bag inside another: its parent's button (a docked bag of the depot: none)
         const up = document.createElement("button");
         up.className = "inv-up og-btn og-btn-small"; up.type = "button"; up.textContent = "↑"; up.title = this.T.up || "Voltar";
         up.onclick = () => this.send(upClickContainer(index));
@@ -482,7 +553,8 @@ export class Inventory {
         la.onclick = () => this.loot.lootAll(index);
         box.append(la);
       }
-      (isDepotWindow(win) ? depotEls : els).push(box);
+      if (index === dockAt || path) dockEls.set(index, box);
+      else (isDepotWindow(win) ? depotEls : els).push(box);
     }
     if (floatLayout()) {
       // a phone: each container a window of its own in the float layer (placed once, then where the finger left it)
@@ -523,6 +595,12 @@ export class Inventory {
     this.depotPanel.replaceChildren(...depotEls);
     for (const g of this.depotPanel.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
     this.depotPanel.hidden = !depotEls.length;
+    // the Market's Depot tab: the depot on the left, the bags on the right in the order they opened
+    this.dockL.replaceChildren(...(dockAt != null && dockEls.has(dockAt) ? [dockEls.get(dockAt)] : []));
+    this.dockR.replaceChildren(...[...this.docked.keys()].filter((i) => dockEls.has(i)).map((i) => dockEls.get(i)));
+    for (const g of [...this.dockL.querySelectorAll(".inv-grid"), ...this.dockR.querySelectorAll(".inv-grid")]) g.dispatchEvent(new Event("og-restore"));
+    this.markPicked();
+    this.dock?.onDraw?.();
     this.refreshHeld();
   }
   // the held item where it is now (a window drawn again moves cells), lit; gone (moved, used up, its window closed): let go
@@ -706,6 +784,7 @@ export class Inventory {
   // such a click did nothing and had to be made again. (A finger's tap is handled at its lift too.)
   clickItem(item, at, keys) {
     const inWin = at.kind === "window";
+    if (!keys.shift && !keys.alt && !keys.ctrl && this.dockPicks(at)) { this.dock.pick(item); return; }   // (the Market's Depot tab: the strip's item)
     if (keys.shift) {
       if (inWin && this.trade?.open) this.trade.add(at, item);   // (a trade open: into the offer)
       else if (inWin) this.quickMove(at, item);
@@ -724,6 +803,7 @@ export class Inventory {
   tapItem(at, item) {
     const now = Date.now(), prev = this.lastTap;
     this.lastTap = { id: item.itemId, at: now };
+    if (this.dockPicks(at)) { this.dock.pick(item); return; }   // (the Market's Depot tab: a tap picks; a drag moves)
     // (only a container's item: a tap on the equipment, which shows beside the depot or a trade until a bag is open,
     // never offers or stores what is worn; it is the sheet or the double tap's use, as anywhere, the backpack's opening)
     if (at.kind === "window" && this.trade?.open) { this.trade.add(at, item); return; }
@@ -804,7 +884,7 @@ export class Inventory {
   }
   // the quick move: the whole stack (or `count`) to the other side (bag -> depot; depot or inbox -> the backpack's window)
   quickMove(at, item, count = item.count ?? 1) {
-    const to = quickTarget(at, this.s.world.windows);
+    const to = quickTarget(at, this.s.world.windows, this.dock ? { docked: this.docked, backpackId: this.s.world.inventory.get(SLOT_BACKPACK)?.itemId ?? null } : {});
     return to ? this.moveTo(at, item, to, count, true) : false;
   }
   // a move of `count` from `at` to `to` (a drop, the quick move, the sheet's choices)

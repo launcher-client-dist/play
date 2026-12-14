@@ -737,7 +737,7 @@ async function play(cfg, ch) {
     mountPanel = window.__og.mounts = new MountPanel(root, root.querySelector(".toolbar"), s.world, { lang: L, send: (rec) => s.conn?.send([rec]) });
     window.__og.questLog = questLog;
     // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
-    marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, s, lang: L,
+    marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, inventory, s, lang: L,
       toolbar: root.querySelector(".toolbar"),
       say: (t) => { status.textContent = t; setTimeout(() => { if (status.textContent === t) status.textContent = ""; }, 3000); } });
     // Loot All and the loot lists (ui/loot.js): a loot window's button, the keypad's +, Ctrl + click on an item, the

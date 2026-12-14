@@ -2811,3 +2811,58 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .tk-compact .tk-veil { place-items: end center; padding-bottom: 24px; box-sizing: border-box; }   /* (a phone: the answers low, where a thumb is) */
 .tk-sticky { display: flex; align-items: center; background: linear-gradient(transparent, rgba(8, 6, 6, 0.85) 30%); padding: 6px 0; box-sizing: border-box; }
 .tk-sticky > * { position: static; flex: 1; }
+/* the Market's Depot tab with the depot docked (ui/market.js dockTab): the depot's own window on the left, the bags
+   opened from it stacked on the right (ui/inventory.js draws both), the strip under them; the windows at the Market's
+   size (a cell 60 units) */
+.mk-body.mk-dock { flex-wrap: wrap; align-content: stretch; }
+.mk-dleft { width: 470px; flex: none; height: calc(100% - 112px); display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 12px; box-sizing: border-box; min-height: 0; }
+.mk-dright { flex: 1; min-width: 0; height: calc(100% - 112px); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px 20px; box-sizing: border-box; min-height: 0;
+  box-shadow: inset 2px 0 0 var(--mk-ink), inset 4px 0 0 var(--mk-split); }
+.dock-wins { --px: 2.75px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.dock-left { flex: 1; overflow: hidden; }
+.dock-right { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
+.dock-wins .inv-window { width: 100%; justify-self: stretch; box-sizing: border-box; padding: 2px 0; background: rgba(12, 12, 14, 0.5); }
+.dock-wins .inv-head { padding-right: 4px; box-sizing: border-box; }
+.dock-wins .inv-fill { color: var(--mk-dim, #9e9e9e); white-space: nowrap; margin-left: auto; font: 16px/20px var(--font-long, sans-serif); }
+.dock-wins .inv-fill + .inv-minwin, .dock-wins .inv-fill + .inv-up { margin-left: 6px; }
+.dock-wins .inv-window .inv-grid { grid-template-columns: repeat(auto-fill, calc(22 * var(--px))); max-height: none; }
+.dock-left .inv-window { height: 100%; display: flex; flex-direction: column; }
+.dock-left .inv-window .inv-head { display: none; }   /* (the pane's own header names it and counts it) */
+.dock-left .inv-window .inv-body { flex: 1; min-height: 0; }
+.dock-left .inv-window .inv-grid { height: 100%; max-height: 100%; grid-template-columns: repeat(6, calc(22 * var(--px))); align-content: start; overflow-y: auto; }
+.dock-left .inv-window .inv-rail { display: none !important; }
+.dock-wins .inv-window.inv-folded .inv-body, .dock-wins .inv-window.inv-folded .inv-lootall { display: none; }
+.dock-wins .dock-picked { outline: 2px solid var(--mk-orange, #f07a72); outline-offset: -2px; }
+.mk-dhints { flex: none; display: flex; flex-direction: column; gap: 4px; color: var(--mk-dim); }
+.mk-dhints .mk-hint { white-space: normal; }
+.mk-strip { width: 100%; height: 112px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px; box-sizing: border-box;
+  box-shadow: inset 0 2px 0 var(--mk-ink), inset 0 4px 0 var(--mk-split); }
+.mk-strip .mk-sname { width: 300px; flex: none; gap: 8px; min-width: 0; }
+.mk-strip .mk-sname .mk-hname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-strip .mk-stats { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.mk-strip .mk-cards { width: 390px; flex: none; }
+.mk-strip .mk-card { height: 92px; overflow: hidden; }   /* (its line under the title in two lines, inside the card) */
+.mk-strip .mk-card .mk-l3 { display: none; }   /* (the strip's cards: the title and one line, as the desktop's) */
+.mk-strip .mk-card { gap: 2px; padding: 6px 10px 4px; }
+.mk-strip .mk-card .mk-l2 { line-height: 1.05; }
+.mk-strip .mk-shint { height: 100%; }
+.mk-dlg.mk-dlgform { width: 640px; max-height: calc(100% - 40px); overflow-y: auto; }
+.mk-dlgform .mk-box { gap: 10px; padding: 10px 12px; border-style: solid; }
+.mk-dlgform .mk-frow .mk-lb { flex: 1; margin: 0; }
+.mk-dlgform .mk-sumrow .mk-lb { color: var(--mk-text); }
+.mk-dlgform .mk-sumrow.small .mk-lb { color: var(--mk-dim); }
+.mk-dlgform .mk-sumrow.small .mk-v { font: var(--mk-fs)/var(--mk-lh) var(--font-long); }
+.mk-dlgform .mk-offers { flex: none; max-height: 188px; }
+/* a phone: one pane at a time (switched by the two buttons above them), the strip pinned at the bottom */
+.mk-compact .mk-body.mk-dock { flex-direction: column; flex-wrap: nowrap; }
+.mk-dswitch { display: none; }
+.mk-compact .mk-dswitch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; flex: none; padding: 4px 4px 0; }
+.mk-compact .mk-dswitch .mk-btn { height: 42px; }
+.mk-compact .mk-dleft, .mk-compact .mk-dright { width: 100%; height: auto; flex: 1 1 auto; padding: 8px; box-shadow: none; }
+.mk-compact .dock-left .inv-window .inv-grid { grid-template-columns: repeat(auto-fill, calc(22 * var(--px))); }
+.mk-compact .mk-strip { height: auto; min-height: 88px; flex-wrap: wrap; gap: 8px 10px; padding: 8px; }
+.mk-compact .mk-strip .mk-sname { width: auto; flex: 1 1 160px; }
+.mk-compact .mk-strip .mk-stats { display: none; }
+.mk-compact .mk-strip .mk-cards { width: 100%; }
+.mk-compact .mk-strip .mk-card { height: auto; min-height: 56px; }
+.mk-compact .mk-dlg.mk-dlgform { width: calc(100% - 8px); }

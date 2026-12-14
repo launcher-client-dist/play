@@ -9,13 +9,14 @@
 //     show), `OGINB1 <window> <title>` (the inbox's container window: world/depot.js reads it) and the views, each cut
 //     into pieces `OGPNL1 TAB <number> TAB <i> TAB <n> LF <rows>`. A view is whole when its n pieces came; one with a
 //     piece missing is dropped, and an older number never replaces a newer one.
-// The Market's own second layout (`ui=2`) is the one the page draws: it needs no catalog, so `cat` goes empty.
+// The Market's own second layout (`ui=2`) is the one the page draws: it needs no catalog, so `cat` goes empty. `dock=1`:
+// the page draws the Depot tab with the depot and its bags in it (ui/market.js); a server without it ignores the field.
 import { speakRequest } from "./records.js";
 
 export const MARKET_SPEAK = 200;
 export const HELLO_LINE = "OGMKT1", VIEW_LINE = "OGPNL1", INBOX_LINE = "OGINB1";
 export const REQUEST_MOST = 4000, FIELDS_MOST = 32, FIELD_MOST = 64;
-export const UI_LAYOUT = "2";
+export const UI_LAYOUT = "2", DOCK = "1";
 
 const BAD_CHARS = /[\t\r\n\0]/;
 
@@ -106,7 +107,7 @@ export class MarketLink {
     if (!this.served) return null;
     const rid = (++this.rid).toString(16);
     // (as the desktop: a fresh nonce with every press, whatever its act; the server reads it for those that change offers)
-    const pairs = [["act", act ?? ""], ["rid", rid], ["nonce", nonce()], ["cat", ""], ["ui", UI_LAYOUT], ...fields];
+    const pairs = [["act", act ?? ""], ["rid", rid], ["nonce", nonce()], ["cat", ""], ["ui", UI_LAYOUT], ["dock", DOCK], ...fields];
     let text;
     try { text = formText(pairs); } catch (e) { console.warn("market:", e.message); return null; }
     this.sent.push(text);
