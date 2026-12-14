@@ -6,6 +6,7 @@ import { keyDirection } from "./world/facing.js";
 import { LoginApi } from "./net/login.js";
 import { openWorlds, isClosed, worldClosedText } from "./net/worlds.js";
 import { seasonOn, seasonOverride } from "./world/seasontree.js";
+import { setSeasonGate } from "./world/spells.js";
 import { checkSignup } from "./net/signup.js";
 import { Grid, worldBases } from "./world/grid.js";
 import { findPath, corners, layerNear, stepTo, diagTo, PathFollower } from "./world/path.js";
@@ -704,8 +705,10 @@ async function play(cfg, ch) {
     // the trait tree (ui/traits.js; its button shows once the assets site's tree data is here); the Season's tree while
     // the season's world is the one open world of the sign-in's world list (world/seasontree.js), as the desktop's
     tips.traitTree = () => window.__og.traits?.tree || null;
+    const seasonNow = () => seasonOn(openWorlds(signedIn?.worlds), seasonOverride(location.search, cfg));
+    setSeasonGate(seasonNow);   // (the spell numbers: the Season's traits count only there)
     window.__og.traits = new TraitWindow(root, s, { ui, lang: L, toolbar: root.querySelector(".toolbar"),
-      season: () => seasonOn(openWorlds(signedIn?.worlds), seasonOverride(location.search, cfg)),
+      season: seasonNow,
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }) });
     outfitWin = window.__og.outfit = new OutfitWindow(root, s, view, { lang: L, touch: TOUCH, toolbar: root.querySelector(".toolbar"), toast: (t) => fight?.toast(t) });
     // another player's menu, the trade window, the friends list (world/social.js's state)

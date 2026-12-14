@@ -74,12 +74,13 @@ export function castRequest(spell, { target = null, cursor = null, me = null } =
 // The cooldown the touch bar shows after a cast. The server holds the real one (a refused cast is answered with the refund
 // effect, 151); what the page knows for sure is the global cooldown every cast starts (the server's GLOBAL_COOLDOWN, 1.1 s),
 // plus a spell's own group cooldown when the spell table carries it as `cd` seconds (the table the page loads has none yet:
-// then the global one alone). The ring is a hint: a tap is always sent, and the server decides.
+// then the global one alone). `seconds`: that group cooldown as this player has it (the traits' and runes' cuts:
+// world/spells.js's cooldownSeconds), else the table's. The ring is a hint: a tap is always sent, and the server decides.
 export const GLOBAL_COOLDOWN_S = 1.1;
 export class Cooldowns {
   constructor(now = () => Date.now()) { this.now = now; this.until = new Map(); this.gcdUntil = 0; this.span = new Map(); }
-  start(sp) {
-    const t = this.now(), group = sp && sp.cd > 0 ? sp.cd * 1000 : 0;
+  start(sp, seconds = sp?.cd) {
+    const t = this.now(), group = sp && sp.cd > 0 && seconds > 0 ? seconds * 1000 : 0;
     this.gcdUntil = t + GLOBAL_COOLDOWN_S * 1000;
     if (group) this.until.set(sp.type, t + group);
     this.span.set(sp.type, Math.max(group, GLOBAL_COOLDOWN_S * 1000));

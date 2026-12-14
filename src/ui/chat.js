@@ -38,7 +38,27 @@ export const PAGE_TEXT = {
   69: { pt: "A bolsa está vazia.", en: "The bag is empty.", es: "La bolsa está vacía.", zh: "袋子是空的。" },
   70: { pt: "Você encontrou algo no baú.", en: "You found something in the chest.", es: "Encontraste algo en el cofre." },
   144: { pt: "A porta está trancada.", en: "The door is locked.", es: "La puerta está cerrada con llave." },   // (a house's door, for who is not its renter or guest)
+  // (PvP turned off before the wait is over: the desktop's own words in its languages, with the time left; the assets
+  // site's table has no words for it)
+  55: { pt: "Você poderá desativar seu PvP em {0} dias, {1} horas e {2} minutos.", en: "You'll be able to turn off your PvP in {0} days {1} hours and {2} minutes.",
+    es: "Podrás desactivar tu PvP en {0} días {1} horas y {2} minutos.", zh: "你将在{0}天{1}小时{2}分钟后才能关闭PvP。" },
 };
+
+// PvP turned off before the server's wait is over (Message 55): one argument, the time left, as a time span in
+// ticks of 100 ns (typecode 14) or as seconds (typecode 11). The line says it as whole days, hours and minutes, the
+// minutes cut down as the desktop does, but never "0 minutes" while some wait is left: under a minute reads 1 minute.
+export const MSG_PVP_WAIT = 55;
+const TICKS_PER_SECOND = 10_000_000;
+// -> [days, hours, minutes] of the message's argument; no readable argument: [0, 0, 0]
+export function pvpWaitParts(args) {
+  const [code, v] = args?.[0] || [];
+  const n = Number(v);   // (a bigint's ticks too: a day is far below 2^53)
+  if (!Number.isFinite(n) || n <= 0) return [0, 0, 0];
+  const secs = Math.max(60, code === 14 ? n / TICKS_PER_SECOND : n);
+  const mins = Math.floor(secs / 60);
+  return [Math.floor(mins / 1440), Math.floor(mins / 60) % 24, mins % 60];
+}
+const fill = (tpl, vals) => tpl.replace(/\{(\d+)\}/g, (_, i) => (vals[+i] ?? `{${i}}`));
 
 // A level gained (LevelUp, 90): the server's arguments are the old level, the new one and the stat points gained; the
 // table's line ends "...level {1}.{2}", where the desktop puts its own second line with those points (its words in its
@@ -79,11 +99,15 @@ export function messageText(rec, table, lang = "pt") {
   const m = table?.messages?.[String(rec.kind)];
   const vals = (rec.args || []).map(([, v]) => (typeof v === "bigint" ? v.toString() : v));
   if (rec.kind === MSG_SERVER_WRITTEN) return vals.find((v) => typeof v === "string") ?? "";
+  if (rec.kind === MSG_PVP_WAIT) {
+    const own = PAGE_TEXT[MSG_PVP_WAIT];
+    return fill((m && (m[lang] || m.en)) || own[lang] || own.en, pvpWaitParts(rec.args));
+  }
   const tpl = m && (m[lang] || m.en);
   // (the points' line in the language of the line it ends: a language the table lacks reads the English line)
   if (rec.kind === MSG_LEVEL_UP) vals[2] = vals[2] == null ? "" : (GAINED_STATS[m?.[lang] ? lang : "en"] || GAINED_STATS.en).replace("{0}", vals[2]);
   if (!tpl) return m ? `${m.name}${vals.length ? " " + vals.join(" ") : ""}` : `Message ${rec.kind}${vals.length ? " " + vals.join(" ") : ""}`;
-  return tpl.replace(/\{(\d+)\}/g, (_, i) => (vals[+i] ?? `{${i}}`));
+  return fill(tpl, vals);
 }
 
 // a Message's words when the page has them (the game's table, or the page's own for 70 and 144; a GM's own line), else
@@ -93,7 +117,7 @@ export function messageWords(rec, table, lang = "pt") {
   if (b || rec.kind === MSG_BROADCAST) return b ? b.words : null;   // (the table has no words for it: its own two strings)
   const m = table?.messages?.[String(rec.kind)];
   const own = PAGE_TEXT[rec.kind];
-  if (own && !(m && (m[lang] || m.en))) return own[lang] || own.en;
+  if (own && !(m && (m[lang] || m.en))) return rec.kind === MSG_PVP_WAIT ? messageText(rec, table, lang) : own[lang] || own.en;
   if (rec.kind !== MSG_SERVER_WRITTEN && !(m && (m[lang] || m.en))) return null;
   return messageText(rec, table, lang) || null;
 }
