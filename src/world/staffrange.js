@@ -13,6 +13,7 @@ export const STAFF_BANDS = new Map([
   [353, [20, 30]],   // Ancient Staff
   [132, [25, 30]],   // Unholy Staff
   [253, [30, 40]],   // Stone Staff
+  [61405, [18, 35]], // Frozen Staff
 ]);
 const BONUS = [0, 0.2, 0.3, 0.4, 0.5];
 
