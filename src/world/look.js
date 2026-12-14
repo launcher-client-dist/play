@@ -146,8 +146,8 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
     // shows when a trait raises it: "Health: 0+3")
     const tr = traits ? traitExtras(row, item.itemType, look.stats, traits, { collector }) : { extra: {}, noNegatives: false };
     // (a staff with a fixed magic damage range: the range on its Damage line, labelled as the base magic damage, no trait
-    // extra; the range is the hit's base, the server adds the player's Damage, situational and True Damage on top, and the
-    // tooltip shows the item's own range only, the same for everyone)
+    // extra; the range is the hit's base, the server adds the bonus Damage from gear and traits, situational and True
+    // Damage on top, and the tooltip shows the item's own range only, the same for everyone)
     const band = staffRange(item.itemType, look.rarity);
     for (const k of TIP_STATS) {
       if (k === "damage" && band) { out.push(line(part(`${W.staffBase ?? W.stats[k]}: `, COLOR.title), part(`${band[0]} - ${band[1]}`, COLOR.value))); continue; }
