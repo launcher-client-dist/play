@@ -6,6 +6,7 @@
 // the look cache (one request per item or creature newly pointed at, answers kept a little while).
 import { wordsFor } from "../ui/words.js";
 import { itemRunes, runeLines } from "./runes.js";
+import { staffRange } from "./staffrange.js";
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
 export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
@@ -24,7 +25,7 @@ export const WORDS = {
     stats: { range: "Range", damage: "Damage", magic: "Magic", skill: "Ability", moveSpeed: "Movespeed", attackSpeed: "Attackspeed",
       armor: "Armor", defense: "Defense", health: "Health", mana: "Mana", hpRegen: "Hp Regen", mpRegen: "Mp Regen" },
     rarity: ["", "Uncommon item.", "Rare item.", "Epic item.", "Legendary item."],
-    base: "base", weighs: "It weighs {w}.", container: "Container size:", secondsLeft: "It has {s} seconds left.", fills: "Fills you for {s} seconds", size: "Size: {n}/10.", ingredient: "[cooking ingredient]",
+    base: "base", staffBase: "Base magic damage", weighs: "It weighs {w}.", container: "Container size:", secondsLeft: "It has {s} seconds left.", fills: "Fills you for {s} seconds", size: "Size: {n}/10.", ingredient: "[cooking ingredient]",
     open: "[right-click to open]", eat: "[right-click to eat]", learn: "[right-click to learn]", forSale: "This item is for sale for {g} gold.",
     classes: ["Squire", "Knight", "Mage", "Rogue"], he: "He", she: "She",
     seeYourself: "You see yourself. You are a {c}.", seeYourselfFamily: "You are member of the {f}'s house.",
@@ -36,7 +37,7 @@ export const WORDS = {
     stats: { range: "Alcance", damage: "Dano", magic: "Magia", skill: "Habilidade", moveSpeed: "Velocidade", attackSpeed: "Velocidade de Ataque",
       armor: "Armadura", defense: "Defesa", health: "Vida", mana: "Mana", hpRegen: "Regen de Vida", mpRegen: "Regen de Mana" },
     rarity: ["", "Item incomum.", "Item raro.", "Item épico.", "Item lendário."],
-    base: "base", weighs: "Pesa {w}.", container: "Tamanho do recipiente:", secondsLeft: "Restam {s} segundos.", fills: "Sacia você por {s} segundos", size: "Tamanho: {n}/10.", ingredient: "[ingrediente culinário]",
+    base: "base", staffBase: "Dano mágico base", weighs: "Pesa {w}.", container: "Tamanho do recipiente:", secondsLeft: "Restam {s} segundos.", fills: "Sacia você por {s} segundos", size: "Tamanho: {n}/10.", ingredient: "[ingrediente culinário]",
     open: "[clique direito para abrir]", eat: "[clique direito para comer]", learn: "[clique direito para aprender]", forSale: "Este item está à venda por {g} moedas de ouro.",
     classes: ["Escudeiro", "Cavaleiro", "Mago", "Ladino"], he: "Ele", she: "Ela",
     seeYourself: "Você se vê. Você é um {c}.", seeYourselfFamily: "Você é membro da casa de {f}.",
@@ -48,7 +49,7 @@ export const WORDS = {
     stats: { range: "Alcance", damage: "Daño", magic: "Magia", skill: "Habilidad", moveSpeed: "Velocidad", attackSpeed: "Velocidad de ataque",
       armor: "Armadura", defense: "Defensa", health: "Vida", mana: "Maná", hpRegen: "Regen. de vida", mpRegen: "Regen. de maná" },
     rarity: ["", "Objeto poco común.", "Objeto raro.", "Objeto épico.", "Objeto legendario."],
-    base: "base", weighs: "Pesa {w}.", container: "Tamaño del contenedor:", secondsLeft: "Le quedan {s} segundos.", fills: "Te sacia por {s} segundos", size: "Tamaño: {n}/10.", ingredient: "[ingrediente de cocina]",
+    base: "base", staffBase: "Daño mágico base", weighs: "Pesa {w}.", container: "Tamaño del contenedor:", secondsLeft: "Le quedan {s} segundos.", fills: "Te sacia por {s} segundos", size: "Tamaño: {n}/10.", ingredient: "[ingrediente de cocina]",
     open: "[clic derecho para abrir]", eat: "[clic derecho para comer]", learn: "[clic derecho para aprender]", forSale: "Este objeto está a la venta por {g} de oro.",
     classes: ["Escudero", "Caballero", "Mago", "Pícaro"], he: "Él", she: "Ella",
     seeYourself: "Te ves a ti mismo. Eres un {c}.", seeYourselfFamily: "Eres miembro de la casa de {f}.",
@@ -60,7 +61,7 @@ export const WORDS = {
     stats: { range: "射程", damage: "伤害", magic: "法术强度", skill: "武技", moveSpeed: "移动速度", attackSpeed: "攻击速度",
       armor: "护甲", defense: "防御", health: "生命", mana: "法力", hpRegen: "生命恢复", mpRegen: "法力恢复" },
     rarity: ["", "优良物品。", "稀有物品。", "史诗物品。", "传说物品。"],
-    base: "基础", weighs: "重量：{w}。", container: "容器容量：", secondsLeft: "还剩{s}秒。", fills: "饱腹效果持续{s}秒", size: "尺寸：{n}/10。", ingredient: "[烹饪食材]",
+    base: "基础", staffBase: "基础魔法伤害", weighs: "重量：{w}。", container: "容器容量：", secondsLeft: "还剩{s}秒。", fills: "饱腹效果持续{s}秒", size: "尺寸：{n}/10。", ingredient: "[烹饪食材]",
     open: "[右键点击打开]", eat: "[右键点击食用]", learn: "[右键点击学习]", forSale: "这件物品正以{g}金币出售。",
     classes: ["侍从", "骑士", "法师", "盗贼"], he: "他", she: "她",
     seeYourself: "你看到了自己。你是一名{c}。", seeYourselfFamily: "你是{f}家族的成员。",
@@ -144,7 +145,12 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
     // (a stat's line: the item's own number, then what the character's traits add to it; a stat the item has at 0
     // shows when a trait raises it: "Health: 0+3")
     const tr = traits ? traitExtras(row, item.itemType, look.stats, traits, { collector }) : { extra: {}, noNegatives: false };
+    // (a staff with a fixed magic damage range: the range on its Damage line, labelled as the base magic damage, no trait
+    // extra; the range is the hit's base, the server adds the bonus Damage from gear and traits, situational and True
+    // Damage on top, and the tooltip shows the item's own range only, the same for everyone)
+    const band = staffRange(item.itemType, look.rarity);
     for (const k of TIP_STATS) {
+      if (k === "damage" && band) { out.push(line(part(`${W.staffBase ?? W.stats[k]}: `, COLOR.title), part(`${band[0]} - ${band[1]}`, COLOR.value))); continue; }
       let v = look.stats[k] ?? 0;
       if (k === "range") v = v > RANGE_SHOWN_FROM ? v - RANGE_SHOWN_FROM : 0;
       const more = k === "range" || k === "moveSpeed" || k === "armor" ? 0 : tr.extra[k] || 0;
