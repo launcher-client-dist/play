@@ -94,14 +94,16 @@ const part = (text, color) => ({ text, color });
 // What the character's traits add to an item's stats, as the item's tooltip shows it beside each stat (the game's rule).
 // row: the item's table row (its `tip`: h heavy armor, l light armor, g a large weapon, r a regular weapon, a its
 // swing, o its off-hand kind, n it has a negative stat); base: the item's own stats; traits: {num(trait) the held
-// rank's number (0 when not held), has(trait)}; collector: another held item makes an orb's or an artifact's part Magic.
+// rank's number (0 when not held), has(trait)}; collector: another held item makes an orb's or an artifact's part Magic;
+// season: the Season tree (a glove's Glove Passion is Magic or Ability there, not Health Regen); gloveMagic: the other
+// hand holds a staff, an orb, a wand or an artifact (the Season's Glove Passion goes to Magic, else Ability).
 // -> {extra: {stat: n}, noNegatives: the item's negative stats count as 0}
 const TR = { oneHand: 1, dual: 6, magicBlade: 19, wellProtected: 20, heavyMetal: 25, carryMight: 34, juggernaut: 37, bow: 70, arsenal: 78,
   cozy: 89, dressWizardly: 97, damned: 107, block: 108, twoHanded: 158, glove: 163, wizard: 186, mercColors: 201, collector: 206, swing: 216,
   relic: 229, gemmedHilt: 248 };
 const ARROWS = new Set([44, 466, 557]);
 const percentMore = (v, factor) => Math.ceil(Math.fround(Math.fround(v) * Math.fround(factor))) - v;
-export function traitExtras(row, type, base, traits, { collector = false } = {}) {
+export function traitExtras(row, type, base, traits, { collector = false, season = false, gloveMagic = false } = {}) {
   const x = {}, k = row?.tip || {}, num = (t) => traits?.num(t) || 0, has = (t) => !!traits?.has(t);
   const add = (stat, n) => { if (n) x[stat] = (x[stat] || 0) + n; };
   const dmg = base.damage || 0;
@@ -118,7 +120,7 @@ export function traitExtras(row, type, base, traits, { collector = false } = {})
   else if (k.a === 28) {
     if (num(TR.block)) add("defense", percentMore(base.defense || 0, 1 + num(TR.block) * 0.01));
     add("damage", num(TR.swing));
-  } else if (k.o === 4) add("hpRegen", num(TR.glove));
+  } else if (k.o === 4) add(season ? (gloveMagic ? "magic" : "skill") : "hpRegen", num(TR.glove));
   else if (k.o === 2 || k.o === 5) add(collector ? "magic" : "skill", num(TR.collector) * (k.o === 5 ? 2 : 1));
   if (k.h) { add("health", num(TR.wellProtected)); add("hpRegen", num(TR.carryMight)); add("skill", num(TR.heavyMetal)); }
   if (k.l) {
@@ -131,7 +133,7 @@ export function traitExtras(row, type, base, traits, { collector = false } = {})
   return { extra: x, noNegatives: !!((k.h && has(TR.juggernaut)) || (k.l && has(TR.damned)) || (k.g && has(TR.magicBlade))) };
 }
 
-export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null, traits = null, collector = false, runes = null } = {}) {
+export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null, traits = null, collector = false, season = false, gloveMagic = false, runes = null } = {}) {
   const W = words(lang), row = table?.[String(item.itemType)];
   // (an item that teaches a spell carries it after its name: two books of one name are told apart by it)
   const name = row ? (row.spell ? `${row[lang] || row.en}: ${row.spell}` : row[lang] || row.en) : `#${item.itemType}`;
@@ -144,7 +146,7 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   if (look) {
     // (a stat's line: the item's own number, then what the character's traits add to it; a stat the item has at 0
     // shows when a trait raises it: "Health: 0+3")
-    const tr = traits ? traitExtras(row, item.itemType, look.stats, traits, { collector }) : { extra: {}, noNegatives: false };
+    const tr = traits ? traitExtras(row, item.itemType, look.stats, traits, { collector, season, gloveMagic }) : { extra: {}, noNegatives: false };
     // (a staff with a fixed magic damage range: the range on its Damage line, labelled as the base magic damage, no trait
     // extra; the range is the hit's base, the server adds the bonus Damage from gear and traits, situational and True
     // Damage on top, and the tooltip shows the item's own range only, the same for everyone)

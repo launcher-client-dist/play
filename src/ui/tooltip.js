@@ -165,13 +165,16 @@ export class Tooltips {
     else this.looks.ask("creature", t.id, lookCreatureRequest(t.id));
   }
   // the character's traits for an item's stat lines (world/look.js traitExtras): the trait tree's held ranks, and
-  // whether another held item turns an orb's part into Magic (an off-hand item, a staff or a wand in a hand)
+  // whether another held item turns an orb's part into Magic (an off-hand item, a staff or a wand in a hand); on the
+  // Season tree, whether the other hand turns a glove's Glove Passion into Magic (a staff, an orb, a wand or an artifact)
   traitView(item) {
     const tree = this.traitTree?.();
     if (!tree) return {};
     const hands = [4, 6].map((s) => this.s.world.inventory?.get(s)).filter((it) => it && it.itemId !== item?.itemId);
-    const collector = hands.some((it) => { const k = this.items?.[String(it.itemType)]?.tip || {}; return !!k.o || k.a === 2 || k.a === 26; });
-    return { traits: { num: (t) => tree.state(t).current?.number ?? 0, has: (t) => tree.holds(t) }, collector };
+    const tipOf = (it) => this.items?.[String(it.itemType)]?.tip || {};
+    const collector = hands.some((it) => { const k = tipOf(it); return !!k.o || k.a === 2 || k.a === 26; });
+    const gloveMagic = hands.some((it) => { const k = tipOf(it); return k.a === 2 || k.a === 26 || k.o === 2 || k.o === 5; });
+    return { traits: { num: (t) => tree.state(t).current?.number ?? 0, has: (t) => tree.holds(t) }, collector, season: !!tree.data?.season, gloveMagic };
   }
   lines(t) {
     if (t.kind === "prop") return t.lines;
