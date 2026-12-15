@@ -48,3 +48,32 @@ export const quickClick = (downAt, upAt) => downAt != null && upAt - downAt <= C
 // a cart type the page knows nothing of (none in the assets' carts file): the hand cart's numbers, so a new type is still
 // drawn (a stand-in box) and clickable
 export const STAND_IN = { hub: [0.1055, 0.0975, 0], tip: [2.398, -0.4015, 0], box: [-0.6035, 1.5696, 0.5, 1.909], turn: 0, radius: 0.6045 };
+
+// ---- two animals in tandem (Santa's sleigh: the carts file's `tandem`, the spacing between the two animals' middles).
+// The lead, the second animal and the cart run rigidly on one drawbar line: the second animal's middle `spacing` behind the
+// lead's, the cart's tip on the second animal's hitch. The server knows only the lead (one long trailer), so the line from
+// the lead's hitch to the cart's axle is the spacing plus the cart's own shafts.
+export const tandemReach = (def) => (def.tip[0] - def.hub[0]) + (def.tandem ? def.tandem.spacing : 0);
+// the second animal's middle: from the lead's hitch (at hitch x, negative: behind the lead's middle) back along the drawbar
+// dir [dx, dz] (the cart's forward) to `spacing` behind the lead's middle
+export function tandemMiddle(hitchAt, dir, spacing, hitchX) {
+  const back = spacing + hitchX;   // (hitchX is negative: the hitch already stands that far behind the lead's middle)
+  return { x: hitchAt.x - dir[0] * back, y: hitchAt.y, z: hitchAt.z - dir[1] * back };
+}
+
+// A rope laid through points (taut: straight between them), cut into pieces of about `pitch` metres (each span its own
+// whole number of pieces, at least one), each piece half one colour, half the other (the candy rope): -> [[a, b], ...]
+// pieces, each [x, y, z] ends, in order along the rope
+export function ropePieces(points, pitch) {
+  const out = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i], b = points[i + 1];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const n = Math.max(1, Math.round(len / pitch));
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n;
+      out.push([a.map((v, j) => v + (b[j] - v) * t0), a.map((v, j) => v + (b[j] - v) * t1)]);
+    }
+  }
+  return out;
+}

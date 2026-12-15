@@ -1066,6 +1066,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const carrying = createCarrying({ THREE });
   // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
   const carts = createCarts({ THREE, doc: look.carts || null, parent: entG,
+    // (a tandem's second animal: the mount's own model, as a rider's mount is made: view/riding.js)
+    animal: (def) => {
+      const key = [def.actorType, def.body].filter((k) => k != null).map(String).find((k) => !!look.actors?.has(k));
+      if (!key) return Promise.resolve(null);
+      const e = def.scale ? { kind: "monster", creatureType: -1, body: Number(key), model: def.child, scale: def.scale } : { kind: "monster" };
+      return actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null));
+    },
     load: async (url) => {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${r.status}`);
@@ -1788,6 +1795,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.liftShown = jumped || it.liftShown == null ? lift : it.liftShown + (lift - it.liftShown) * k;
       it.grp.position.set(s.x, s.y - STAND + it.liftShown, s.z);
       const moving = !jumped && lag > RUN_LAG, rest = it.actor?.rest || undefined;
+      it.movingNow = moving;   // (its cart's second animal walks with it: view/carts.js)
       // (a model that came after the body faced somewhere keeps that way: its own rest differs from the stand-in's)
       if (it.facing) { it.grp.rotation.y = yawFor(it.facing[0], it.facing[1], rest); it.facing = null; it.restAt = rest; }
       else if (it.restAt !== rest) {
@@ -1874,9 +1882,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     for (const [id, it] of ents) {
       if (!it.cart) continue;
       cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), loaded: !!(it.cart.flags & 2), shown: it.grp.visible, pos: it.grp.position,
-        facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch });
+        facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch,
+        mount: mountDef(it.cart.mountId), moving: !!it.movingNow, moveSpeed: it.moveSpeed });
     }
-    carts.sync(cartList);
+    carts.sync(cartList, dt);
     // (a rider whose mount seats it in its cart: on the bench where this frame drew the cart, world/cartseat.js)
     for (const [id, it] of ents) {
       if (!it.ride?.inCart) continue;

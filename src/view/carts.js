@@ -3,18 +3,48 @@
 // the assets site's carts file, else a stand-in box of the hand cart's size (a site without the file, a type it does not
 // list), so every cart shows and takes its right-click. cartAt(x, y) says whose cart is under a screen point: the desktop
 // opens it on a quick right-click ("cart click <actor>", the server decides who may open it, from any distance).
-import { hitchAt, trail, shaftPitch, boxCorners, inRect, STAND_IN } from "../world/cartpose.js";
+// A type with `tandem` (Santa's sleigh) is pulled by two of the mount's animals, one behind the other, all on one rigid
+// drawbar line: the second animal is drawn here (the server knows only the lead), walking its own clips a little out of step.
+// A type with `ropes` behind a mount whose definition has ropes (the Reindeer Rat) is tied to it with candy ropes: from the
+// lead's collar along its flank to a guide behind its haunch, then to the second animal's collar, and from there to the
+// cart's hooks (each side straight between those points: the ropes pulled tight), a gold bell under every fourth piece.
+import { hitchAt, trail, shaftPitch, boxCorners, inRect, STAND_IN, tandemReach, tandemMiddle, ropePieces } from "../world/cartpose.js";
 import { yawFor } from "../world/facing.js";
+import { mountPace } from "../world/mountpose.js";
 
 const D2R = Math.PI / 180;
 export const DEFAULT_HITCH = [-0.8, 0.75, 0];
+const STEP_OUT = 0.23;        // (the second animal's walk this many seconds out of step with the lead's)
+const BELL_EVERY = 4;         // (a bell under every fourth rope piece)
+const ROPE_MOST = 400;        // (rope pieces drawn at most, all carts together)
 
-// doc: the carts file ({carts: {type: {glb, hub, tip, box, turn, radius}}, base}) or null; parent: the entities' group;
-// load(url) -> a glTF ({scene}); dress(mesh): the scene's look for a model's mesh (its material, light, shadows)
-export function createCarts({ THREE, doc = null, parent, load, dress = () => {} }) {
-  const carts = new Map();   // actor id -> {type, node, pivot, model, axle, def}
+// doc: the carts file ({carts: {type: {glb, hub, tip, box, turn, radius, seat?, tandem?, ropes?}}, base}) or null; parent:
+// the entities' group; load(url) -> a glTF ({scene}); dress(mesh): the scene's look for a model's mesh (its material, light,
+// shadows); animal(mount definition) -> Promise of an actor instance ({root, acts, mixer, rest}) or null: a second animal
+export function createCarts({ THREE, doc = null, parent, load, dress = () => {}, animal = null }) {
+  const carts = new Map();   // actor id -> {type, node, pivot, model, axle, def, second, ...}
   const files = new Map();   // type -> Promise of the model's scene | null
   const v = new THREE.Vector3();
+
+  // the ropes: every cart's pieces in three instanced meshes (each piece's red half, its white half, the bells)
+  const unitRod = new THREE.CylinderGeometry(1, 1, 1, 6, 1);
+  const ropeMesh = (color, geo = unitRod) => {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color }), ROPE_MOST);
+    m.count = 0; m.frustumCulled = false;
+    dress(m);
+    m.material.color?.set?.(color);
+    parent.add(m);
+    return m;
+  };
+  const red = ropeMesh(0xc0141c), white = ropeMesh(0xf2efe8), bells = ropeMesh(0xd8a520, new THREE.SphereGeometry(1, 8, 6));
+  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3(), pv = new THREE.Vector3(), sv = new THREE.Vector3();
+  function rod(mesh, i, a, b, r) {
+    dv.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const len = dv.length();
+    q.setFromUnitVectors(up, len > 1e-6 ? dv.multiplyScalar(1 / len) : up);
+    pv.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    mesh.setMatrixAt(i, mx.compose(pv, q, sv.set(r, len, r)));
+  }
 
   const defOf = (type) => ({ ...STAND_IN, ...(doc?.carts?.[type] || {}) });
   function standIn(def) {
@@ -54,7 +84,7 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
     pivot.add(holder);
     node.add(pivot);
     node.userData.cart = id;
-    const c = { type, def, node, pivot, holder, model: standIn(def), axle: null };
+    const c = { type, def, node, pivot, holder, model: standIn(def), axle: null, second: null };
     holder.add(c.model);
     modelOf(type).then((scene) => {
       if (!scene || carts.get(id) !== c) return;
@@ -71,12 +101,47 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
     carts.set(id, c);
     return c;
   }
-  function drop(id) { const c = carts.get(id); if (c) { parent.remove(c.node); carts.delete(id); } }
+  function dropSecond(c) {
+    if (c.second?.inst) parent.remove(c.second.inst.root);
+    c.second = null;
+  }
+  function drop(id) { const c = carts.get(id); if (c) { parent.remove(c.node); dropSecond(c); carts.delete(id); } }
+
+  // the second animal of a tandem: made once (the mount's own model), placed on the drawbar, walking or standing as the lead
+  function second(c, e, mid, dir, dt) {
+    if (!c.second || c.second.mount !== e.mount) {
+      dropSecond(c);
+      const s = { mount: e.mount, inst: null, state: null };
+      c.second = s;
+      animal?.(e.mount)?.then((inst) => {
+        if (!inst || c.second !== s) return;
+        s.inst = inst;
+        inst.root.userData.mount = true;
+        parent.add(inst.root);
+      });
+    }
+    const s = c.second, m = s.inst;
+    if (!m) return;
+    m.root.visible = true;
+    m.root.position.set(mid.x, mid.y + (m.lift || 0), mid.z);   // (its model raised as the lead's is: the actor's own lift)
+    m.root.rotation.y = yawFor(dir[0], dir[1], m.rest || [1, 0]);
+    const want = e.moving && m.acts.walk ? "walk" : "idle";
+    if (want !== s.state && m.acts[want]) {
+      const from = s.state && m.acts[s.state], to = m.acts[want];
+      to.reset().play();
+      if (want === "walk") to.time = STEP_OUT;
+      if (from && from !== to) from.crossFadeTo(to, 0.2, false);
+      s.state = want;
+    }
+    if (want === "walk") m.acts.walk.timeScale = mountPace(e.moveSpeed, e.mount.moveScale);
+    m.mixer.update(dt);
+  }
 
   // every frame: list = [{id, cartType, parked, loaded (it holds items), shown, pos: the mount's feet {x, y, z} (game axes),
-  // facing: [fx, fz], hitch}]
-  function sync(list) {
+  // facing: [fx, fz], hitch, mount: the mount's definition (or null), moving, moveSpeed}], dt: the frame's seconds
+  function sync(list, dt = 0) {
     const seen = new Set();
+    let n = 0, nb = 0;
     for (const e of list) {
       seen.add(e.id);
       let c = carts.get(e.id);
@@ -84,17 +149,45 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
       if (!c) c = make(e.id, e.cartType);
       c.node.visible = !!e.shown;
       c.parked = !!e.parked;
-      if (c.loaded !== !!e.loaded) { c.loaded = !!e.loaded; for (const n of c.load || []) n.visible = c.loaded; }
-      if (!e.shown) { c.axle = null; continue; }
-      const def = c.def, hitch = hitchAt(e.pos, e.facing, e.hitch || DEFAULT_HITCH);
+      if (c.loaded !== !!e.loaded) { c.loaded = !!e.loaded; for (const m of c.load || []) m.visible = c.loaded; }
+      if (!e.shown) { c.axle = null; if (c.second?.inst) c.second.inst.root.visible = false; continue; }
+      const def = c.def, h = e.hitch || DEFAULT_HITCH, hitch = hitchAt(e.pos, e.facing, h);
       // (a parked cart stands straight behind its mount; one first seen too)
-      const t = trail(e.parked ? null : c.axle, hitch, e.facing, def.tip[0] - def.hub[0]);
+      const t = trail(e.parked ? null : c.axle, hitch, e.facing, tandemReach(def));
       if (c.axle && Math.hypot(t.x - c.axle.x, t.z - c.axle.z) > 4) c.axle = null;   // (a teleport: no trail across the map)
       c.axle = { x: t.x, z: t.z };
       c.node.position.set(t.x, e.pos.y + def.radius, t.z);
       c.node.rotation.y = yawFor(t.dir[0], t.dir[1], [1, 0]);
       c.pivot.rotation.z = shaftPitch(def.hub, def.tip, hitch.y - (e.pos.y + def.radius));
+      const mid = def.tandem && e.mount ? tandemMiddle(hitch, t.dir, def.tandem.spacing, h[0]) : null;
+      if (mid) { mid.y = e.pos.y; second(c, e, mid, t.dir, dt); } else if (c.second) dropSecond(c);
+      // the ropes, each side: the lead's collar, its haunch's guide, (the second animal's collar,) the cart's hook
+      const R = e.mount?.ropes, rp = def.ropes;
+      if (!R || !rp) continue;
+      c.node.updateMatrixWorld(true);
+      parent.updateMatrixWorld(false);
+      const hooks = rp.hooks.map((p) => parent.worldToLocal(c.holder.localToWorld(v.set(p[0], p[1], p[2]))).toArray());
+      for (const side of [1, -1]) {
+        const at = (where, face, p) => { const w = hitchAt(where, face, [p[0], p[1], side * p[2]]); return [w.x, w.y, w.z]; };
+        const pts = [at(e.pos, e.facing, R.anchor)];
+        if (mid) pts.push(at(e.pos, e.facing, R.guide), at(mid, t.dir, R.anchor));
+        const last = pts[pts.length - 1];
+        const near = (p) => Math.hypot(p[0] - last[0], p[2] - last[2]);
+        pts.push(near(hooks[0]) <= near(hooks[1]) ? hooks[0] : hooks[1]);   // (the hook on its own side)
+        ropePieces(pts, rp.pitch || 0.1355).forEach(([a, b], k) => {
+          if (n >= ROPE_MOST) return;
+          const m = a.map((x, j) => (x + b[j]) / 2);
+          rod(red, n, a, m, rp.radius);
+          rod(white, n, m, b, rp.radius);
+          n++;
+          if (k % BELL_EVERY === 0 && k > 0 && nb < ROPE_MOST) {
+            mx.compose(pv.set(m[0], m[1] - rp.radius * 0.8 - 0.022, m[2]), q.identity(), sv.set(0.022, 0.022, 0.022));
+            bells.setMatrixAt(nb++, mx);
+          }
+        });
+      }
     }
+    for (const [mesh, count] of [[red, n], [white, n], [bells, nb]]) { mesh.count = count; mesh.instanceMatrix.needsUpdate = true; }
     for (const id of [...carts.keys()]) if (!seen.has(id)) drop(id);
   }
 
@@ -120,6 +213,11 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
     if (!c || !c.node.visible || c.parked || !c.axle || !c.def.seat) return null;
     return { holder: c.holder, seat: c.def.seat };
   }
-  const stateOf = (id) => { const c = carts.get(id); return c ? { type: c.type, shown: c.node.visible, model: !c.model.userData.standIn, pos: c.node.position.toArray(), yaw: c.node.rotation.y, pitch: c.pivot.rotation.z } : null; };
+  const stateOf = (id) => {
+    const c = carts.get(id);
+    return c ? { type: c.type, shown: c.node.visible, model: !c.model.userData.standIn, pos: c.node.position.toArray(), yaw: c.node.rotation.y,
+      pitch: c.pivot.rotation.z, second: c.second?.inst ? { pos: c.second.inst.root.position.toArray(), state: c.second.state } : null,
+      ropes: red.count } : null;
+  };
   return { sync, cartAt, stateOf, seatOf, count: () => carts.size };
 }

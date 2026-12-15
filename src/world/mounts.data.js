@@ -47,6 +47,10 @@ export const MOUNTS = {
     // world/cartseat.js)
     key: "reindeer_rat", names: ["Reindeer Rat", "Rato-Rena"], actorType: 402, body: 123, child: "rat", scale: null, moveScale: 0.025, hitch: [-1.05, 0.75, 0],
     riderInCart: true,
+    // its candy ropes (behind a cart the carts file gives `ropes` hooks to: Santa's sleigh), in its own frame (x forward,
+    // y up from its feet, z to its left; the right side mirrored): tied at the collar's side (anchor), laid along its flank
+    // to a guide behind its haunch, then free to the next animal's collar or the cart's hooks
+    ropes: { anchor: [0.253, 0.414, 0.228], guide: [-0.85, 0.25, 0.46] },
     seat: { bone: "DEF-spine.006", point: [-0.0000016, 0.000458, -0.002947], hips: [0, 0.11, -0.028] },
     hands: { L: [0.13, 0.14, 0.112], R: [0.13, 0.14, -0.168], pole: [-1, 0, 1] },
     legs: {
