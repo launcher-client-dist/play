@@ -10,7 +10,8 @@
 //     cell's from the classic one; the lines the desktop draws (a re-aimed cell's own, up to four; a cell the season
 //     leaves alone keeps its stock lines); `info` the place of its "?" button, when it shows one;
 //   - ranks: the classic ranks, the Season's changed rows over them and its new rows added (with `pending`, a trait the
-//     server does not offer yet, and `any`, a trait one of whose requirements is enough);
+//     server does not offer yet, `any`, a trait one of whose requirements is enough, and `oneOf`, keys of which one is
+//     needed besides every one of `needs`);
 //   - words: each cell's title and text from the Season's texts when it has one (its language, else the next one the
 //     desktop falls back to), the classic text otherwise; `info` each "?" button's text; `pending` the line a pending
 //     trait's tooltip ends with.
@@ -60,6 +61,7 @@ export function seasonData(classic, S = SEASON_TREE) {
   for (const [k, r] of Object.entries(S.rows)) {
     ranks[k] = { base: r.base, point: r.point, max: r.max, multi: r.multi, number: r.number, needs: [...r.needs],
       excludes: [...r.excludes], warn: r.warn, pending: !!r.pending, any: !!r.any };
+    if (r.oneOf?.length) ranks[k].oneOf = [...r.oneOf];   // (every one of `needs` AND one of these)
   }
   // a cell's text id: the Season row of its first rank (any row of that trait), else its stock row's (the Season's texts
   // may replace a stock trait's text without changing its row)
@@ -90,11 +92,13 @@ export function seasonData(classic, S = SEASON_TREE) {
 export class SeasonTraitTree extends TraitTree {
   // the server's rule: never a pending trait, no exclusion held; then its requirements' slots each filled - a trait
   // one of whose requirements is enough has one slot for those of other traits and one for each rank of its own;
-  // any other, one slot for each requirement, requirements that exclude each other sharing theirs
+  // any other, one slot for each requirement, requirements that exclude each other sharing theirs; a trait with a
+  // `oneOf` list also needs one of those (one more slot, even with no requirement of its own)
   allowed(row) {
     const needs = row.needs || [], excl = row.excludes || [];
     if (row.pending) return false;
     if (excl.some((k) => this.held.has(k))) return false;
+    if (row.oneOf?.length && !row.oneOf.some((k) => this.held.has(k))) return false;
     if (!needs.length) return true;
     if (row.any) {
       let others = 0, got = false;
@@ -117,11 +121,14 @@ export class SeasonTraitTree extends TraitTree {
     return true;
   }
 
-  // a click: a pending trait the server does not offer says so first (nothing sent), as the desktop does
+  // a click: a pending trait the server does not offer says so first (nothing sent), as the desktop does; a refused
+  // trait with a `oneOf` list names its own missing requirements and, apart, the ones of which one is enough
   click(base) {
     const st = this.state(base);
     if (!st.can && st.row?.pending && st.rank < st.max) return { why: "pending", names: [] };
-    return super.click(base);
+    const v = super.click(base);
+    if (v.why === "needs" && st.row?.oneOf?.length) v.oneOf = [...new Set(st.row.oneOf.map((k) => this.baseOf(k)))];
+    return v;
   }
 
   // which of a cell's lines is white (-1 none). A cell that can't be learned: none. One that is open or learned: the

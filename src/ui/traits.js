@@ -510,6 +510,8 @@ export class TraitWindow {
     if (v.why) {
       const T = this.T.ui;
       const names = v.names.map((b) => this.T.traits[b]?.[0] || String(b));
+      // (a trait that also needs one of a group: the group after its own, " / " between them as the any-of tooltip writes it)
+      if (v.oneOf?.length) { const one = v.oneOf.map((b) => this.T.traits[b]?.[0] || String(b)).join(" / "); names.push(names.length ? `(${one})` : one); }
       const text = v.why === "noPoints" ? T.noPoints : v.why === "maxed" ? T.maxed : `${v.why === "blocked" ? T.blocked : T.needs} ${names.join(", ")}`;
       this.line(text, "bad");
       return v;
@@ -622,10 +624,12 @@ export class TraitWindow {
       }
       const names = (keys) => [...new Set(keys.map((k) => t.baseOf(k)))].map((b) => this.T.traits[b]?.[0] || String(b));
       const row = st.row || {};
-      if (st.rank === 0 && row.needs?.length) {
+      if (st.rank === 0 && (row.needs?.length || row.oneOf?.length)) {
         const any = !row.excludes?.length && !row.multi;
-        const list = names(row.needs);
-        const d = el("div", `tr-tip-needs${st.can ? "" : " miss"}`, `${W.needs}: ${list.join(any ? " / " : ", ")}`);
+        let list = names(row.needs || []).join(any ? " / " : ", ");
+        // (a Season trait that also needs one of a group: every one of its own, then the group, " / " between them)
+        if (row.oneOf?.length) { const one = names(row.oneOf).join(" / "); list = list ? `${list}, (${one})` : one; }
+        const d = el("div", `tr-tip-needs${st.can ? "" : " miss"}`, `${W.needs}: ${list}`);
         tip.append(d);
       }
       if (row.excludes?.length) tip.append(el("div", "tr-tip-excl", `${W.excludes}: ${names(row.excludes).join(", ")}`));
