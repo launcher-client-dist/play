@@ -11,7 +11,7 @@
 //   - Corpo 1 of the six base outfits is everyone's (state 0); Corpo 2/3 and the Jester's and the Paladin's are state 1 (locked
 //     until owned); owned = today's open levels (the quests, a reward's levels, the team's every level; the Paladin's quest and the
 //     Jester's trait first);
-//   - every new piece starts hidden (state 2): stage 1's one, the Pointed Hat (1001, Cabeça, the Mage's), is in a team list only.
+//   - every new piece starts hidden (state 2): stage 2's Christmas Cap and Bonnet (2001, 2002, Cabeça, any outfit) are in a team list only.
 import { OUTFIT } from "./outfit.data.js";
 import * as OW from "./outfitwin.js";
 
@@ -53,15 +53,16 @@ export const WORDS = {
 };
 export const words = (lang) => WORDS[lang] || WORDS.en;
 
-// stage 1's hidden test piece (the Mage's Pointed Hat, cut from its level-2 models)
-export const TEST_PIECE = { id: 1001, slot: 1, actor: 10, bodies: 3,
-  name: { en: "Pointed Hat", pt: "Chapéu Pontudo", es: "Sombrero Puntiagudo", zh: "尖顶帽" },
-  how: { en: "Staff test piece", pt: "Peça de teste da equipe", es: "Pieza de prueba del equipo", zh: "团队测试物品" } };
-// a card's picture for an addon: the outfit level it was cut from ([actor, level]), drawn with it on (stage 1: the hat on the
-// Mage's level 2, its own model)
-export const PICTURE_FROM = { [TEST_PIECE.id]: [10, 2] };
-// the pieces this client can draw on a character (stage 1: none; stage 2 adds the split models)
-export const DRAWN = new Set();
+// stage 2's general pieces (worn on every outfit, both bodies, in their own colours), hidden until the team frees them: the
+// Christmas Cap (2001, the Santa's) and the Christmas Bonnet (2002, Mrs. Claus's); `hair` the hair each one hides (bit 0
+// fringe, 1 top, 2 nape, 3 sides: the server's row; this client tucks the hair inside the piece instead, view/outfitcaps.js)
+const STAFF_HOW = { en: "Hidden: team only", pt: "Oculta: só a equipe", es: "Oculta: solo el equipo", zh: "隐藏:仅团队" };
+export const GENERAL_PIECES = [
+  { id: 2001, slot: 1, actor: 0, bodies: 3, hair: 3, name: {en: "Christmas Cap", pt: "Gorro de Natal", es: "Gorro Navideño", zh: "圣诞帽"} },
+  { id: 2002, slot: 1, actor: 0, bodies: 3, hair: 15, name: {en: "Christmas Bonnet", pt: "Touca de Natal", es: "Cofia Navideña", zh: "圣诞软帽"} },
+];
+// the pieces this client draws on a character (view/outfitcaps.js; a card of another piece says it has no model here)
+export const DRAWN = new Set(GENERAL_PIECES.map((p) => p.id));
 
 // the list made from today's rules (ctx as outfitwin.js: {quests, traits, held, flags})
 export function localList(ctx, lang = "en") {
@@ -75,8 +76,8 @@ export function localList(ctx, lang = "en") {
       pieces.push({ id: corpoId(actor, level), slot: 0, state, owned, worn: false, actor, bodies: 3, level, hair: 0, name: corpoName(actor, level, lang), how });
     }
   }
-  if (team) pieces.push({ id: TEST_PIECE.id, slot: TEST_PIECE.slot, state: 2, owned: false, worn: false, actor: TEST_PIECE.actor,
-    bodies: TEST_PIECE.bodies, level: 0, hair: 0, name: TEST_PIECE.name[lang] || TEST_PIECE.name.en, how: TEST_PIECE.how[lang] || TEST_PIECE.how.en });
+  if (team) for (const g of GENERAL_PIECES) pieces.push({ id: g.id, slot: g.slot, state: 2, owned: false, worn: false, actor: g.actor,
+    bodies: g.bodies, level: 0, hair: g.hair, name: g.name[lang] || g.name.en, how: STAFF_HOW[lang] || STAFF_HOW.en });
   return { type: "OutfitPieceList", local: true, team, free: team, charges: null, pieces };
 }
 

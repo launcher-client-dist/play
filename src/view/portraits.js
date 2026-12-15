@@ -81,6 +81,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
       f.dress?.(out, m);   // (a player's outfit: its grey texture tinted by the mask with the asked colours)
       n.material = out; n.castShadow = n.receiveShadow = false; mats.push(out);
     });
+    f.decorate?.(root);   // (a head piece put on the copy: view/outfitcaps.js)
     const clips = f.animations || [], idle = clips.find((a) => a.name === "idle") || clips.find((a) => a.name === "walk");
     let mixer = null;
     if (idle) { mixer = new THREE.AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0); }
@@ -101,8 +102,8 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
     const f = await file(type);
     if (!f) return { why: "no model" };
     const t0 = now(), m = pose(f);
-    if (f.back) {   // (seen from its back: turned half round where it stands)
-      m.root.rotation.y += Math.PI;
+    if (f.back || f.side) {   // (seen from its back: turned half round where it stands; from its side: a quarter)
+      m.root.rotation.y += f.back ? Math.PI : -Math.PI / 2;
       m.root.updateMatrixWorld(true);
       m.root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
     }

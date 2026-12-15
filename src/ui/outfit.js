@@ -97,7 +97,7 @@ export class OutfitWindow {
   // the look the page draws for this character now: the pick while open (closed: the worn one, the server's)
   preview() {
     const p = this.pick;
-    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors } : null;
+    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors, head: p.slots?.get(1) | 0 } : null;
   }
   // the list the window shows: the server's, else the one made from today's rules
   pieces() { return this.list && !this.list.local ? this.list : OP.localList(this.ctx(), this.lang); }
@@ -240,7 +240,8 @@ export class OutfitWindow {
     }));
     // the preview: the picked look, whole, from the front or the back
     this.nameEl.textContent = OP.corpoName(p.actorType, p.level, this.lang);
-    this.picture(this.previewEl, `p:${p.actorType}${f}_${p.level - 1}:${this.colorKey(p.colors)}:w${this.back ? "b" : ""}`, true);
+    const hd = p.slots?.get(1) | 0;   // (the head piece picked, drawn on the preview when this client has its model)
+    this.picture(this.previewEl, `p:${p.actorType}${f}_${p.level - 1}:${this.colorKey(p.colors)}:w${this.back ? "b" : ""}${OP.DRAWN.has(hd) ? `:h${hd}` : ""}`, true);
     this.frontBtn.classList.toggle("on", !this.back);
     this.backBtn.classList.toggle("on", this.back);
     // the tabs and the slot's cards
@@ -294,13 +295,13 @@ export class OutfitWindow {
     if (!this.waiting.has(key)) this.waiting.set(key, new Set());
     this.waiting.get(key).add(box);
   }
-  // a card's picture: the piece on the character (a Corpo level's own model; an addon on the outfit level it was cut from),
+  // a card's picture: the piece on the character (a Corpo level's own model; a head piece on the look the window shows),
   // in the colours the window opened with -> its key, or null (None: an empty slot)
   cardKey(c, slot = this.tab) {
     const f = this.female ? "f" : "";
     if (slot === 0 && c.level) return `p:${c.actor || this.pick.actorType}${f}_${c.level - 1}:${this.cardColors}`;
-    const from = OP.PICTURE_FROM[c.id];
-    return from ? `p:${from[0]}${f}_${from[1] - 1}:${this.cardColors}` : null;
+    // a general piece: on the look the window shows (its outfit and level), in the colours it opened with
+    return OP.DRAWN.has(c.id) ? `p:${this.pick.actorType}${f}_${this.pick.level - 1}:${this.cardColors}:h${c.id}` : null;
   }
   // a piece's card: its picture, its name under it, its state (a padlock: locked; "oculto": the team's), the chosen one ticked
   card(c, chosen, team) {
