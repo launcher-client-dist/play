@@ -405,7 +405,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     })();
     return gltf;
   }
-  // the snow lying on the map (view/snowcover.js): each full-look material's texture swapped for its snow twin while on
+  // the snow lying on Basile (view/snowcover.js): each full-look mesh with a twin split by the city's cells while on
   const coverLoader = new THREE.TextureLoader();
   coverLoader.setCrossOrigin("anonymous");
   const snowCover = createSnowCover(look.snowPack, (url) => {
@@ -414,7 +414,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.flipY = false;   // (as the glTF's own textures: its UVs count from the image's top)
     return t;
-  }, (mat, map, tex) => {   // (option B: a copy of a full-look material drawing the twin, made as the scene makes its own)
+  }, (mat, map, tex) => {   // (a copy of a full-look material drawing the twin, made as the scene makes its own)
     const c = mat.clone(); c.map = map; c.onBeforeCompile = mat.onBeforeCompile; c.customProgramCacheKey = mat.customProgramCacheKey;
     c.userData = { ...mat.userData, snowTwin: true }; c.onBeforeRender = mat.onBeforeRender; c.needsUpdate = true;
     return c;
@@ -695,7 +695,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const grass = look.grass && shading ? createGrass(look.grass, (map, color, alpha, tex) => {
     const m = new THREE.MeshLambertMaterial({ map, color, vertexColors: true, side: THREE.DoubleSide, alphaTest: alpha, clippingPlanes: clip });
     const out = leveled(m, shadingOf(shading, tex), true);
-    if (tex) { out.userData.tex = tex; snowCover.addMaterial(out, tex); }   // (the blades: the game's snow blades under the cover)
+    if (tex) { out.userData.tex = tex; snowCover.addMaterial(out, tex); }   // (the blades: the game's snow blades on Basile's snowed cells)
     return out;
   }, { thin: look.grassThin || 1 }) : null;
   let grassOn = true;   // (setGrass(false): the cards the full look came with, the before picture)
@@ -753,7 +753,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
-    g.scene.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) snowCover.addMesh(n); });   // (option B splits them by the city)
+    g.scene.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) snowCover.addMesh(n); });   // (the cover splits them by the city)
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
     return g.scene;
@@ -2596,7 +2596,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     fallsNow: () => (falls ? falls.now() : null),
     // the event's snow: the server's word (on), the Weather option's (off), what is drawn now; hold: the share drawn kept still (tests)
     setSnow(on) { snow.setOn(on); },
-    // the snow lying on the map: the server's WorldEffects bit 1 (view/snowcover.js); snowCoverNow: on, pack, twins, materials, swapped
+    // the snow lying on Basile: the server's WorldEffects bits 1 and 2 (view/snowcover.js); snowCoverNow: on, pack, twins, splits
     setSnowCover(on, cityOnly = false) { snowCover.setOn(on, cityOnly); },
     snowCoverNow: () => snowCover.now(),
     snowCoverNoTwin: (n) => snowCover.noTwinList(n),

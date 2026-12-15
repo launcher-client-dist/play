@@ -97,7 +97,7 @@ export class World {
     this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master, 3 Tester; net/staffrosterrec.js)
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
     this.snowCover = false;     // snow lies on the ground and roofs: the server's WorldEffects bit 1 (view/snowcover.js)
-    this.snowCity = false;      // that cover in Basile only: its bit 2
+    this.snowCity = false;      // that cover in Basile: its bit 2 (both needed for any cover)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
     this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)

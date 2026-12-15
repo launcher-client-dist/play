@@ -1,13 +1,12 @@
-// The snow lying on the map while the server's WorldEffects bit 1 is on (net/worldfxrec.js, world/state.js snowCover).
-// As the desktop's: the full look's ground, roofs and props draw the game's own textures; the assets site's snow pack
-// (world/assets-cache.js loadSnowCover) holds, for each texture of the full look, a twin whose texels drawn on upward
-// faces open to the sky carry the Snowy Mountains' own snow (and the game's own snow versions of its stones, trees,
-// barrels, crates, and its snow grass blades as Nordha grows them). Two covers, as the desktop's (bit 2 picks):
-//   A, everywhere outdoors (bit 2 clear): every full-look material whose texture the pack marks for it draws the twin.
-//   B, Basile only (bit 2 set; the pack's city: its snowed cells, inside the wall, and a fade band of whole tiles along a
-//     noisy line where it has none): each mesh with a twin is split by those cells, its snowed triangles drawn by a twin
-//     copy of its material (the scene's own make, so the level cut and the light are the page's), the rest by its own.
-// Off, its own texture and triangles again. Under a roof or in a cave (the view's cut: covered) the cover is held off, as
+// The snow lying on Basile, stopping at its wall, while the server's WorldEffects bits 1 AND 2 are on (net/worldfxrec.js,
+// world/state.js snowCover, snowCity); bit 1 alone draws nothing, as the desktop's. The full look's ground, roofs and props
+// draw the game's own textures; the assets site's snow pack (world/assets-cache.js loadSnowCover) holds, for each texture
+// Basile's snow draws, a twin whose texels drawn on upward faces open to the sky carry the Snowy Mountains' own snow (and
+// the game's own snow versions of its stones, trees, barrels, crates, and its snow grass blades as Nordha grows them), and
+// the city: its snowed cells, inside the wall, and a fade band of whole tiles along a noisy line where it has none. Each
+// mesh with a twin is split by those cells, its snowed triangles drawn by a twin copy of its material (the scene's own
+// make, so the level cut and the light are the page's), the rest by its own. A pack with no city draws nothing.
+// Off, its own triangles again. Under a roof or in a cave (the view's cut: covered) the cover is held off, as
 // the desktop's: a floor that shares its texels with a street never shows snow to the player on it, and caves stay as they
 // are. The switch waits: off after COVERED_MS under cover, on after OPEN_MS in the open (no flicker under an eave).
 export const COVERED_MS = 700, OPEN_MS = 400;
@@ -68,18 +67,18 @@ export function splitTriangles(positions, index, m, snowed) {
   return any ? out : null;
 }
 
-// -> the cover: setOn(on, city), addMaterial(mat, tex) / addMesh(mesh) as the full look's are made, drop*, now() for the tests.
-// openPack() -> the pack ({textures, url(name), everywhere(name), city}) or null; makeTexture(url) -> a texture drawn as the full
-// look's are; makeTwin(material, texture, tex) -> option B's copy of a material drawing the twin (the scene's own make)
+// -> the cover: setOn(cover, city), addMaterial(mat, tex) / addMesh(mesh) as the full look's are made, drop*, now() for the
+// tests. openPack() -> the pack ({textures, url(name), city}) or null; makeTexture(url) -> a texture drawn as the full look's
+// are; makeTwin(material, texture, tex) -> a copy of a material drawing the twin (the scene's own make)
 export function createSnowCover(openPack, makeTexture, makeTwin = null) {
-  let wanted = false, city = false, held = false, on = false, mode = "a", pack = null, opening = null, snowed = null;
+  let wanted = false, city = false, held = false, on = false, pack = null, opening = null, snowed = null;
   const hold = skyHold();
-  const mats = new Map();     // texture name -> Set of materials drawing it
-  const meshes = new Set();   // option B: the meshes that may split
+  const mats = new Map();     // texture name -> Set of materials drawing it (the tests' counts: materials, noTwin)
+  const meshes = new Set();   // the meshes that may split
   const split = new Map();    // mesh -> {index, material} as they were
   const twins = new Map();    // texture name -> the twin texture (made once), or null (none in the pack)
-  const twinMats = new Map(); // material -> its option B copy
-  let swapped = 0, splits = 0;
+  const twinMats = new Map(); // material -> its twin copy
+  let splits = 0;
   // own: the texture it replaces (its flipY kept: the full look's glTF textures count v from the image's top, the grass
   // blades' from its bottom)
   function twin(tex, own) {
@@ -93,19 +92,8 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
     }
     return t;
   }
-  // option A: a material's map
-  function applyA(mat, tex, show) {
-    if (!mat.map && !mat.userData.snowOwn) return;
-    if (show && (!pack.everywhere || pack.everywhere(tex))) {
-      const t = twin(tex, mat.userData.snowOwn || mat.map); if (!t) return;
-      if (!mat.userData.snowOwn) mat.userData.snowOwn = mat.map;
-      if (mat.map !== t) { mat.map = t; swapped++; }
-    } else if (mat.userData.snowOwn) {
-      mat.map = mat.userData.snowOwn; delete mat.userData.snowOwn;
-    }
-  }
-  // option B: a mesh's triangles
-  function applyB(mesh, show) {
+  // a mesh's triangles
+  function apply(mesh, show) {
     const was = split.get(mesh);
     if (!show) {
       if (was) { mesh.geometry.setIndex(was.index); mesh.geometry.clearGroups(); mesh.material = was.material; split.delete(mesh); }
@@ -136,19 +124,16 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
     splits++;
   }
   function all() {
-    const showA = on && mode === "a" && !!pack, showB = on && mode === "b" && !!pack;
-    for (const [tex, set] of mats) for (const m of set) applyA(m, tex, showA);
-    for (const mesh of meshes) applyB(mesh, showB);
+    const show = on && !!pack && !!snowed;
+    for (const mesh of meshes) apply(mesh, show);
   }
   function shown() {
-    const v = wanted && !held, md = city && snowed ? "b" : "a";
-    if (v === on && md === mode) return;
-    if (on && md !== mode) { on = false; all(); }            // (the other cover off first)
-    on = v; mode = md;
+    const v = wanted && city && !held;                         // (bit 1 without bit 2: none)
+    if (v === on) return;
+    on = v;
     if (on && !pack) {
       opening = opening || Promise.resolve(openPack ? openPack() : null).then((p) => {
         pack = p; snowed = p ? cityCells(p.city) : null;
-        const md2 = city && snowed ? "b" : "a"; mode = md2;
         if (on) all();
       });
       return;
@@ -158,19 +143,18 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
   return {
     // each frame: covered (a roof or a cave over the player), now in ms
     frame(covered, now) { const h = hold(covered, now); if (h !== held) { held = h; shown(); } },
-    // on: the server's bit 1; cityOnly: its bit 2 (option B)
+    // cover: the server's bit 1; cityOnly: its bit 2 (both needed)
     setOn(v, cityOnly = false) { wanted = !!v; city = !!cityOnly; shown(); },
     addMaterial(mat, tex) {
       if (!tex) return;
       let set = mats.get(tex); if (!set) mats.set(tex, (set = new Set()));
       set.add(mat);
-      if (on && pack && mode === "a") applyA(mat, tex, true);
     },
     dropMaterial(mat, tex) { mats.get(tex)?.delete(mat); },
-    addMesh(mesh) { meshes.add(mesh); if (on && pack && mode === "b") applyB(mesh, true); },
+    addMesh(mesh) { meshes.add(mesh); if (on && pack && snowed) apply(mesh, true); },
     dropMesh(mesh) { meshes.delete(mesh); split.delete(mesh); },
-    now: () => ({ on, wanted, held, mode, pack: !!pack, city: !!snowed, twins: pack ? Object.keys(pack.textures).length : 0,
-      materials: [...mats.values()].reduce((n, s) => n + s.size, 0), meshes: meshes.size, swapped, splits, split: split.size,
+    now: () => ({ on, wanted, cityBit: city, held, pack: !!pack, city: !!snowed, twins: pack ? Object.keys(pack.textures).length : 0,
+      materials: [...mats.values()].reduce((n, s) => n + s.size, 0), meshes: meshes.size, splits, split: split.size,
       noTwin: pack ? [...mats.keys()].filter((t) => !pack.url(t)).length : 0 }),
     // (tests: the registered textures the pack has no twin for, the first n)
     noTwinList: (n = 40) => (pack ? [...mats.keys()].filter((t) => !pack.url(t)).slice(0, n) : []),

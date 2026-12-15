@@ -162,9 +162,10 @@ export async function loadRender(base, fetchImpl = (...a) => globalThis.fetch(..
 // The grass file (the desktop's grass: view/grass.js), when the site's latest.json names one ("grass":
 // "<V>/grass/manifest.json"): its JSON with "cells" (the cell records, 4 bytes each; the file gzipped or not) and "base" (the site's root: its
 // textures are named from there), or null (an older site: the page keeps the grass its full look came with).
-// The snow cover's textures (latest.json "snow": {"format": 1, "textures": {"<full look texture name>": "<file>"}}): for each
-// texture of the full look a twin with the snow lying on its upward texels (view/snowcover.js swaps them in while the
-// server's WorldEffects bit 1 is on). -> {textures, url(name)} or null (a site without it: no cover).
+// The snow cover's pack (latest.json "snow": {"format": 1, "textures": {"<full look texture name>": "<file>"}, "city": {x0, z0,
+// w, h, cells}}): for each texture of the full look Basile's snow draws, a twin with the snow lying on its upward texels, and
+// the city's snowed cells (view/snowcover.js draws them while the server's WorldEffects bits 1 and 2 are on).
+// -> {textures, url(name), city} or null (a site without it: no cover; a pack without a city: none either).
 export async function loadSnowCover(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
   const root = new URL(base.endsWith("/") ? base : base + "/");
   const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
@@ -176,10 +177,9 @@ export async function loadSnowCover(base, fetchImpl = (...a) => globalThis.fetch
   if (!r.ok) return null;
   const doc = await r.json();
   if (!doc || doc.format !== 1 || !doc.textures || typeof doc.textures !== "object") return null;
-  // ("cityOnly": the textures option A leaves out (Basile's only); "city": option B's snowed cells, view/snowcover.js cityCells)
-  const cityOnly = new Set(Array.isArray(doc.cityOnly) ? doc.cityOnly : []);
+  // ("city": the snowed cells, view/snowcover.js cityCells)
   return { textures: doc.textures, url: (name) => (doc.textures[name] ? new URL(doc.textures[name], url).href : null),
-    everywhere: (name) => !cityOnly.has(name), city: doc.city || null };
+    city: doc.city || null };
 }
 
 export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...a)) {

@@ -587,7 +587,7 @@ async function play(cfg, ch) {
   // it), never with the Weather option off
   view.setWeatherOff?.(!!options.get("weatherOff"));
   view.setSnow?.(!!s.world.snow);
-  // the snow lying on the map (view/snowcover.js): while the server's WorldEffects bit 1 says so, whatever the Weather option
+  // the snow lying on Basile (view/snowcover.js): while the server's WorldEffects bits 1 and 2 say so, whatever the Weather option
   view.setSnowCover?.(!!s.world.snowCover, !!s.world.snowCity);
   s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
   s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnowCover?.(!!s.world.snowCover, !!s.world.snowCity); });
