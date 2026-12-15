@@ -8,7 +8,7 @@
 //     u8 version (1), u8 flags (bit 0 the team's list: hidden pieces in it, bit 1 a change costs no charge), u16 charges left,
 //     u16 n, n x (u16 piece id, u8 slot, u8 state (0 everyone's, 1 locked until owned, 2 hidden: the team's only), u8 owned,
 //     u8 worn, u16 outfit (0: every outfit), u8 bodies (bit 0 male, bit 1 female), u8 level (slot 0: the body's level 1..3),
-//     T8 name, T8 how to unlock) in the hello's language.
+//     u8 hair (the hair the piece hides: bit 0 fringe, bit 1 top, bit 2 nape, bit 3 sides; 0 none), T8 name, T8 how to unlock) in the hello's language.
 // The version is read first: a record of a version the page does not know is left alone, whatever its length.
 // The lines, on the mounts' speak type: "pieces hello 1 <en|pt|es|zh>" once a login; "pieces open" and "pieces close" with the
 // window; "pieces wear <outfit> <slot>:<piece> ..." on Done, right before the CreatureOutfit request (15) that it goes with.
@@ -20,6 +20,7 @@ export const PIECES_VERSION = 1;
 export const PIECES_SPEAK = 201;   // the mounts' speak type (never shown, never relayed)
 export const PIECE_STATE = { everyone: 0, locked: 1, hidden: 2 };
 export const LIST_TEAM = 1, LIST_FREE = 2;   // the list's flags
+export const HAIR = { fringe: 1, top: 2, nape: 4, sides: 8 };   // a piece's hair bits
 const LANGS = new Set(["en", "pt", "es", "zh"]);
 
 const dec = new TextDecoder();
@@ -34,14 +35,14 @@ export function readOutfitPieces(r) {
   return { type: "OutfitPieces", entityId, actorType, pieces };
 }
 
-// -> {type: "OutfitPieceList", team, free, charges, pieces: [{id, slot, state, owned, worn, actor, bodies, level, name, how}]}
+// -> {type: "OutfitPieceList", team, free, charges, pieces: [{id, slot, state, owned, worn, actor, bodies, level, hair, name, how}]}
 export function readOutfitPieceList(r) {
   const version = r.u8();
   if (version !== PIECES_VERSION) { r.take(r.left()); return { type: "OutfitPieceList", unknown: true, version }; }
   const flags = r.u8(), charges = r.u16(), pieces = [];
   for (let n = r.u16(); n > 0; n--) {
     pieces.push({ id: r.u16(), slot: r.u8(), state: r.u8(), owned: r.u8() === 1, worn: r.u8() === 1, actor: r.u16(), bodies: r.u8(),
-      level: r.u8(), name: t8(r), how: t8(r) });
+      level: r.u8(), hair: r.u8(), name: t8(r), how: t8(r) });
   }
   return { type: "OutfitPieceList", team: !!(flags & LIST_TEAM), free: !!(flags & LIST_FREE), charges, pieces };
 }

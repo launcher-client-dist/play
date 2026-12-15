@@ -72,11 +72,11 @@ export function localList(ctx, lang = "en") {
       const state = base && level === 1 ? 0 : 1;
       const owned = mayWear && OW.levelOpen(actor, level, ctx);
       const how = owned || state === 0 ? "" : actor === OUTFIT.paladin[0] && !mayWear ? W.paladin : actor === OUTFIT.jester[0] && !mayWear ? W.jester : W.questLv.replace("{0}", String(level));
-      pieces.push({ id: corpoId(actor, level), slot: 0, state, owned, worn: false, actor, bodies: 3, level, name: corpoName(actor, level, lang), how });
+      pieces.push({ id: corpoId(actor, level), slot: 0, state, owned, worn: false, actor, bodies: 3, level, hair: 0, name: corpoName(actor, level, lang), how });
     }
   }
   if (team) pieces.push({ id: TEST_PIECE.id, slot: TEST_PIECE.slot, state: 2, owned: false, worn: false, actor: TEST_PIECE.actor,
-    bodies: TEST_PIECE.bodies, level: 0, name: TEST_PIECE.name[lang] || TEST_PIECE.name.en, how: TEST_PIECE.how[lang] || TEST_PIECE.how.en });
+    bodies: TEST_PIECE.bodies, level: 0, hair: 0, name: TEST_PIECE.name[lang] || TEST_PIECE.name.en, how: TEST_PIECE.how[lang] || TEST_PIECE.how.en });
   return { type: "OutfitPieceList", local: true, team, free: team, charges: null, pieces };
 }
 
