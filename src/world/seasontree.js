@@ -133,13 +133,14 @@ export class SeasonTraitTree extends TraitTree {
 
   // which of a cell's lines is white (-1 none). A cell that can't be learned: none. One that is open or learned: the
   // game's own rule for its first two lines (the first when its first rank's first requirement is held, else the
-  // second); a cell with a third or fourth line: the first line toward a learned trait, the game's rule when none is
+  // second); a cell with a third or fourth line, or whose trait also needs one of a group (its first requirement is then
+  // not a line's trait): the first line toward a learned trait, the game's rule when none is
   whiteLine(cell) {
     const n = cell.lines.length;
     if (!n || this.state(cell.id).look === "locked") return -1;
     const first = (this.byBase.get(cell.id) || [])[0];
     const game = first?.needs?.length && this.held.has(first.needs[0]) ? 0 : 1;
-    const own = n >= 3 ? cell.lines.findIndex((ln) => ln.to != null && this.holds(ln.to)) : -1;
+    const own = n >= 3 || first?.oneOf?.length ? cell.lines.findIndex((ln) => ln.to != null && this.holds(ln.to)) : -1;
     const w = own >= 0 ? own : game;
     return w < n ? w : -1;
   }
