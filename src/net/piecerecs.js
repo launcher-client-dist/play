@@ -59,10 +59,6 @@ export function wearText(actorType, slots) {
   return `pieces wear ${actorType | 0}${pairs.length ? " " + pairs.join(" ") : ""}`;
 }
 export const piecesWear = (actorType, slots) => speakRequest(PIECES_SPEAK, wearText(actorType, slots));
-// "pieces apply <outfit> 1:<p> .. 5:<p>": the same arguments and checks as wear, worn and applied at once with no 15 (one
-// Outfit Change charge, staff as today): Done when only addon pieces changed (the same outfit, level and colours as worn)
-export const applyText = (actorType, slots) => wearText(actorType, slots).replace(/^pieces wear /, "pieces apply ");
-export const piecesApply = (actorType, slots) => speakRequest(PIECES_SPEAK, applyText(actorType, slots));
 
 // What the page keeps (world/state.js holds one): the addon pieces every player it shows wears, for the outfit named
 export class WornPieces {

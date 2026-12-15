@@ -18,7 +18,7 @@
 // game's own screen; opened before the answer, the classic window gives way to this one when it comes.
 import * as OW from "../world/outfitwin.js";
 import { outfitRequest, outfitsHello } from "../net/outfitrecs.js";
-import { piecesHello, piecesOpen, piecesClose, piecesWear, piecesApply } from "../net/piecerecs.js";
+import { piecesHello, piecesOpen, piecesClose, piecesWear } from "../net/piecerecs.js";
 import { ClassicOutfitWindow } from "./outfitclassic.js";
 import * as OP from "../world/outfitpieces.js";
 import { spendText, fill, rich, plain } from "./charopts.js";
@@ -85,7 +85,6 @@ export class OutfitWindow {
       this.piecesOn = true;
       const first = !this.list || this.list.local;
       this.list = rec;
-      if (this.isOpen && first && this.wornLook) this.wornLook.slots = OP.wornFromList(rec, this.wornLook.actorType);
       if (this.isOpen && first && this.pick && this.pick.actorType === this.worn().actorType) this.pick.slots = OP.wornFromList(rec, this.pick.actorType);
       if (this.isOpen) this.draw();
     }
@@ -123,7 +122,6 @@ export class OutfitWindow {
     if (!this.piecesOn) { this.classic.open(); return; }   // (a server that has not spoken pieces: the classic window)
     this.pick = this.worn();
     this.pick.slots = this.wornSlots(this.pick.actorType);
-    this.wornLook = { ...this.worn(), slots: new Map(this.pick.slots) };
     this.tab = 0; this.focus = null; this.back = false; this.colorsTab = false;
     // the cards' pictures are drawn in the colours the window opened with (a swatch redraws the preview, not every card)
     this.cardColors = this.colorKey(this.pick.colors);
@@ -389,13 +387,11 @@ export class OutfitWindow {
   closeAsk() { this.dialog?.remove(); this.dialog = null; }
   // Yes: the addon pieces (a server that speaks pieces: the line that goes with this request, one change, one charge), then
   // the outfit chosen (the worn hands with it); the window closes, and the server's answer draws the new look
-  // (only addon pieces changed: "pieces apply" alone, no 15, as the desktop, where the game sends no 15 for an unchanged look)
+  // (only addon pieces changed: the wear line and the 15 all the same, as the desktop, whose game sends its 15 for an unchanged look too)
   accept() {
     const me = this.s.world.me || {};
     const rec = outfitRequest(OW.chosen(me.outfit || me, this.pick));
-    const kind = this.piecesOn && this.wornLook ? OP.doneKind(this.wornLook, this.pick) : "none";
-    const slots = OP.wearSlots(this.pick.slots);
-    const recs = kind === "wear" ? [piecesWear(this.pick.actorType, slots), rec] : kind === "apply" ? [piecesApply(this.pick.actorType, slots)] : [rec];
+    const recs = this.piecesOn ? [piecesWear(this.pick.actorType, OP.wearSlots(this.pick.slots)), rec] : [rec];
     this.sent.push(...recs);
     this.send(recs);
     this.close();

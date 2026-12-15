@@ -114,12 +114,3 @@ export function wornFromList(list, actor) {
 
 // Done's addon slots: every addon slot, the picked piece or 0
 export const wearSlots = (picked) => ADDON_SLOTS.map((s) => [s, picked.get(s) || 0]);
-// Done with a server that speaks pieces: "wear" (with the outfit's 15) when the look differs from the worn one; "apply" (no 15)
-// when only addon pieces changed; "none" when nothing changed (nothing of ours: the 15 alone, as before).
-// worn / pick: {actorType, level, colors: 5 x [r, g, b], slots: Map slot -> piece}
-export function doneKind(worn, pick) {
-  const same = worn.actorType === pick.actorType && worn.level === pick.level
-    && worn.colors.every((c, i) => c.every((v, k) => Math.abs(v - (pick.colors[i]?.[k] ?? -9)) < 0.002));
-  if (!same) return "wear";
-  return ADDON_SLOTS.some((s) => (worn.slots?.get(s) || 0) !== (pick.slots?.get(s) || 0)) ? "apply" : "none";
-}
