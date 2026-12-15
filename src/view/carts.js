@@ -61,6 +61,10 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
       holder.remove(c.model);
       c.model = scene.clone();
       c.model.rotation.y = (def.turn || 0) * D2R;
+      // (a cart's load, its material named "load" in the file: Santa's sleigh's presents, drawn only while it holds items)
+      c.load = [];
+      c.model.traverse((n) => { if (n.isMesh && n.material?.name === "load") c.load.push(n); });
+      for (const n of c.load) n.visible = !!c.loaded;
       holder.add(c.model);
     });
     parent.add(node);
@@ -69,7 +73,8 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
   }
   function drop(id) { const c = carts.get(id); if (c) { parent.remove(c.node); carts.delete(id); } }
 
-  // every frame: list = [{id, cartType, parked, shown, pos: the mount's feet {x, y, z} (game axes), facing: [fx, fz], hitch}]
+  // every frame: list = [{id, cartType, parked, loaded (it holds items), shown, pos: the mount's feet {x, y, z} (game axes),
+  // facing: [fx, fz], hitch}]
   function sync(list) {
     const seen = new Set();
     for (const e of list) {
@@ -79,6 +84,7 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
       if (!c) c = make(e.id, e.cartType);
       c.node.visible = !!e.shown;
       c.parked = !!e.parked;
+      if (c.loaded !== !!e.loaded) { c.loaded = !!e.loaded; for (const n of c.load || []) n.visible = c.loaded; }
       if (!e.shown) { c.axle = null; continue; }
       const def = c.def, hitch = hitchAt(e.pos, e.facing, e.hitch || DEFAULT_HITCH);
       // (a parked cart stands straight behind its mount; one first seen too)

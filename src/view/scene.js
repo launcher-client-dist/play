@@ -1078,6 +1078,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; }
       n.material = torchy(new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, vertexColors: !!n.geometry.attributes.color,
         side: THREE.DoubleSide, alphaTest: m.alphaTest || 0 }));
+      n.material.name = m.name;   // (a cart's "load" part keeps its name: view/carts.js shows it only while the cart holds items)
       n.castShadow = n.receiveShadow = !!rdoc;
       objLit(n);
     } });
@@ -1284,15 +1285,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       lab.getWorldPosition(at);
       const st = plateStack(plateSc, it.bar?.visible ? it.bar.userData.rows : 0);
       if (lab.userData.px) snapSprite(lab, at, lab.userData.px[0], lab.userData.px[1], st.nameDy, dev, perPx);
-      if (it.bar?.visible) { it.bar.position.y = lab.position.y; snapSprite(it.bar, at, BAR_W * plateSc, it.bar.userData.rows * plateSc, st.barDy, dev, perPx); }
+      if (it.bar?.visible) { it.bar.position.copy(lab.position); snapSprite(it.bar, at, BAR_W * plateSc, it.bar.userData.rows * plateSc, st.barDy, dev, perPx); }
       const ll = it.lookLine;
-      if (ll) { ll.position.y = lab.position.y; snapSprite(ll, at, ll.userData.px[0], ll.userData.px[1], st.nameDy - LOOK_GAP * plateSc, dev, perPx); }
+      if (ll) { ll.position.copy(lab.position); snapSprite(ll, at, ll.userData.px[0], ll.userData.px[1], st.nameDy - LOOK_GAP * plateSc, dev, perPx); }
       const bb = it.bubble;
-      if (bb) { bb.position.y = lab.position.y; snapSprite(bb, at, bb.userData.px[0], bb.userData.px[1], speechDy(plateSc, bb.userData.px[1], bb.userData.lastCap, st.nameDy), dev, perPx); }
+      if (bb) { bb.position.copy(lab.position); snapSprite(bb, at, bb.userData.px[0], bb.userData.px[1], speechDy(plateSc, bb.userData.px[1], bb.userData.lastCap, st.nameDy), dev, perPx); }
       if (it.icons?.length) {
         const rows = it.bar?.visible ? it.bar.userData.rows : 0;
         const where = plateIcons(plateSc, rows, it.icons.map((sp) => sp.userData.icon));
-        it.icons.forEach((sp, i) => { sp.position.y = lab.position.y; snapSprite(sp, at, sp.userData.px[0], sp.userData.px[1], where[i].dy, dev, perPx, where[i].dx); });
+        it.icons.forEach((sp, i) => { sp.position.copy(lab.position); snapSprite(sp, at, sp.userData.px[0], sp.userData.px[1], where[i].dy, dev, perPx, where[i].dx); });
       }
     }
   }
@@ -1872,7 +1873,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     const cartList = [];
     for (const [id, it] of ents) {
       if (!it.cart) continue;
-      cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), shown: it.grp.visible, pos: it.grp.position,
+      cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), loaded: !!(it.cart.flags & 2), shown: it.grp.visible, pos: it.grp.position,
         facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch });
     }
     carts.sync(cartList);
@@ -2684,8 +2685,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     rideOf(id) {
       const it = ents.get(id), r = it?.ride, m = r?.inst;
       return r ? { id: r.id, loaded: !!m, state: r.state, pace: m && r.state ? m.acts[r.state].timeScale : null,
-        rider: it.actor ? it.actor.root.position.toArray() : null, lift: it.actor ? it.actor.lift : null, rot: m ? m.root.rotation.y : null } : null;
+        rider: it.actor ? it.actor.root.position.toArray() : null, lift: it.actor ? it.actor.lift : null, rot: m ? m.root.rotation.y : null,
+        inCart: !!r.inCart, riderTurn: it.actor ? it.actor.root.rotation.y : null } : null;
     },
+    // (tests) what an entity is drawn from: "<actor type>|<actors file key>|<colours>" (null key: the stand-in)
+    lookOf(id) { return ents.get(id)?.look ?? null; },
     // (tests) what a player holds: the kit there or not, its hand bytes, each model (weapon, its level's model, the bone it
     // hangs on, where it is in the world), the state's clip
     heldOf(id) {
