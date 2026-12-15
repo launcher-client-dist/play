@@ -73,8 +73,8 @@ export class TouchWalk {
     if (role === "turn") { this.turnId = e.pointerId; this.turnMoved = false; this.turnAt = { x: e.clientX, y: e.clientY }; return; }   // (the walk goes on)
     if (this.finger) { this.others++; this.stop(); return; }   // a second finger with no walk running: the camera's pinch, no walk
     this.finger = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: this.now() };
-    if (this.itemHeld(e)) { this.finger.item = true; return; }   // (an item's drag: no walk, no capture taken from it)
-    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }   // (also for an item's drag, as before: its lift ends this finger)
+    if (this.itemHeld(e)) { this.finger.item = true; return; }   // (an item's drag: no walk)
     const on = this.creatureAt ? this.creatureAt(e.clientX, e.clientY) : null;
     if (on != null) {
       this.finger.on = on;
