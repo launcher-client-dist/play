@@ -1921,6 +1921,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
     renderer.getDrawingBufferSize(_snowBuf);
     snow.frame({ x: S.x, y: S.y, z: S.z, covered: cut.constant < 1000, cave: sunState.count }, camera, _fxLight, dt, _snowBuf.y);
+    cover.frame(cut.constant < 1000 || sunState.count > 50, performance.now());   // (the lying snow held off under a roof, in a cave)
     // (the light look draws no torch models: their flames are left out there, their light kept, or a cave on a phone
     // would be black)
     if (torches) {
