@@ -33,6 +33,9 @@ export const MOUNTS = {
   },
   3: {
     key: "bear", names: ["Bear", "Urso"], actorType: 222, child: "pivot", scale: null, moveScale: 0.02, hitch: [-0.1, 0.75, 0],
+    // its iron tow chains (behind a cart the carts file gives `chains` to: the Rail Handcar, the Minecart) hang from here, in
+    // its own frame (x forward, y up, z to its left; the right side mirrored): the fortified saddle's trace ring, under the flap
+    chains: { anchor: [-0.091, 1.05, 0.383] },
     seat: { bone: "DEF-spine.002", point: [0, -0.000263, -0.00502], hips: [0, 0.11, 0] },
     hands: { L: [0.28, 0.06, 0.18], R: [0.28, 0.06, -0.18], pole: [-1, 0.3, 0.5] },
     legs: {
