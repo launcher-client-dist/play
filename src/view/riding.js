@@ -4,8 +4,11 @@
 // the seated pose, its free hands reaching for the mount ahead of the seat (as the desktop seats its riders).
 // The rider's own walk is not played while it rides (the scene plays its idle). A mount whose model the actors' files do
 // not have leaves the rider on foot, as the game draws it.
+// A mount that seats its rider in its cart (the Reindeer Rat before Santa's sleigh: world/cartseat.js) walks on riderless
+// while the rider sits on the cart's bench (seatInCart, after the carts are placed for the frame).
 import { mountDef, boneName, seatedRotation, riderLift, seatShift, mountPace, mountYaw, twoBoneIK, riderFrame, easeTo, qmul, qconj, qnorm, qslerp } from "../world/mountpose.js";
 import { HIP_BONE } from "../world/mounts.data.js";
+import { seatTargets, turnToward } from "../world/cartseat.js";
 
 export function createRiding({ THREE, has, actorFile, actorInstance }) {
   const vSeat = new THREE.Vector3(), vHips = new THREE.Vector3(), vB = new THREE.Vector3(), gq = new THREE.Quaternion();
@@ -45,8 +48,13 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     if (ride.inst) it.grp.remove(ride.inst.root);
     it.ride = null;
     const a = it.actor;
-    if (a) a.root.position.set(0, a.lift, 0);   // (the rider back on its feet, where its model stands)
-    if (it.labY != null) it.lab.position.y = it.labY;
+    if (a) { a.root.position.set(0, a.lift, 0); a.root.rotation.y = 0; }   // (the rider back on its feet, where its model stands)
+    if (it.labY != null) it.lab.position.set(0, it.labY, 0);
+  }
+  // out of the cart's seat: the body turned back to the rider's own way (the saddle places it again)
+  function unseat(it, a) {
+    a.root.rotation.y = 0;
+    if (it.lab) { it.lab.position.x = 0; it.lab.position.z = 0; }
   }
 
   // the rider's leg bones and their rest rotations (from its model file, never animated), kept per rider model
@@ -74,8 +82,10 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
   }
 
   // Every frame, after the rider's own clips stepped: the mount walks or stands, the rider sits. moving: the body is
-  // drawn moving now; moveSpeed: its Movespeed (the mount's speed is in it already, as the server counts it).
-  function frame(it, moving, moveSpeed, dt) {
+  // drawn moving now; moveSpeed: its Movespeed (the mount's speed is in it already, as the server counts it); inCart: the
+  // rider sits in its cart this frame (world/cartseat.js seatedInCart): its legs take the seated pose here, and seatInCart
+  // places it once the cart is placed.
+  function frame(it, moving, moveSpeed, dt, inCart = false) {
     const ride = it.ride, a = it.actor, m = ride?.inst;
     if (!m || !a) return false;
     m.root.rotation.y = mountYaw(m.rest, a.rest);
@@ -93,6 +103,9 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     const legs = legsOf(ride, a);
     for (const l of legs.list) l.bone.quaternion.copy(l.rot);
     if (legs.hips && legs.hipsRest) { legs.hips.quaternion.copy(legs.hipsRest.q); legs.hips.position.copy(legs.hipsRest.p); }
+    if (ride.inCart && !inCart) unseat(it, a);
+    ride.inCart = inCart;
+    if (inCart) return true;
     a.root.position.set(0, a.lift, 0);
     it.grp.updateMatrixWorld(true);
     const seatBone = m.root.getObjectByName(boneName(ride.def.seat.bone));
@@ -140,5 +153,64 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     }
   }
 
-  return { sync, drop, frame };
+  // a two-bone chain (root, middle, end bones) bent so its end reaches `target`, its middle joint toward `pole` (the
+  // group's space), weight w over the pose it has now
+  function reach(it, chain, target, pole, w) {
+    const [up, fore, end] = chain;
+    const ar = groupRot(up, it.grp), br = groupRot(fore, it.grp);
+    const r = twoBoneIK(groupPos(up, it.grp), groupPos(fore, it.grp), groupPos(end, it.grp), ar, br, target, pole);
+    if (!r) return;
+    const al = up.quaternion.toArray();
+    up.quaternion.fromArray(qslerp(al, qnorm(qmul(al, qmul(qconj(ar), r[0]))), w));
+    const bl = fore.quaternion.toArray();
+    fore.quaternion.fromArray(qslerp(bl, qnorm(qmul(qconj(groupRot(fore.parent, it.grp)), r[1])), w));
+  }
+
+  // The rider on its cart's bench, after the carts are placed this frame (the desktop places the cart first, so the
+  // seated body never lags it): holder: the cart's node whose frame is the seat's (view/carts.js seatOf); seat: the cart
+  // type's seat. The body turns to face the cart's way, its hip bone lands on the seat's hip point, each leg reaches its
+  // ankle over its sole (the knee toward the seat's forward, a little outward), and the free hands reach the seat's hand
+  // points while the body plays its idle, as on the desktop. The mount walks on riderless (frame above).
+  function seatInCart(it, holder, seat, dt) {
+    const ride = it.ride, a = it.actor;
+    if (!ride?.inst || !a || !ride.inCart) return false;
+    const legs = legsOf(ride, a);
+    if (!legs.hips) return false;
+    const T = seatTargets(seat);
+    it.grp.updateMatrixWorld(true);
+    holder.updateMatrixWorld(true);
+    const inGrp = (p) => it.grp.worldToLocal(holder.localToWorld(vB.set(p[0], p[1], p[2]))).toArray();
+    const o = inGrp([0, 0, 0]);
+    const dirInGrp = (d) => { const q = inGrp(d); return [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; };
+    const hip = inGrp(T.hip), fwd = dirInGrp(T.forward);
+    a.root.rotation.y = turnToward(a.rest || [1, 0], [fwd[0], fwd[2]]);
+    a.root.position.set(0, a.lift, 0);
+    it.grp.updateMatrixWorld(true);
+    legs.hips.getWorldPosition(vHips);
+    it.grp.worldToLocal(vHips);
+    a.root.position.set(hip[0] - vHips.x, a.lift + hip[1] - vHips.y, hip[2] - vHips.z);
+    if (it.labY != null) it.lab.position.set(a.root.position.x, it.labY + a.root.position.y - a.lift, a.root.position.z);
+    it.grp.updateMatrixWorld(true);
+    for (const side of ["L", "R"]) {
+      const chain = [`DEF-thigh.${side}`, `DEF-shin.${side}`, `DEF-foot.${side}`].map((n) => a.root.getObjectByName(boneName(n)));
+      if (chain.every(Boolean)) { reach(it, chain, inGrp(T.ankles[side]), dirInGrp(T.knees[side]), 1); it.grp.updateMatrixWorld(true); }
+    }
+    const h = ride.def.hands;
+    if (T.hands) {
+      const idle = !a.once && /^idle/i.test(a.state || "");
+      for (const side of ["L", "R"]) {
+        const chain = legs.arms[side];
+        if (!chain) continue;
+        const free = !it.hands || !(side === "L" ? it.hands[0] : it.hands[1]);
+        const w = (ride.handW[side] = easeTo(ride.handW[side], idle && free, dt));
+        if (w < 0.001) continue;
+        const pl = h?.pole ? (side === "L" ? h.pole : [h.pole[0], h.pole[1], -h.pole[2]]) : [-1, 0, side === "L" ? 1 : -1];
+        reach(it, chain, inGrp(T.hands[side]), dirInGrp(pl), w);
+        it.grp.updateMatrixWorld(true);
+      }
+    }
+    return true;
+  }
+
+  return { sync, drop, frame, seatInCart };
 }

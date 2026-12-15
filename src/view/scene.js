@@ -39,6 +39,7 @@ import { createRiding } from "./riding.js";
 import { createCarrying } from "./carrying.js";
 import { createCarts } from "./carts.js";
 import { mountDef } from "../world/mountpose.js";
+import { seatedInCart } from "../world/cartseat.js";
 
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
@@ -1832,7 +1833,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         }
         if (plain !== "idle" && a.acts[want]) a.acts[want].timeScale = pace * (want !== plain ? a.acts[want].rate || 1 : 1);
         a.mixer.update(dt);
-        if (it.ride) riding.frame(it, moving, it.moveSpeed, dt);
+        if (it.ride) riding.frame(it, moving, it.moveSpeed, dt, seatedInCart(it.ride.def, it.cart, look.carts?.carts?.[it.cart?.cartType]?.seat, it.grp.visible));
         else if (it.carried) carrying.frame(it, dt);
       }
     }
@@ -1875,6 +1876,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch });
     }
     carts.sync(cartList);
+    // (a rider whose mount seats it in its cart: on the bench where this frame drew the cart, world/cartseat.js)
+    for (const [id, it] of ents) {
+      if (!it.ride?.inCart) continue;
+      const s = carts.seatOf(id);
+      if (s) riding.seatInCart(it, s.holder, s.seat, dt);
+    }
     effects.frame(dt, camera, _fxLight);
     orbs.frame(orbHolders(), dt, camera, _fxLight);
     placePlates();

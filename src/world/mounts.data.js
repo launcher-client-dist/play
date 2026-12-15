@@ -43,7 +43,10 @@ export const MOUNTS = {
   4: {
     // the Reindeer Rat: the Rat Shipper's body and walk in its own look (creature 402 on the rat's body; drawn when the
     // actors' files carry that look, else as nothing)
+    // (riderInCart: behind a cart with a seat, Santa's sleigh, its rider sits on the cart's bench and it walks riderless:
+    // world/cartseat.js)
     key: "reindeer_rat", names: ["Reindeer Rat", "Rato-Rena"], actorType: 402, body: 123, child: "rat", scale: null, moveScale: 0.025, hitch: [-1.05, 0.75, 0],
+    riderInCart: true,
     seat: { bone: "DEF-spine.006", point: [-0.0000016, 0.000458, -0.002947], hips: [0, 0.11, -0.028] },
     hands: { L: [0.13, 0.14, 0.112], R: [0.13, 0.14, -0.168], pole: [-1, 0, 1] },
     legs: {

@@ -78,6 +78,7 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
       if (c && c.type !== e.cartType) { drop(e.id); c = null; }
       if (!c) c = make(e.id, e.cartType);
       c.node.visible = !!e.shown;
+      c.parked = !!e.parked;
       if (!e.shown) { c.axle = null; continue; }
       const def = c.def, hitch = hitchAt(e.pos, e.facing, e.hitch || DEFAULT_HITCH);
       // (a parked cart stands straight behind its mount; one first seen too)
@@ -106,6 +107,13 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {} 
     }
     return best;
   }
+  // the seat of a drawn, unparked cart whose type has one, and the node whose frame the seat's points are in (its own
+  // frame: +x forward, the type's numbers as they are); null: none (world/cartseat.js, view/riding.js seatInCart)
+  function seatOf(id) {
+    const c = carts.get(id);
+    if (!c || !c.node.visible || c.parked || !c.axle || !c.def.seat) return null;
+    return { holder: c.holder, seat: c.def.seat };
+  }
   const stateOf = (id) => { const c = carts.get(id); return c ? { type: c.type, shown: c.node.visible, model: !c.model.userData.standIn, pos: c.node.position.toArray(), yaw: c.node.rotation.y, pitch: c.pivot.rotation.z } : null; };
-  return { sync, cartAt, stateOf, count: () => carts.size };
+  return { sync, cartAt, stateOf, seatOf, count: () => carts.size };
 }

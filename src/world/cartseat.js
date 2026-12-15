@@ -1,0 +1,34 @@
+// A rider seated in its cart, as the desktop seats it (pure: view/riding.js applies it, the tests read it). A cart type with
+// a bench (the assets' carts file `seat`, in the cart's own frame: metres, +x forward, +y up, +z to the cart's left) and a
+// mount that seats its rider there (its definition's riderInCart: the Reindeer Rat before Santa's sleigh) put the rider's
+// own body on the bench, facing the cart's way, while the mount walks on riderless. Anything else (no seat, the cart
+// parked or not drawn, another mount) leaves the rider in the saddle.
+//   seat.hip: where the rider's hip bone goes; seat.yaw: the way the rider faces, degrees about +y from +x (the game's
+//   turn: +90 faces -z); seat.feet: the left, then the right sole on the footwell floor (the ankle stands 0.07 over it);
+//   seat.hands: the left, then the right hand (the lap, the reins).
+
+export const ANKLE_OVER_SOLE = 0.07;   // the ankle over the sole point
+export const KNEE_OUT = 0.15;          // the knees bend toward the seat's forward and this much outward
+
+// whether the rider of `mount` (its definition) sits in the cart it shows: cart {cartType, flags} (parked: flag 4), seat:
+// that cart type's seat (null: none), shown: the cart drawn this frame
+export const seatedInCart = (mount, cart, seat, shown) => !!(mount?.riderInCart && cart && !(cart.flags & 4) && seat?.hip && shown);
+
+// the seat's targets in the cart's frame: the hip, the forward and up directions, each ankle and hand, each knee's pole
+export function seatTargets(seat) {
+  const a = ((seat.yaw || 0) * Math.PI) / 180;
+  const forward = [Math.cos(a), 0, -Math.sin(a)];
+  const left = [Math.sin(a), 0, Math.cos(a)];   // (the forward turned a quarter toward +z: the rider's left)
+  const ankle = (p) => [p[0], p[1] + ANKLE_OVER_SOLE, p[2]];
+  const pole = (s) => [forward[0] + s * KNEE_OUT * left[0], 0, forward[2] + s * KNEE_OUT * left[2]];
+  return {
+    hip: seat.hip.slice(), forward, up: [0, 1, 0], left,
+    ankles: { L: ankle(seat.feet[0]), R: ankle(seat.feet[1]) },
+    hands: seat.hands ? { L: seat.hands[0].slice(), R: seat.hands[1].slice() } : null,
+    knees: { L: pole(1), R: pole(-1) },
+  };
+}
+
+// the rider's turn (radians about y, in its group) that makes its model, facing riderRest [x, z] at rest, face way [x, z]
+// (both in the group's axes): the scene turns a model by y as three.js does
+export const turnToward = (riderRest, way) => Math.atan2(riderRest[1], riderRest[0]) - Math.atan2(way[1], way[0]);
