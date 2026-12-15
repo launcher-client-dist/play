@@ -17,12 +17,13 @@ export const SLOTS = [
 ];
 export const SLOT_BACKPACK = 3;
 
-// an item's name: the page's language (en, pt, es), English when the table has none
+// an item's name: always the English one, in every language, as the desktop shows it (the game's NPC lines name items
+// in English too); only the item's description follows the page's language. `lang` stays for the callers.
 export function itemName(table, type, lang = "en") {
   const it = table && table[String(type)];
   if (!it) return `#${type}`;
   // (an item that teaches a spell carries it after its name, as the desktop writes it: "Green Spellbook: Dash")
-  return it.spell ? `${it[lang] || it.en}: ${it.spell}` : it[lang] || it.en;
+  return it.spell ? `${it.en}: ${it.spell}` : it.en;
 }
 
 // Which of an item's count pictures a stack shows, as the desktop picks it: one coin, two, a few, a pile, and above a
