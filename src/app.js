@@ -113,6 +113,7 @@ import { Tasks } from "./world/tasks.js";
 import { taskLine } from "./net/taskrec.js";
 import { RankPanel } from "./ui/rank.js";
 import { MountPanel } from "./ui/mountpanel.js";
+import { ForgeWindow } from "./ui/forgewin.js";
 import { BattleList } from "./ui/battle.js";
 import { CharOptions } from "./ui/charopts.js";
 import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
@@ -738,6 +739,10 @@ async function play(cfg, ch) {
       me: ch.name || "", world: ch.world || "", lang: L });
     // the Mount panel (ui/mountpanel.js): its horseshoe once the server sent a roster; Ctrl+R gets on or off
     mountPanel = window.__og.mounts = new MountPanel(root, root.querySelector(".toolbar"), s.world, { lang: L, send: (rec) => s.conn?.send([rec]) });
+    // the Anvil window (ui/forgewin.js): a right click on a forge anvil (a tap on one within reach) opens it, as the desktop's;
+    // a live creature under the pointer keeps its right click (the attack)
+    forgeWin = window.__og.forge = new ForgeWindow(root, { view, s, ui, items: ui.items || {}, lang: L,
+      busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return id != null && s.world.creatures.get(id)?.health !== 0; } });
     window.__og.questLog = questLog;
     // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
     marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, inventory, s, lang: L,
@@ -771,7 +776,7 @@ async function play(cfg, ch) {
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
-  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null, forgeWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   // the present's cancel (ui/carrybutton.js): shown while we carry a present in both hands; it, or the X key, puts it down
   const carryButton = window.__og.carryButton = new CarryButton(root, { lang: L, carrying: () => !!s.world.carries.of(s.world.meId),
@@ -1001,6 +1006,7 @@ async function play(cfg, ch) {
     }
     if (depotUse.click(ev.clientX, ev.clientY)) return;
     if (houseSign.click(ev.clientX, ev.clientY)) return;
+    if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && forgeWin?.tap(ev.clientX, ev.clientY)) return;   // (an anvil within reach: its window)
     if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && craftUse.use(ev.clientX, ev.clientY)) return;   // (not while an item waits for its cell)
     if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && fishUi?.tap(ev.clientX, ev.clientY)) return;   // (a spot's rings: one tap casts)
     if (TOUCH && !inventory?.sheet?.target && !inventory?.justDragged && propUse.tap(ev.clientX, ev.clientY)) return;   // (a door or a chest: the desktop's right click)
@@ -1232,6 +1238,7 @@ async function play(cfg, ch) {
     skillPanel?.tick();
     taskPanel?.tick();
     mountPanel?.tick();
+    forgeWin?.tick();
     quests?.tick();
     battle?.tick(now);
     bossBar?.tick();
