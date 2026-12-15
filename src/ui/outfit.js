@@ -1,10 +1,10 @@
-// The Outfit window, as the desktop's: not a window but the character itself, the camera brought closer to it, with
-// the controls around it:
-//  - over it the shirt, "<Outfit> Level n" between the ◄ ► arrows, and the level boxes under the title (level 2's and
-//    level 3's, each only when that level is open); the arrows go through the outfits this character may wear;
-//  - beside it the five colour rows (Hair, Skin, Main, Second, Detail: the palettes' swatches; the worn one is not
-//    marked) and "[right-click and drag to rotate]" (a mouse: the right-drag turns the character, not the camera; a
-//    finger: a drag turns it);
+// The Outfit window (the outfit by pieces, stage 1; world/outfitpieces.js), as the desktop's: not a window but the character
+// itself, the camera brought closer to it, with the controls around it:
+//  - over it the shirt, "<Outfit> Level n" between the ◄ ► arrows (the outfits this character may wear), and Front / Back (the
+//    character turned to face the camera or to show its back: no drag turns it any more, Huttmer 2026-12-15);
+//  - to its left the pieces: a tab per slot (Corpo, Cabeça, Costas, Ombros, Tronco, Pés) and the slot's pieces, each free, locked
+//    (a padlock, how to unlock it) or hidden (the team's only, marked); Corpo's pieces are today's levels (a pick is the level);
+//  - to its right the five colour rows (Hair, Skin, Main, Second, Detail: the palettes' swatches);
 //  - under it Done and Cancel.
 // Every pick shows on the character at once (only on this screen: nothing is sent until Done). Done: with no Outfit
 // Change left "You don't have any Outfit Change charges" and the window stays; else the question with the charges left,
@@ -15,6 +15,8 @@
 import { OUTFIT } from "../world/outfit.data.js";
 import * as OW from "../world/outfitwin.js";
 import { outfitRequest, outfitsHello } from "../net/outfitrecs.js";
+import { piecesHello, piecesOpen, piecesClose, piecesWear } from "../net/piecerecs.js";
+import * as OP from "../world/outfitpieces.js";
 import { spendText, fill, rich, plain } from "./charopts.js";
 import { keys } from "../world/hotkeys.js";
 import { heldTraits } from "../net/traitrecs.js";
@@ -49,6 +51,11 @@ export class OutfitWindow {
     this.sent = [];
     this.pick = null;        // {actorType, level, colors} while open
     this.held = [];          // the levels a profession's reward gave (OutfitUnlock)
+    this.list = null;        // the server's piece list (OutfitPieceList), else the one made from today's rules
+    this.piecesOn = false;   // the server speaks pieces (it sent OutfitPieces or a list on this connection)
+    this.tab = 0;            // the slot shown
+    this.focus = null;       // the piece pointed at (its how-to line)
+    this.back = false;       // Back pressed: the character shows its back
     this.el = null;
     this.dialog = null;
     this.button = this.makeButton();
@@ -70,11 +77,20 @@ export class OutfitWindow {
   }
 
   // "outfits 1": the levels a profession's reward gave are told to the page
-  hello() { if (this.saidHello) return; this.saidHello = true; this.send([outfitsHello()]); }
+  // "pieces hello 1 <lang>": the server then tells this page every player's addon pieces (and answers the window's lines)
+  hello() { if (this.saidHello) return; this.saidHello = true; this.send([outfitsHello(), piecesHello(this.lang)]); }
 
   onRecord(rec) {
-    if (rec.type === "EnterGame") { this.flags = rec.flags | 0; this.saidHello = false; this.held = []; this.hello(); this.close(); }
+    if (rec.type === "EnterGame") { this.flags = rec.flags | 0; this.saidHello = false; this.held = []; this.list = null; this.piecesOn = false; this.hello(); this.close(); }
     else if (rec.type === "OutfitUnlock") { this.held = rec.looks; if (this.isOpen) this.draw(); }
+    else if (rec.type === "OutfitPieces" && !rec.unknown) { this.piecesOn = true; }
+    else if (rec.type === "OutfitPieceList" && !rec.unknown) {
+      this.piecesOn = true;
+      const first = !this.list || this.list.local;
+      this.list = rec;
+      if (this.isOpen && first && this.pick && this.pick.actorType === this.worn().actorType) this.pick.slots = OP.wornFromList(rec, this.pick.actorType);
+      if (this.isOpen) this.draw();
+    }
     else if (rec.type === "UpdateAccountItems" && this.dialog) this.ask();
   }
 
@@ -92,16 +108,25 @@ export class OutfitWindow {
     const p = this.pick;
     return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors } : null;
   }
+  // the list the window shows: the server's, else the one made from today's rules
+  pieces() { return this.list && !this.list.local ? this.list : OP.localList(this.ctx(), this.lang); }
+  // the addon pieces this character wears on an outfit (the server's list, else what the world was told)
+  wornSlots(actor) {
+    if (this.list && !this.list.local) return OP.wornFromList(this.list, actor);
+    return new Map(this.s.world.wornPieces?.of?.(this.s.world.meId, actor) || []);
+  }
 
   open() {
     if (this.isOpen || !this.s.world.entered) return;
     this.pick = this.worn();
+    this.pick.slots = this.wornSlots(this.pick.actorType);
+    this.tab = 0; this.focus = null; this.back = false; this.colorsTab = false;
     if (this.view?.S) this.view.S.zoom = OPEN_ZOOM;
     this.arrowed = false;
+    if (this.piecesOn) this.send([piecesOpen()]);
     // the character turns to face the camera (only here: nothing is sent); closed, it turns back to its own facing
     const me = this.view?.actorOf?.(this.s.world.meId), cy = ((this.view?.S?.yaw || 0) * Math.PI) / 180;
     this.yaw0 = yawFor(-Math.sin(cy), -Math.cos(cy), me?.rest || undefined);
-    this.turn = 0;
     this.view?.holdYaw?.(this.s.world.meId, this.yaw0);
     this.build();
     this.draw();
@@ -115,6 +140,7 @@ export class OutfitWindow {
     this.el.remove();
     this.el = null;
     this.pick = null;
+    if (this.piecesOn) this.send([piecesClose()]);
     if (this.view?.S) this.view.S.zoom = CLOSED_ZOOM;
     this.view?.holdYaw?.(this.s.world.meId, null);
     this.button.classList.remove("on");
@@ -124,9 +150,9 @@ export class OutfitWindow {
     const win = el("div", `outfit-win${this.touch ? " touch" : ""}`);
     win.setAttribute("role", "dialog");
     win.setAttribute("aria-label", plain(this.W.UIOutfit));
-    // the world under it takes no click: a drag turns the character
+    // the world under it takes no click (no drag turns the character: Front / Back do)
     const shield = el("div", "of-shield");
-    this.wireTurn(shield);
+    this.wireShield(shield);
     const head = el("div", "of-head");
     const shirt = spriteEl("shirt", 2);
     const row = el("div", "of-title-row");
@@ -136,8 +162,31 @@ export class OutfitWindow {
     right.onclick = () => this.stepOutfit(1);
     this.titleEl = el("div", "of-title og-outline");
     row.append(left, this.titleEl, right);
-    this.boxesEl = el("div", "of-boxes");
-    head.append(shirt, row, this.boxesEl);
+    const P = OP.words(this.lang);
+    this.viewEl = el("div", "of-views");
+    this.frontBtn = el("button", "og-btn og-btn-small of-front", P.front); this.frontBtn.type = "button"; this.frontBtn.onclick = () => this.face(false);
+    this.backBtn = el("button", "og-btn og-btn-small of-back", P.back); this.backBtn.type = "button"; this.backBtn.onclick = () => this.face(true);
+    this.viewEl.append(this.frontBtn, this.backBtn);
+    head.append(shirt, row, this.viewEl);
+
+    // the pieces: a tab per slot, the slot's pieces, the pointed piece's line
+    const pieces = el("div", "of-pieces");
+    this.tabsEl = el("div", "of-tabs");
+    this.tabBtns = OP.SLOTS.map((sl) => {
+      const t = el("button", "og-btn og-btn-small of-tab", sl.name[this.lang] || sl.name.en);
+      t.type = "button"; t.dataset.slot = String(sl.id);
+      t.onclick = () => { this.tab = sl.id; this.focus = null; this.colorsTab = false; this.draw(); };
+      this.tabsEl.append(t);
+      return t;
+    });
+    // a phone: the colours are one more tab (the screen has no room for both panels); a big screen never shows it
+    const ct = el("button", "og-btn og-btn-small of-tab of-tab-colors", P.colors);
+    ct.type = "button"; ct.onclick = () => { this.colorsTab = true; this.focus = null; this.draw(); };
+    this.tabsEl.append(ct);
+    this.colorsTabBtn = ct;
+    this.gridEl = el("div", "of-grid");
+    this.lineEl = el("div", "of-line og-outline");
+    pieces.append(this.tabsEl, this.gridEl, this.lineEl);
 
     const colors = el("div", "of-colors");
     this.swatches = OW.ROWS.map(([, word], slot) => {
@@ -157,32 +206,69 @@ export class OutfitWindow {
       colors.append(line);
       return cells;
     });
-    if (!this.touch) colors.append(el("div", "of-hint og-outline", this.W.UIRightClickDragRotate));
 
     const buttons = el("div", "of-buttons");
     const done = el("button", "og-btn og-btn-small of-done", this.W.UIDone); done.type = "button"; done.onclick = () => this.done();
     const cancel = el("button", "og-btn og-btn-small of-cancel", this.W.UICancel); cancel.type = "button"; cancel.onclick = () => this.cancel();
     buttons.append(done, cancel);
-    win.append(shield, head, colors, buttons);
+    win.append(shield, head, pieces, colors, buttons);
     this.root.append(win);
     this.el = win;
   }
 
   draw() {
     if (!this.el || !this.pick) return;
-    const p = this.pick, ctx = this.ctx();
+    const p = this.pick, ctx = this.ctx(), list = this.pieces(), P = OP.words(this.lang);
+    const female = !!this.s.world.me?.female;
     this.titleEl.textContent = OW.title(p.actorType, p.level, this.lang);
-    this.boxesEl.replaceChildren(...OW.boxes(p.actorType, p.level, ctx, this.arrowed).map((b, i) => {
-      const box = el("button", `of-box og-check${b.ticked ? " on" : ""}`);
-      box.type = "button";
-      box.hidden = !b.shown;
-      box.dataset.level = String(i + 2);
-      box.setAttribute("role", "checkbox");
-      box.setAttribute("aria-checked", String(b.ticked));
-      box.setAttribute("aria-label", OW.title(p.actorType, i + 2, this.lang));
-      box.onclick = () => { this.pick.level = OW.press(i, this.pick.level, this.pick.actorType, this.ctx()); this.draw(); };
-      return box;
-    }));
+    this.frontBtn.classList.toggle("on", !this.back);
+    this.backBtn.classList.toggle("on", this.back);
+    for (const t of this.tabBtns) t.classList.toggle("og-btn-red", !this.colorsTab && Number(t.dataset.slot) === this.tab);
+    this.colorsTabBtn.classList.toggle("og-btn-red", !!this.colorsTab);
+    this.el.classList.toggle("show-colors", !!this.colorsTab);
+    const cards = OP.cards(list, this.tab, p.actorType, female, list.team);
+    const chosen = this.tab === 0 ? OP.corpoId(p.actorType, p.level) : (p.slots.get(this.tab) || 0);
+    const items = [];
+    if (this.tab > 0 && cards.length) items.push(this.card({ id: 0, name: P.none, state: 0, owned: true }, chosen === 0, list.team));
+    for (const c of cards) items.push(this.card(c, c.id === chosen, list.team));
+    if (!cards.length) items.push(el("div", "of-empty og-outline", P.empty));
+    this.gridEl.replaceChildren(...items);
+    // the line under the grid: the pointed piece's state and how to unlock it, else the chosen addon's drawing note
+    const f = this.focus && (list.pieces || []).find((x) => x.id === this.focus);
+    let line = "";
+    if (f && OP.cardState(f) === "locked") line = `${P.locked}. ${P.how} ${f.how || "—"}`;
+    else if (f && OP.cardState(f) === "hidden") line = `${P.hidden}${f.how ? ` · ${f.how}` : ""}`;
+    else if (this.tab > 0 && chosen && !OP.DRAWN.has(chosen)) line = P.noModel;
+    this.lineEl.textContent = line;
+  }
+  // a piece's card: its name, its state (a padlock: locked; "oculto": the team's), the chosen one ticked
+  card(c, chosen, team) {
+    const st = c.id === 0 ? "free" : OP.cardState(c), ok = c.id === 0 || OP.pickable(c, team);
+    const b = el("button", `of-card of-${st}${chosen ? " on" : ""}`);
+    b.type = "button";
+    b.dataset.piece = String(c.id);
+    b.dataset.state = st;
+    b.setAttribute("aria-pressed", String(chosen));
+    if (st === "hidden") b.append(el("span", "of-tag og-outline", "oculto"));
+    if (st === "locked") b.append(el("span", "of-lock", "🔒"));
+    b.append(el("span", "of-name og-outline", this.tab === 0 && c.level ? `${c.level}` : c.name));
+    if (this.tab === 0 && c.level) b.append(el("span", "of-sub og-outline", c.name));
+    b.title = st === "locked" ? `${OP.words(this.lang).how} ${c.how || "—"}` : st === "hidden" ? OP.words(this.lang).hidden : c.name;
+    b.onpointerenter = () => { this.focus = c.id || null; this.draw(); };
+    b.onfocus = () => { if (this.focus !== c.id) { this.focus = c.id || null; this.draw(); } };
+    b.onclick = () => {
+      if (!ok) { this.focus = c.id; this.draw(); return; }
+      if (this.tab === 0) this.pick.level = c.level;
+      else if (c.id) this.pick.slots.set(this.tab, c.id); else this.pick.slots.delete(this.tab);
+      this.draw();
+    };
+    return b;
+  }
+  // Front / Back: the character faces the camera, or turns its back to it
+  face(back) {
+    this.back = back;
+    this.view?.holdYaw?.(this.s.world.meId, this.yaw0 + (back ? Math.PI : 0));
+    this.draw();
   }
 
   stepOutfit(dir) {
@@ -190,6 +276,7 @@ export class OutfitWindow {
     if (a === this.pick.actorType) return;
     this.pick.actorType = a;
     this.pick.level = OW.topLevel(a, ctx);
+    this.pick.slots = this.wornSlots(a);
     this.arrowed = true;
     this.draw();
   }
@@ -235,31 +322,17 @@ export class OutfitWindow {
   accept() {
     const me = this.s.world.me || {};
     const rec = outfitRequest(OW.chosen(me.outfit || me, this.pick));
-    this.sent.push(rec);
-    this.send([rec]);
+    // a server that speaks pieces: the addon pieces first, in the line that goes with this request (one change, one charge)
+    const recs = this.piecesOn ? [piecesWear(this.pick.actorType, OP.wearSlots(this.pick.slots)), rec] : [rec];
+    this.sent.push(...recs);
+    this.send(recs);
     this.close();
   }
 
-  // a drag on the world turns the character (the right button on a mouse, a finger on a touch screen)
-  wireTurn(shield) {
-    let drag = null;
-    shield.addEventListener("pointerdown", (ev) => {
-      if (ev.pointerType === "mouse" ? ev.button !== 2 : !ev.isPrimary) return;
-      drag = { x: ev.clientX, id: ev.pointerId };
-      shield.setPointerCapture?.(ev.pointerId);
-      ev.preventDefault();
-    });
-    shield.addEventListener("pointermove", (ev) => {
-      if (!drag || ev.pointerId !== drag.id) return;
-      this.turn -= (ev.clientX - drag.x) * TURN_PER_PX;   // (a drag to the right turns it anticlockwise, seen from above)
-      drag.x = ev.clientX;
-      this.view?.holdYaw?.(this.s.world.meId, this.yaw0 + (this.turn * Math.PI) / 180);
-    });
-    const end = (ev) => { if (drag && ev.pointerId === drag.id) drag = null; };
-    shield.addEventListener("pointerup", end);
-    shield.addEventListener("pointercancel", end);
+  // the world under the window takes no click and no drag (Front / Back turn the character); the wheel still zooms
+  wireShield(shield) {
+    shield.addEventListener("pointerdown", (ev) => ev.preventDefault());
     shield.addEventListener("contextmenu", (ev) => ev.preventDefault());
-    // (the wheel still zooms while it is open)
     shield.addEventListener("wheel", (ev) => { ev.preventDefault(); if (this.view?.S) this.view.S.zoom = wheelZoom(this.view.S.zoom, ev.deltaY); }, { passive: false });
   }
 
