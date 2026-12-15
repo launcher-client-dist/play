@@ -97,7 +97,7 @@ import { StatsSheet } from "./ui/stats.js";
 import { TraitWindow } from "./ui/traits.js";
 import { OutfitWindow } from "./ui/outfit.js";   // (the Outfit window: the top bar's button, Minus)
 import { SpellWindow } from "./ui/spells.js";
-import { Social, inPz } from "./world/social.js";
+import { Social, inPz, inAnyParty } from "./world/social.js";
 import { SocialMenu } from "./ui/socialmenu.js";
 import { TradeWindow } from "./ui/tradewin.js";
 import { FriendsPanel } from "./ui/friends.js";
@@ -966,6 +966,13 @@ async function play(cfg, ch) {
     // ctrl-click attacks anything the server lets us attack (an NPC included: the server refuses what it must)
     const kindHit = hit != null ? s.world.creatures.get(hit)?.kind : null;
     if (hit != null && kindHit === "npc" && !ev.ctrlKey) { talk.start(hit); chatBox?.drawWords(); return; }
+    // our own character, while in a party: Ctrl + click on it (a touch screen: a tap on it) opens our menu, with Leave
+    // Party (the desktop's menu on yourself); out of a party the click goes on as before
+    if (hit == null && (ev.ctrlKey || TOUCH) && hasPlayerMenu() && inAnyParty(social, s.world.meId)
+        && view.pickEntity(ev.clientX, ev.clientY, null, 6) === s.world.meId) {
+      openPlayerMenu({ id: s.world.meId, name: ch.name || "", x: ev.clientX, y: ev.clientY });
+      return;
+    }
     // a desktop: Ctrl + click on another player opens that player's menu (the desktop client's own gesture)
     if (hit != null && kindHit === "player" && ev.ctrlKey && hasPlayerMenu()) {
       openPlayerMenu({ id: hit, name: s.world.creatures.get(hit)?.name || "", x: ev.clientX, y: ev.clientY });
