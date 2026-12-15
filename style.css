@@ -2498,6 +2498,62 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   .of-compact .of-foot .mk-btn { flex: 0 0 140px; }
 }
 
+/* ---- the classic Outfit window (ui/outfitclassic.js: what ui/outfit.js shows until the server speaks pieces): the controls round the character, the desktop's places at 1600x900 measured
+   from the screen's middle (the character): the shirt and the title over it, the colour rows to its right, Done and
+   Cancel under it. The world under it takes no click (a drag turns the character). */
+.ofc-win { position: absolute; inset: 0; z-index: 5; pointer-events: none; font: var(--fs)/1.2 var(--font-long); color: var(--ink); }
+.ofc-win .ofc-shield { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
+.ofc-sprite { display: inline-block; background-repeat: no-repeat; image-rendering: pixelated; flex: none; }
+.ofc-head { position: absolute; left: 50%; top: calc(50% - 214px); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; pointer-events: none; }
+.ofc-title-row { display: grid; grid-template-columns: 34px 220px 34px; align-items: center; justify-items: center; gap: 12px; }
+.ofc-title { font: calc(var(--fs-thick) / 2)/1 var(--font-thick); color: #fff; white-space: nowrap; text-align: center; }
+.ofc-arrow { pointer-events: auto; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.ofc-arrow:hover .ofc-sprite { filter: brightness(1.25); }
+.ofc-arrow:focus-visible { outline: 2px solid var(--gold); }
+.ofc-boxes { display: flex; gap: 5px; min-height: 26px; }
+.ofc-box { pointer-events: auto; width: 26px; height: 26px; padding: 0; position: relative; cursor: pointer; background: #1f1d1b;
+  border: calc(2 * var(--px)) solid #4a4744; border-image: var(--sp-checkbox, none) 4 fill / calc(2 * var(--px)); image-rendering: pixelated; }
+.ofc-box[hidden] { display: none; }
+.ofc-box.on::after { content: ""; position: absolute; inset: 5px; background: #d9d9d9; box-shadow: inset 0 0 0 2px #9b9b9b; }
+.ofc-colors { position: absolute; left: calc(50% + 145px); top: calc(50% - 150px); width: 445px; box-sizing: border-box; padding: 4px 8px 8px;
+  display: grid; justify-items: stretch; background: rgba(20, 20, 20, 0.62); pointer-events: auto; }
+.ofc-row-name { text-align: center; color: #fff; padding-top: 2px; }
+.ofc-row { display: flex; justify-content: space-around; align-items: center; min-height: 26px; }
+.ofc-sw { width: 20px; height: 20px; padding: 0; box-sizing: border-box; border: 2px solid #3d3a38; background: var(--c); cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.ofc-sw:hover { border-color: #8a8682; }
+.ofc-sw:focus-visible { outline: 2px solid var(--gold); }
+.ofc-hint { text-align: center; color: #fff; padding-top: 4px; }
+.ofc-buttons { position: absolute; left: 50%; top: calc(50% + 146px); transform: translateX(-50%); display: grid; gap: 12px; pointer-events: auto; }
+.ofc-buttons .og-btn { min-width: 138px; min-height: 28px; }
+.ofc-cancel { color: #f5a097; }
+.ofc-veil { z-index: 2; pointer-events: auto; }
+/* a touch screen: bigger swatches to tap */
+.ofc-win.touch .ofc-sw { width: 24px; height: 24px; }
+.ofc-win.touch .ofc-row { min-height: 32px; }
+/* a phone upright: the title over the character, Done and Cancel side by side under it, the colours under them */
+@media (max-width: 520px) {
+  .ofc-head { top: 160px; }   /* (under the minimap) */
+  .ofc-title-row { grid-template-columns: 34px minmax(150px, 1fr) 34px; gap: 6px; }
+  .ofc-title { font-size: var(--fs); }
+  .ofc-buttons { top: calc(50% + 40px); grid-auto-flow: column; gap: 10px; }
+  .ofc-buttons .og-btn { min-width: 110px; }
+  .ofc-colors { left: 8px; right: 8px; width: auto; top: calc(50% + 90px); padding: 2px 4px 6px; }
+  .ofc-win.touch .ofc-sw { width: 19px; height: 26px; }
+  .ofc-win .ofc-row-name { font-size: 13px; }
+}
+/* a phone on its side: the colours at the left, Done and Cancel under the character */
+@media (max-height: 500px) and (orientation: landscape) {
+  .ofc-head { top: 8px; }
+  .ofc-title { font-size: var(--fs); }
+  .ofc-colors { left: 8px; top: 110px; width: min(360px, calc(50% - 90px)); padding: 0 6px 4px; }   /* (the left: the minimap and the menu's column hold the right) */
+  .ofc-win.touch .ofc-row { min-height: 26px; }
+  .ofc-win.touch .ofc-sw { width: 18px; height: 20px; }
+  .ofc-win .ofc-row-name { font-size: 13px; }
+  .ofc-buttons { top: auto; bottom: 70px; gap: 6px; }
+  .ofc-buttons .og-btn { min-width: 110px; min-height: 30px; }
+}
+
 /* a phone's first steps (ui/walkhint.js): a faint line over the world, above the character, until the first walk */
 .walk-hint { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); z-index: 4; max-width: calc(100vw - 32px); padding: 6px 14px; pointer-events: none;
   color: var(--ink); font: var(--fs)/1.25 var(--font-long); text-align: center; background: rgba(0, 0, 0, 0.35); border-radius: 6px; opacity: 0.8;
