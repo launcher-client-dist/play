@@ -1,22 +1,23 @@
-// The walls the server puts up and takes down, laid over the map's grid for the click route planner (world/path.js).
+// The walls the server puts up and takes down, laid over the map's grid for the click route planner (world/path.js)
+// and the key walk (world/collide.js).
 //
 // The map's grid is a picture of the world with every such wall standing: a lever's gate is a wall there (the cells
-// beside it have no way into it), and a wall the server raises where the map is open is not in it at all. Walking by
-// key already follows the server (it judges every step); a click route plans on the grid, so without this a route
-// never goes through an opened gate and may run into a wall the server has added.
+// beside it have no way into it), and a wall the server raises where the map is open is not in it at all. So without
+// this a route never goes through an opened gate, and a route or the key walk may run into a wall the server has added
+// (and be snapped back by the server, which judges every step).
 //
 // What the page knows live: the server sends each such wall as a ground item of the magic wall type (ItemAppear) to
 // every player within about 20 cells, and takes it away (EntityDisappear) when it goes. So:
-//   - a cell holding one of those walls now is blocked at the wall's height, whatever the grid says;
+//   - a cell holding one of those walls now is blocked at the wall's height, whatever the grid says, and its neighbours
+//     lose their way into it at that height (the key walk and the body's push judge by those ways, not by the mark);
 //   - a cell where a removable wall stands on the map (a lever's wall: the world links' pack, world/links.js) with no wall there now, and near
 //     enough that we would see the wall if it stood (TRUST_CELLS), is entered from a neighbour at its own height wherever
 //     the cell's own way out points back to that neighbour (the grid took only the ways in away);
 //   - farther away the grid is kept as it is (closed): we cannot know.
 // A piece of house furniture the server holds solid comes the same way: a ground item marked solid (ItemAppear's
 // `solid`), a wall for walking from its floor up two cubes while it lies there, gone with its EntityDisappear (the server
-// shows it again, with or without the mark, whenever that changes). Its cell is blocked at its height like a wall's, and
-// its neighbours lose their way into it: the key walk and the body's push (world/collide.js) judge by those ways, not by
-// the blocked mark. Only walking: sight, aim, drops and clicks keep the map's grid.
+// shows it again, with or without the mark, whenever that changes), and stands as such a wall does.
+// Only walking: sight, aim, drops and clicks keep the map's grid.
 // The grid's data are never changed: cellAt returns patched copies of the few cells concerned.
 import { BAD } from "../vendor/cdata.js";
 import { packWalls, packGen } from "./links.js";
@@ -92,7 +93,7 @@ export class LiveWalls {
       standing.get(k).push(it.pos.y);
       const c = copyOf(x, z);
       if (c) for (const l of c.layers) if (blockedBy(l, it.pos.y)) l.bad |= BAD.object;
-      if (it.solid) shut.push([x, z, it.pos.y]);
+      shut.push([x, z, it.pos.y]);
     }
     // gone (near enough to know): the ways in come back where the cell's own way out points back
     if (me) for (const [k, ys] of this.removable) {
