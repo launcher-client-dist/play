@@ -1061,7 +1061,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
 
   // ---- riders on their mounts (view/riding.js)
-  const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance });
+  const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance, cartsDoc: () => look.carts || null });
   // ---- players carrying a present in both hands (view/carrying.js)
   const carrying = createCarrying({ THREE });
   // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
@@ -1883,9 +1883,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (!it.cart) continue;
       cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), loaded: !!(it.cart.flags & 2), shown: it.grp.visible, pos: it.grp.position,
         facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch,
-        mount: mountDef(it.cart.mountId), moving: !!it.movingNow, moveSpeed: it.moveSpeed });
+        mount: mountDef(it.cart.mountId), moving: !!it.movingNow, moveSpeed: it.moveSpeed,
+        anchors: riding.chainAnchors(it)?.map((p) => entG.worldToLocal(p).toArray()) || null });
     }
     carts.sync(cartList, dt);
+    // (a ridden mount's saddles for the cart this frame drew: view/gear.js)
+    for (const [id, it] of ents) if (it.ride?.gear) it.gearState = riding.gearFrame(it, carts.frameOf(id));
     // (a rider whose mount seats it in its cart: on the bench where this frame drew the cart, world/cartseat.js)
     for (const [id, it] of ents) {
       if (!it.ride?.inCart) continue;
@@ -2695,7 +2698,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const it = ents.get(id), r = it?.ride, m = r?.inst;
       return r ? { id: r.id, loaded: !!m, state: r.state, pace: m && r.state ? m.acts[r.state].timeScale : null,
         rider: it.actor ? it.actor.root.position.toArray() : null, lift: it.actor ? it.actor.lift : null, rot: m ? m.root.rotation.y : null,
-        inCart: !!r.inCart, riderTurn: it.actor ? it.actor.root.rotation.y : null } : null;
+        inCart: !!r.inCart, riderTurn: it.actor ? it.actor.root.rotation.y : null, gear: r.gear?.gear || null, gearState: it.gearState || null } : null;
     },
     // (tests) what an entity is drawn from: "<actor type>|<actors file key>|<colours>" (null key: the stand-in)
     lookOf(id) { return ents.get(id)?.look ?? null; },
