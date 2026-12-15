@@ -414,6 +414,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.flipY = false;   // (as the glTF's own textures: its UVs count from the image's top)
     return t;
+  }, (mat, map, tex) => {   // (option B: a copy of a full-look material drawing the twin, made as the scene makes its own)
+    const c = mat.clone(); c.map = map; c.onBeforeCompile = mat.onBeforeCompile; c.customProgramCacheKey = mat.customProgramCacheKey;
+    c.userData = { ...mat.userData, snowTwin: true }; c.onBeforeRender = mat.onBeforeRender; c.needsUpdate = true;
+    return c;
   });
   // tex: the texture's name in the chunk (the shading table's key)
   function fullMaterial(m, hasColor, tex = null) {
@@ -690,7 +694,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // grass cards its full look came with (the full look's own material for their textures: the cut, the lights)
   const grass = look.grass && shading ? createGrass(look.grass, (map, color, alpha, tex) => {
     const m = new THREE.MeshLambertMaterial({ map, color, vertexColors: true, side: THREE.DoubleSide, alphaTest: alpha, clippingPlanes: clip });
-    return leveled(m, shadingOf(shading, tex), true);
+    const out = leveled(m, shadingOf(shading, tex), true);
+    if (tex) { out.userData.tex = tex; snowCover.addMaterial(out, tex); }   // (the blades: the game's snow blades under the cover)
+    return out;
   }, { thin: look.grassThin || 1 }) : null;
   let grassOn = true;   // (setGrass(false): the cards the full look came with, the before picture)
   async function growGrass(key, root) {
@@ -747,6 +753,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
+    g.scene.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) snowCover.addMesh(n); });   // (option B splits them by the city)
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
     return g.scene;
@@ -864,7 +871,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     dropLids(ch.key);
     dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
-    const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); o.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) snowCover.dropMaterial(n.material, n.material.userData.tex); }); dispose(o); } fulls.delete(ch.key);
+    const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); o.traverse((n) => { if (n.isMesh) { snowCover.dropMesh(n); const m0 = Array.isArray(n.material) ? n.material[0] : n.material; if (m0?.userData?.tex) snowCover.dropMaterial(m0, m0.userData.tex); } }); dispose(o); } fulls.delete(ch.key);
   }
   function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
@@ -2590,7 +2597,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // the event's snow: the server's word (on), the Weather option's (off), what is drawn now; hold: the share drawn kept still (tests)
     setSnow(on) { snow.setOn(on); },
     // the snow lying on the map: the server's WorldEffects bit 1 (view/snowcover.js); snowCoverNow: on, pack, twins, materials, swapped
-    setSnowCover(on) { snowCover.setOn(on); },
+    setSnowCover(on, cityOnly = false) { snowCover.setOn(on, cityOnly); },
     snowCoverNow: () => snowCover.now(),
     setWeatherOff(off) { snow.setWeatherOff(off); },
     snowNow: () => snow.now(),

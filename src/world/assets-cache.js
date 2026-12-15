@@ -176,7 +176,10 @@ export async function loadSnowCover(base, fetchImpl = (...a) => globalThis.fetch
   if (!r.ok) return null;
   const doc = await r.json();
   if (!doc || doc.format !== 1 || !doc.textures || typeof doc.textures !== "object") return null;
-  return { textures: doc.textures, url: (name) => (doc.textures[name] ? new URL(doc.textures[name], url).href : null) };
+  // ("cityOnly": the textures option A leaves out (Basile's only); "city": option B's snowed cells, view/snowcover.js cityCells)
+  const cityOnly = new Set(Array.isArray(doc.cityOnly) ? doc.cityOnly : []);
+  return { textures: doc.textures, url: (name) => (doc.textures[name] ? new URL(doc.textures[name], url).href : null),
+    everywhere: (name) => !cityOnly.has(name), city: doc.city || null };
 }
 
 export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...a)) {

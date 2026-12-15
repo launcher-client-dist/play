@@ -588,9 +588,9 @@ async function play(cfg, ch) {
   view.setWeatherOff?.(!!options.get("weatherOff"));
   view.setSnow?.(!!s.world.snow);
   // the snow lying on the map (view/snowcover.js): while the server's WorldEffects bit 1 says so, whatever the Weather option
-  view.setSnowCover?.(!!s.world.snowCover);
+  view.setSnowCover?.(!!s.world.snowCover, !!s.world.snowCity);
   s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
-  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnowCover?.(!!s.world.snowCover); });
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnowCover?.(!!s.world.snowCover, !!s.world.snowCity); });
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
