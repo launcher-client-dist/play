@@ -2916,3 +2916,93 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .mk-compact .mk-strip .mk-cards { width: 100%; }
 .mk-compact .mk-strip .mk-card { height: auto; min-height: 56px; }
 .mk-compact .mk-dlg.mk-dlgform { width: calc(100% - 8px); }
+
+/* ---- the Bestiary (ui/bestiary.js): the desktop's window on the Market's kit, every piece at the desktop's own place ---- */
+.toolbar > .bestiary-button { order: 15; }
+.bestiary-button { min-width: 0; }
+.bs-root { display: block; padding: 0; }
+.bs-root .bs-abs { position: absolute; }
+.bs-root .bs-px, .bs-root img { image-rendering: pixelated; display: block; }
+.bs-root .bs-t { display: block; white-space: pre; overflow: hidden; text-overflow: ellipsis; line-height: 20px; height: 20px; }
+.bs-root .bs-t.og-thick { line-height: 24px; height: 24px; }
+.bs-root .bs-big { font-size: 24px; line-height: 24px; height: 24px; }
+.bs-titlebar { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+.bs-titlebar > .bs-name { letter-spacing: 3px; flex: none; }
+.bs-titlebar > .bs-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
+.bs-titlebar > .bs-x { flex: none; }
+.bs-tabb { display: flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap; overflow: hidden;
+  border-style: solid; border-color: #4a4846; border-width: 12px 6px 10px 6px; border-image: var(--sp-panel, none) 6 3 5 3 fill / 12px 6px 10px 6px;
+  background: var(--mk-body); background-clip: padding-box; color: var(--mk-text); }
+.bs-tabb.on { border-image: none; border-width: 0; color: var(--mk-hot); }
+.bs-tabb .bs-tc { color: var(--mk-dim); }
+.bs-tabb.on .bs-tc { color: var(--mk-hot); }
+.bs-tabb .bs-ml { color: var(--mk-cream); }
+.bs-tabb:not(.on):hover, .bs-small:not(:disabled):hover, .bs-tile:hover, button.bs-card:hover, .bs-skill:not(:disabled):hover { filter: brightness(1.15); }
+.bs-tile:hover, button.bs-card:hover { box-shadow: inset 0 0 0 2px #e8e0c8 !important; }
+.bs-row { display: flex; align-items: center; white-space: nowrap; overflow: hidden; line-height: 22px; }
+.bs-row > * { flex: none; white-space: pre; }   /* (the server's runs of spaces kept: the legends' gaps) */
+.bs-row > .bs-rowdim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bs-well { background: var(--mk-deep); box-shadow: inset 0 0 0 2px var(--mk-ink); }
+.bs-bar { background: #141110; box-shadow: inset 0 0 0 2px var(--mk-ink); overflow: hidden; }
+.bs-bar > .bs-fill { position: absolute; left: 2px; top: 2px; bottom: 2px; max-width: calc(100% - 4px); }
+.bs-parts { display: flex; }
+.bs-part { position: relative; flex: 1; background: #141110; overflow: hidden; }
+.bs-part > .bs-fill { position: absolute; left: 0; top: 0; bottom: 0; }
+.bs-item.dim, .bs-art img.dim { filter: brightness(0.48); }
+.bs-actor { display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.bs-actor .bs-model { width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
+.bs-actor.dark .bs-model, .bs-actor.dark .bs-head { filter: brightness(0.06); opacity: 0.4; }
+.bs-actor.shade .bs-model, .bs-actor.shade .bs-head { filter: brightness(0.13); }
+.bs-actor.dim .bs-model { filter: brightness(0.48); }
+.bs-actor .bs-head { transform: scale(var(--icon-k, 1)); transform-origin: 50% 100%; margin-bottom: 12%; }
+.bs-tag, .bs-chip { display: inline-flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
+.bs-state { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.bs-state > span { overflow: hidden; text-overflow: ellipsis; }
+.bs-state.bs-right { justify-content: flex-end; gap: 10px; }
+.bs-badge { display: inline-flex; align-items: center; justify-content: center; }
+.bs-tile, .bs-card { cursor: pointer; }
+.bs-card.unseen { cursor: default; }
+.bs-marea { overflow: hidden; }
+.bs-scroll { overflow-y: auto; overflow-x: hidden; }
+.bs-inner { position: relative; }
+.bs-small { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; color: var(--mk-text); min-width: 0; padding: 0 8px; height: auto; }
+.bs-small:disabled { filter: grayscale(1) brightness(0.6); }
+.bs-arrow { padding: 0; }
+.bs-split { height: 2px; background: var(--mk-split); }
+.bs-kv { display: flex; gap: 12px; white-space: nowrap; line-height: 20px; }
+.bs-kv > .bs-k { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bs-kv > .bs-v { flex: 0 1 auto; max-width: 62%; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.bs-drag { cursor: grab; touch-action: none; }
+.bs-drag:active { cursor: grabbing; }
+.bs-rot { display: flex; align-items: center; justify-content: center; color: var(--mk-dim); }
+.bs-rot:hover { color: var(--mk-hot); }
+.bs-rew { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 10px; white-space: nowrap; overflow: hidden; }
+.bs-rew > .bs-rt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bs-rew > .bs-rh { flex: 0 1 auto; max-width: 42%; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.bs-chips { display: flex; gap: 12px; }
+.bs-chipr { position: relative; height: 100%; gap: 8px; }
+.bs-log { display: flex; align-items: center; justify-content: center; cursor: default; }
+.bs-log:not(.found):hover, .bs-log:not(.found):focus { box-shadow: inset 0 0 0 2px #e8e0c8; outline: none; }
+.bs-log .bs-q { color: #fff; }
+.bs-tip { z-index: 20; width: max-content; padding: 6px 12px; white-space: nowrap; pointer-events: none; line-height: 20px; }
+.bs-tip.big { font-size: 24px; line-height: 24px; }
+.bs-art { overflow: hidden; }
+.bs-otag { display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.bs-hero { box-sizing: border-box; }
+.bs-dtexts { overflow: hidden; line-height: 22px; }
+.bs-dtexts p { margin: 0 0 14px; }
+.bs-skill { text-align: left; }
+.bs-skill.mk-tab { height: auto; min-width: 0; padding: 0; display: block; }
+.bs-skill.off { cursor: default; }
+.bs-confirm { display: flex; align-items: center; justify-content: center; }
+.bs-root .bs-lock { width: 14px; height: 16px; flex: none; }
+.bs-root .bs-check, .bs-root .bs-star { flex: none; display: block; }
+/* the Home teleport's cast bar, over the action bar (blue while casting; red when a hit cancels it) */
+.bs-cast { position: absolute; z-index: 25; left: 50%; bottom: 150px; width: 340px; height: 26px; transform: translateX(-50%); pointer-events: none;
+  background: #141110; box-shadow: inset 0 0 0 2px #110e0e, 0 2px 8px rgba(0, 0, 0, 0.5); overflow: hidden; }
+.bs-cast-fill { position: absolute; left: 2px; top: 2px; bottom: 2px; background: #3a78c8; max-width: calc(100% - 4px); }
+.bs-cast.red .bs-cast-fill { background: #c0392b; }
+.bs-cast-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font: 18px/1 var(--font-long); white-space: nowrap; }
+@media (max-width: 520px) {
+  .bestiary-button { position: absolute; left: 0; top: 348px; z-index: 5; }
+}

@@ -962,7 +962,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
   // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
   let portraits = null;
-  function portrait(type, done) {
+  function portrait(type, done, opts) {   // (opts: view/portraits.js get's, the whole body turned for the Bestiary)
     if (!look.actors || type == null || type < 0) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
@@ -976,7 +976,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
         return modelRest(bones, false);
       } });
-    return portraits.get(type, done);
+    return portraits.get(type, done, opts);
   }
 
   // a model of the file for one entity: its own skeleton, materials and mixer

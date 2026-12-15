@@ -69,7 +69,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
     return flip;
   }
   // a model of the file, posed and turned to face +z (three's axes), its own materials -> {root, mats} or null
-  function pose(f) {
+  function pose(f, turn = 0) {
     const root = f.clone(f.scene), mats = [];
     root.traverse((n) => {
       if (!n.isMesh) return;
@@ -85,7 +85,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
     if (idle) { mixer = new THREE.AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0); }
     root.updateMatrixWorld(true);
     const r = rest(root);
-    root.rotation.y = yawFor(0, -1, r);   // (game south: three's +z, in front of the camera)
+    root.rotation.y = yawFor(0, -1, r) + (turn * Math.PI) / 6;   // (game south: three's +z, in front of the camera; a turntable's step 30 degrees more)
     world.add(root);
     root.updateMatrixWorld(true);
     root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
@@ -96,10 +96,12 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
     root.traverse((n) => { const s = headScore(n.name); if (s > best) { best = s; head = n; } });
     return head ? { name: head.name, bone: !!head.isBone, at: head.getWorldPosition(new THREE.Vector3()) } : null;
   }
-  async function draw(type) {
+  // job: {type, whole, turn}: whole, the whole body framed (the Bestiary's cards and pages), turned `turn` steps of 30 degrees
+  async function draw(job) {
+    const { type, whole: body = false, turn = 0 } = job;
     const f = await file(type);
     if (!f) return { why: "no model" };
-    const t0 = now(), m = pose(f);
+    const t0 = now(), m = pose(f, turn);
     try {
       const box = new THREE.Box3().setFromObject(m.root, true);
       if (box.isEmpty() || !Number.isFinite(box.max.x)) return { why: "no meshes" };
@@ -131,7 +133,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
           const r0 = Math.max(2, Math.round(0.12 * (sil[2] - sil[0]))), x0 = Math.max(0, Math.round(hpx[0]) - r0), x1 = Math.min(LOOK_PX - 1, Math.round(hpx[0]) + r0);
           for (let y = 0; y < LOOK_PX && headTop == null; y++) for (let x = x0; x <= x1; x++) if (alpha[y * LOOK_PX + x] > 64) { headTop = y; break; }
         }
-        const sq = crop(sil, hpx, { bones, headTop }), r = reframe(c.d, LOOK_PX, sq);
+        const sq = body ? crop(sil, null) : crop(sil, hpx, { bones, headTop }), r = reframe(c.d, LOOK_PX, sq);   // (the whole body: what is drawn, a little room around)
         kind = sq.kind; hd = ho ? { name: ho.name, bone: ho.bone, px: hpx && hpx.map(Math.round), box: sil, bones: bones && bones.map(Math.round), headTop } : null;
         target = target.clone().addScaledVector(c.right, r.right).addScaledVector(c.up, r.up);
         half = r.half;
@@ -159,12 +161,12 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
   }
   function pump() {
     timer = 0;
-    const type = queue.shift();
-    if (type == null) return;
-    const s = slots.get(type);
+    const key = queue.shift();
+    if (key == null) return;
+    const s = slots.get(key);
     s.state = "drawing"; s.t0 = now();
     const late = new Promise((ok) => setTimeout(() => ok({ why: "too slow" }), LATE_MS));   // (a file that never comes: the next one goes on)
-    Promise.race([draw(type), late]).catch((e) => ({ why: String(e?.message || e) })).then((r) => {
+    Promise.race([draw(s.job), late]).catch((e) => ({ why: String(e?.message || e) })).then((r) => {
       Object.assign(s, r.url ? { state: "done", url: r.url, kind: r.kind, head: r.head, ms: r.ms, size: r.size } : { state: "none", why: r.why });
       if (r.url) drawn++;
       const w = s.waiters; s.waiters = [];
@@ -173,12 +175,14 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
     });
   }
   return {
-    // the type's picture URL when it is drawn; else it is asked for (done() once it is) -> null (the atlas's head meanwhile)
-    get(type, done) {
+    // the type's picture URL when it is drawn; else it is asked for (done() once it is) -> null (the atlas's head meanwhile).
+    // opts.whole: the whole body instead of the head and shoulders, turned opts.turn steps of 30 degrees (a picture of its own)
+    get(type, done, opts = {}) {
       if (type == null || type < 0) return null;
-      let s = slots.get(type);
+      const whole = !!opts.whole, turn = whole ? ((Math.trunc(opts.turn) || 0) % 12 + 12) % 12 : 0, key = whole ? `${type}/w${turn}` : type;
+      let s = slots.get(key);
       if (s?.state === "done") return s.url;
-      if (!s) { s = { state: "wait", waiters: [] }; slots.set(type, s); queue.push(type); if (!timer) timer = requestAnimationFrame(pump); }
+      if (!s) { s = { state: "wait", waiters: [], job: { type, whole, turn } }; slots.set(key, s); queue.push(key); if (!timer) timer = requestAnimationFrame(pump); }
       if (done && s.state !== "none") s.waiters = [done];   // (the newest asker only: a board asks again at each redraw, one redraw a picture)
       return null;
     },

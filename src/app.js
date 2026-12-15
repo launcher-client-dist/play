@@ -111,6 +111,10 @@ import { QuestPanel } from "./ui/questpanel.js";
 import { TaskPanel } from "./ui/taskpanel.js";
 import { Tasks } from "./world/tasks.js";
 import { taskLine } from "./net/taskrec.js";
+import { BestiaryWindow } from "./ui/bestiary.js";
+import { Bestiary } from "./world/bestiary.js";
+import { bestiaryLine } from "./net/bestiaryrec.js";
+import { SPELLS } from "./world/spells.data.js";
 import { RankPanel } from "./ui/rank.js";
 import { MountPanel } from "./ui/mountpanel.js";
 import { ForgeWindow } from "./ui/forgewin.js";
@@ -495,6 +499,8 @@ async function play(cfg, ch) {
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
   // the Task panel (world/tasks.js): a server with the task module pushes its state right after the login, so it listens from the first record
   const tasks = new Tasks(s.world, L);
+  // the Bestiary (world/bestiary.js): a server with the module pushes its list right after the login, so it listens from the first record
+  const bestiary = new Bestiary(s.world, L);
   // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
   const fishing = new Fishing(s.world, { lang: L });
   const actionAnims = new ActionAnims(s.world);   // (world/actionanim.js: the clips of the searches and fishers in view, from ActorAction)
@@ -733,7 +739,13 @@ async function play(cfg, ch) {
     // (the view's portrait), the atlas's head meanwhile; the Market and the panel never show at once
     taskPanel = window.__og.tasks = new TaskPanel(root, root.querySelector(".toolbar"), tasks, { lang: L, ui, items: ui.items || {},
       // (send: no task line to a server that sent no task record)
-      send: (line) => { if (tasks.has) s.conn?.send([taskLine(line)]); }, portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin].filter(Boolean) });
+      send: (line) => { if (tasks.has) s.conn?.send([taskLine(line)]); }, portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin, bestiaryWin].filter(Boolean) });
+    // the Bestiary's window (ui/bestiary.js): its button and Ctrl+B once the server sent its list; the cards' and pages'
+    // whole models from the view's portraits; one window of the kit at a time (the Market, the Task panel, this)
+    bestiaryWin = window.__og.bestiary = new BestiaryWindow(root, root.querySelector(".toolbar"), bestiary, { lang: L, ui, items: ui.items || {},
+      // (send: no bestiary line to a server that sent no list)
+      send: (line) => { if (bestiary.has) s.conn?.send([bestiaryLine(line)]); }, portrait: (type, done, o) => view.portrait?.(type, done, o) || null,
+      others: () => [marketWin, taskPanel].filter(Boolean), lower: (t) => screenMsg.lower(t), spellGroup: (t) => (SPELLS[t] ? SPELLS[t].group : -1) });
     // the ranking (ui/rank.js: the desktop's Leaderboard, H): the login service's list, asked at every open and tab
     window.__og.rank = new RankPanel(root, root.querySelector(".toolbar"), { api: cfg.loginUrl ? new LoginApi(new URL(cfg.loginUrl, location.href).href) : null,
       me: ch.name || "", world: ch.world || "", lang: L });
@@ -776,7 +788,7 @@ async function play(cfg, ch) {
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
-  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null, forgeWin = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null, forgeWin = null, bestiaryWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   // the present's cancel (ui/carrybutton.js): shown while we carry a present in both hands; it, or the X key, puts it down
   const carryButton = window.__og.carryButton = new CarryButton(root, { lang: L, carrying: () => !!s.world.carries.of(s.world.meId),
@@ -1244,6 +1256,7 @@ async function play(cfg, ch) {
     friends?.tick();
     skillPanel?.tick();
     taskPanel?.tick();
+    bestiaryWin?.tick();
     mountPanel?.tick();
     forgeWin?.tick();
     quests?.tick();
