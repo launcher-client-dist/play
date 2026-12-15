@@ -262,7 +262,7 @@ export const mayAct = (inFlight, started, t, knownAt) => !inFlight && (!started 
 export const RARITY_WORDS = {
   en: ["Common", "Uncommon", "Rare", "Epic", "Legendary"],
   pt: ["Comum", "Incomum", "Raro", "Épico", "Lendário"],
-  es: ["Común", "Infrecuente", "Raro", "Épico", "Legendario"],
+  es: ["Común", "Poco común", "Raro", "Épico", "Legendario"],
   zh: ["普通", "优良", "稀有", "史诗", "传说"],
 };
 export const WORDS = {
@@ -296,7 +296,7 @@ export const WORDS = {
     levelTop: "Nivel de Forja {0} de {1}", fromBag: "De tu bolsa", only: "solo equipo; bolsas solo vacías", prev: "< Anterior",
     next: "Siguiente >", page: "Página {0} de {1}", leftOut: "Lingotes, peces y lo que no es equipo no aparecen.",
     pick: "Haz clic en una pieza de la bolsa: el par va al yunque.", helpTitle: "Cómo funciona",
-    help: "Forjar es instantáneo y no se puede deshacer. Las piezas y los lingotes se consumen al momento. Resultado: las dos se rompen, una se rompe, o recibes la pieza en la rareza siguiente. Las dos solo se rompen en piezas Comunes e Infrecuentes.",
+    help: "Forjar es instantáneo y no se puede deshacer. Las piezas y los lingotes se consumen al momento. Resultado: las dos se rompen, una se rompe, o recibes la pieza en la rareza siguiente. Las dos solo se rompen en piezas Comunes y Poco comunes.",
     doneUp: "Forja completada: {0} ahora es {1}.", doneOne: "Una pieza se rompió. Te quedaste con {0} ({1}).", doneBoth: "Las dos piezas se rompieron.",
     onAnvil: "La pieza quedó en el yunque.", usesAnvil: "Usa la pieza que ya está en el yunque.", nothing: "No pasó nada: las piezas están en el yunque.",
     far: "Demasiado lejos del yunque.", needIngots: "Faltan lingotes: {0} {1}.", still: "Aún se puede forjar: {0}.", noneReady: "Ningún par listo.",
