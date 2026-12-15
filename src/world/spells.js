@@ -1,6 +1,7 @@
 // The spells on the page, no DOM: the spell window's tabs and rows (the desktop's Skills window), each row's numbers as the
 // desktop shows them for this player (the mana cost by Ability, traits and worn runes; the base damage, the multipliers,
-// the area and the cooldown with the runes; the Season's Natural Economy on the cost and the cooldown), and the hotbar's
+// the area and the cooldown with the runes; the Season's Natural Economy on the cost and the cooldown, and the Season's
+// other cost rules: SEASON_COST), and the hotbar's
 // nine slots kept per character in the browser.
 //
 // The window lists the spells the player knows, by cooldown group: the first tab groups 0 (support) and 1 (offensive),
@@ -104,26 +105,47 @@ export function runeBonus(kind, sp, c, runes = RUNES) {
   return total;
 }
 
+// ---- the Season's changes to the cost (only in the Season's world; elsewhere the original rules):
+//   - Darkness Embrace (153): Heal, Light and Holy spells cost twice as much (the original: ten times);
+//   - Friend of Apogea (190): 35% less for Earth and Water only (the original also Light);
+//   - Surto Arcano (277): Time and Mystic spells 25% less;
+//   - Way of the Blade (292): a Physical spell counts as a Blade one (Fencing Classes, Highlander);
+//   - Innervated Mana (170): spells cost 15% more;
+//   - Runic Knight (403): the worn mana runes count twice.
+export const SEASON_COST = { darknessTimes: 2, friendElements: [EL.EARTH, EL.WATER], surto: 277, surtoLess: 0.25,
+  surtoElements: [EL.TIME, EL.MYSTIC], blade: 292, innervated: 170, innervatedMore: 0.15, runicKnight: 403 };
+// the worn runes' total of one kind, as the server counts it for this caster (twice with Runic Knight in the Season)
+export function runeTotal(kind, sp, c) {
+  const b = runeBonus(kind, sp, c);
+  return c.season && kind !== "area" && c.traits.has(SEASON_COST.runicKnight) ? b * 2 : b;
+}
+
 // the mana a cast costs this player (the server's own steps, in order)
 export function manaCost(type, sp, c) {
-  const ab = c.ability, e = sp.element, has = (k) => c.traits.has(k), value = (n) => rankNumber(c, n);
+  const ab = c.ability, e = sp.element, has = (k) => c.traits.has(k), value = (n) => rankNumber(c, n), S = SEASON_COST;
+  const season = !!c.season;
   let cost = type === 50 ? Math.max(50, Math.min(250, 250 - 5 * ab))
     : sp.abilityCost ? Math.max(int(sp.mana * 0.2), Math.min(sp.mana, sp.mana - 5 * ab)) : sp.mana;
   if (sp.teleport && has(235)) cost = less(cost, 0.25);
   if (e === EL.HEAL || e === EL.LIGHT) { if (has(154)) cost *= 2; cost -= value("RoyalMarks"); }
   if (has(153)) {
     if (e === EL.DEATH) cost = int(f32(f32(cost) * f32(0.1)));
-    else if (e === EL.LIGHT || e === EL.HEAL || e === EL.HOLY) cost *= 10;
+    else if (e === EL.LIGHT || e === EL.HEAL || e === EL.HOLY) cost *= season ? S.darknessTimes : 10;
   }
   if (has(141) && e === EL.HEAL) cost = less(cost, 0.25);
-  if (has(190) && (e === EL.EARTH || e === EL.WATER || e === EL.LIGHT)) cost = less(cost, 0.35);
+  const friend = season ? S.friendElements : [EL.EARTH, EL.WATER, EL.LIGHT];
+  if (has(190) && friend.includes(e)) cost = less(cost, 0.35);
   if ((e === EL.TIME || e === EL.MYSTIC) && value("Meditation")) cost = lessPct(cost, value("Meditation"));
   if (value("ElvishPractice")) cost = lessPct(cost, value("ElvishPractice"));
+  if (season && S.surtoElements.includes(e) && has(S.surto)) cost = less(cost, S.surtoLess);
   const economy = economyPct(sp, c);
   if (economy) cost = lessPct(cost, economy);
-  if (e === EL.BLADE) { cost -= value("FancingClasses"); if (has(140)) cost = less(cost, 0.5); }
+  if (e === EL.BLADE || (season && e === EL.PHYSICAL && has(S.blade))) {
+    cost -= value("FancingClasses"); if (has(140)) cost = less(cost, 0.5);
+  }
   if (has(251)) cost = int(cost / 2);
-  const pct = runeBonus("mana", sp, c);
+  if (season && has(S.innervated)) cost = less(cost, -S.innervatedMore);
+  const pct = runeTotal("mana", sp, c);
   if (pct) cost = less(cost, pct / 100);
   return cost;
 }
