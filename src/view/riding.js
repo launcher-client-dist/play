@@ -8,7 +8,7 @@
 // while the rider sits on the cart's bench (seatInCart, after the carts are placed for the frame).
 import { mountDef, boneName, seatedRotation, riderLift, seatShift, mountPace, mountYaw, twoBoneIK, riderFrame, easeTo, qmul, qconj, qnorm, qslerp } from "../world/mountpose.js";
 import { HIP_BONE } from "../world/mounts.data.js";
-import { seatTargets, turnToward } from "../world/cartseat.js";
+import { seatTargets, turnToward, GLIDE_S, MADE_FRAMES, glideWeight, glidePoint, turnLerp } from "../world/cartseat.js";
 
 export function createRiding({ THREE, has, actorFile, actorInstance }) {
   const vSeat = new THREE.Vector3(), vHips = new THREE.Vector3(), vB = new THREE.Vector3(), gq = new THREE.Quaternion();
@@ -103,9 +103,15 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     const legs = legsOf(ride, a);
     for (const l of legs.list) l.bone.quaternion.copy(l.rot);
     if (legs.hips && legs.hipsRest) { legs.hips.quaternion.copy(legs.hipsRest.q); legs.hips.position.copy(legs.hipsRest.p); }
-    if (ride.inCart && !inCart) unseat(it, a);
+    ride.frames = (ride.frames || 0) + 1;
+    if (inCart !== !!ride.inCart) {
+      // between the saddle and the seat: a glide with a hop from where the body is drawn now; at once for a ride made with
+      // its seat already there (an outfit change, entering the world, a rider coming into view)
+      ride.glide = ride.frames > MADE_FRAMES && ride.drawnHip ? { t: 0, from: ride.drawnHip.slice(), fromRot: a.root.rotation.y } : null;
+      if (!inCart && !ride.glide) unseat(it, a);
+    }
     ride.inCart = inCart;
-    if (inCart) return true;
+    a.root.rotation.y = 0;
     a.root.position.set(0, a.lift, 0);
     it.grp.updateMatrixWorld(true);
     const seatBone = m.root.getObjectByName(boneName(ride.def.seat.bone));
@@ -117,10 +123,41 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     it.grp.worldToLocal(vHips);
     const f = a.rest || [1, 0];
     const d = seatShift(vSeat.toArray(), vHips.toArray(), ride.def.seat.hips, f, riderLift(it.actorType, it.female, it.variant));
-    a.root.position.set(d[0], a.lift + d[1], d[2]);
-    if (it.labY != null) it.lab.position.y = it.labY + d[1];
+    const saddleHip = [vHips.x + d[0], vHips.y + d[1], vHips.z + d[2]];
+    if (inCart) { ride.saddleHip = saddleHip; return true; }   // (seatInCart places it once the cart is placed)
+    const w = glideW(ride, dt);
+    if (w == null) a.root.position.set(d[0], a.lift + d[1], d[2]);
+    else {   // (back from the seat: from the seat's last place to the saddle)
+      const g = ride.glide || { from: ride.drawnHip, fromRot: 0 };
+      placeHips(it, a, legs.hips, glidePoint(g.from || saddleHip, saddleHip, w), turnLerp(g.fromRot || 0, 0, w));
+    }
+    ride.drawnHip = saddleHip;
+    plateWith(it, a);
     hands(it, ride, a, legs, vSeat.toArray(), f, dt);
     return true;
+  }
+
+  // ---- the glide between the saddle and a cart's seat (0.45 s, a 0.35 m hop at its middle, the turn eased along), as the
+  // desktop moves its rider
+  function glideW(ride, dt) {
+    const g = ride.glide;
+    if (!g) return null;
+    g.t += dt;
+    if (g.t >= GLIDE_S) ride.glide = null;
+    return glideWeight(g.t);
+  }
+  // the body turned by rotY in its group, moved so its hip bone stands on H (the group's space)
+  function placeHips(it, a, hips, H, rotY) {
+    a.root.rotation.y = rotY;
+    a.root.position.set(0, a.lift, 0);
+    it.grp.updateMatrixWorld(true);
+    hips.getWorldPosition(vHips);
+    it.grp.worldToLocal(vHips);
+    a.root.position.set(H[0] - vHips.x, a.lift + H[1] - vHips.y, H[2] - vHips.z);
+  }
+  // the name plate over the body wherever it is drawn (on the mount, on the seat, between them)
+  function plateWith(it, a) {
+    if (it.labY != null) it.lab.position.set(a.root.position.x, it.labY + a.root.position.y - a.lift, a.root.position.z);
   }
 
   // The free hands reach for the mount: each arm's hand to its point ahead of the seat (the definition's hands, in the rider's frame), its
@@ -182,18 +219,17 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     const inGrp = (p) => it.grp.worldToLocal(holder.localToWorld(vB.set(p[0], p[1], p[2]))).toArray();
     const o = inGrp([0, 0, 0]);
     const dirInGrp = (d) => { const q = inGrp(d); return [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; };
-    const hip = inGrp(T.hip), fwd = dirInGrp(T.forward);
-    a.root.rotation.y = turnToward(a.rest || [1, 0], [fwd[0], fwd[2]]);
-    a.root.position.set(0, a.lift, 0);
-    it.grp.updateMatrixWorld(true);
-    legs.hips.getWorldPosition(vHips);
-    it.grp.worldToLocal(vHips);
-    a.root.position.set(hip[0] - vHips.x, a.lift + hip[1] - vHips.y, hip[2] - vHips.z);
-    if (it.labY != null) it.lab.position.set(a.root.position.x, it.labY + a.root.position.y - a.lift, a.root.position.z);
+    const hip = inGrp(T.hip), fwd = dirInGrp(T.forward), turn = turnToward(a.rest || [1, 0], [fwd[0], fwd[2]]);
+    const gw = glideW(ride, dt), w = gw == null ? 1 : gw;   // (into the seat: from the saddle, a glide with a hop)
+    const g = ride.glide || (gw != null ? { from: ride.drawnHip, fromRot: 0 } : null);
+    if (gw == null) placeHips(it, a, legs.hips, hip, turn);
+    else placeHips(it, a, legs.hips, glidePoint(g?.from || ride.saddleHip || hip, hip, w), turnLerp(g?.fromRot || 0, turn, w));
+    ride.drawnHip = hip;
+    plateWith(it, a);
     it.grp.updateMatrixWorld(true);
     for (const side of ["L", "R"]) {
       const chain = [`DEF-thigh.${side}`, `DEF-shin.${side}`, `DEF-foot.${side}`].map((n) => a.root.getObjectByName(boneName(n)));
-      if (chain.every(Boolean)) { reach(it, chain, inGrp(T.ankles[side]), dirInGrp(T.knees[side]), 1); it.grp.updateMatrixWorld(true); }
+      if (chain.every(Boolean)) { reach(it, chain, inGrp(T.ankles[side]), dirInGrp(T.knees[side]), w); it.grp.updateMatrixWorld(true); }
     }
     const h = ride.def.hands;
     if (T.hands) {
@@ -202,10 +238,10 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
         const chain = legs.arms[side];
         if (!chain) continue;
         const free = !it.hands || !(side === "L" ? it.hands[0] : it.hands[1]);
-        const w = (ride.handW[side] = easeTo(ride.handW[side], idle && free, dt));
-        if (w < 0.001) continue;
+        const wh = (ride.handW[side] = easeTo(ride.handW[side], idle && free, dt));
+        if (wh * w < 0.001) continue;
         const pl = h?.pole ? (side === "L" ? h.pole : [h.pole[0], h.pole[1], -h.pole[2]]) : [-1, 0, side === "L" ? 1 : -1];
-        reach(it, chain, inGrp(T.hands[side]), dirInGrp(pl), w);
+        reach(it, chain, inGrp(T.hands[side]), dirInGrp(pl), wh * w);
         it.grp.updateMatrixWorld(true);
       }
     }

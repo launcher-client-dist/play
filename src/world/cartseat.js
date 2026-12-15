@@ -32,3 +32,19 @@ export function seatTargets(seat) {
 // the rider's turn (radians about y, in its group) that makes its model, facing riderRest [x, z] at rest, face way [x, z]
 // (both in the group's axes): the scene turns a model by y as three.js does
 export const turnToward = (riderRest, way) => Math.atan2(riderRest[1], riderRest[0]) - Math.atan2(way[1], way[0]);
+
+// ---- the glide between the saddle and a cart's seat, as the desktop moves its rider: 0.45 s, eased in and out, the hip point
+// hopping 0.35 m at the middle, the body's turn eased the short way round. A ride made with its seat already there (within
+// MADE_FRAMES of its making: an outfit change, entering the world, a rider coming into view) is seated at once.
+export const GLIDE_S = 0.45, HOP = 0.35, MADE_FRAMES = 30;
+// the glide's weight after t seconds (0 .. 1, smoothstep)
+export const glideWeight = (t) => { const u = Math.min(1, Math.max(0, t / GLIDE_S)); return u * u * (3 - 2 * u); };
+// the hip point at weight w from p to q, raised by the hop
+export const glidePoint = (p, q, w) => [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w + HOP * 4 * w * (1 - w), p[2] + (q[2] - p[2]) * w];
+// a turn (radians) at weight w from a to b, the short way round
+export function turnLerp(a, b, w) {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * w;
+}
