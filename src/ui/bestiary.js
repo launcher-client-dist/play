@@ -235,6 +235,8 @@ export class BestiaryWindow {
     parent.append(e);
     return e;
   }
+  // a ring over a slot's frame (drawn over its edge, as the desktop's: an inset shadow would sit under the frame)
+  ring(e, color) { e.style.outline = `${P(2)}px solid ${color}`; e.style.outlineOffset = `-${P(2)}px`; return e; }
   box(x, y, w, h, parent = this.board) { return parent.appendChild(at(el("div", "mk-box bs-box"), x, y, w, h)); }
   well(x, y, w, h, parent = this.board) { return parent.appendChild(at(el("div", "bs-well"), x, y, w, h)); }
   slot(x, y, w, h, parent = this.board) { return parent.appendChild(at(el("div", "mk-ibox bs-slot"), x, y, w, h)); }
@@ -460,7 +462,7 @@ export class BestiaryWindow {
   rewardSlot(r, left, x, y) {
     this.t(x, y, P(280), this.word("family.prize"), C.text);
     const sx = x + P(3), sy = y + P(20), s = P(70), slot = this.slot(sx, sy, s, s);
-    slot.style.boxShadow = `inset 0 0 0 ${P(2)}px ${C.amberRing}`;
+    this.ring(slot, C.amberRing);
     const tx = sx + s + P(16);
     if (r.known) {
       if (r.item > 0) this.item(r.item, P(5), P(5), s - P(22), slot);
@@ -631,7 +633,7 @@ export class BestiaryWindow {
       if (x + ss > lx + lw - P(10)) return;
       const s = at(el("span", `bs-log${g.found ? " found mk-ibox" : ""}`), x, sy, ss, ss);
       s.dataset.log = String(i); s.tabIndex = 0;
-      if (g.found) { s.style.boxShadow = `inset 0 0 0 ${P(2)}px ${C.green}`; this.item(g.item, P(3), P(3), ss - P(18), s); }
+      if (g.found) { this.ring(s, C.green); this.item(g.item, P(3), P(3), ss - P(18), s); }
       else { s.style.background = "#000"; s.append(el("span", "bs-q og-thick", "?")); }
       const show = () => this.logTip(i, x, sy, ss, sp);
       s.addEventListener("pointerenter", show); s.addEventListener("focus", show);
