@@ -32,6 +32,14 @@ export const COLOR = { name: "#ffd541", line: "#dae0ea", short: "#fa6a0a", base:
 export const textsFor = (lang) => SPELL_TEXTS[lang] || SPELL_TEXTS.en;
 export const fill = (tpl, ...args) => String(tpl ?? "").replace(/\{(\d+)\}/g, (m, i) => (args[+i] ?? m));
 export const tabOf = (group) => TABS.findIndex((g) => g.includes(group));
+// Our own spells (Witcher Sense 188, Fisher's Eye 189, the Home teleport 190) are learned for the session only: the
+// server never saves them nor lists them in EnterGame, so it teaches them again (KnownSpell) each time the page enters
+// the world, right after the hello. That burst is no learn: within LEARN_QUIET_MS of EnterGame an own spell says no
+// "Learned spell" line (the spell is still known and still goes on the bar). Later (a level-up that reaches it, a skill
+// switched on) it is a real learn and says it, as every stock spell (a spellbook) always does. Times in ms.
+export const OWN_SPELL_FIRST = 188, LEARN_QUIET_MS = 20000;
+export const learnQuiet = (type, enteredAt, now) =>
+  type >= OWN_SPELL_FIRST && enteredAt != null && now >= enteredAt && now - enteredAt <= LEARN_QUIET_MS;
 
 // the spells of a tab among the known ones, under their group lines: [{group, spells: [type...]}], each group in type order
 export function tabGroups(tab, known, table = SPELLS) {

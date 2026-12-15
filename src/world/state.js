@@ -82,6 +82,7 @@ export class World {
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
     this.deathMarks = new DeathMarks();   // the Morte Certa stacks on monsters (world/deathmark.js)
     this.spells = new Set();    // the spells we know (EnterGame, KnownSpell)
+    this.enteredAt = null;      // when the last EnterGame came (Date.now()): our own spells' login burst (world/spells.js)
     this.dead = null;           // {lostExp, levelsLost, at, moved}: from YouAreDead (255) to alive again at the temple
     this.battle = 0;            // the battle timer's seconds (UpdateTimers)
     this.timers = null;         // every timer the server sent (UpdateTimers, a field kept until sent again)
@@ -134,6 +135,7 @@ export class World {
 
   _EnterGame(r) {
     this.meId = r.playerId;
+    this.enteredAt = Date.now();
     this.clocks = {};
     this.partyBonus = null;
     this.xpBonus = null;
