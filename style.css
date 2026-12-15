@@ -954,10 +954,10 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 @media (max-width: 520px) { .mount-panel { top: auto; bottom: 8px; max-height: 60%; } .mount-body { grid-template-columns: 1fr; } }
 /* ---- the Anvil window (ui/forgewin.js): the stage (result slot, the pair, the ingots, the hammer's animation), the chance
    now and at the next level (or the result's lines), the bag row of 9 and its pages, Forge and the [?] */
-.forge-win { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 9; width: 320px; max-width: calc(100% - 16px);
+.forge-win { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 9; width: 360px; max-width: calc(100% - 16px);
   box-sizing: border-box; display: grid; gap: 6px; padding: 8px 10px 10px; color: var(--ink); font: var(--fs)/1.25 var(--font-long); }
 .forge-head { display: flex; align-items: center; gap: 8px; } .forge-title { flex: none; } .forge-level { flex: 1; text-align: right; color: var(--gold); font-size: .9em; }
-.forge-stage { position: relative; width: 300px; max-width: 100%; height: 160px; margin: 0 auto; overflow: hidden; }
+.forge-stage { position: relative; box-sizing: content-box; width: 300px; height: 160px; margin: 0 auto; overflow: hidden; }
 .forge-anvil { position: absolute; left: 118px; top: 56px; width: 100px; height: 60px; pointer-events: none; }
 .forge-flash, .forge-glow { position: absolute; border-radius: 50%; background: #FF7A20; opacity: 0; pointer-events: none; filter: blur(2px); }
 .forge-glow { background: #FF9A40; } .forge-glow.in { background: #FFE0A0; }
@@ -969,7 +969,7 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
   box-shadow: inset 0 0 0 2px var(--rarity, transparent); }
 .forge-icon { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); image-rendering: pixelated; }
 .forge-res { position: absolute; left: 132px; top: 6px; width: 36px; height: 36px; }
-.forge-res-label { position: absolute; left: 174px; top: 16px; width: 120px; font-size: .9em; white-space: nowrap; }
+.forge-res-label { position: absolute; left: 174px; top: 8px; width: 122px; height: 34px; display: flex; align-items: center; font-size: .9em; line-height: 1.1; }
 .forge-pair { position: absolute; top: 56px; width: 32px; height: 32px; } .forge-pair.p0 { left: 18px; } .forge-pair.p1 { left: 230px; }
 .forge-pair-label { position: absolute; top: 92px; width: 64px; text-align: center; font-size: .85em; } .forge-pair-label.p0 { left: 2px; } .forge-pair-label.p1 { left: 214px; }
 .forge-ing { position: absolute; left: 12px; top: 124px; width: 26px; height: 26px; }
@@ -980,16 +980,16 @@ html.touch .inv-item { touch-action: none; -webkit-touch-callout: none; user-sel
 .forge-row-now, .forge-row-next { text-align: right; color: #97A2A9; } .forge-sq { width: 5px; height: 5px; display: block; }
 .forge-level-line { color: #97A2A9; font-size: .85em; }
 .forge-result-main { min-height: 2.4em; } .forge-result-after, .forge-result-still { font-size: .9em; }
-.forge-bag-head { display: flex; gap: 8px; align-items: baseline; } .forge-bag-hint { color: var(--ink-dim); font-size: .85em; }
+.forge-bag-head { display: flex; gap: 8px; align-items: baseline; } .forge-bag-head .og-gold { white-space: nowrap; } .forge-bag-hint { color: var(--ink-dim); font-size: .85em; }
 .forge-bag { display: grid; grid-template-columns: repeat(9, 30px); gap: 3px; justify-content: center; }
 .forge-bag-slot { width: 30px; height: 30px; padding: 0; cursor: pointer; }
 .forge-bag-slot.on { outline: 2px solid var(--gold); outline-offset: 1px; } .forge-bag-slot.empty { cursor: default; }
 .forge-count { position: absolute; right: 1px; bottom: 0; font-size: .8em; color: #E8E8E8; text-shadow: 1px 1px 0 #000; }
 .forge-pages { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; } .forge-page { text-align: center; }
 .forge-left-out { color: #8A939A; font-size: .85em; } .forge-msg { min-height: 1.2em; font-size: .9em; }
-.forge-buttons { display: flex; justify-content: center; gap: 6px; }
+.forge-buttons { display: flex; justify-content: center; gap: 6px; } .forge-buttons .og-btn { min-height: 28px; }
 .forge-go { min-width: 120px; } .forge-go.ready { color: #FFF1D0; border-color: var(--gold); } .forge-help-btn { min-width: 28px; padding-left: 0; padding-right: 0; }
-.forge-help { position: absolute; left: 8px; right: 8px; top: 196px; z-index: 1; padding: 6px 8px; display: grid; gap: 6px; }
+.forge-help { position: absolute; left: 8px; right: 8px; top: 214px; z-index: 1; padding: 6px 8px; display: grid; gap: 6px; }
 .forge-help-body { color: #E8E8E8; font-size: .9em; }
 @media (max-width: 520px) { .forge-win { top: auto; bottom: 8px; max-height: 70%; overflow-y: auto; } }
 @media (max-height: 500px) and (orientation: landscape) {

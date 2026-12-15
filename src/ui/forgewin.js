@@ -252,10 +252,10 @@ export class ForgeWindow {
     E.msg = el("div", "forge-msg", this.el);
     // the buttons: Forge and the [?]; after a result, Forge another and OK
     const bs = el("div", "forge-buttons", this.el);
-    E.go = el("button", "forge-go og-btn og-outline", bs); E.go.type = "button";
-    E.again = el("button", "forge-again og-btn og-outline", bs); E.again.type = "button";
-    E.ok = el("button", "forge-ok og-btn og-outline", bs); E.ok.type = "button";
-    E.helpBtn = el("button", "forge-help-btn og-btn og-outline", bs); E.helpBtn.type = "button"; E.helpBtn.textContent = "?";
+    E.go = el("button", "forge-go og-btn og-btn-small og-outline", bs); E.go.type = "button";
+    E.again = el("button", "forge-again og-btn og-btn-small og-outline", bs); E.again.type = "button";
+    E.ok = el("button", "forge-ok og-btn og-btn-small og-outline", bs); E.ok.type = "button";
+    E.helpBtn = el("button", "forge-help-btn og-btn og-btn-small og-outline", bs); E.helpBtn.type = "button"; E.helpBtn.textContent = "?";
     E.go.onclick = () => { this.forge(); this.tick(); };
     E.again.onclick = () => { this.again(); this.tick(); };
     E.ok.onclick = () => { this.again(); this.close(); };
