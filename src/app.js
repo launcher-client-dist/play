@@ -18,10 +18,10 @@ import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
 import { snowBudget } from "./view/snow.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts, loadXmasGen } from "./world/assets-cache.js";
-import { withWalls as withXmasGenWalls } from "./world/xmasgen.js";
+import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts } from "./world/assets-cache.js";
 import { cartClick } from "./net/mountrecs.js";
 import { quickClick } from "./world/cartpose.js";
+import { withWalls as withXmasGenWalls, loadXmasGen } from "./world/xmasgen.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { permanentLight } from "./view/carried.js";
@@ -553,6 +553,9 @@ async function play(cfg, ch) {
   const liveWalls = new LiveWalls();
   // (the Christmas Generator's 37 cells too, while the server's WorldEffects bit 3 stands it there: world/xmasgen.js)
   const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => withXmasGenWalls(s.world.items.values(), s.world.xmasGen), () => s.walker.predicted() || s.world.pos);
+  // the Christmas Generator itself (view/xmasgen.js) while that bit is on (world/state.js xmasGen; a new login clears it)
+  view.setXmasGen?.(!!s.world.xmasGen);
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setXmasGen?.(!!s.world.xmasGen); });
   // every step moved on that grid before it is sent: one the walls stop dead is not sent (world/collide.js)
   s.walker.move = (from, dx, dz, len) => moveBody(planCellAt, from, dx, dz, len);
   s.walker.wet = (p) => placeAt((x, z) => grid.cellAt(x, z), p).water;   // (a step in water is half as long: world/walker.js)
@@ -586,12 +589,10 @@ async function play(cfg, ch) {
   view.setFallSplash?.(!(options.get("fallSplashOff") ?? slowDevice()));   // (the waterfalls' splash: the player's choice, else on but on a slow device)
   view.setFoam?.(!(options.get("waterFoamOff") ?? slowDevice()));   // (the water's foam: the player's choice, else on but on a slow device)
   // the event's snow (view/snow.js): falls while the server's WorldEffects says so (world/state.js snow; a new login clears
-  // it), never with the Weather option off; the Christmas Generator (view/xmasgen.js) while its bit 3 is on
+  // it), never with the Weather option off
   view.setWeatherOff?.(!!options.get("weatherOff"));
   view.setSnow?.(!!s.world.snow);
-  view.setXmasGen?.(!!s.world.xmasGen);
   s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
-  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setXmasGen?.(!!s.world.xmasGen); });
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
@@ -1322,26 +1323,26 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc, xmasGenDoc] = await Promise.all([open("full"), open("actors"),
+  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc] = await Promise.all([open("full"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
     loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; }),
     loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; }),
     loadDoors(assetsBase).catch((e) => { console.warn("assets doors:", e.message); return null; }),
-    loadCarts(assetsBase).catch((e) => { console.warn("assets carts:", e.message); return null; }),
-    loadXmasGen(assetsBase).catch((e) => { console.warn("assets xmasgen:", e.message); return null; })]);
+    loadCarts(assetsBase).catch((e) => { console.warn("assets carts:", e.message); return null; })]);
   // (the walk grid and the minimap's tiles: the assets site's when its latest.json names them, else the map site's)
   const latest = await fetch(new URL("latest.json", assetsBase).href, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const bases = worldBases(latest, assetsBase, mapBase.href, cfg.tilesBase || "https://map.opengea.tech/tiles/");
+  const xmasGenDoc = loadXmasGen(assetsBase).catch((e) => { console.warn("assets xmasgen:", e.message); return null; });   // (the Christmas Generator's file)
   const grid = await new Grid(bases.grid).init();
   try { localStorage.removeItem("og.look"); } catch { /* no storage */ }   // (the old look switch's saved choice)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
-  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc,
-    xmasgen: xmasGenDoc };
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
     snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
+  look.xmasgen = await xmasGenDoc;   // (before the first chunk: its stock tree is hidden as the chunk comes in)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
   const ground = false;   // (the grid's cells only: the ground is the full look's)

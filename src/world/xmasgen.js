@@ -9,7 +9,7 @@
 //   - the 37 cells round the trunk (dx^2 + dz^2 <= 10, whole cells, floor -5) are walls for our own steps, as the server's
 //     (it blocks the same cells while the bit is on): wallItems lays them over the walk grid as the solid furniture's walls
 //     (world/livewalls.js).
-// Bit 3 clear, or no record: Basile as it is. Pure (no three.js): the tests run it.
+// Bit 3 clear, or no record: Basile as it is. No three.js here: the tests run it.
 
 export const GEN = { x: -225, z: 165, floor: -5, r2: 10 };
 export const RING_DPS = 6;      // a turn in 60 s
@@ -85,4 +85,22 @@ export function keptIndex(index, mask) {
     out[k++] = index[3 * t]; out[k++] = index[3 * t + 1]; out[k++] = index[3 * t + 2];
   }
   return out;
+}
+
+// The assets site's file (view/xmasgen.js draws from it) when its latest.json names one ("xmasgen":
+// "<V>/xmasgen/xmasgen.json"): its JSON with "base" (the folder of its models), or null (a site without it: the generator is
+// never drawn; its walls still follow the server's bit)
+export async function loadXmasGen(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).xmasgen;
+  if (!path) return null;
+  const url = new URL(path, root);
+  const r = await fetchImpl(url.href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  if (!doc || doc.format !== 1 || !doc.models || !Array.isArray(doc.at)) return null;
+  doc.base = new URL("./", url).href;
+  return doc;
 }

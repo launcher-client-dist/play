@@ -218,20 +218,3 @@ export async function loadCarts(base, fetchImpl = (...a) => globalThis.fetch(...
   doc.base = new URL("./", url).href;
   return doc;
 }
-// The Christmas Generator (view/xmasgen.js) when the site's latest.json names its file ("xmasgen": "<V>/xmasgen/xmasgen.json"):
-// its JSON with "base" (the folder of its models), or null (a site without it: the generator is never drawn; its walls
-// still follow the server's bit)
-export async function loadXmasGen(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
-  const root = new URL(base.endsWith("/") ? base : base + "/");
-  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
-  if (!lr.ok) return null;
-  const path = (await lr.json()).xmasgen;
-  if (!path) return null;
-  const url = new URL(path, root);
-  const r = await fetchImpl(url.href);
-  if (!r.ok) return null;
-  const doc = await r.json();
-  if (!doc || doc.format !== 1 || !doc.models || !Array.isArray(doc.at)) return null;
-  doc.base = new URL("./", url).href;
-  return doc;
-}

@@ -156,12 +156,14 @@ void main() {
   return mesh;
 }
 
-// doc: the assets site's file (world/assets-cache.js loadXmasGen) or null (none: nothing drawn, ever)
+// doc: the assets site's file (world/xmasgen.js loadXmasGen), or a function giving it (or null: nothing drawn, ever)
 // parent: the group it stands in (the game's axes); load(url) -> a parsed glTF; dress(mesh): the scene's material for a
 // model's mesh; rat(spec) -> Promise of an actor instance {root, mixer, acts} (or null); renderer, camera, scene: for the
 // warm-up; now: the clock (ms)
-export function createXmasGen({ THREE, doc, parent, load, dress, rat, renderer, camera, scene, now = () => Date.now() }) {
+export function createXmasGen({ THREE, doc: docIn, parent, load, dress, rat, renderer, camera, scene, now = () => Date.now() }) {
   let wanted = false, started = false, ready = false, shownNow = false, failed = false;
+  let doc = null;   // (the file, taken when it first starts: docIn may be a function that has it by then)
+  const docNow = () => (typeof docIn === "function" ? docIn() : docIn) || null;
   const group = new THREE.Group();
   group.name = "xmasgen";
   group.visible = false;
@@ -283,7 +285,9 @@ export function createXmasGen({ THREE, doc, parent, load, dress, rat, renderer, 
   }
 
   function start() {
-    if (started || !doc) return;
+    if (started) return;
+    doc = docNow();
+    if (!doc) return;
     started = true;
     build().catch((e) => { failed = true; console.warn("xmasgen", e); });
   }
@@ -291,7 +295,7 @@ export function createXmasGen({ THREE, doc, parent, load, dress, rat, renderer, 
   // the stock tree's triangles: taken out of the chunk's meshes while shown (root: the chunk's model in the game's axes, not
   // yet in the scene, or in it: its own matrices from the chunk's root)
   function chunkIn(key, root) {
-    const rows = (doc?.hide || []).filter((h) => h.chunk === key);
+    const rows = (docNow()?.hide || []).filter((h) => h.chunk === key);
     if (!rows.length) return;
     const verts = rows.flatMap((h) => h.verts);
     const list = [];
