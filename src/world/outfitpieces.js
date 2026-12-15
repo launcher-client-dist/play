@@ -10,7 +10,7 @@
 //     Adventurer 5, Vanguard 6, Jester 7, Paladin 8);
 //   - Corpo 1 of the six base outfits is everyone's (state 0); Corpo 2/3 and the Jester's and the Paladin's are state 1 (locked
 //     until owned); owned = today's open levels (the quests, a reward's levels, the team's every level; the Paladin's quest and the
-//     Jester's trait first) (Riuhsu, 2026-12-15 12:21);
+//     Jester's trait first);
 //   - every new piece starts hidden (state 2): stage 1's one, the Pointed Hat (1001, Cabeça, the Mage's), is in a team list only.
 import { OUTFIT } from "./outfit.data.js";
 import * as OW from "./outfitwin.js";

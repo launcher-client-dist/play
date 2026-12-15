@@ -1,8 +1,7 @@
-// The Outfit window (the outfit by pieces, stage 1; world/outfitpieces.js), as the approved mock A2 draws it (Riuhsu,
-// 2026-12-15): one framed window on the Market's own frame pieces (mk-root), title "TRAJE":
+// The Outfit window (the outfit by pieces, stage 1; world/outfitpieces.js), as the approved mock A2 draws it: one framed window on the Market's own frame pieces (mk-root), title "TRAJE":
 //  - on the left the outfits (each with its picture, "peças x de y"; one the character may not wear greyed, how to get it);
 //  - in the middle the preview in its own well: the picked look drawn whole by the view (the outfit level's model in the
-//    picked colours), Front and Back under it (no drag turns it: Huttmer 2026-12-15);
+//    picked colours), Front and Back under it (no drag turns it);
 //  - on the right a tab per slot (Corpo, Cabeça, Costas, Ombros, Tronco, Pés), the slot's pieces as cards (a picture and
 //    the name under it; free, locked: a padlock and how to unlock it, hidden: the team's only, marked), the colour rows under
 //    them, and "Seu visual": the piece of each slot;

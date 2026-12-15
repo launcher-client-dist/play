@@ -2383,7 +2383,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .book-copy::before { content: "\2398"; font: 16px/1 system-ui, sans-serif; }
 @media (pointer: coarse) { .book-head .og-x { width: 32px; height: 32px; } .book-copy { width: 40px; min-height: 36px; } }
 
-/* ---- the Outfit window (ui/outfit.js): mock A2 (Riuhsu, 2026-12-15): one framed window on the Market's frame (mk-root), the
+/* ---- the Outfit window (ui/outfit.js): mock A2: one framed window on the Market's frame (mk-root), the
    outfits on the left, the preview in its own well in the middle with Front / Back under it, the slots' tabs, the pieces, the
    colours and the worn look on the right, Done and Cancel at the bottom right. A phone: the whole screen, stacked. */
 .of-host { pointer-events: auto; background: rgba(0, 0, 0, 0.45); }
