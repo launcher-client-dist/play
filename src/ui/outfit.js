@@ -167,7 +167,7 @@ export class OutfitWindow {
     this.frontBtn = el("button", "og-btn og-btn-small of-front", P.front); this.frontBtn.type = "button"; this.frontBtn.onclick = () => this.face(false);
     this.backBtn = el("button", "og-btn og-btn-small of-back", P.back); this.backBtn.type = "button"; this.backBtn.onclick = () => this.face(true);
     this.viewEl.append(this.frontBtn, this.backBtn);
-    head.append(shirt, row, this.viewEl);
+    head.append(shirt, row);
 
     // the pieces: a tab per slot, the slot's pieces, the pointed piece's line
     const pieces = el("div", "of-pieces");
@@ -210,7 +210,7 @@ export class OutfitWindow {
     const buttons = el("div", "of-buttons");
     const done = el("button", "og-btn og-btn-small of-done", this.W.UIDone); done.type = "button"; done.onclick = () => this.done();
     const cancel = el("button", "og-btn og-btn-small of-cancel", this.W.UICancel); cancel.type = "button"; cancel.onclick = () => this.cancel();
-    buttons.append(done, cancel);
+    buttons.append(this.viewEl, done, cancel);
     win.append(shield, head, pieces, colors, buttons);
     this.root.append(win);
     this.el = win;
@@ -223,8 +223,8 @@ export class OutfitWindow {
     this.titleEl.textContent = OW.title(p.actorType, p.level, this.lang);
     this.frontBtn.classList.toggle("on", !this.back);
     this.backBtn.classList.toggle("on", this.back);
-    for (const t of this.tabBtns) t.classList.toggle("og-btn-red", !this.colorsTab && Number(t.dataset.slot) === this.tab);
-    this.colorsTabBtn.classList.toggle("og-btn-red", !!this.colorsTab);
+    for (const t of this.tabBtns) t.classList.toggle("on", !this.colorsTab && Number(t.dataset.slot) === this.tab);
+    this.colorsTabBtn.classList.toggle("on", !!this.colorsTab);
     this.el.classList.toggle("show-colors", !!this.colorsTab);
     const cards = OP.cards(list, this.tab, p.actorType, female, list.team);
     const chosen = this.tab === 0 ? OP.corpoId(p.actorType, p.level) : (p.slots.get(this.tab) || 0);
@@ -251,7 +251,7 @@ export class OutfitWindow {
     b.setAttribute("aria-pressed", String(chosen));
     if (st === "hidden") b.append(el("span", "of-tag og-outline", "oculto"));
     if (st === "locked") b.append(el("span", "of-lock", "🔒"));
-    b.append(el("span", "of-name og-outline", this.tab === 0 && c.level ? `${c.level}` : c.name));
+    b.append(el("span", `of-name og-outline${this.tab === 0 && c.level ? " of-big" : ""}`, this.tab === 0 && c.level ? `${c.level}` : c.name));
     if (this.tab === 0 && c.level) b.append(el("span", "of-sub og-outline", c.name));
     b.title = st === "locked" ? `${OP.words(this.lang).how} ${c.how || "—"}` : st === "hidden" ? OP.words(this.lang).hidden : c.name;
     b.onpointerenter = () => { this.focus = c.id || null; this.draw(); };

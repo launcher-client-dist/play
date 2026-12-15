@@ -2395,10 +2395,10 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .of-arrow { pointer-events: auto; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
 .of-arrow:hover .of-sprite { filter: brightness(1.25); }
 .of-arrow:focus-visible { outline: 2px solid var(--gold); }
-/* Front / Back under the title (no drag turns the character) */
-.of-views { display: flex; gap: 6px; pointer-events: auto; }
-.of-views .og-btn { min-width: 84px; min-height: 24px; }
-.of-views .og-btn.on { color: var(--gold); }
+/* Front / Back over Done and Cancel (no drag turns the character) */
+.of-views { display: flex; gap: 6px; justify-content: center; pointer-events: auto; }
+.of-buttons .of-views .og-btn { min-width: 66px; min-height: 24px; }
+.of-views .og-btn.on, .of-tab.on { color: var(--gold); box-shadow: inset 0 -3px 0 var(--gold); }
 /* the pieces, to the character's left (the colours' twin): a tab per slot, the slot's pieces in a grid, the pointed piece's line */
 .of-pieces { position: absolute; right: calc(50% + 145px); top: calc(50% - 150px); width: 445px; box-sizing: border-box; padding: 6px 8px 8px;
   display: grid; gap: 6px; background: rgba(20, 20, 20, 0.62); pointer-events: auto; }
@@ -2411,7 +2411,9 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .of-card:hover { box-shadow: inset 0 0 0 1px #8a8682; }
 .of-card.on { border-color: var(--gold); }
 .of-card.on::after { content: "✓"; position: absolute; right: 4px; top: 2px; color: #7cc23a; }
-.of-card .of-name { font: calc(var(--fs-thick) / 2)/1 var(--font-thick); }
+.of-card .of-name { line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+.of-card .of-name.of-big { font: calc(var(--fs-thick) / 2)/1 var(--font-thick); }
+.of-card.of-hidden .of-name { margin-top: 10px; }
 .of-card .of-sub { font-size: calc(var(--fs) * 0.8); color: #97a2a9; text-align: center; }
 .of-card.of-locked { background: #1e1e1e; color: #787878; cursor: help; }
 .of-card.of-locked .of-sub { color: #6a6a6a; }
@@ -2441,16 +2443,19 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   .of-head { top: 160px; }   /* (under the minimap) */
   .of-title-row { grid-template-columns: 34px minmax(150px, 1fr) 34px; gap: 6px; }
   .of-title { font-size: var(--fs); }
-  .of-buttons { top: calc(50% + 40px); grid-auto-flow: column; gap: 10px; }
+  .of-buttons { top: calc(50% + 40px); grid-template-columns: auto auto; gap: 6px 10px; }
+  .of-buttons .of-views { grid-column: 1 / -1; }
   .of-buttons .og-btn { min-width: 110px; }
-  .of-pieces { right: auto; left: 8px; width: calc(100% - 16px); top: calc(50% + 90px); }
+  .of-pieces { right: auto; left: 8px; width: calc(100% - 16px); top: calc(50% + 136px); }
   .of-tabs { grid-template-columns: repeat(7, 1fr); }
   .of-tab-colors { display: block; }
   .of-grid { grid-template-columns: repeat(4, 1fr); min-height: 64px; }
-  .of-colors { left: 8px; right: 8px; width: auto; top: calc(50% + 128px); padding: 2px 4px 6px; display: none; }
-  .outfit-win.show-colors .of-colors { display: grid; }
+  .of-colors { left: 8px; right: 8px; width: auto; top: calc(50% + 174px); padding: 2px 4px 6px; display: none; }
+  .outfit-win.show-colors .of-colors { display: grid; padding-bottom: 2px; }
   .outfit-win.show-colors .of-grid, .outfit-win.show-colors .of-line { display: none; }
-  .outfit-win.touch .of-sw { width: 19px; height: 26px; }
+  .outfit-win.touch .of-sw { width: 19px; height: 20px; }
+  .outfit-win.touch .of-row { min-height: 22px; }
+  .outfit-win .of-colors .of-row-name { font-size: 11px; padding-top: 0; }
   .outfit-win .of-row-name { font-size: 13px; }
 }
 /* a phone on its side: the colours at the left, Done and Cancel under the character */
@@ -2469,7 +2474,7 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
   .outfit-win.touch .of-row { min-height: 26px; }
   .outfit-win.touch .of-sw { width: 18px; height: 20px; }
   .outfit-win .of-row-name { font-size: 13px; }
-  .of-buttons { top: auto; bottom: 70px; gap: 6px; }
+  .of-buttons { top: auto; bottom: 60px; gap: 6px; }
   .of-buttons .og-btn { min-width: 110px; min-height: 30px; }
 }
 
