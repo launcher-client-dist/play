@@ -80,12 +80,16 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
   const twins = new Map();    // texture name -> the twin texture (made once), or null (none in the pack)
   const twinMats = new Map(); // material -> its option B copy
   let swapped = 0, splits = 0;
-  function twin(tex) {
-    let t = twins.get(tex);
+  // own: the texture it replaces (its flipY kept: the full look's glTF textures count v from the image's top, the grass
+  // blades' from its bottom)
+  function twin(tex, own) {
+    const flip = !!(own && own.flipY), key = flip ? tex + "|flip" : tex;
+    let t = twins.get(key);
     if (t === undefined) {
       const url = pack && pack.url(tex);
       t = url ? makeTexture(url) : null;
-      twins.set(tex, t);
+      if (t && flip) { t.flipY = true; t.needsUpdate = true; }
+      twins.set(key, t);
     }
     return t;
   }
@@ -93,7 +97,7 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
   function applyA(mat, tex, show) {
     if (!mat.map && !mat.userData.snowOwn) return;
     if (show && (!pack.everywhere || pack.everywhere(tex))) {
-      const t = twin(tex); if (!t) return;
+      const t = twin(tex, mat.userData.snowOwn || mat.map); if (!t) return;
       if (!mat.userData.snowOwn) mat.userData.snowOwn = mat.map;
       if (mat.map !== t) { mat.map = t; swapped++; }
     } else if (mat.userData.snowOwn) {
@@ -110,7 +114,7 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
     if (was || !snowed || !makeTwin) return;
     const mat = mesh.material, tex = mat && mat.userData && mat.userData.tex;
     if (!tex || Array.isArray(mat)) return;
-    const t = twin(tex); if (!t) return;
+    const t = twin(tex, mat.map); if (!t) return;
     const g = mesh.geometry, pos = g.attributes.position; if (!pos) return;
     mesh.updateWorldMatrix(true, false);
     const idx = g.index ? g.index.array : null;
@@ -166,6 +170,9 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
     addMesh(mesh) { meshes.add(mesh); if (on && pack && mode === "b") applyB(mesh, true); },
     dropMesh(mesh) { meshes.delete(mesh); split.delete(mesh); },
     now: () => ({ on, wanted, held, mode, pack: !!pack, city: !!snowed, twins: pack ? Object.keys(pack.textures).length : 0,
-      materials: [...mats.values()].reduce((n, s) => n + s.size, 0), meshes: meshes.size, swapped, splits, split: split.size }),
+      materials: [...mats.values()].reduce((n, s) => n + s.size, 0), meshes: meshes.size, swapped, splits, split: split.size,
+      noTwin: pack ? [...mats.keys()].filter((t) => !pack.url(t)).length : 0 }),
+    // (tests: the registered textures the pack has no twin for, the first n)
+    noTwinList: (n = 40) => (pack ? [...mats.keys()].filter((t) => !pack.url(t)).slice(0, n) : []),
   };
 }

@@ -2599,6 +2599,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // the snow lying on the map: the server's WorldEffects bit 1 (view/snowcover.js); snowCoverNow: on, pack, twins, materials, swapped
     setSnowCover(on, cityOnly = false) { snowCover.setOn(on, cityOnly); },
     snowCoverNow: () => snowCover.now(),
+    snowCoverNoTwin: (n) => snowCover.noTwinList(n),
     setWeatherOff(off) { snow.setWeatherOff(off); },
     snowNow: () => snow.now(),
     holdSnow(share) { snow.hold(share); },
