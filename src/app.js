@@ -75,6 +75,8 @@ import { PotionSlots } from "./ui/potionslots.js";
 import { SkillArc, LANDSCAPE as ARC_LANDSCAPE } from "./ui/skillarc.js";
 import { AttackButton } from "./ui/attackbutton.js";
 import { StopButton } from "./ui/stopbutton.js";
+import { CarryButton } from "./ui/carrybutton.js";
+import { carryDrop } from "./net/carryrec.js";
 import { DeskCam } from "./ui/deskcam.js";
 import { BigMap } from "./ui/bigmap.js";
 import { openMap2 } from "./view/map2gl.js";
@@ -771,6 +773,9 @@ async function play(cfg, ch) {
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
   let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
+  // the present's cancel (ui/carrybutton.js): shown while we carry a present in both hands; it, or the X key, puts it down
+  const carryButton = window.__og.carryButton = new CarryButton(root, { lang: L, carrying: () => !!s.world.carries.of(s.world.meId),
+    drop: () => s.conn?.send([carryDrop()]) });
   const CHASE_REROUTE_MS = 350;   // a chase's route again this often while the target is out of reach (it may be walking off)
   window.__og.chaseState = () => ({ chase, active: follower.active, walk: chaseWalk, last: lastChase });
   // everything that walks after a creature or attacks it, stopped (the desktop's Escape and Cancel Attack, a phone's stop
@@ -1154,7 +1159,7 @@ async function play(cfg, ch) {
       }
     }
     follow.tick();
-    attackButton?.draw(); stopButton?.draw(); skillArc?.check();
+    attackButton?.draw(); stopButton?.draw(); skillArc?.check(); carryButton.draw();
     follower.tick(s.walker.predicted());
     depotUse.tick(now);
     marketWin?.tick(now);
@@ -1188,11 +1193,11 @@ async function play(cfg, ch) {
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         ...bodyLook(c),   // (its type, one of the server's own creatures' fields, an NPC's template body: world/state.js)
         mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
-        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id),
+        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id), carry: w.carries.of(c.id),
         staff: staffRole(w.staff, c) }));   // (a staff plate: the role's colour, no bar: world/staffplates.js)
     list.push({ id: w.meId, name: w.me.name, kind: "me", actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
       female: w.me.female, health: w.me.health, maxHealth: w.me.maxHealth, mana: w.me.mana, maxMana: w.me.maxMana, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,
-      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), staff: staffRole(w.staff, { kind: "me", name: w.me.name }), ...outfitWin?.preview() });
+      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), carry: w.carries.of(w.meId), staff: staffRole(w.staff, { kind: "me", name: w.me.name }), ...outfitWin?.preview() });
     view.syncEntities(list);
     plateIcons.tick(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)

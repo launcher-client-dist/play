@@ -5,6 +5,7 @@ import { npcShown, gatedBySide } from "./npcgate.js";
 import { zhRecord } from "./zhtexts.js";
 import { DeathMarks } from "./deathmark.js";
 import { Mounts } from "../net/mountrecs.js";
+import { Carries } from "../net/carryrec.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -96,6 +97,7 @@ export class World {
     this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master, 3 Tester; net/staffrosterrec.js)
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
+    this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
     this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)
     this.npcShops = new Map();  // the server's own NPCs' goods by actor type, the last NpcShop of each (net/npcshoprec.js)
     this.shopLinks = new Map(); // NPC id -> the actor type of the shop the server answered our Start with him by (ui/talk.js)
@@ -271,9 +273,11 @@ export class World {
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light), solid: !!r.solid }); }
   _EntityDisappear(r) {
     (r.creature ? this.creatures : this.items).delete(r.entityId);
-    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) this.mounts.forget(r.entityId); }
+    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) { this.mounts.forget(r.entityId); this.carries.forget(r.entityId); } }
   }
   // ---- the mounts and carts (net/mountrecs.js): what each rider shows, our own roster and the catalog
+  // ---- what each player carries in both hands (net/carryrec.js)
+  _CarryState(r) { this.carries.apply(r); }
   _MountState(r) { this.mounts.apply(r); }
   _MountRest(r) { this.mounts.apply(r); }
   _MountRoster(r) { this.mounts.apply(r); }

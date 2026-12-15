@@ -36,6 +36,7 @@ import { bagLook, bagFrame, bagHop } from "./bagpose.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
 import { createPortraits } from "./portraits.js";
 import { createRiding } from "./riding.js";
+import { createCarrying } from "./carrying.js";
 import { createCarts } from "./carts.js";
 import { mountDef } from "../world/mountpose.js";
 
@@ -1060,6 +1061,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
 
   // ---- riders on their mounts (view/riding.js)
   const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance });
+  // ---- players carrying a present in both hands (view/carrying.js)
+  const carrying = createCarrying({ THREE });
   // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
   const carts = createCarts({ THREE, doc: look.carts || null, parent: entG,
     load: async (url) => {
@@ -1412,6 +1415,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     it.moveSpeed = e.moveSpeed || 0;
     riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
+    carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = actorKey(e);
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
@@ -1829,6 +1833,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         if (plain !== "idle" && a.acts[want]) a.acts[want].timeScale = pace * (want !== plain ? a.acts[want].rate || 1 : 1);
         a.mixer.update(dt);
         if (it.ride) riding.frame(it, moving, it.moveSpeed, dt);
+        else if (it.carried) carrying.frame(it, dt);
       }
     }
     // the camera on our body where this frame draws it (not where the frame before did: the body would shake on the
