@@ -892,6 +892,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // which file (world/state.js actorKeyOf): a player's "<type>[f]_<level>", one of the server's own creatures' (its model
   // child set to the creature's scale: creatureScale), an NPC's on a player's or its template's body (its own colours), any
   // other actor "<type>"
+  // a parked mount whose cart stands there wears its saddles, as on the desktop: its mount's gear file (view/gear.js), or null
+  function parkedGearKey(e) {
+    const g = e.kind === "mount" && e.cart ? look.carts?.mounts?.[e.cart.mountId]?.gear : null;
+    return g && look.actors?.has(g) ? g : null;
+  }
   function actorKey(e) {
     const store = look.actors;
     return store ? actorKeyOf(e, (k) => store.has(k)) : null;
@@ -1426,7 +1431,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
-    const key = actorKey(e);
+    const key = parkedGearKey(e) || actorKey(e);
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
     if (look !== it.look) {
       it.look = look;
@@ -1884,11 +1889,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), loaded: !!(it.cart.flags & 2), shown: it.grp.visible, pos: it.grp.position,
         facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch,
         mount: mountDef(it.cart.mountId), moving: !!it.movingNow, moveSpeed: it.moveSpeed,
-        anchors: riding.chainAnchors(it)?.map((p) => entG.worldToLocal(p).toArray()) || null });
+        anchors: riding.chainAnchors(it, carts.frameOf(id))?.map((p) => entG.worldToLocal(p).toArray()) || null });
     }
     carts.sync(cartList, dt);
     // (a ridden mount's saddles for the cart this frame drew: view/gear.js)
-    for (const [id, it] of ents) if (it.ride?.gear) it.gearState = riding.gearFrame(it, carts.frameOf(id));
+    for (const [id, it] of ents) if (it.ride?.gear || (it.kind === "mount" && it.cart)) it.gearState = riding.gearFrame(it, carts.frameOf(id));
     // (a rider whose mount seats it in its cart: on the bench where this frame drew the cart, world/cartseat.js)
     for (const [id, it] of ents) {
       if (!it.ride?.inCart) continue;
@@ -2700,6 +2705,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         rider: it.actor ? it.actor.root.position.toArray() : null, lift: it.actor ? it.actor.lift : null, rot: m ? m.root.rotation.y : null,
         inCart: !!r.inCart, riderTurn: it.actor ? it.actor.root.rotation.y : null, gear: r.gear?.gear || null, gearState: it.gearState || null } : null;
     },
+    // (tests) the saddles an entity's model wears now (view/gear.js: a ridden or a parked mount), or null
+    gearOf(id) { return ents.get(id)?.gearState ?? null; },
     // (tests) what an entity is drawn from: "<actor type>|<actors file key>|<colours>" (null key: the stand-in)
     lookOf(id) { return ents.get(id)?.look ?? null; },
     // (tests) what a player holds: the kit there or not, its hand bytes, each model (weapon, its level's model, the bone it

@@ -254,17 +254,25 @@ export function createRiding({ THREE, has, actorFile, actorInstance, cartsDoc = 
     return true;
   }
 
+  // the model wearing saddles: a ridden mount's (from its gear file), or a parked mount's whose cart stands there (the scene
+  // draws it from its gear file then) -> {inst, g} or null
+  function wearer(it) {
+    const ride = it.ride;
+    if (ride?.inst && ride.gear) return { inst: ride.inst, g: ride.gear };
+    if (it.kind !== "mount" || !it.cart || !it.actor) return null;
+    const g = gearOf(it.cart.mountId);
+    return g?.gear && (it.look || "").split("|")[1] === g.gear ? { inst: it.actor, g } : null;
+  }
   // after the carts are placed: the saddles shown for the cart drawn (cart: view/carts.js frameOf, or null), the harness's bones
   // placed from it -> the gear's state (tests)
   function gearFrame(it, cart) {
-    const ride = it.ride;
-    if (!ride?.inst || !ride.gear) return null;
-    return gear.frame(ride.inst, ride.gear, cartsDoc(), cart);
+    const w = wearer(it);
+    return w ? gear.frame(w.inst, w.g, cartsDoc(), cart) : null;
   }
-  // the iron saddle's trace rings now (world points, left then right) for the chains, or null
-  function chainAnchors(it) {
-    const ride = it.ride;
-    return ride?.inst && ride.gear ? gear.chainAnchors(ride.inst, ride.gear) : null;
+  // the iron saddle's trace rings now (world points, left then right) for the chains of a cart that takes them, or null
+  function chainAnchors(it, cart) {
+    const w = wearer(it);
+    return w && (!cart || cart.def.chains) ? gear.chainAnchors(w.inst, w.g) : null;
   }
 
   return { sync, drop, frame, seatInCart, gearFrame, chainAnchors };
