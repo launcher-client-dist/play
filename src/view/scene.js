@@ -408,10 +408,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the snow lying on the map (view/snowcover.js): each full-look material's texture swapped for its snow twin while on
   const coverLoader = new THREE.TextureLoader();
   coverLoader.setCrossOrigin("anonymous");
-  const cover = createSnowCover(look.snowPack, (url) => {
+  const snowCover = createSnowCover(look.snowPack, (url) => {
     const t = coverLoader.load(url);
     t.colorSpace = THREE.NoColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.flipY = false;   // (as the glTF's own textures: its UVs count from the image's top)
     return t;
   });
   // tex: the texture's name in the chunk (the shading table's key)
@@ -425,7 +426,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       alphaTest: m.alphaTest || 0, transparent: m.transparent, opacity: m.opacity, depthWrite: !m.transparent, clippingPlanes: clip });
     if (shading) leveled(out, shadingOf(shading, tex), !!out.map);
     else holed(out, m.name === "crown");
-    if (out.map && tex) { out.userData.tex = tex; cover.addMaterial(out, tex); }
+    if (out.map && tex) { out.userData.tex = tex; snowCover.addMaterial(out, tex); }
     return out;
   }
   // a chunk's material -> its texture's name (the glTF's own image URI: "tex/<sha16>.<ext>")
@@ -863,7 +864,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     dropLids(ch.key);
     dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
-    const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); o.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) cover.dropMaterial(n.material, n.material.userData.tex); }); dispose(o); } fulls.delete(ch.key);
+    const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); o.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) snowCover.dropMaterial(n.material, n.material.userData.tex); }); dispose(o); } fulls.delete(ch.key);
   }
   function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
@@ -1921,7 +1922,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
     renderer.getDrawingBufferSize(_snowBuf);
     snow.frame({ x: S.x, y: S.y, z: S.z, covered: cut.constant < 1000, cave: sunState.count }, camera, _fxLight, dt, _snowBuf.y);
-    cover.frame(cut.constant < 1000 || sunState.count > 50, performance.now());   // (the lying snow held off under a roof, in a cave)
+    snowCover.frame(cut.constant < 1000 || sunState.count > 50, performance.now());   // (the lying snow held off under a roof, in a cave)
     // (the light look draws no torch models: their flames are left out there, their light kept, or a cave on a phone
     // would be black)
     if (torches) {
@@ -2589,8 +2590,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // the event's snow: the server's word (on), the Weather option's (off), what is drawn now; hold: the share drawn kept still (tests)
     setSnow(on) { snow.setOn(on); },
     // the snow lying on the map: the server's WorldEffects bit 1 (view/snowcover.js); snowCoverNow: on, pack, twins, materials, swapped
-    setSnowCover(on) { cover.setOn(on); },
-    snowCoverNow: () => cover.now(),
+    setSnowCover(on) { snowCover.setOn(on); },
+    snowCoverNow: () => snowCover.now(),
     setWeatherOff(off) { snow.setWeatherOff(off); },
     snowNow: () => snow.now(),
     holdSnow(share) { snow.hold(share); },
