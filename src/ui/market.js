@@ -17,6 +17,7 @@ import { parseView, inPane, options, cardOptions, richText, fmt, typedDigits, st
   ConfirmWait, Busy, escapeStep, RARITY_TEXT, RARITY_FRAME, SEARCH_MS, CAPS_MS, CAP_MOST, CONFIRM_ACTS, BUSY_GIVE_UP_MS } from "../world/market.js";
 import { isDepotWindow, isDepot, nearestDepot, cellsOf } from "../world/depot.js";
 import { wordsFor } from "./words.js";
+import { marketTipLines } from "../world/look.js";
 
 export const BOARD_W = 1240, BOARD_H = 880, FIT = 0.94;
 // A phone (narrow, or a landscape phone): the window fills the screen and shows one pane at a time, the item's form
@@ -450,7 +451,7 @@ export class MarketWindow {
     b.style.width = b.style.height = `${size}px`;
     b.append(this.icon(key, pic));
     this.ring(b, key, frame);
-    return b;
+    return this.withTip(b, [], key);
   }
   ring(box, key, frame) {
     const r = itemKey(key).rarity;
@@ -460,19 +461,24 @@ export class MarketWindow {
     box.append(k);
   }
   priceEl(text, cls = "") { const p = el("span", "mk-price"); p.append(this.coin(16), el("span", `mk-n ${cls}`, text)); return p; }
-  // the item's tooltip: the `tip` lines after its picture, each centred in its colour, beside the picture while the
-  // pointer is on it
-  withTip(anchor, tips) {
-    if (!tips.length) return anchor;
+  // the item's tooltip beside its picture while the pointer is on it (a finger: held still on it), each line centred in
+  // its colours: every item picture has one (key: its "item:<type>:<rarity>"), the item's tooltip as the inventory shows
+  // it (world/look.js marketTipLines), with the server's `tip` lines after the picture (its stats) when the view has them
+  withTip(anchor, tips = [], key = null) {
+    if (key) anchor._tipKey = key;
+    if (tips.length || !anchor._tips) anchor._tips = tips;
+    if (anchor._tipOn || (!anchor._tips.length && !anchor._tipKey)) return anchor;
+    anchor._tipOn = true;
+    const lines = () => this.tipLines(anchor);
     anchor.classList.add("mk-tipped");
-    anchor.addEventListener("mouseenter", () => { if (!this.compact) this.showTip(anchor, tips); });
+    anchor.addEventListener("mouseenter", () => { if (!this.compact) this.showTip(anchor, lines()); });
     anchor.addEventListener("mouseleave", () => { if (!this.longPress?.shown) this.hideTip(); });
     // a finger: held still on the picture shows its tooltip (a phone has no hover); a tap elsewhere puts it away
     anchor.addEventListener("pointerdown", (ev) => {
       if (ev.pointerType === "mouse") return;
       if (this.longPress) clearTimeout(this.longPress.t);
       const lp = { x: ev.clientX, y: ev.clientY, shown: false };
-      lp.t = setTimeout(() => { this.showTip(anchor, tips); lp.shown = true; this.longPress = lp; navigator.vibrate?.(10); }, LONG_PRESS_MS);
+      lp.t = setTimeout(() => { this.showTip(anchor, lines()); lp.shown = true; this.longPress = lp; navigator.vibrate?.(10); }, LONG_PRESS_MS);
       this.longPress = lp;
     });
     const stop = () => { if (this.longPress && !this.longPress.shown) clearTimeout(this.longPress.t); };
@@ -482,12 +488,19 @@ export class MarketWindow {
     anchor.addEventListener("contextmenu", (ev) => ev.preventDefault());
     return anchor;
   }
-  showTip(anchor, tips) {
+  // the picture's lines: the server's rows in the view's language, else the item's own in the page's
+  tipLines(anchor) {
+    const rows = anchor._tips || [], key = anchor._tipKey || rows.key || null;
+    if (!key) return rows.map((t) => ({ parts: richText(t.f[2], rgb(t.f[1], "#F8F8F8")) }));
+    return marketTipLines(this.items, key, rows, rows.length ? this.view?.lang || this.lang : this.lang);
+  }
+  showTip(anchor, lines) {
     this.hideTip();
+    if (!lines.length) return;
     const box = el("div", "mk-tip");
-    for (const t of tips) {
+    for (const t of lines) {
       const line = el("div", "mk-tl");
-      for (const part of richText(t.f[2], rgb(t.f[1], "#F8F8F8"))) { const sp = el("span", "", part.text); if (part.color) sp.style.color = part.color; line.append(sp); }
+      for (const part of t.parts) { const sp = el("span", "", part.text); if (part.color) sp.style.color = part.color; line.append(sp); }
       box.append(line);
     }
     this.board.append(box);
@@ -1025,7 +1038,7 @@ export class MarketWindow {
     b.append(this.icon(r.f[2], 40));
     this.ring(b, r.f[2], r.f[3]);
     if (r.f[4]) b.append(el("span", "mk-q", r.f[4]));
-    return b;
+    return this.withTip(b, [], r.f[2]);
   }
   cards(r) {
     const g = el("div", "mk-cards");

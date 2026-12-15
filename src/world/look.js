@@ -7,6 +7,7 @@
 import { wordsFor } from "../ui/words.js";
 import { itemRunes, runeLines } from "./runes.js";
 import { staffRange } from "./staffrange.js";
+import { richText, itemKey } from "./market.js";
 
 export const RARITY_COLOR = ["#D8E0E8", "#4DB862", "#58A5EF", "#C64AA9", "#F3C20D"];
 export const COLOR = { title: "#D8E0E8", text: "#90D8B8", value: "#9CDB43", negative: "#E04848", base: "#A0A0A0", hint: "#DAE0EA", sale: "#FFD541",
@@ -143,6 +144,8 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   if (rarity > 0) out.push(line(part(W.rarity[rarity], RARITY_COLOR[rarity])));
   const desc = row?.desc && (typeof row.desc === "string" ? row.desc : row.desc[lang] || row.desc.en);
   if (desc) for (const d of desc.split("\n")) out.push(line(part(d, COLOR.text)));
+  // (no look yet, or none to come (a Market picture): a staff's base range from its type and rarity alone, as the look's line)
+  if (!look) { const band = staffRange(item.itemType, rarity); if (band) out.push(line(part(`${W.staffBase}: `, COLOR.title), part(`${band[0]} - ${band[1]}`, COLOR.value))); }
   if (look) {
     // (a stat's line: the item's own number, then what the character's traits add to it; a stat the item has at 0
     // shows when a trait raises it: "Health: 0+3")
@@ -188,10 +191,59 @@ export function itemTipLines(table, item, look = null, { lang = "en", touch = fa
   else if (!touch && row?.spell) out.push(line(part(W.learn, COLOR.hint)));
   if (!touch && row?.tip?.i) out.push(line(part(W.ingredient, COLOR.hint)));
   // (the item's kind, in brackets: the item table's own words)
-  if (row?.tag) out.push(line(part(`[${row.tag[lang] || row.tag.en}]`, row.tag.c ? COLOR.hint : COLOR.kind)));
+  { const tag = classTag(row, lang); if (tag) out.push(line(part(`[${tag.text}]`, tag.bright ? COLOR.hint : COLOR.kind))); }
   // (a trader's ware: its price, the tooltip's last line)
   if (sale != null) out.push(line(part(fill(W.forSale, { g: sale }), COLOR.sale)));
   return out;
+}
+
+// The item's class line, as the item table's tag has it (the game's own rule and words), with one correction: a weapon
+// named by its swing whose Large / Regular flag the swing's name contradicts takes the name its flag gives, as the
+// server's rules read the flag (Two Handed Grip on a Large Weapon, One Hand Combat on a Regular one): the Serpent Sword
+// swings as a sword and is a Large Weapon, so "Large Sword". The words are the game's own (its names of the Large and
+// the Regular Sword's swings, and of "Large Weapon" / "Regular Weapon").
+// row: the item's table row (its `tag` and `tip`); -> {text, bright} or null (no class line)
+const CLASS_WORDS = {
+  en: { largeSword: "Large Sword", regularSword: "Regular Sword", largeWeapon: "Large Weapon", regularWeapon: "Regular Weapon" },
+  pt: { largeSword: "Espada Grande", regularSword: "Espada Normal", largeWeapon: "Arma Grande", regularWeapon: "Arma Normal" },
+  es: { largeSword: "Espada Grande", regularSword: "Espada Regular", largeWeapon: "Arma Grande", regularWeapon: "Arma Regular" },
+  zh: { largeSword: "大型剑", regularSword: "常规剑", largeWeapon: "大型武器", regularWeapon: "常规武器" },
+};
+export function classTag(row, lang = "en") {
+  if (!row?.tag) return null;
+  const k = row.tip || {}, text = row.tag[lang] || row.tag.en, bright = !!row.tag.c;
+  if (k.o || !k.a || !!k.g === !!k.r) return { text, bright };
+  const w = CLASS_WORDS[lang] || CLASS_WORDS.en;
+  if (k.g && (k.a === 3 || k.a === 25)) return { text: k.a === 3 ? w.largeSword : w.largeWeapon, bright };
+  if (k.r && (k.a === 17 || k.a === 18)) return { text: k.a === 17 ? w.regularSword : w.regularWeapon, bright };
+  return { text, bright };
+}
+
+// A Market picture's tooltip lines. table: the page's item table; key: the picture's "item:<type>:<rarity>"; rows: the
+// server's `tip` rows after it ({f: [kind, colour, text]}), or none; lang: their language (the view's), else the page's.
+// With rows: the server's lines (its stats at that rarity), a staff's damage line as its base range, and the class line
+// as classTag gives it (added when the server sends none: armour); without: the item's own lines as the inventory shows
+// an item not looked at (name, rarity, text, a staff's range, size, weight, class line).
+const tipRowLine = (r) => line(...richText(r.f?.[2] ?? "", r.f?.[1] && r.f[1] !== "-" ? `#${r.f[1]}` : "#F8F8F8"));
+export function marketTipLines(table, key, rows = [], lang = "en") {
+  const { type, rarity } = itemKey(key);
+  if (type < 0) return [];
+  const row = table?.[String(type)], W = words(lang), band = staffRange(type, rarity), tag = classTag(row, lang);
+  const tagLine = tag ? line(part(`[${tag.text}]`, tag.bright ? COLOR.hint : COLOR.kind)) : null;
+  if (rows?.length) {
+    const out = [];
+    let tagged = false;
+    for (const r of rows) {
+      const plain = String(r.f?.[2] ?? "").replace(/<[^>]*>/g, "").trim();
+      if (/^\[.*\]$/.test(plain) && tagLine) { if (!tagged) out.push(tagLine); tagged = true; continue; }
+      if (band && plain.startsWith(`${W.stats.damage}:`)) { out.push(line(part(`${W.staffBase}: `, COLOR.title), part(`${band[0]} - ${band[1]}`, COLOR.value))); continue; }
+      out.push(tipRowLine(r));
+    }
+    if (tagLine && !tagged) out.push(tagLine);
+    return out;
+  }
+  if (!row) return [];
+  return itemTipLines(table, { itemType: type, rarity, count: 1 }, null, { lang, touch: true });
 }
 
 // A creature's look line(s) from the server's LookCreature answer; meId: the looker's own id
