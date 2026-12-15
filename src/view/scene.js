@@ -44,6 +44,7 @@ import { seatedInCart } from "../world/cartseat.js";
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
 import { createSnow, SNOW } from "./snow.js";
+import { createSnowCover } from "./snowcover.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
 // The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
@@ -404,6 +405,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     })();
     return gltf;
   }
+  // the snow lying on the map (view/snowcover.js): each full-look material's texture swapped for its snow twin while on
+  const coverLoader = new THREE.TextureLoader();
+  coverLoader.setCrossOrigin("anonymous");
+  const cover = createSnowCover(look.snowPack, (url) => {
+    const t = coverLoader.load(url);
+    t.colorSpace = THREE.NoColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  });
   // tex: the texture's name in the chunk (the shading table's key)
   function fullMaterial(m, hasColor, tex = null) {
     if (m.map) {
@@ -415,6 +425,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       alphaTest: m.alphaTest || 0, transparent: m.transparent, opacity: m.opacity, depthWrite: !m.transparent, clippingPlanes: clip });
     if (shading) leveled(out, shadingOf(shading, tex), !!out.map);
     else holed(out, m.name === "crown");
+    if (out.map && tex) { out.userData.tex = tex; cover.addMaterial(out, tex); }
     return out;
   }
   // a chunk's material -> its texture's name (the glTF's own image URI: "tex/<sha16>.<ext>")
@@ -852,7 +863,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     dropLids(ch.key);
     dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
-    const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
+    const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); o.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) cover.dropMaterial(n.material, n.material.userData.tex); }); dispose(o); } fulls.delete(ch.key);
   }
   function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
@@ -2576,6 +2587,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     fallsNow: () => (falls ? falls.now() : null),
     // the event's snow: the server's word (on), the Weather option's (off), what is drawn now; hold: the share drawn kept still (tests)
     setSnow(on) { snow.setOn(on); },
+    // the snow lying on the map: the server's WorldEffects bit 1 (view/snowcover.js); snowCoverNow: on, pack, twins, materials, swapped
+    setSnowCover(on) { cover.setOn(on); },
+    snowCoverNow: () => cover.now(),
     setWeatherOff(off) { snow.setWeatherOff(off); },
     snowNow: () => snow.now(),
     holdSnow(share) { snow.hold(share); },

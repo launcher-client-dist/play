@@ -18,7 +18,7 @@ import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
 import { snowBudget } from "./view/snow.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts, loadSnowCover } from "./world/assets-cache.js";
 import { cartClick } from "./net/mountrecs.js";
 import { quickClick } from "./world/cartpose.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
@@ -587,7 +587,10 @@ async function play(cfg, ch) {
   // it), never with the Weather option off
   view.setWeatherOff?.(!!options.get("weatherOff"));
   view.setSnow?.(!!s.world.snow);
+  // the snow lying on the map (view/snowcover.js): while the server's WorldEffects bit 1 says so, whatever the Weather option
+  view.setSnowCover?.(!!s.world.snowCover);
   s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnowCover?.(!!s.world.snowCover); });
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
@@ -1332,7 +1335,8 @@ async function worldView(cfg, root) {
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
-  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc };
+  const snowPack = () => loadSnowCover(assetsBase).catch((e) => { console.warn("assets snow cover:", e.message); return null; });   // (opened the first time the cover is on)
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc, snowPack };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
     snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);

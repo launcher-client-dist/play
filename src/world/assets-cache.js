@@ -162,6 +162,23 @@ export async function loadRender(base, fetchImpl = (...a) => globalThis.fetch(..
 // The grass file (the desktop's grass: view/grass.js), when the site's latest.json names one ("grass":
 // "<V>/grass/manifest.json"): its JSON with "cells" (the cell records, 4 bytes each; the file gzipped or not) and "base" (the site's root: its
 // textures are named from there), or null (an older site: the page keeps the grass its full look came with).
+// The snow cover's textures (latest.json "snow": {"format": 1, "textures": {"<full look texture name>": "<file>"}}): for each
+// texture of the full look a twin with the snow lying on its upward texels (view/snowcover.js swaps them in while the
+// server's WorldEffects bit 1 is on). -> {textures, url(name)} or null (a site without it: no cover).
+export async function loadSnowCover(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).snow;
+  if (!path) return null;
+  const url = new URL(path, root);
+  const r = await fetchImpl(url.href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  if (!doc || doc.format !== 1 || !doc.textures || typeof doc.textures !== "object") return null;
+  return { textures: doc.textures, url: (name) => (doc.textures[name] ? new URL(doc.textures[name], url).href : null) };
+}
+
 export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
   const root = new URL(base.endsWith("/") ? base : base + "/");
   const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
