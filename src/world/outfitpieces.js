@@ -42,13 +42,13 @@ export const outfitName = (actor, lang) => NAMES[actor]?.[lang] || OUTFIT.names[
 export const corpoName = (actor, level, lang) => (LEVEL[lang] || LEVEL.en).replace("{0}", outfitName(actor, lang)).replace("{1}", String(level));
 
 export const WORDS = {
-  pt: { colors: "Cores", front: "Frente", back: "Costas", how: "Como liberar:", locked: "Bloqueado", hidden: "oculto (só equipe)", empty: "Nenhuma peça neste slot", none: "Nenhum",
+  pt: { sub: "escolha cada peça", outfits: "Trajes", pieces: "Peças por slot", yours: "Seu visual: a peça de cada slot", count: "peças {0} de {1}", colors: "Cores", front: "Frente", back: "Costas", how: "Como liberar:", locked: "Bloqueado", hidden: "oculto (só equipe)", empty: "Nenhuma peça neste slot", none: "Nenhum",
     noModel: "Sem modelo neste cliente ainda", worn: "Em uso", questLv: "Missão do traje (nível {0})", paladin: "Missão do Paladino", jester: "Trait do Bobo" },
-  en: { colors: "Colours", front: "Front", back: "Back", how: "How to unlock:", locked: "Locked", hidden: "hidden (team only)", empty: "No piece in this slot", none: "None",
+  en: { sub: "pick each piece", outfits: "Outfits", pieces: "Pieces by slot", yours: "Your look: each slot's piece", count: "pieces {0} of {1}", colors: "Colours", front: "Front", back: "Back", how: "How to unlock:", locked: "Locked", hidden: "hidden (team only)", empty: "No piece in this slot", none: "None",
     noModel: "No model in this client yet", worn: "Worn", questLv: "Outfit quest (level {0})", paladin: "The Paladin's quest", jester: "The Jester's trait" },
-  es: { colors: "Colores", front: "Frente", back: "Espalda", how: "Cómo desbloquear:", locked: "Bloqueado", hidden: "oculto (solo equipo)", empty: "Ninguna pieza en este espacio", none: "Ninguno",
+  es: { sub: "elige cada pieza", outfits: "Atuendos", pieces: "Piezas por espacio", yours: "Tu apariencia: la pieza de cada espacio", count: "piezas {0} de {1}", colors: "Colores", front: "Frente", back: "Espalda", how: "Cómo desbloquear:", locked: "Bloqueado", hidden: "oculto (solo equipo)", empty: "Ninguna pieza en este espacio", none: "Ninguno",
     noModel: "Sin modelo en este cliente todavía", worn: "En uso", questLv: "Misión del atuendo (nivel {0})", paladin: "La misión del Paladín", jester: "El rasgo del Bufón" },
-  zh: { colors: "颜色", front: "正面", back: "背面", how: "解锁方法:", locked: "已锁定", hidden: "隐藏(仅团队)", empty: "此部位没有物品", none: "无",
+  zh: { sub: "选择每件物品", outfits: "外观", pieces: "按部位的物品", yours: "你的外观:每个部位的物品", count: "物品 {0}/{1}", colors: "颜色", front: "正面", back: "背面", how: "解锁方法:", locked: "已锁定", hidden: "隐藏(仅团队)", empty: "此部位没有物品", none: "无",
     noModel: "此客户端尚无模型", worn: "使用中", questLv: "外观任务(等级{0})", paladin: "圣骑士任务", jester: "小丑特质" },
 };
 export const words = (lang) => WORDS[lang] || WORDS.en;
@@ -87,12 +87,15 @@ export function cardState(p) {
 }
 export const pickable = (p, team) => cardState(p) === "free" || (cardState(p) === "hidden" && team);
 
-// the cards of a slot for an outfit and a body (female: true/false); a team list's hidden pieces only for the team
+// the cards of a slot (null: every slot) for an outfit and a body (female: true/false); a team list's hidden pieces only for
+// the team
 export function cards(list, slot, actor, female, team = list?.team) {
   const bit = female ? 2 : 1;
-  return (list?.pieces || []).filter((p) => p.slot === slot && (p.actor === 0 || p.actor === actor) && (p.bodies & bit)
+  return (list?.pieces || []).filter((p) => (slot == null || p.slot === slot) && (p.actor === 0 || p.actor === actor) && (p.bodies & bit)
     && (p.state !== 2 || team));
 }
+// how to get an outfit the character may not wear yet (the Paladin's quest, the Jester's trait)
+export const lockedHow = (actor, lang) => (actor === OUTFIT.jester[0] ? words(lang).jester : words(lang).paladin);
 
 // the Corpo card of a level
 export const corpoCard = (list, actor, level) => (list?.pieces || []).find((p) => p.slot === 0 && p.actor === actor && p.level === level);

@@ -101,6 +101,11 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
     const f = await file(type);
     if (!f) return { why: "no model" };
     const t0 = now(), m = pose(f);
+    if (f.back) {   // (seen from its back: turned half round where it stands)
+      m.root.rotation.y += Math.PI;
+      m.root.updateMatrixWorld(true);
+      m.root.traverse((n) => { if (n.isSkinnedMesh) n.skeleton.update(); });
+    }
     try {
       const box = new THREE.Box3().setFromObject(m.root, true);
       if (box.isEmpty() || !Number.isFinite(box.max.x)) return { why: "no meshes" };
@@ -111,7 +116,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
       const look = shoot(LOOK_PX), alpha = new Uint8Array(LOOK_PX * LOOK_PX);
       for (let i = 0; i < alpha.length; i++) alpha[i] = look[i * 4 + 3];
       const sil = silhouette(alpha, LOOK_PX);
-      if (sil) {
+      if (sil && !f.whole) {   // (the whole body asked: the first look's frame, no head crop)
         const ho = headOf(m.root), hp = ho?.at;
         let hpx = null;
         if (hp) { const v = hp.clone().project(cam); if (v.z < 1) hpx = [(v.x + 1) / 2 * LOOK_PX, (1 - v.y) / 2 * LOOK_PX]; }
@@ -139,15 +144,15 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
         c = place(target, half);
       }
       // the portrait: drawn at SS times its side, averaged down by the canvas
-      const S = PX * SS, big = shoot(S);
+      const OUT = f.px || PX, S = OUT * SS, big = shoot(S);
       let any = false;
       for (let i = 3; i < big.length && !any; i += 4) any = big[i] > 8;
       if (!any) return { why: "empty" };
       const a = document.createElement("canvas"); a.width = a.height = S;
       a.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(big.buffer), S, S), 0, 0);
-      const o = document.createElement("canvas"); o.width = o.height = PX;
+      const o = document.createElement("canvas"); o.width = o.height = OUT;
       const g = o.getContext("2d"); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-      g.drawImage(a, 0, 0, PX, PX);
+      g.drawImage(a, 0, 0, OUT, OUT);
       const blob = await new Promise((ok) => o.toBlob(ok, "image/png"));
       if (!blob) return { why: "no picture" };
       bytes += blob.size;
