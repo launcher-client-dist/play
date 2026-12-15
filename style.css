@@ -3024,3 +3024,16 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 @media (max-width: 520px) {
   .bestiary-button { position: absolute; left: 0; top: 348px; z-index: 5; }
 }
+
+/* ---- the gift-opening screen (ui/giftopen.js): the desktop's window on the Market's kit ---- */
+.gf-host { z-index: 32; }
+.gf-root { cursor: pointer; }
+.gf-stage { overflow: hidden; background: #161313; }
+.gf-canvas { display: block; width: 100%; height: 100%; image-rendering: auto; }
+.gf-root .gf-name { font-size: 32px; line-height: 40px; height: 40px; }
+.gf-row { gap: 16px; }
+.gf-pill { display: inline-block; height: 24px; line-height: 24px; padding: 0 10px; }
+.gf-count { color: var(--mk-dim); }
+.gf-depot { color: var(--mk-good); }
+.gf-take { display: flex; align-items: center; justify-content: center; color: var(--mk-hot); }
+.gf-hint { color: var(--mk-dim2); }

@@ -8,6 +8,7 @@ import { OPEN_LINE as TASK_OPEN } from "./world/tasks.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
 import { SHOP_LINE } from "./net/npcshoprec.js";   // (the server's own NPCs' shops join the table; the line that asks for them)
 import { carryHello } from "./net/carryrec.js";   // (what players carry in both hands: the record, and the hello that asks for it)
+import { giftsHello } from "./net/giftrec.js";   // (a gift box's rewards: the record, and the hello that asks for it)
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
 import "./net/worldbonusrec.js"; // (the world's bonus windows: the XP bonus icon)
 import "./net/staffrosterrec.js"; // (the staff roster: the chat's Developer and Game Master marks)
@@ -143,8 +144,9 @@ export class GameSession {
     // hears no task line at all; the taskHello test switch alone asks with task_open)
     // the shop line after the creatures' one, as the desktop says it after its hello: the travelling trader's goods (NpcShop)
     // the carry hello (net/carryrec.js) with the others, as the desktop says it with its hellos: the server then tells this page
-    // who carries what in both hands
-    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), skillsHello(), carryHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
+    // who carries what in both hands; the gifts hello (net/giftrec.js) after it: the server then tells this page each gift
+    // box's rewards as a record (its chat line stays)
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), skillsHello(), carryHello(), giftsHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
     this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }
