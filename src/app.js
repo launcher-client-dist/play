@@ -887,7 +887,8 @@ async function play(cfg, ch) {
       tips?.lookCard(id, x, y);
       navigator.vibrate?.(15);
     },
-    busy: () => !!stick?.walking }) : null;   // (the stick walking: a finger on the world turns the camera)
+    busy: () => !!stick?.walking,   // (the stick walking: a finger on the world turns the camera)
+    itemHeld: (e) => !!inventory?.drag?.ground && inventory.drag.pid === e.pointerId }) : null;   // (a finger on an item lying on the map drags it: no walk)
   // a phone's on-screen stick (ui/stick.js): a second way to walk, beside the finger held on the ground; it starts a walk as
   // the finger does (the route, the chase and the hint end)
   const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart(),
