@@ -121,6 +121,8 @@ export class OutfitWindow {
     this.pick = this.worn();
     this.pick.slots = this.wornSlots(this.pick.actorType);
     this.tab = 0; this.focus = null; this.back = false; this.colorsTab = false;
+    // the cards' pictures are drawn in the colours the window opened with (a swatch does not redraw them all)
+    this.cardColors = this.pick.colors.map((c) => c.map((v) => +(+v).toFixed(4)).join(",")).join(",");
     if (this.view?.S) this.view.S.zoom = OPEN_ZOOM;
     this.arrowed = false;
     if (this.piecesOn) this.send([piecesOpen()]);
@@ -241,7 +243,17 @@ export class OutfitWindow {
     else if (this.tab > 0 && chosen && !OP.DRAWN.has(chosen)) line = P.noModel;
     this.lineEl.textContent = line;
   }
-  // a piece's card: its name, its state (a padlock: locked; "oculto": the team's), the chosen one ticked
+  // a card's picture: the piece on the character (a Corpo level's own model; an addon on the outfit level it was cut
+  // from), drawn by the view in this character's colours -> its key, or null (None: an empty slot; stage 1 has no body
+  // without the levels' own hats to draw it on)
+  pictureKey(c) {
+    const f = this.s.world.me?.female ? "f" : "";
+    if (this.tab === 0 && c.level) return `p:${c.actor}${f}_${c.level - 1}:${this.cardColors}`;
+    const from = OP.PICTURE_FROM[c.id];
+    if (from) return `p:${from[0]}${f}_${from[1] - 1}:${this.cardColors}`;
+    return null;
+  }
+  // a piece's card: its picture, its name under it, its state (a padlock: locked; "oculto": the team's), the chosen one ticked
   card(c, chosen, team) {
     const st = c.id === 0 ? "free" : OP.cardState(c), ok = c.id === 0 || OP.pickable(c, team);
     const b = el("button", `of-card of-${st}${chosen ? " on" : ""}`);
@@ -249,10 +261,13 @@ export class OutfitWindow {
     b.dataset.piece = String(c.id);
     b.dataset.state = st;
     b.setAttribute("aria-pressed", String(chosen));
+    const pic = el("span", `of-pic${c.id === 0 ? " of-none" : ""}`, c.id === 0 ? "—" : null);
+    const key = this.pictureKey(c), url = key && this.view?.portrait?.(key, (u) => { if (pic.isConnected) pic.style.backgroundImage = `url("${u}")`; });
+    if (url) pic.style.backgroundImage = `url("${url}")`;
+    b.append(pic);
     if (st === "hidden") b.append(el("span", "of-tag og-outline", "oculto"));
     if (st === "locked") b.append(el("span", "of-lock", "🔒"));
-    b.append(el("span", `of-name og-outline${this.tab === 0 && c.level ? " of-big" : ""}`, this.tab === 0 && c.level ? `${c.level}` : c.name));
-    if (this.tab === 0 && c.level) b.append(el("span", "of-sub og-outline", c.name));
+    b.append(el("span", "of-name og-outline", c.name));
     b.title = st === "locked" ? `${OP.words(this.lang).how} ${c.how || "—"}` : st === "hidden" ? OP.words(this.lang).hidden : c.name;
     b.onpointerenter = () => { this.focus = c.id || null; this.draw(); };
     b.onfocus = () => { if (this.focus !== c.id) { this.focus = c.id || null; this.draw(); } };

@@ -57,6 +57,9 @@ export const words = (lang) => WORDS[lang] || WORDS.en;
 export const TEST_PIECE = { id: 1001, slot: 1, actor: 10, bodies: 3,
   name: { en: "Pointed Hat", pt: "Chapéu Pontudo", es: "Sombrero Puntiagudo", zh: "尖顶帽" },
   how: { en: "Staff test piece", pt: "Peça de teste da equipe", es: "Pieza de prueba del equipo", zh: "团队测试物品" } };
+// a card's picture for an addon: the outfit level it was cut from ([actor, level]), drawn with it on (stage 1: the hat on the
+// Mage's level 2, its own model)
+export const PICTURE_FROM = { [TEST_PIECE.id]: [10, 2] };
 // the pieces this client can draw on a character (stage 1: none; stage 2 adds the split models)
 export const DRAWN = new Set();
 

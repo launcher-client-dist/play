@@ -2406,20 +2406,19 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .of-tab-colors { display: none; }
 .of-tab { min-height: 26px; padding: 0 2px; font-size: calc(var(--fs) * 0.9); }
 .of-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; min-height: 96px; align-content: start; }
-.of-card { position: relative; min-height: 64px; padding: 6px 4px; display: grid; align-content: center; justify-items: center; gap: 2px; cursor: pointer;
+.of-card { position: relative; min-height: 64px; padding: 4px 4px 6px; display: grid; align-content: start; justify-items: center; gap: 2px; cursor: pointer;
   background: #272727; color: #e8e8e8; border: 2px solid #110e0e; box-shadow: inset 0 0 0 1px #454545; font: inherit; }
 .of-card:hover { box-shadow: inset 0 0 0 1px #8a8682; }
 .of-card.on { border-color: var(--gold); }
-.of-card.on::after { content: "✓"; position: absolute; right: 4px; top: 2px; color: #7cc23a; }
-.of-card .of-name { line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
-.of-card .of-name.of-big { font: calc(var(--fs-thick) / 2)/1 var(--font-thick); }
-.of-card.of-hidden .of-name { margin-top: 10px; }
-.of-card .of-sub { font-size: calc(var(--fs) * 0.8); color: #97a2a9; text-align: center; }
+.of-card.on::after { content: "✓"; position: absolute; right: 7px; top: 4px; color: #7cc23a; font-size: 16px; }
+.of-card .of-pic { width: 100%; aspect-ratio: 1; background: #1a1818 center / contain no-repeat; box-shadow: inset 0 0 0 1px #110e0e; }
+.of-card.of-locked .of-pic { filter: grayscale(1) brightness(0.55); }
+.of-card .of-pic.of-none { display: grid; place-items: center; color: #5a5a5a; font-size: 28px; }
+.of-card .of-name { line-height: 1.1; text-align: center; overflow-wrap: anywhere; font-size: calc(var(--fs) * 0.85); }
 .of-card.of-locked { background: #1e1e1e; color: #787878; cursor: help; }
-.of-card.of-locked .of-sub { color: #6a6a6a; }
-.of-card .of-lock { position: absolute; left: 4px; top: 2px; font-size: 12px; filter: grayscale(1); }
+.of-card .of-lock { position: absolute; left: 6px; top: 6px; font-size: 13px; filter: grayscale(1); }
 .of-card.of-hidden { border-color: #aa78e6; }
-.of-card .of-tag { position: absolute; left: 0; right: 0; top: 0; background: rgba(60, 30, 80, 0.92); color: #dcbeff; font-size: calc(var(--fs) * 0.8); }
+.of-card .of-tag { position: absolute; left: 4px; right: 4px; top: 4px; background: rgba(60, 30, 80, 0.92); color: #dcbeff; font-size: calc(var(--fs) * 0.8); text-align: center; }
 .of-empty { grid-column: 1 / -1; color: #97a2a9; text-align: center; padding: 18px 0; }
 .of-line { min-height: 18px; color: #f2e5a1; text-align: center; }
 .of-colors { position: absolute; left: calc(50% + 145px); top: calc(50% - 150px); width: 445px; box-sizing: border-box; padding: 4px 8px 8px;

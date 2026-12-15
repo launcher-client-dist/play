@@ -78,6 +78,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
       if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; }
       const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, vertexColors: !!n.geometry.attributes.color,
         side: THREE.DoubleSide, alphaTest: m.alphaTest || 0, transparent: false });
+      f.dress?.(out, m);   // (a player's outfit: its grey texture tinted by the mask with the asked colours)
       n.material = out; n.castShadow = n.receiveShadow = false; mats.push(out);
     });
     const clips = f.animations || [], idle = clips.find((a) => a.name === "idle") || clips.find((a) => a.name === "walk");
@@ -175,7 +176,7 @@ export function createPortraits({ THREE, renderer, file, rest, yawFor, now = () 
   return {
     // the type's picture URL when it is drawn; else it is asked for (done() once it is) -> null (the atlas's head meanwhile)
     get(type, done) {
-      if (type == null || type < 0) return null;
+      if (type == null || (typeof type === "number" && type < 0)) return null;
       let s = slots.get(type);
       if (s?.state === "done") return s.url;
       if (!s) { s = { state: "wait", waiters: [] }; slots.set(type, s); queue.push(type); if (!timer) timer = requestAnimationFrame(pump); }
