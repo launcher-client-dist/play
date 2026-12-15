@@ -37,8 +37,20 @@ export function cityCells(city) {
   };
 }
 
+// A geometry's position attribute -> its xyz, 3 numbers a vertex, as the mesh's matrix expects them. The full look's
+// positions are quantized and padded to 4 values a vertex (three makes them an interleaved attribute: its array holds
+// the padding too), so anything but a plain 3-wide array is read through the attribute's own getters.
+export function positionsOf(attr) {
+  if (!attr) return null;
+  if (!attr.isInterleavedBufferAttribute && !attr.normalized && (attr.itemSize ?? 3) === 3) return attr.array;
+  const n = attr.count, out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { out[3 * i] = attr.getX(i); out[3 * i + 1] = attr.getY(i); out[3 * i + 2] = attr.getZ(i); }
+  return out;
+}
+
 // A mesh's triangles split by the city: -> Uint8Array (1 snowed) a triangle, or null (none snowed). positions: the
-// geometry's xyz; index: its indices or null; m: its matrixWorld's 16 elements (three's world: game axes with z mirrored).
+// geometry's xyz (positionsOf); index: its indices or null; m: its matrixWorld's 16 elements (three's world: game axes
+// with z mirrored).
 // A triangle's cell: an upward or downward face's own; a side face's cube's (its centre half a cell in from its face).
 export function splitTriangles(positions, index, m, snowed) {
   const n = index ? index.length / 3 : positions.length / 9;
@@ -106,7 +118,7 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
     const g = mesh.geometry, pos = g.attributes.position; if (!pos) return;
     mesh.updateWorldMatrix(true, false);
     const idx = g.index ? g.index.array : null;
-    const bits = splitTriangles(pos.array, idx, mesh.matrixWorld.elements, snowed);
+    const bits = splitTriangles(positionsOf(pos), idx, mesh.matrixWorld.elements, snowed);
     if (!bits) return;
     const n = bits.length, keep = [], snow = [];
     for (let i = 0; i < n; i++) {
