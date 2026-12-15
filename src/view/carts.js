@@ -192,7 +192,8 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {},
       holder.remove(c.model);
       c.model = scene.clone();
       c.model.rotation.y = (def.turn || 0) * D2R;
-      // (a cart's load, its material named "load" in the file: Santa's sleigh's presents, drawn only while it holds items)
+      // (a cart's load, its material named "load" in the file: the hand cart's wheat, Santa's sleigh's presents; drawn only
+      // while the cart holds items, as the desktop shows them: an empty cart is drawn empty)
       c.load = [];
       c.model.traverse((n) => { if (n.isMesh && n.material?.name === "load") c.load.push(n); });
       for (const n of c.load) n.visible = !!c.loaded;
@@ -339,7 +340,7 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {},
     const c = carts.get(id);
     return c ? { type: c.type, shown: c.node.visible, model: !c.model.userData.standIn, pos: c.node.position.toArray(), yaw: c.node.rotation.y,
       pitch: c.pivot.rotation.z, second: c.second?.inst ? { pos: c.second.inst.root.position.toArray(), state: c.second.state } : null,
-      ropes: red.count, chains: c.chain?.links ? { links: c.chain.links.count, shown: c.chain.links.visible, bar: !!c.chain.bar?.visible, slack: c.chain.slack } : null } : null;
+      ropes: red.count, load: c.load?.length ? c.load[0].visible : null, chains: c.chain?.links ? { links: c.chain.links.count, shown: c.chain.links.visible, bar: !!c.chain.bar?.visible, slack: c.chain.slack } : null } : null;
   };
   return { sync, cartAt, stateOf, seatOf, frameOf, count: () => carts.size };
 }
