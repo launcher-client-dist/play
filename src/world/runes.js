@@ -30,10 +30,11 @@ export function itemRunes(item, look = null, runes2 = null) {
 
 const pick = (o, lang) => (o ? o[lang] || o.en || "" : "");
 
-// a rune's name: the page's item table's (as the rune item's own tooltip names it), else the rune data's
+// a rune's name: the page's item table's (as the rune item's own tooltip names it), else the rune data's; English in
+// every language, as every item name (world/items.js itemName). `lang` stays for the callers.
 export function runeName(table, enchant, lang = "en") {
   const row = table?.[String(runeItem(enchant))];
-  return (row && (row[lang] || row.en)) || pick(RUNE_TEXTS[enchant]?.name, lang) || `#${runeItem(enchant)}`;
+  return (row && row.en) || pick(RUNE_TEXTS[enchant]?.name, "en") || `#${runeItem(enchant)}`;
 }
 export const runeEffect = (enchant, lang = "en") => pick(RUNE_TEXTS[enchant]?.desc, lang);
 

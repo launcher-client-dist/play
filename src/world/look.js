@@ -137,7 +137,8 @@ export function traitExtras(row, type, base, traits, { collector = false, season
 export function itemTipLines(table, item, look = null, { lang = "en", touch = false, sale = null, traits = null, collector = false, season = false, gloveMagic = false, runes = null } = {}) {
   const W = words(lang), row = table?.[String(item.itemType)];
   // (an item that teaches a spell carries it after its name: two books of one name are told apart by it)
-  const name = row ? (row.spell ? `${row[lang] || row.en}: ${row.spell}` : row[lang] || row.en) : `#${item.itemType}`;
+  // (names stay English in every language, as world/items.js itemName; the lines below follow the page's language)
+  const name = row ? (row.spell ? `${row.en}: ${row.spell}` : row.en) : `#${item.itemType}`;
   const rarity = Math.max(0, Math.min(4, look ? look.rarity : item.rarity || 0));
   const count = look ? look.count : item.count ?? 1;
   const out = [line(part(count > 1 ? `${name} x${count}` : name, RARITY_COLOR[rarity]))];
