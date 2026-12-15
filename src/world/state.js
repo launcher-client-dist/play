@@ -268,7 +268,7 @@ export class World {
     (shown ? this.unseen : this.creatures).delete(c.id);
     (shown ? this.creatures : this.unseen).set(c.id, c);
   }
-  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light) }); }
+  _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light), solid: !!r.solid }); }
   _EntityDisappear(r) {
     (r.creature ? this.creatures : this.items).delete(r.entityId);
     if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) this.mounts.forget(r.entityId); }

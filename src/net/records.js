@@ -85,8 +85,10 @@ function enterGame(r) {
 
 const F_CREATURE = 0x01, F_CONDITIONS = 0x02, F_DIRECTION = 0x04, F_LIGHT = 0x08, F_FEMALE = 0x20, F_MASTER = 0x40;
 const F_ITEM = 0x40, F_ITEM_RARITY = 0x80, F_ITEM_COUNT = 0x100, F_ITEM_LIGHT = 0x200, F_ITEM_FROM = 0x400, F_ITEM_ENCHANT = 0x800;
+// a piece of house furniture the server holds solid right now: a wall for walking while the item lies there (no payload)
+const F_ITEM_SOLID = 0x1000;
 const CREATURE_FLAGS = F_CREATURE | F_CONDITIONS | F_DIRECTION | F_LIGHT | F_FEMALE | F_MASTER;
-const ITEM_FLAGS = F_ITEM | F_ITEM_RARITY | F_ITEM_COUNT | F_ITEM_LIGHT | F_ITEM_FROM | F_ITEM_ENCHANT;
+const ITEM_FLAGS = F_ITEM | F_ITEM_RARITY | F_ITEM_COUNT | F_ITEM_LIGHT | F_ITEM_FROM | F_ITEM_ENCHANT | F_ITEM_SOLID;
 
 function entityAppear(r) {
   const id = r.u32(), flags = r.u16();
@@ -109,7 +111,9 @@ function entityAppear(r) {
   const count = flags & F_ITEM_COUNT ? r.u16() : null;
   const light = flags & F_ITEM_LIGHT ? [r.u8(), r.u8()] : null;
   const fromPos = flags & F_ITEM_FROM ? r.pos() : null;   // a thrown item's origin (where it flew from), before its position
-  return { type: "ItemAppear", itemId: id, itemType, pos: r.pos(), count, rarity, enchant, light, fromPos };
+  const rec = { type: "ItemAppear", itemId: id, itemType, pos: r.pos(), count, rarity, enchant, light, fromPos };
+  if (flags & F_ITEM_SOLID) rec.solid = true;   // (only then: world/livewalls.js blocks its cell for walking)
+  return rec;
 }
 
 function entityDisappear(r) {

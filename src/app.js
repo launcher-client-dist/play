@@ -539,7 +539,7 @@ async function play(cfg, ch) {
   lidView = view;
   portrait(root, view);
   // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
-  // gate opened, a wall raised: world/livewalls.js)
+  // gate opened, a wall raised, a piece of house furniture held solid: world/livewalls.js)
   const liveWalls = new LiveWalls();
   const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => s.world.items.values(), () => s.walker.predicted() || s.world.pos);
   // every step moved on that grid before it is sent: one the walls stop dead is not sent (world/collide.js)

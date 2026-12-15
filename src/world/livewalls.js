@@ -12,6 +12,11 @@
 //     enough that we would see the wall if it stood (TRUST_CELLS), is entered from a neighbour at its own height wherever
 //     the cell's own way out points back to that neighbour (the grid took only the ways in away);
 //   - farther away the grid is kept as it is (closed): we cannot know.
+// A piece of house furniture the server holds solid comes the same way: a ground item marked solid (ItemAppear's
+// `solid`), a wall for walking from its floor up two cubes while it lies there, gone with its EntityDisappear (the server
+// shows it again, with or without the mark, whenever that changes). Its cell is blocked at its height like a wall's, and
+// its neighbours lose their way into it: the key walk and the body's push (world/collide.js) judge by those ways, not by
+// the blocked mark. Only walking: sight, aim, drops and clicks keep the map's grid.
 // The grid's data are never changed: cellAt returns patched copies of the few cells concerned.
 import { BAD } from "../vendor/cdata.js";
 import { packWalls, packGen } from "./links.js";
@@ -20,11 +25,23 @@ export const WALL_ITEM = 80;     // the server's magic wall: a lever's gate, a w
 export const TRUST_CELLS = 18;   // within this, a wall that stood would have come with the ground items
 const REFRESH_MS = 250;
 const SAME = 0.3;                // a neighbour's floor this close to the wall cell's is on the same level
+const REACH = 1.2;               // a neighbour's floor this close to the wall's could step into its cell (world/path.js)
 const DIRS = [[0, 1, 1, 4], [1, 0, 2, 8], [0, -1, 4, 1], [-1, 0, 8, 2]];   // dx, dz, the bit that way, the bit back
 const key = (x, z) => `${x},${z}`;
 
+// a ground item that stands as a wall for walking now: the server's magic wall, or a piece of furniture marked solid
+export const isWall = (it) => !!it?.pos && (it.itemType === WALL_ITEM || !!it.solid);
+
 // the layer of a cell a wall standing at height y (the cube it fills: one above the floor's stand) blocks
 const blockedBy = (l, y) => Math.abs(l.stand + 0.2 - y) < 0.7;
+
+// the ways into the cell (x, z) from its four neighbours taken away, on the neighbours' floors near a wall standing at y
+function shutWaysIn(copyOf, x, z, y) {
+  for (const [dx, dz, , back] of DIRS) {
+    const n = copyOf(x + dx, z + dz);
+    if (n) for (const l of n.layers) if (Math.abs(l.stand + 0.2 - y) <= REACH) l.exits &= ~back;
+  }
+}
 
 // "x,z" -> [y, ...] of [[x, y, z], ...]
 function byColumn(cells) {
@@ -67,14 +84,15 @@ export class LiveWalls {
       return copy;
     };
     // standing now: their cells blocked at their height
-    const standing = new Map();
+    const standing = new Map(), shut = [];
     for (const it of items) {
-      if (it.itemType !== WALL_ITEM || !it.pos) continue;
+      if (!isWall(it)) continue;
       const x = Math.round(it.pos.x), z = Math.round(it.pos.z), k = key(x, z);
       if (!standing.has(k)) standing.set(k, []);
       standing.get(k).push(it.pos.y);
       const c = copyOf(x, z);
       if (c) for (const l of c.layers) if (blockedBy(l, it.pos.y)) l.bad |= BAD.object;
+      if (it.solid) shut.push([x, z, it.pos.y]);
     }
     // gone (near enough to know): the ways in come back where the cell's own way out points back
     if (me) for (const [k, ys] of this.removable) {
@@ -96,6 +114,8 @@ export class LiveWalls {
         }
       }
     }
+    // (last, so that no way given back above leads into a cell walled now)
+    for (const [x, z, y] of shut) shutWaysIn(copyOf, x, z, y);
     this.patch = patch;
     this.at = this.now();
     return this;
