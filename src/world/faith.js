@@ -3,8 +3,8 @@
 // that sum is above 120. No reserve (none came, or 0): exactly as before, the Faith in its own colour. The desktop
 // draws the same (its Faith slot, the same sum, the same green).
 export const FAITH_CAP = 120;                    // the Faith the game shows at most without a reserve
-export const FAITH_COLOR = [170, 245, 220];      // the slot's number as the desktop draws it at full Faith
-export const FAITH_GREEN = [92, 230, 92];        // above the cap: #5CE65C (the desktop's own green for it)
+export const FAITH_COLOR = [170, 245, 220];      // the slot's number as the page has always drawn it (no reserve: unchanged)
+export const FAITH_GREEN = [92, 230, 92];        // above the cap: #5CE65C, the same green the desktop writes
 
 // -> {value, green}: the number the slot shows and whether it is drawn green
 export function faithShown(faith, reserve) {
