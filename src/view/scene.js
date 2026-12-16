@@ -696,7 +696,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const grass = look.grass && shading ? createGrass(look.grass, (map, color, alpha, tex) => {
     const m = new THREE.MeshLambertMaterial({ map, color, vertexColors: true, side: THREE.DoubleSide, alphaTest: alpha, clippingPlanes: clip });
     const out = leveled(m, shadingOf(shading, tex), true);
-    if (tex) { out.userData.tex = tex; snowCover.addMaterial(out, tex); }   // (the blades: the game's snow blades on Basile's snowed cells)
+    if (tex) out.userData.tex = tex;   // (no snow on the blades: the desktop draws its grass instanced, which its cover never reaches)
     return out;
   }, { thin: look.grassThin || 1 }) : null;
   let grassOn = true;   // (setGrass(false): the cards the full look came with, the before picture)
@@ -754,7 +754,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
-    g.scene.traverse((n) => { if (n.isMesh && n.material?.userData?.tex) snowCover.addMesh(n); });   // (the cover splits them by the city)
+    const blades = new Set(); g.scene.userData.grass?.blades?.traverse((n) => blades.add(n));
+    // (the cover splits them by the city; not the grass, blades or their stand-in cards, as the desktop's cover never reaches its grass)
+    g.scene.traverse((n) => { if (n.isMesh && n.material?.userData?.tex && !blades.has(n) && !n.userData.grassCard) snowCover.addMesh(n); });
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
     return g.scene;
