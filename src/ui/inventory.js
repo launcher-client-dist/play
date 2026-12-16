@@ -31,7 +31,7 @@ import { OPEN_REACH } from "../world/itemopts.js";
 import { TOUCH } from "./device.js";
 import { isBag } from "../world/lootpick.js";
 import { Movable, layoutStore, orientationOf } from "./movable.js";   // (the layout edit: ui/panellayout.js)
-import { TAP_WORDS, tapMoves, tapOnItem, tapOnPlace, asksCount, promptSpot, PROMPT_HARD, PROMPT_SOFT } from "./tapmove.js";
+import { TAP_WORDS, tapMoves, tapOnItem, tapOnPlace, asksCount, promptSpot, PROMPT_HARD, PROMPT_SOFT, feetOf } from "./tapmove.js";
 import { wordsFor } from "./words.js";
 
 const PX = 2;          // a sprite pixel on the screen
@@ -367,6 +367,23 @@ export class Inventory {
   dockPicks(at) {
     if (!this.dock || at.kind !== "window") return false;
     return this.docked.has(at.index) || isDepot(this.s.world.windows.get(at.index));
+  }
+  // "Drop on ground" (the Market's strip): the picked item where it lies now, in the depot or a bag opened from it ({at,
+  // item}), else null; and its drop: what a drag of it onto the character's own cell sends (`count` of a stack, kept
+  // within 1..the stack). The server decides as for the drag.
+  dockDropItem(id) {
+    if (!this.dock || id == null) return null;
+    for (const [index, win] of this.s.world.windows) {
+      if (!this.dockPicks({ kind: "window", index })) continue;
+      const slot = (win.items || []).findIndex((it) => it && it.itemId === id);
+      if (slot >= 0) return { at: { kind: "window", index, slot }, item: win.items[slot] };
+    }
+    return null;
+  }
+  dockDrop(id, count = 1) {
+    const f = this.dockDropItem(id), to = f && feetOf(this.feet(), this.cellAt);
+    if (!to) return false;
+    return this.moveTo(f.at, f.item, to, Math.max(1, Math.min(count, f.item.count ?? 1)));
   }
   // the depot's window index, and the docked bags brought up to date (the closed ones gone, the newly opened ones whose
   // bag lies in the depot or in a docked bag added, each one's path where its window shows now); null: no depot open
