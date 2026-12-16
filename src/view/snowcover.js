@@ -130,6 +130,15 @@ export function splitPieces(positions, index, m, snowed) {
   return any ? out : null;
 }
 
+// Whether the falling snow shows where the player stands (the desktop's worldfxcore.h wfc_snow_here): the server's bit 0; with its bit 2
+// (the event scoped to Basile) only on one of Basile's cells (inCity true); inCity null (not known: no pack, no city in it, not loaded
+// yet) -> everywhere, as without bit 2.
+export function snowHere(snow, cityBit, inCity) {
+  if (!snow) return false;
+  if (!cityBit) return true;
+  return inCity !== false;
+}
+
 // -> the cover: setOn(cover, city), addMaterial(mat, tex) / addMesh(mesh) as the full look's are made, drop*, now() for the
 // tests. openPack() -> the pack ({textures, url(name), city}) or null; makeTexture(url) -> a texture drawn as the full look's
 // are; makeTwin(material, texture, tex) -> a copy of a material drawing the twin (the scene's own make)
@@ -205,18 +214,21 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
     const mode = on && pack && snowed ? "show" : wanted && city ? "hide" : "drop";   // (held: hide; the server's bits off: drop)
     for (const mesh of meshes) apply(mesh, mode);
   }
+  let opened = false;   // (the pack asked for and answered: null or the pack)
+  function open() {
+    opening = opening || Promise.resolve(openPack ? openPack() : null).catch(() => null).then((p) => {
+      pack = p; snowed = p ? cityCells(p.city) : null; under = p ? roofCells(p.roof) : null;
+      props = new Set(p && Array.isArray(p.props) ? p.props : []);
+      opened = true;
+      if (on) all();
+    });
+    return opening;
+  }
   function shown() {
     const v = wanted && city && !held;                         // (bit 1 without bit 2: none)
     if (v === on) return;
     on = v;
-    if (on && !pack) {
-      opening = opening || Promise.resolve(openPack ? openPack() : null).then((p) => {
-        pack = p; snowed = p ? cityCells(p.city) : null; under = p ? roofCells(p.roof) : null;
-        props = new Set(p && Array.isArray(p.props) ? p.props : []);
-        if (on) all();
-      });
-      return;
-    }
+    if (on && !pack) { open(); return; }
     all();
   }
   return {
@@ -232,6 +244,12 @@ export function createSnowCover(openPack, makeTexture, makeTwin = null) {
     dropMaterial(mat, tex) { mats.get(tex)?.delete(mat); },
     addMesh(mesh) { meshes.add(mesh); if (on && pack && snowed) apply(mesh, "show"); },
     dropMesh(mesh) { meshes.delete(mesh); split.delete(mesh); made.delete(mesh); },
+    // Basile's cells for the falling snow (bits 0 and 2): true on one, false off them, null not known (the pack not loaded yet:
+    // it is asked for here, once; none on the site, or no city in it)
+    cityAt(x, z) {
+      if (!snowed) { if (!opened) open(); return null; }
+      return snowed(x, z);
+    },
     now: () => ({ on, wanted, cityBit: city, held, pack: !!pack, city: !!snowed, twins: pack ? Object.keys(pack.textures).length : 0,
       materials: [...mats.values()].reduce((n, s) => n + s.size, 0), meshes: meshes.size, splits, split: split.size, kept: made.size, reused,
       noTwin: pack ? [...mats.keys()].filter((t) => !pack.url(t)).length : 0 }),

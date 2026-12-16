@@ -595,10 +595,10 @@ async function play(cfg, ch) {
   // the event's snow (view/snow.js): falls while the server's WorldEffects says so (world/state.js snow; a new login clears
   // it), never with the Weather option off
   view.setWeatherOff?.(!!options.get("weatherOff"));
-  view.setSnow?.(!!s.world.snow);
+  view.setSnow?.(!!s.world.snow, !!s.world.snowCity);
   // the snow lying on Basile (view/snowcover.js): while the server's WorldEffects bits 1 and 2 say so, whatever the Weather option
   view.setSnowCover?.(!!s.world.snowCover, !!s.world.snowCity);
-  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow, !!s.world.snowCity); });
   s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnowCover?.(!!s.world.snowCover, !!s.world.snowCity); });
   // Basile's Christmas decoration (view/xmasdecor.js) while its bit 4 is on (world/state.js xmasDecor; a new login clears it)
   view.setXmasDecor?.(!!s.world.xmasDecor);

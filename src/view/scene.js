@@ -46,7 +46,7 @@ import { seatedInCart } from "../world/cartseat.js";
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
 import { createSnow, SNOW } from "./snow.js";
-import { createSnowCover } from "./snowcover.js";
+import { createSnowCover, snowHere } from "./snowcover.js";
 import { createCaps, HEAD_SLOT } from "./outfitcaps.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
@@ -413,6 +413,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the snow lying on Basile (view/snowcover.js): each full-look mesh with a twin split by the city's cells while on
   const coverLoader = new THREE.TextureLoader();
   coverLoader.setCrossOrigin("anonymous");
+  let snowWant = false, snowCity = false;   // the falling snow: the server's bit 0, and its bit 2 (Basile only: the frame looks where we stand)
   const snowCover = createSnowCover(look.snowPack, (url) => {
     const t = coverLoader.load(url);
     t.colorSpace = THREE.NoColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
@@ -2086,6 +2087,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // (the snow: under the open sky only, no map cube over our head (the cut plane's height, set each frame: a roof, a
     // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
     renderer.getDrawingBufferSize(_snowBuf);
+    if (snowCity) snow.setOn(snowHere(snowWant, true, snowCover.cityAt(Math.floor(S.x + 0.5), Math.floor(S.z + 0.5))));   // (bits 0 and 2: Basile only)
     snow.frame({ x: S.x, y: S.y, z: S.z, covered: cut.constant < 1000, cave: sunState.count }, camera, _fxLight, dt, _snowBuf.y);
     snowCover.frame(cut.constant < 1000 || sunState.count > 50, performance.now());   // (the lying snow held off under a roof, in a cave)
     // (the light look draws no torch models: their flames are left out there, their light kept, or a cave on a phone
@@ -2753,7 +2755,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFallSplash(on) { falls?.setSplash(on); },
     fallsNow: () => (falls ? falls.now() : null),
     // the event's snow: the server's word (on), the Weather option's (off), what is drawn now; hold: the share drawn kept still (tests)
-    setSnow(on) { snow.setOn(on); },
+    // cityOnly: the server's bit 2, the event scoped to Basile: the falling snow only while we stand on Basile's cells (the frame looks)
+    setSnow(on, cityOnly = false) { snowWant = !!on; snowCity = !!cityOnly && snowWant; snow.setOn(snowWant && !snowCity); },
     // the snow lying on Basile: the server's WorldEffects bits 1 and 2 (view/snowcover.js); snowCoverNow: on, pack, twins, splits
     setSnowCover(on, cityOnly = false) { snowCover.setOn(on, cityOnly); },
     snowCoverNow: () => snowCover.now(),
