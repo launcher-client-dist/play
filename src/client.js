@@ -9,6 +9,7 @@ import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the
 import { SHOP_LINE } from "./net/npcshoprec.js";   // (the server's own NPCs' shops join the table; the line that asks for them)
 import { carryHello } from "./net/carryrec.js";   // (what players carry in both hands: the record, and the hello that asks for it)
 import { giftsHello } from "./net/giftrec.js";   // (a gift box's rewards: the record, and the hello that asks for it)
+import { faithHello } from "./net/faithrec.js";   // (the Faith reserve: the record, and the hello that asks for it)
 import "./net/itemrecs.js";     // (the items: inventory, containers, outfits)
 import "./net/worldbonusrec.js"; // (the world's bonus windows: the XP bonus icon)
 import "./net/staffrosterrec.js"; // (the staff roster: the chat's Developer and Game Master marks)
@@ -146,7 +147,8 @@ export class GameSession {
     // the carry hello (net/carryrec.js) with the others, as the desktop says it with its hellos: the server then tells this page
     // who carries what in both hands; the gifts hello (net/giftrec.js) after it: the server then tells this page each gift
     // box's rewards as a record (its chat line stays)
-    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), skillsHello(), carryHello(), giftsHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
+    // the faith hello (net/faithrec.js) after it: the server then tells this page its Faith reserve (the Faith slot's sum)
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), skillsHello(), carryHello(), giftsHello(), faithHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
     this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }

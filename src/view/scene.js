@@ -24,6 +24,7 @@ import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
 import { WORLD_PROGRAM, firstLogLine, ROWS_SAMPLED, FLAT_SHARE } from "./blankcheck.js";
 import { createEffects, hasEffect, hasProjectile, carriedOf } from "./effects.js";
+import { createXmasGen } from "./xmasgen.js";
 import { createOrbs } from "./orbs.js";
 import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
 import { glowOf, glowShader, glowClock, GLOW_KEY } from "./glow.js";
@@ -45,6 +46,7 @@ import { seatedInCart } from "../world/cartseat.js";
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
 import { createSnow, SNOW } from "./snow.js";
+import { createCaps, HEAD_SLOT } from "./outfitcaps.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
 // The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
@@ -407,6 +409,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     })();
     return gltf;
   }
+  // the general head pieces (view/outfitcaps.js: the assets site's "pieces" folder; none: no piece is drawn)
+  const caps = createCaps({ THREE, base: look.pieces || null, loader, paint: (src, colors) => {   // (stage 3: a piece in the wearer's colours)
+    const out = new THREE.MeshLambertMaterial({ map: src.map || null, side: THREE.DoubleSide });
+    if (src.aoMap) { out.aoMap = src.aoMap; tinted(out, (colors && colors.length === 5 ? colors : [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]])); }
+    return out;
+  } });
+
   // tex: the texture's name in the chunk (the shading table's key)
   function fullMaterial(m, hasColor, tex = null) {
     if (m.map) {
@@ -738,6 +747,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = look.hiders && shading ? crowns.flatMap((n) => hiderParts(key, n)) : crowns.flatMap(splitHideable);
+    xmasGen.chunkIn(key, g.scene);   // (the stock tree under the Christmas Generator: hidden while it shows)
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
     return g.scene;
@@ -923,6 +933,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
+    xmasGen.chunkOut(ch.key);
   }
   function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
@@ -1029,24 +1040,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return m.get(size);
   }
+  // (tests) the pieces drawn on a body: their ids
+  const piecesOn = (root) => { const out = []; root?.traverse?.((n) => { if (n.userData?.piece) out.push(n.userData.piece); }); return out; };
   // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
   // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
   let portraits = null;
-  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>]" (the Outfit window's pictures):
+  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>][:h<piece>]" (the Outfit window's pictures):
   // that level's model, tinted with those colours as a player's body is (its mask in the occlusion slot); flags "w" the whole
-  // body (the preview: no head crop, a bigger picture), "b" seen from its back
+  // body (the preview: no head crop, a bigger picture), "b" seen from its back, "s" from its left side (the team's pictures)
   function portrait(type, done, opts) {   // (opts: view/portraits.js get's, the whole body turned for the Bestiary)
     if (!look.actors || type == null || (typeof type === "number" && type < 0)) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
-        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wb]*))?$/.exec(t);
+        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wbs]*))?(?::h([0-9.]+))?$/.exec(t);
         const k = pm ? (look.actors?.has(pm[1]) ? pm[1] : null) : [String(t), `${t}_0`].find((x) => look.actors?.has(x));
         if (!k) return null;
         const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
         if (!f) return null;
         const out = { scene: f.scene, animations: f.animations, clone };
+        if (pm && pm[4]) {   // (a head piece on it: view/outfitcaps.js, put on the posed copy)
+          const list = pm[4].split(".").map(Number), mdls = await Promise.all(list.map((x) => caps.prepare(x)));
+          const n = pm[2].split(",").map(Number), pcols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
+          out.decorate = (root) => list.forEach((x, i) => caps.apply(root, k, x, mdls[i], pcols));
+        }
         if (pm) {
-          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); if (out.whole) out.px = 384;
+          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); out.side = /s/.test(pm[3] || ""); if (out.whole) out.px = 384;
           const n = pm[2].split(",").map(Number), cols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
           out.dress = (mat, src) => {
             if (src.name !== "tint" || !src.aoMap) return;
@@ -1156,6 +1174,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance, cartsDoc: () => look.carts || null });
   // ---- players carrying a present in both hands (view/carrying.js)
   const carrying = createCarrying({ THREE });
+  // ---- the Christmas Generator on Basile's lawn (view/xmasgen.js): drawn while the server's WorldEffects bit 3 is on. Its
+  // parts on the desktop's tree-trunk dither: a dithered hole round the screen's centre always on (3.5 d - 0.25, no
+  // block level), under the level cut as every other material, so a character under or behind the globe still shows
+  const genShading = shadingOf({ rule: { kinds: { gen: [14.499, 1000, 3.5, -0.25, 1] } }, textures: { g: ["gen", 0, 0, 1, 0.001] } }, "g");
+  const xmasGen = createXmasGen({ THREE, doc: () => look.xmasgen, parent: groundG, renderer, camera, scene,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (the texture's own pixels, its glow map as the desktop's emission, the torches' light, the sun's shadows)
+      const m = n.material;
+      for (const k of ["map", "emissiveMap"]) if (m[k]) { m[k].colorSpace = THREE.NoColorSpace; m[k].magFilter = m[k].minFilter = THREE.NearestFilter; m[k].generateMipmaps = false; }
+      const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, emissiveMap: m.emissiveMap || null,
+        emissive: m.emissiveMap ? m.emissive : new THREE.Color(0, 0, 0), side: THREE.DoubleSide, clippingPlanes: clip });
+      n.material = shading ? leveled(out, genShading, !!out.map) : torchy((holed(out, true), out));
+      n.castShadow = n.receiveShadow = !!rdoc;
+      objLit(n);
+    },
+    rat: (rs) => {   // (the game's rat in its reindeer look: the actors file of its type)
+      const key = String(rs.actor);
+      return look.actors?.has(key) ? actorFile(key).then((f) => (f ? actorInstance(f, { kind: "monster" }, key) : null)) : Promise.resolve(null);
+    } });
   // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
   const carts = createCarts({ THREE, doc: look.carts || null, parent: entG,
     // (a tandem's second animal: the mount's own model, as a rider's mount is made: view/riding.js)
@@ -1541,13 +1584,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = parkedGearKey(e) || actorKey(e);
-    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
+    const worn = e.worn || (e.head ? [e.head] : []);   // (the addon pieces worn: drawn on the body when this client has them)
+    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}|${worn.join(".")}`;
     if (look !== it.look) {
       it.look = look;
       it.actorType = e.actorType;
       const want = look;
       if (key) {
-        actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null)).then((inst) => {
+        actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null))
+          .then(async (inst) => { if (inst) for (const pc of worn) await caps.dress(inst.root, key, pc, e.colors); return inst; }).then((inst) => {
           if (!inst || it.look !== want || !ents.has(id)) return;
           it.grp.remove(it.body);
           it.body = inst.root;
@@ -2015,6 +2060,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     placePlates();
     placeSun();
     waterFrame();
+    xmasGen.frame(dt, _fxLight);
     falls?.frame({ x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, camera, _fxLight);
     // (the snow: under the open sky only, no map cube over our head (the cut plane's height, set each frame: a roof, a
     // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
@@ -2025,7 +2071,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()));
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()).concat(xmasGen.lights(torches.stats.on)));
     }
     placeHole();
     hideFrame(dt);
@@ -2695,6 +2741,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)
+    // the Christmas Generator: the server's word (WorldEffects bit 3) and what is drawn now (tests)
+    setXmasGen(on) { xmasGen.setShown(on); },
+    xmasGenNow: () => xmasGen.now(),
     setTorchRule(r) { torches?.setRule(r); },   // (tests: {pix, nvert, k, kp, kv, kf, debug, hideCut, lightUp, cellGround, cutEps})
     waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: solid.off ? 0 : 1, depth: wU.uWDepthOn.value, depthOk: foamDepth.ok, cubes: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
@@ -2819,7 +2868,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: lagOf(it.shown, it.target) * GLIDE_RATE,
         clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null, pulse: a ? a.pulses : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
-        timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+        timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null,
+        pieces: a ? piecesOn(a.root) : [] } : null;   // (pieces: the head pieces drawn on it, view/outfitcaps.js)
     },
     // the actor whose drawn cart is under a page point (CSS pixels), or null
     cartAt(x, y) {
