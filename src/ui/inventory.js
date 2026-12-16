@@ -28,6 +28,7 @@ import { toSide, SidePlaces, columnAt, zoneWidth, loadSides, saveSides } from ".
 import { isIconized } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
 import { OPEN_REACH } from "../world/itemopts.js";
+import { faithShown, FAITH_COLOR, FAITH_GREEN } from "../world/faith.js";
 import { TOUCH } from "./device.js";
 import { isBag } from "../world/lootpick.js";
 import { Movable, layoutStore, orientationOf } from "./movable.js";   // (the layout edit: ui/panellayout.js)
@@ -256,7 +257,7 @@ export class Inventory {
     addEventListener("pointerdown", (ev) => this.heldDown(ev), true);
     addEventListener("pointerup", (ev) => this.heldUp(ev), true);
     s.world.on((rec) => {
-      if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame", "ItemRunes"].includes(rec.type)) this.dirty = true;
+      if (["UpdateInventory", "OpenContainer", "CloseContainer", "ContainerAdd", "ContainerRemove", "ContainerUpdate", "UpdateStats", "EnterGame", "ItemRunes", "FaithReserve"].includes(rec.type)) this.dirty = true;
       const line = inboxLine(rec);
       if (line) { if (line.title) this.titles.set(line.index, line.title); else this.titles.delete(line.index); this.dirty = true; }
       // (a container opened, a corpse, a bag, a chest, the depot: its own window, the equipment left as it is, as the
@@ -494,16 +495,18 @@ export class Inventory {
       el.classList.toggle("empty", !it);
       el.replaceChildren(...(it ? [this.itemEl(it, { kind: "slot", slot })] : ghost ? [ghost] : []));
     }
-    // the stats line, as the desktop's: "Faith:" and "Cap:" (what the character can still carry), each over its number
+    // the stats line, as the desktop's: "Faith:" and "Cap:" (what the character can still carry), each over its number;
+    // Faith with its reserve (world/faith.js): the sum, green above 120; no reserve, the Faith as it is
     const sk = w.me.skills, wl = weightLine(sk);
-    const faith = w.me.faith ?? "", cap = wl ? Math.floor(sk.capacity) : "";
-    const line = `${faith}|${cap}`;
+    const fs = faithShown(w.me.faith, w.faithReserve);
+    const faith = fs.value, cap = wl ? Math.floor(sk.capacity) : "";
+    const line = `${faith}|${fs.green ? "g" : ""}|${cap}`;
     if (this.stats.dataset.text !== line) {
       this.stats.dataset.text = line;
       const col = (label, value, color) => { const d = document.createElement("div");
         d.append(this.ui.font.text(label, { font: "ApogeaLong", scale: 2, color: [255, 255, 255] }), this.ui.font.text(String(value), { font: "ApogeaLong", scale: 2, color })); return d; };
       const row = document.createElement("div"); row.className = "inv-faithcap";
-      row.append(col({ pt: "Fé:", es: "Fe:", en: "Faith:", zh: "信仰：" }[this.lang] || "Faith:", faith, [170, 245, 220]), col({ pt: "Cap.:", es: "Cap.:", en: "Cap:", zh: "负重：" }[this.lang] || "Cap:", cap, [255, 255, 255]));
+      row.append(col({ pt: "Fé:", es: "Fe:", en: "Faith:", zh: "信仰：" }[this.lang] || "Faith:", faith, fs.green ? FAITH_GREEN : FAITH_COLOR), col({ pt: "Cap.:", es: "Cap.:", en: "Cap:", zh: "负重：" }[this.lang] || "Cap:", cap, [255, 255, 255]));
       this.stats.replaceChildren(row);
     }
     // the world containers: at most two open, the oldest closing (a phone keeps its own floating windows)
