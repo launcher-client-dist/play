@@ -11,6 +11,7 @@ import { OUTFIT } from "../world/outfit.data.js";
 import { RANK } from "../world/rank.data.js";
 import { TOPBAR } from "../world/topbar.data.js";
 import { TASK_PICS } from "../world/task.data.js";
+import { bookUrl } from "../world/bestiary.js";
 
 // each button by its class -> the icon's key
 export const MENU_KEYS = {
@@ -18,7 +19,7 @@ export const MENU_KEYS = {
   "friends-button": "friends", "skills-button": "skills", "spells-button": "spells", "quests-button": "quests", "market-button": "market", "depot-go": "depot",
   "feedback-button": "feedback", "fs-button": "fullscreen", "battle-button": "battle", "near-button": "target", "lootbag-button": "loot",
   "minimap-button": "minimap", "inv-button": "inventory", "bigmap-button": "overworld", "outfit-button": "outfit",
-  "rank-button": "rank", "tasks-button": "tasks", "mount-button": "mounts",
+  "rank-button": "rank", "tasks-button": "tasks", "mount-button": "mounts", "bestiary-button": "bestiary",
 };
 
 // the buttons' names (the look's name is its current label: what a press switches to); the Outfit's: the first line of
@@ -27,16 +28,16 @@ const outfitName = (lang) => String(OUTFIT.words[lang]?.UIOutfitTip || OUTFIT.wo
 export const MENU_WORDS = {
   pt: { menu: "Menu", leave: "Sair", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profissões", quests: "Missões", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.pt, fullscreen: "Tela cheia", battle: "Lista de Batalha", target: "Alvo Automático", loot: "Saquear", lookLight: "Visual leve", lookFull: "Visual completo",
-    minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo", outfit: outfitName("pt"), rank: RANK.words.pt.UILeaderboard, tasks: "Tarefas", mounts: "Montarias" },
+    minimap: "Minimapa", inventory: "Inventário", overworld: BIGMAP.words.pt?.UIOverworld || "Mundo", outfit: outfitName("pt"), rank: RANK.words.pt.UILeaderboard, tasks: "Tarefas", mounts: "Montarias", bestiary: "Bestiário" },
   en: { menu: "Menu", leave: "Leave", chat: "Chat", stats: "Stats", traits: "Traits", spells: "Skills", friends: "Friends", skills: "Professions", quests: "Quests", market: "Market",
     depot: "Depot", feedback: FEEDBACK_WORDS.en, fullscreen: "Full screen", battle: "Battle List", target: "Auto Target", loot: "Loot", lookLight: "Light look", lookFull: "Full look",
-    minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld, outfit: outfitName("en"), rank: RANK.words.en.UILeaderboard, tasks: "Tasks", mounts: "Mounts" },
+    minimap: "Minimap", inventory: "Inventory", overworld: BIGMAP.words.en.UIOverworld, outfit: outfitName("en"), rank: RANK.words.en.UILeaderboard, tasks: "Tasks", mounts: "Mounts", bestiary: "Bestiary" },
   es: { menu: "Menú", leave: "Salir", chat: "Chat", stats: "Atributos", traits: "Talentos", spells: "Habilidades", friends: "Amigos", skills: "Profesiones", quests: "Misiones", market: "Mercado",
     depot: "Depósito", feedback: FEEDBACK_WORDS.es, fullscreen: "Pantalla completa", battle: "Lista de Batalla", target: "Objetivo automático", loot: "Saquear", lookLight: "Aspecto ligero", lookFull: "Aspecto completo",
-    minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es"), rank: RANK.words.es.UILeaderboard, tasks: "Tareas", mounts: "Monturas" },
+    minimap: "Minimapa", inventory: "Inventario", overworld: BIGMAP.words.es?.UIOverworld || "Superficie", outfit: outfitName("es"), rank: RANK.words.es.UILeaderboard, tasks: "Tareas", mounts: "Monturas", bestiary: "Bestiario" },
   zh: { menu: "菜单", leave: "离开", chat: "聊天", stats: "属性", traits: "天赋", spells: "技能", friends: "好友", skills: "专业", quests: "任务", market: "市场",
     depot: "仓库", feedback: FEEDBACK_WORDS.zh, fullscreen: "全屏", battle: "战斗列表", target: "自动目标", loot: "拾取", lookLight: "简洁画面", lookFull: "完整画面",
-    minimap: "小地图", inventory: "背包", overworld: BIGMAP.words.zh?.UIOverworld || "世界地图", outfit: outfitName("zh"), rank: RANK.words.zh?.UILeaderboard || "排行榜", tasks: "任务板", mounts: "坐骑" },
+    minimap: "小地图", inventory: "背包", overworld: BIGMAP.words.zh?.UIOverworld || "世界地图", outfit: outfitName("zh"), rank: RANK.words.zh?.UILeaderboard || "排行榜", tasks: "任务板", mounts: "坐骑", bestiary: "怪物图鉴" },
 };
 // the keys that open the same windows (shown in the tooltip after the name): the player's own keys (world/hotkeys.js,
 // set in the Options), and the page's own fixed one (the professions)
@@ -65,6 +66,7 @@ export const ICON_URL = { overworld: [BIGMAP.button.atlas, BIGMAP.button.size],
   battle: [TOPBAR.battle.atlas, TOPBAR.battle.size], mounts: [TOPBAR.mounts.atlas, TOPBAR.mounts.size], traitsLit: [TOPBAR.traitsLit.atlas, TOPBAR.traitsLit.size],   // (world/topbar.data.js)
   rank: [RANK.atlas, RANK.button.slice(2), RANK.button.slice(0, 2), RANK.size],   // (the top bar's trophy: world/rank.data.js)
   ...(TASK_PICS.button ? { tasks: [TASK_PICS.button.src, TASK_PICS.button.size] } : {}),   // (the Task panel's button: world/task.data.js)
+  bestiary: [bookUrl(), [14, 15]],   // (the Bestiary's book, the desktop's own top-bar button: world/bestiary.js)
   ...(outfitBar ? { outfit: [OUTFIT.sprites.atlas, outfitBar.slice(2), outfitBar.slice(0, 2), OUTFIT.sprites.size] } : {}) };
 export function urlIcon(key) {
   const u = ICON_URL[key];

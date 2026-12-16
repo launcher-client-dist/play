@@ -16,7 +16,7 @@
 // Learning a spell is the book's own use (a right click or a double tap on the spellbook, as the desktop): the server
 // answers with the spell learned (the window shows it at once, the chat says "Learned spell: X.") or its own refusal
 // line (already known, not skilled enough), shown here too.
-import { SPELLS, TABS, TAB_KEYS, OWN_TAB, SLOTS, COLOR, textsFor, tabGroups, tabOf, rowView, groupLine, casterOf, itemOf } from "../world/spells.js";
+import { SPELLS, TABS, TAB_KEYS, OWN_TAB, SLOTS, COLOR, textsFor, tabGroups, tabOf, rowView, groupLine, casterOf, itemOf, learnQuiet } from "../world/spells.js";
 import { messageText } from "./chat.js";
 import { setBadge } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
@@ -96,7 +96,8 @@ export class SpellWindow {
     }
     if (rec.type === "KnownSpell") {
       const sp = SPELLS[rec.spellType];
-      if (sp) {
+      // (our own spells come again at every login: that burst says nothing, world/spells.js learnQuiet)
+      if (sp && !learnQuiet(rec.spellType, this.s.world.enteredAt, Date.now())) {
         const line = messageText({ kind: MSG.justLearn, args: [[0, sp.name]] }, this.ui?.messages, this.lang);
         const text = /\{0\}|JustLearn/.test(line) || !line ? `${sp.name}.` : line;
         this.say(text);

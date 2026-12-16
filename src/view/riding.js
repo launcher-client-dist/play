@@ -9,8 +9,13 @@
 import { mountDef, boneName, seatedRotation, riderLift, seatShift, mountPace, mountYaw, twoBoneIK, riderFrame, easeTo, qmul, qconj, qnorm, qslerp } from "../world/mountpose.js";
 import { HIP_BONE } from "../world/mounts.data.js";
 import { seatTargets, turnToward, GLIDE_S, MADE_FRAMES, glideWeight, glidePoint, turnLerp } from "../world/cartseat.js";
+import { createGear } from "./gear.js";
 
-export function createRiding({ THREE, has, actorFile, actorInstance }) {
+// A ridden mount wears its saddles (the carts file's `mounts`: its actors file with its gear, view/gear.js); a wild one never.
+// cartsDoc() -> the carts file (or null)
+export function createRiding({ THREE, has, actorFile, actorInstance, cartsDoc = () => null }) {
+  const gear = createGear({ THREE });
+  const gearOf = (id) => cartsDoc()?.mounts?.[id] || null;
   const vSeat = new THREE.Vector3(), vHips = new THREE.Vector3(), vB = new THREE.Vector3(), gq = new THREE.Quaternion();
   // a bone's place and turn in the rider's group (its own space: the models' axes, no mirror), from its parents' local transforms
   const groupPos = (n, grp) => grp.worldToLocal(n.getWorldPosition(vB)).toArray();
@@ -32,7 +37,8 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     if (!want) return;
     const ride = { id: want, def, inst: null, legs: null, state: null, handW: { L: 0, R: 0 } };
     it.ride = ride;
-    const key = keyOf(def);
+    const g = gearOf(want), key = g?.gear && has(g.gear) ? g.gear : keyOf(def);
+    ride.gear = g?.gear && key === g.gear ? g : null;
     // (the model child at the mount's own scale, before its feet are measured: the scene's creature rule)
     const e = def.scale ? { kind: "monster", creatureType: -1, body: Number(key), model: def.child, scale: def.scale } : { kind: "monster" };
     actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null)).then((inst) => {
@@ -248,5 +254,26 @@ export function createRiding({ THREE, has, actorFile, actorInstance }) {
     return true;
   }
 
-  return { sync, drop, frame, seatInCart };
+  // the model wearing saddles: a ridden mount's (from its gear file), or a parked mount's whose cart stands there (the scene
+  // draws it from its gear file then) -> {inst, g} or null
+  function wearer(it) {
+    const ride = it.ride;
+    if (ride?.inst && ride.gear) return { inst: ride.inst, g: ride.gear };
+    if (it.kind !== "mount" || !it.cart || !it.actor) return null;
+    const g = gearOf(it.cart.mountId);
+    return g?.gear && (it.look || "").split("|")[1] === g.gear ? { inst: it.actor, g } : null;
+  }
+  // after the carts are placed: the saddles shown for the cart drawn (cart: view/carts.js frameOf, or null), the harness's bones
+  // placed from it -> the gear's state (tests)
+  function gearFrame(it, cart) {
+    const w = wearer(it);
+    return w ? gear.frame(w.inst, w.g, cartsDoc(), cart) : null;
+  }
+  // the iron saddle's trace rings now (world points, left then right) for the chains of a cart that takes them, or null
+  function chainAnchors(it, cart) {
+    const w = wearer(it);
+    return w && (!cart || cart.def.chains) ? gear.chainAnchors(w.inst, w.g) : null;
+  }
+
+  return { sync, drop, frame, seatInCart, gearFrame, chainAnchors };
 }

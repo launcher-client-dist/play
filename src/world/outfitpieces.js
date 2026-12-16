@@ -43,13 +43,13 @@ export const corpoName = (actor, level, lang) => (LEVEL[lang] || LEVEL.en).repla
 
 export const WORDS = {
   pt: { sub: "escolha cada peça", outfits: "Trajes", pieces: "Peças por slot", yours: "Seu visual: a peça de cada slot", count: "peças {0} de {1}", colors: "Cores", front: "Frente", back: "Costas", how: "Como liberar:", locked: "Bloqueado", hidden: "oculto (só equipe)", empty: "Nenhuma peça neste slot", none: "Nenhum",
-    noModel: "Sem modelo neste cliente ainda", worn: "Em uso", questLv: "Missão do traje (nível {0})", paladin: "Missão do Paladino", jester: "Trait do Bobo" },
+    noModel: "Sem modelo neste cliente ainda", noFit: "Não serve neste corpo", worn: "Em uso", questLv: "Missão do traje (nível {0})", paladin: "Missão do Paladino", jester: "Trait do Bobo" },
   en: { sub: "pick each piece", outfits: "Outfits", pieces: "Pieces by slot", yours: "Your look: each slot's piece", count: "pieces {0} of {1}", colors: "Colours", front: "Front", back: "Back", how: "How to unlock:", locked: "Locked", hidden: "hidden (team only)", empty: "No piece in this slot", none: "None",
-    noModel: "No model in this client yet", worn: "Worn", questLv: "Outfit quest (level {0})", paladin: "The Paladin's quest", jester: "The Jester's trait" },
+    noModel: "No model in this client yet", noFit: "Doesn't fit this body", worn: "Worn", questLv: "Outfit quest (level {0})", paladin: "The Paladin's quest", jester: "The Jester's trait" },
   es: { sub: "elige cada pieza", outfits: "Atuendos", pieces: "Piezas por espacio", yours: "Tu apariencia: la pieza de cada espacio", count: "piezas {0} de {1}", colors: "Colores", front: "Frente", back: "Espalda", how: "Cómo desbloquear:", locked: "Bloqueado", hidden: "oculto (solo equipo)", empty: "Ninguna pieza en este espacio", none: "Ninguno",
-    noModel: "Sin modelo en este cliente todavía", worn: "En uso", questLv: "Misión del atuendo (nivel {0})", paladin: "La misión del Paladín", jester: "El rasgo del Bufón" },
+    noModel: "Sin modelo en este cliente todavía", noFit: "No sirve en este cuerpo", worn: "En uso", questLv: "Misión del atuendo (nivel {0})", paladin: "La misión del Paladín", jester: "El rasgo del Bufón" },
   zh: { sub: "选择每件物品", outfits: "外观", pieces: "按部位的物品", yours: "你的外观:每个部位的物品", count: "物品 {0}/{1}", colors: "颜色", front: "正面", back: "背面", how: "解锁方法:", locked: "已锁定", hidden: "隐藏(仅团队)", empty: "此部位没有物品", none: "无",
-    noModel: "此客户端尚无模型", worn: "使用中", questLv: "外观任务(等级{0})", paladin: "圣骑士任务", jester: "小丑特质" },
+    noModel: "此客户端尚无模型", noFit: "不适合这个身体", worn: "使用中", questLv: "外观任务(等级{0})", paladin: "圣骑士任务", jester: "小丑特质" },
 };
 export const words = (lang) => WORDS[lang] || WORDS.en;
 
@@ -58,9 +58,17 @@ export const words = (lang) => WORDS[lang] || WORDS.en;
 // fringe, 1 top, 2 nape, 3 sides: the server's row; this client tucks the hair inside the piece instead, view/outfitcaps.js)
 const STAFF_HOW = { en: "Hidden: team only", pt: "Oculta: só a equipe", es: "Oculta: solo el equipo", zh: "隐藏:仅团队" };
 export const GENERAL_PIECES = [
-  { id: 2001, slot: 1, actor: 0, bodies: 3, hair: 3, name: {en: "Christmas Cap", pt: "Gorro de Natal", es: "Gorro Navideño", zh: "圣诞帽"} },
-  { id: 2002, slot: 1, actor: 0, bodies: 3, hair: 15, name: {en: "Christmas Bonnet", pt: "Touca de Natal", es: "Cofia Navideña", zh: "圣诞软帽"} },
+  { id: 2001, slot: 1, actor: 0, bodies: 3, hair: 3, name: {en: "Christmas Cap", pt: "Gorro de Natal", es: "Gorro Navideño", zh: "圣诞帽"},
+    blocked: ["12f_1", "12f_2", "11_1", "11_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2002, slot: 1, actor: 0, bodies: 3, hair: 15, name: {en: "Christmas Bonnet", pt: "Touca de Natal", es: "Cofia Navideña", zh: "圣诞软帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2", "257_0", "257_1", "257_2"] },
 ];
+// the bodies a general piece doesn't fit ("<actor>[f]_<level 0-2>", the shared table's blocked_bodies: a built-in hood or helm, a face that
+// crosses it): the server refuses a wear there and keeps no copy on the wire, so the window greys the piece out on them
+export function blockedOn(id, actor, female, level) {
+  const g = GENERAL_PIECES.find((p) => p.id === id);
+  return !!g && g.blocked.includes(`${actor}${female ? "f" : ""}_${level - 1}`);
+}
 // the pieces this client draws on a character (view/outfitcaps.js; a card of another piece says it has no model here)
 export const DRAWN = new Set(GENERAL_PIECES.map((p) => p.id));
 

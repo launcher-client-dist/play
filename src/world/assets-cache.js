@@ -218,3 +218,19 @@ export async function loadCarts(base, fetchImpl = (...a) => globalThis.fetch(...
   doc.base = new URL("./", url).href;
   return doc;
 }
+// Basile's Christmas decoration (view/xmasdecor.js) when the site's latest.json names its file ("xmasdecor":
+// "<V>/xmasdecor/xmasdecor.json"): its JSON with "base" (the folder of its models), or null (a site without it: never drawn)
+export async function loadXmasDecor(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).xmasdecor;
+  if (!path) return null;
+  const url = new URL(path, root);
+  const r = await fetchImpl(url.href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  if (!doc || doc.format !== 1 || !doc.models || !Array.isArray(doc.rows)) return null;
+  doc.base = new URL("./", url).href;
+  return doc;
+}

@@ -142,7 +142,7 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {},
   function chains(c, e, dt) {
     const ch = c.def.chains, A = e.mount?.chains;
     if (!c.chain) return;
-    const on = !!A && !!c.node.visible;
+    const on = !!(A || e.anchors) && !!c.node.visible;
     c.chain.bar && (c.chain.bar.visible = on);
     c.chain.eye && (c.chain.eye.visible = on);
     if (!c.chain.links) return;
@@ -157,7 +157,9 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {},
     const len = ch.rest * (1 + c.chain.slack);
     let i = 0;
     for (const side of [1, -1]) {
-      const w = hitchAt(e.pos, e.facing, [A.anchor[0], A.anchor[1], side * A.anchor[2]]), a = [w.x, w.y, w.z];
+      // (from the iron saddle's trace ring when the mount wears it: e.anchors, left then right; else where the ring would be)
+      const w = e.anchors ? null : hitchAt(e.pos, e.facing, [A.anchor[0], A.anchor[1], side * A.anchor[2]]);
+      const a = e.anchors ? e.anchors[side > 0 ? 0 : 1] : [w.x, w.y, w.z];
       const near = (p) => Math.hypot(p[0] - a[0], p[2] - a[2]);
       const b = near(hooks[0]) <= near(hooks[1]) ? hooks[0] : hooks[1];
       const chord = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
@@ -190,7 +192,8 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {},
       holder.remove(c.model);
       c.model = scene.clone();
       c.model.rotation.y = (def.turn || 0) * D2R;
-      // (a cart's load, its material named "load" in the file: Santa's sleigh's presents, drawn only while it holds items)
+      // (a cart's load, its material named "load" in the file: the hand cart's wheat, Santa's sleigh's presents; drawn only
+      // while the cart holds items, as the desktop shows them: an empty cart is drawn empty)
       c.load = [];
       c.model.traverse((n) => { if (n.isMesh && n.material?.name === "load") c.load.push(n); });
       for (const n of c.load) n.visible = !!c.loaded;
@@ -322,6 +325,12 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {},
   }
   // the seat of a drawn, unparked cart whose type has one, and the node whose frame the seat's points are in (its own
   // frame: +x forward, the type's numbers as they are); null: none (world/cartseat.js, view/riding.js seatInCart)
+  // the cart drawn behind `id` now, for its mount's saddles (view/gear.js): its type, its node in the cart's own frame, its
+  // definition; null: none drawn
+  function frameOf(id) {
+    const c = carts.get(id);
+    return c && c.node.visible && c.axle ? { type: c.type, holder: c.holder, def: c.def } : null;
+  }
   function seatOf(id) {
     const c = carts.get(id);
     if (!c || !c.node.visible || c.parked || !c.axle || !c.def.seat) return null;
@@ -331,7 +340,7 @@ export function createCarts({ THREE, doc = null, parent, load, dress = () => {},
     const c = carts.get(id);
     return c ? { type: c.type, shown: c.node.visible, model: !c.model.userData.standIn, pos: c.node.position.toArray(), yaw: c.node.rotation.y,
       pitch: c.pivot.rotation.z, second: c.second?.inst ? { pos: c.second.inst.root.position.toArray(), state: c.second.state } : null,
-      ropes: red.count, chains: c.chain?.links ? { links: c.chain.links.count, shown: c.chain.links.visible, bar: !!c.chain.bar?.visible, slack: c.chain.slack } : null } : null;
+      ropes: red.count, load: c.load?.length ? c.load[0].visible : null, chains: c.chain?.links ? { links: c.chain.links.count, shown: c.chain.links.visible, bar: !!c.chain.bar?.visible, slack: c.chain.slack } : null } : null;
   };
-  return { sync, cartAt, stateOf, seatOf, count: () => carts.size };
+  return { sync, cartAt, stateOf, seatOf, frameOf, count: () => carts.size };
 }

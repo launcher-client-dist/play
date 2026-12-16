@@ -38,6 +38,7 @@ import { createPortraits } from "./portraits.js";
 import { createRiding } from "./riding.js";
 import { createCarrying } from "./carrying.js";
 import { createCarts } from "./carts.js";
+import { createXmasDecor } from "./xmasdecor.js";
 import { mountDef } from "../world/mountpose.js";
 import { seatedInCart } from "../world/cartseat.js";
 
@@ -896,6 +897,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // which file (world/state.js actorKeyOf): a player's "<type>[f]_<level>", one of the server's own creatures' (its model
   // child set to the creature's scale: creatureScale), an NPC's on a player's or its template's body (its own colours), any
   // other actor "<type>"
+  // a parked mount whose cart stands there wears its saddles, as on the desktop: its mount's gear file (view/gear.js), or null
+  function parkedGearKey(e) {
+    const g = e.kind === "mount" && e.cart ? look.carts?.mounts?.[e.cart.mountId]?.gear : null;
+    return g && look.actors?.has(g) ? g : null;
+  }
   function actorKey(e) {
     const store = look.actors;
     return store ? actorKeyOf(e, (k) => store.has(k)) : null;
@@ -966,7 +972,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>][:h<piece>]" (the Outfit window's pictures):
   // that level's model, tinted with those colours as a player's body is (its mask in the occlusion slot); flags "w" the whole
   // body (the preview: no head crop, a bigger picture), "b" seen from its back, "s" from its left side (the team's pictures)
-  function portrait(type, done) {
+  function portrait(type, done, opts) {   // (opts: view/portraits.js get's, the whole body turned for the Bestiary)
     if (!look.actors || type == null || (typeof type === "number" && type < 0)) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
@@ -998,7 +1004,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         root.traverse((n) => { if (n.isBone || /^DEF-|head|tail|pelvis|hips/i.test(n.name || "")) bones[n.name] = n.getWorldPosition(v).toArray(); });
         return modelRest(bones, false);
       } });
-    return portraits.get(type, done);
+    return portraits.get(type, done, opts);
   }
 
   // a model of the file for one entity: its own skeleton, materials and mixer
@@ -1088,7 +1094,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   }
 
   // ---- riders on their mounts (view/riding.js)
-  const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance });
+  const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance, cartsDoc: () => look.carts || null });
   // ---- players carrying a present in both hands (view/carrying.js)
   const carrying = createCarrying({ THREE });
   // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
@@ -1117,6 +1123,28 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       objLit(n);
     } });
   const _cartV = new THREE.Vector3();
+  // ---- Basile's Christmas decoration (view/xmasdecor.js): drawn while the server's WorldEffects bit 4 is on. Its props in
+  // the map's own look: the level cut (block offset 1, as most of the client's materials), the torches' light by their
+  // own cells, the sun's light and shadows taken, none cast
+  const decorShading = shading ? shadingOf({ textures: { d: ["std", 0, 1, 1, 0.001] } }, "d") : null;
+  const xmasDecor = createXmasDecor({ THREE, doc: look.xmasdecor || null, parent: groundG, renderer, camera, scene,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (the texture's own pixels, its glow map as the desktop's emission)
+      const m = n.material;
+      for (const k of ["map", "emissiveMap"]) if (m[k]) { m[k].colorSpace = THREE.NoColorSpace; m[k].magFilter = m[k].minFilter = THREE.NearestFilter; m[k].generateMipmaps = false; }
+      const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, emissiveMap: m.emissiveMap || null,
+        emissive: m.emissiveMap ? m.emissive : new THREE.Color(0, 0, 0), side: THREE.DoubleSide, clippingPlanes: clip });
+      if (decorShading) leveled(out, decorShading, !!out.map);
+      else { holed(out); torchy(out); }
+      n.material = out;
+      torches?.setPiece(n, "full");
+    } });
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
   // clips by state, the tables). Fetched once, after the first player's model is drawn; a site without it: nothing in
@@ -1453,7 +1481,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
-    const key = actorKey(e);
+    const key = parkedGearKey(e) || actorKey(e);
     const headPiece = e.head | 0;   // (the head slot's piece: drawn on the body when this client has it)
     const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}|${headPiece}`;
     if (look !== it.look) {
@@ -1912,9 +1940,12 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       if (!it.cart) continue;
       cartList.push({ id, cartType: it.cart.cartType, parked: !!(it.cart.flags & 4), loaded: !!(it.cart.flags & 2), shown: it.grp.visible, pos: it.grp.position,
         facing: facingOf(it.grp.rotation.y, it.actor?.rest || undefined), hitch: mountDef(it.cart.mountId)?.hitch,
-        mount: mountDef(it.cart.mountId), moving: !!it.movingNow, moveSpeed: it.moveSpeed });
+        mount: mountDef(it.cart.mountId), moving: !!it.movingNow, moveSpeed: it.moveSpeed,
+        anchors: riding.chainAnchors(it, carts.frameOf(id))?.map((p) => entG.worldToLocal(p).toArray()) || null });
     }
     carts.sync(cartList, dt);
+    // (a ridden mount's saddles for the cart this frame drew: view/gear.js)
+    for (const [id, it] of ents) if (it.ride?.gear || (it.kind === "mount" && it.cart)) it.gearState = riding.gearFrame(it, carts.frameOf(id));
     // (a rider whose mount seats it in its cart: on the bench where this frame drew the cart, world/cartseat.js)
     for (const [id, it] of ents) {
       if (!it.ride?.inCart) continue;
@@ -1923,6 +1954,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     effects.frame(dt, camera, _fxLight);
     orbs.frame(orbHolders(), dt, camera, _fxLight);
+    xmasDecor.frame();
     placePlates();
     placeSun();
     waterFrame();
@@ -2599,6 +2631,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setSnow(on) { snow.setOn(on); },
     setWeatherOff(off) { snow.setWeatherOff(off); },
     snowNow: () => snow.now(),
+    // Basile's Christmas decoration: the server's word (WorldEffects bit 4) and what is drawn now (tests)
+    setXmasDecor(on) { xmasDecor.setShown(on); },
+    xmasDecorNow: () => xmasDecor.now(),
     holdSnow(share) { snow.hold(share); },
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
@@ -2704,6 +2739,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     // an entity's model and clip (the tests): {key, state} or null
     // (tests: an actor held at a model yaw, its own facing rule off until `null`)
+    // (tests) what an entity carries in both hands and where its box is this frame (view/carrying.js): the item, the body's
+    // factors, the box's base and the lowest foot in its group (y), the base over that foot; null when it carries nothing
+    carriedOf(id) { const c = ents.get(id)?.carried; return c ? { item: c.item, ...(c.last || {}) } : null; },
     holdYaw(id, yaw) { const it = ents.get(id); if (it) it.heldYaw = yaw; return !!it; },
     actorOf(id) {
       const it = ents.get(id), a = it?.actor;
@@ -2725,8 +2763,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const it = ents.get(id), r = it?.ride, m = r?.inst;
       return r ? { id: r.id, loaded: !!m, state: r.state, pace: m && r.state ? m.acts[r.state].timeScale : null,
         rider: it.actor ? it.actor.root.position.toArray() : null, lift: it.actor ? it.actor.lift : null, rot: m ? m.root.rotation.y : null,
-        inCart: !!r.inCart, riderTurn: it.actor ? it.actor.root.rotation.y : null } : null;
+        inCart: !!r.inCart, riderTurn: it.actor ? it.actor.root.rotation.y : null, gear: r.gear?.gear || null, gearState: it.gearState || null } : null;
     },
+    // (tests) the saddles an entity's model wears now (view/gear.js: a ridden or a parked mount), or null
+    gearOf(id) { return ents.get(id)?.gearState ?? null; },
     // (tests) what an entity is drawn from: "<actor type>|<actors file key>|<colours>" (null key: the stand-in)
     lookOf(id) { return ents.get(id)?.look ?? null; },
     // (tests) what a player holds: the kit there or not, its hand bytes, each model (weapon, its level's model, the bone it

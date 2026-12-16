@@ -95,6 +95,48 @@ export function quickTarget(from, windows, { docked = null, backpackId = null } 
   return { kind: "window", index: depot[0], slot: 255 };
 }
 
+// The Market's Depot tab's right pane: one row a bag window, in the character's order. First the backpack's window
+// (`backpackId`: the equipped backpack's item id), then each bag open inside it right after the bag holding it, in its
+// slot order, depth first; then the bags opened from the depot (`docked`: window index -> its path, the bag it was opened
+// from first), in the depot's slot order, a bag inside one right after it; a depot bag whose place is no longer found
+// (moved away while open) at the end, in the order it opened. A window opened in place stands for the bag it was opened
+// from. -> [{index, depth, group: "char" | "depot", parent: the row's window holding it, or null}]
+export function dockRows(windows, { backpackId = null, docked = new Map() } = {}) {
+  const list = [...windows].sort((a, b) => a[0] - b[0]);
+  const out = [], seen = new Set();
+  const standsFor = (i, w) => docked.get(i)?.[0]?.id ?? w.containerId;
+  const walk = (index, depth, group, parent, pool) => {
+    seen.add(index);
+    out.push({ index, depth, group, parent });
+    for (const it of windows.get(index).items) {
+      if (!it) continue;
+      for (const [i, w] of pool) if (!seen.has(i) && standsFor(i, w) === it.itemId) walk(i, depth + 1, group, index, pool);
+    }
+  };
+  const bags = list.filter(([, w]) => !isDepotWindow(w));
+  const pack = backpackId == null ? null : bags.find(([, w]) => w.containerId === backpackId);
+  if (pack) walk(pack[0], 0, "char", null, bags);
+  const fromDepot = bags.filter(([i]) => docked.has(i));
+  const depot = list.find(([, w]) => isDepot(w));
+  for (const it of depot ? depot[1].items : []) {
+    if (!it) continue;
+    for (const [i, w] of fromDepot) if (!seen.has(i) && standsFor(i, w) === it.itemId) walk(i, 0, "depot", null, fromDepot);
+  }
+  for (const i of docked.keys()) if (!seen.has(i) && windows.has(i)) walk(i, 0, "depot", null, fromDepot);
+  return out;
+}
+
+// The rows a fold leaves shown: a folded bag's row stays (its header), the bags inside it (its rows after it, deeper)
+// are hidden with it. `folded(row)`: that row is folded.
+export function shownRows(rows, folded) {
+  const hidden = new Set(), shut = new Set();
+  return rows.filter((r) => {
+    if (r.parent != null && (hidden.has(r.parent) || shut.has(r.parent))) { hidden.add(r.index); return false; }
+    if (folded(r)) shut.add(r.index);
+    return true;
+  });
+}
+
 // the inbox's line on the Market's channel: {index, title} (title null: that window is no longer the inbox), or null
 export function inboxLine(rec) {
   if (rec.type !== "CreatureSpeak" || rec.speakType !== 200 || typeof rec.text !== "string") return null;

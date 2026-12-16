@@ -3,7 +3,8 @@
 // private tab), Copy Name, Offer Trade (or join the trade they asked for), Follow (world/follow.js: the page's own walk),
 // Invite to Party / Accept + Refuse / Leave Party (+ Kick for a leader), Report Player (its window: ui/report.js), Mute
 // (world/mutes.js: kept on this device; "{0} is now Muted." / "{0} is now Unmuted."), Add / Remove Friend, and Attack
-// outside protection zones. Also two short banners: a party
+// outside protection zones. On our own character (Ctrl + click, or a tap on it): our name, Copy Name and Leave Party,
+// while we are in a party, as the desktop's menu on yourself. Also two short banners: a party
 // invitation (Accept / Refuse) and a trade request (Trade / Ignore), as the desktop's lines "{0} is inviting you to its
 // party." and "{0} wishes to trade." with their answers one tap away.
 // And the chat's menu (ui/chatbox.js): a click on another player's chat line, anywhere on it, opens the desktop's menu
@@ -89,7 +90,9 @@ export class SocialMenu {
     const head = document.createElement("div");
     head.className = "player-menu-name";
     head.textContent = this.target.name;
-    const items = this.rows(id, this.target.name).map((k) => {
+    const rows = this.rows(id, this.target.name);
+    if (!rows.length) { this.close(); return; }   // (our own character out of a party: no menu)
+    const items = rows.map((k) => {
       const b = document.createElement("button");
       b.type = "button"; b.className = `og-btn og-btn-small player-menu-row${k === "attack" ? " danger" : ""}`;
       b.dataset.row = k; b.textContent = k === "message" ? `${W.message} ${this.target.name}` : k === "follow" ? W.follow.replace("{0}", this.target.name) : W[k];

@@ -83,6 +83,7 @@ export class World {
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
     this.deathMarks = new DeathMarks();   // the Morte Certa stacks on monsters (world/deathmark.js)
     this.spells = new Set();    // the spells we know (EnterGame, KnownSpell)
+    this.enteredAt = null;      // when the last EnterGame came (Date.now()): our own spells' login burst (world/spells.js)
     this.dead = null;           // {lostExp, levelsLost, at, moved}: from YouAreDead (255) to alive again at the temple
     this.battle = 0;            // the battle timer's seconds (UpdateTimers)
     this.timers = null;         // every timer the server sent (UpdateTimers, a field kept until sent again)
@@ -97,6 +98,7 @@ export class World {
     this.xpBonus = null;        // the world's XP bonus window as the server last told it (net/worldbonusrec.js; null: none)
     this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master, 3 Tester; net/staffrosterrec.js)
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
+    this.xmasDecor = false;     // Basile's Christmas decoration shows: its bit 4 (view/xmasdecor.js; none came: none)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
     this.wornPieces = new WornPieces();   // each player's addon pieces (net/piecerecs.js; after our pieces hello)
@@ -136,11 +138,13 @@ export class World {
 
   _EnterGame(r) {
     this.meId = r.playerId;
+    this.enteredAt = Date.now();
     this.clocks = {};
     this.partyBonus = null;
     this.xpBonus = null;
     this.deathMarks.clear();
     this.snow = false;   // (a new connection: no snow until the server says so again)
+    this.xmasDecor = false;   // (nor the decoration)
     this.runes2 = new Map();    // (a new connection: its server says each second rune again)
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
@@ -171,8 +175,8 @@ export class World {
   _WorldBonus(r) { if (!r.ignored && r.kind === "xp") this.xpBonus = r.bonus; }
   // the whole roster each time (a record that did not read changes nothing)
   _StaffRoster(r) { if (r.staff) this.staff = r.staff; }
-  // (a record too short to read changes nothing; any other: its bit 0, a version the page does not know = no snow)
-  _WorldEffects(r) { if (!r.ignored) this.snow = !!r.snow; }
+  // (a record too short to read changes nothing; any other: its bits 0 and 4, a version the page does not know = neither)
+  _WorldEffects(r) { if (!r.ignored) { this.snow = !!r.snow; this.xmasDecor = !!r.decor; } }
   // an item's second rune: set, or gone with a 0 (a record the page leaves alone changes nothing); the oldest entries
   // go past RUNES2_CAP (an entry for an item long gone is harmless)
   _ItemRunes(r) {

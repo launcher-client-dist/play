@@ -18,7 +18,7 @@ import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
 import { snowBudget } from "./view/snow.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts, loadXmasDecor } from "./world/assets-cache.js";
 import { cartClick } from "./net/mountrecs.js";
 import { quickClick } from "./world/cartpose.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
@@ -97,7 +97,7 @@ import { StatsSheet } from "./ui/stats.js";
 import { TraitWindow } from "./ui/traits.js";
 import { OutfitWindow } from "./ui/outfit.js";   // (the Outfit window: the top bar's button, Minus)
 import { SpellWindow } from "./ui/spells.js";
-import { Social, inPz } from "./world/social.js";
+import { Social, inPz, inAnyParty } from "./world/social.js";
 import { SocialMenu } from "./ui/socialmenu.js";
 import { TradeWindow } from "./ui/tradewin.js";
 import { FriendsPanel } from "./ui/friends.js";
@@ -111,6 +111,12 @@ import { QuestPanel } from "./ui/questpanel.js";
 import { TaskPanel } from "./ui/taskpanel.js";
 import { Tasks } from "./world/tasks.js";
 import { taskLine } from "./net/taskrec.js";
+import { BestiaryWindow } from "./ui/bestiary.js";
+import { GiftWindow, loadGiftArt } from "./ui/giftopen.js";
+import { Gifts } from "./world/giftopen.js";
+import { Bestiary } from "./world/bestiary.js";
+import { bestiaryLine } from "./net/bestiaryrec.js";
+import { SPELLS } from "./world/spells.data.js";
 import { RankPanel } from "./ui/rank.js";
 import { MountPanel } from "./ui/mountpanel.js";
 import { ForgeWindow } from "./ui/forgewin.js";
@@ -495,6 +501,10 @@ async function play(cfg, ch) {
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
   // the Task panel (world/tasks.js): a server with the task module pushes its state right after the login, so it listens from the first record
   const tasks = new Tasks(s.world, L);
+  // the Bestiary (world/bestiary.js): a server with the module pushes its list right after the login, so it listens from the first record
+  const bestiary = new Bestiary(s.world, L);
+  // the gift boxes' rewards (world/giftopen.js): a record can come before the window, so it listens from the first record
+  const gifts = new Gifts(s.world);
   // fishing (world/fishing.js): the spot set comes right after the hello, so it listens from the first record too
   const fishing = new Fishing(s.world, { lang: L });
   const actionAnims = new ActionAnims(s.world);   // (world/actionanim.js: the clips of the searches and fishers in view, from ActorAction)
@@ -582,6 +592,9 @@ async function play(cfg, ch) {
   view.setWeatherOff?.(!!options.get("weatherOff"));
   view.setSnow?.(!!s.world.snow);
   s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setSnow?.(!!s.world.snow); });
+  // Basile's Christmas decoration (view/xmasdecor.js) while its bit 4 is on (world/state.js xmasDecor; a new login clears it)
+  view.setXmasDecor?.(!!s.world.xmasDecor);
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setXmasDecor?.(!!s.world.xmasDecor); });
   if (options.get("shadowsOff") != null) view.setShadows?.(!options.get("shadowsOff"));   // (a choice kept from before, where the view has the switch)
   // the position and round-trip line: only for a debug look (?debug in the address, or "debug": true in the config)
   const dbg = root.querySelector(".dbg");
@@ -733,7 +746,17 @@ async function play(cfg, ch) {
     // (the view's portrait), the atlas's head meanwhile; the Market and the panel never show at once
     taskPanel = window.__og.tasks = new TaskPanel(root, root.querySelector(".toolbar"), tasks, { lang: L, ui, items: ui.items || {},
       // (send: no task line to a server that sent no task record)
-      send: (line) => { if (tasks.has) s.conn?.send([taskLine(line)]); }, portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin].filter(Boolean) });
+      send: (line) => { if (tasks.has) s.conn?.send([taskLine(line)]); }, portrait: (type, done) => view.portrait?.(type, done) || null, others: () => [marketWin, bestiaryWin, giftWin].filter(Boolean) });
+    // the Bestiary's window (ui/bestiary.js): its button and Ctrl+B once the server sent its list; the cards' and pages'
+    // whole models from the view's portraits; one window of the kit at a time (the Market, the Task panel, this)
+    bestiaryWin = window.__og.bestiary = new BestiaryWindow(root, root.querySelector(".toolbar"), bestiary, { lang: L, ui, items: ui.items || {},
+      // (send: no bestiary line to a server that sent no list)
+      send: (line) => { if (bestiary.has) s.conn?.send([bestiaryLine(line)]); }, portrait: (type, done, o) => view.portrait?.(type, done, o) || null,
+      others: () => [marketWin, taskPanel, giftWin].filter(Boolean), lower: (t) => screenMsg.lower(t), spellGroup: (t) => (SPELLS[t] ? SPELLS[t].group : -1) });
+    // the gift-opening screen (ui/giftopen.js): one record a screen, only while no other window of the kit shows (the next
+    // waits); the box's pictures from the assets site's "gift" folder; its sounds through the page's sound table
+    giftWin = window.__og.gift = new GiftWindow(root, gifts, { ui, items: ui.items || {}, lang: L, art: loadGiftArt(assetsBase),
+      play: (id) => window.__og_sound?.play?.(id), preload: (ids) => window.__og_sound?.preload?.(ids), others: () => [marketWin, taskPanel, bestiaryWin].filter(Boolean) });
     // the ranking (ui/rank.js: the desktop's Leaderboard, H): the login service's list, asked at every open and tab
     window.__og.rank = new RankPanel(root, root.querySelector(".toolbar"), { api: cfg.loginUrl ? new LoginApi(new URL(cfg.loginUrl, location.href).href) : null,
       me: ch.name || "", world: ch.world || "", lang: L });
@@ -776,7 +799,7 @@ async function play(cfg, ch) {
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
-  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null, forgeWin = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null, forgeWin = null, bestiaryWin = null, giftWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   // the present's cancel (ui/carrybutton.js): shown while we carry a present in both hands; it, or the X key, puts it down
   const carryButton = window.__og.carryButton = new CarryButton(root, { lang: L, carrying: () => !!s.world.carries.of(s.world.meId),
@@ -875,7 +898,8 @@ async function play(cfg, ch) {
       tips?.lookCard(id, x, y);
       navigator.vibrate?.(15);
     },
-    busy: () => !!stick?.walking }) : null;   // (the stick walking: a finger on the world turns the camera)
+    busy: () => !!stick?.walking,   // (the stick walking: a finger on the world turns the camera)
+    itemHeld: (e) => !!inventory?.drag?.ground && inventory.drag.pid === e.pointerId }) : null;   // (a finger on an item lying on the map drags it: no walk)
   // a phone's on-screen stick (ui/stick.js): a second way to walk, beside the finger held on the ground; it starts a walk as
   // the finger does (the route, the chase and the hint end)
   const stick = TOUCH ? new Stick(root, view, { onStart: () => touchWalk.onStart(),
@@ -966,6 +990,13 @@ async function play(cfg, ch) {
     // ctrl-click attacks anything the server lets us attack (an NPC included: the server refuses what it must)
     const kindHit = hit != null ? s.world.creatures.get(hit)?.kind : null;
     if (hit != null && kindHit === "npc" && !ev.ctrlKey) { talk.start(hit); chatBox?.drawWords(); return; }
+    // our own character, while in a party: Ctrl + click on it (a touch screen: a tap on it) opens our menu, with Leave
+    // Party (the desktop's menu on yourself); out of a party the click goes on as before
+    if (hit == null && (ev.ctrlKey || TOUCH) && hasPlayerMenu() && inAnyParty(social, s.world.meId)
+        && view.pickEntity(ev.clientX, ev.clientY, null, 6) === s.world.meId) {
+      openPlayerMenu({ id: s.world.meId, name: ch.name || "", x: ev.clientX, y: ev.clientY });
+      return;
+    }
     // a desktop: Ctrl + click on another player opens that player's menu (the desktop client's own gesture)
     if (hit != null && kindHit === "player" && ev.ctrlKey && hasPlayerMenu()) {
       openPlayerMenu({ id: hit, name: s.world.creatures.get(hit)?.name || "", x: ev.clientX, y: ev.clientY });
@@ -1237,6 +1268,8 @@ async function play(cfg, ch) {
     friends?.tick();
     skillPanel?.tick();
     taskPanel?.tick();
+    bestiaryWin?.tick();
+    giftWin?.tick();
     mountPanel?.tick();
     forgeWin?.tick();
     quests?.tick();
@@ -1297,13 +1330,14 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc] = await Promise.all([open("full"), open("actors"),
+  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc, xmasDecorDoc] = await Promise.all([open("full"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
     loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; }),
     loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; }),
     loadDoors(assetsBase).catch((e) => { console.warn("assets doors:", e.message); return null; }),
-    loadCarts(assetsBase).catch((e) => { console.warn("assets carts:", e.message); return null; })]);
+    loadCarts(assetsBase).catch((e) => { console.warn("assets carts:", e.message); return null; }),
+    loadXmasDecor(assetsBase).catch((e) => { console.warn("assets xmasdecor:", e.message); return null; })]);
   // (the walk grid and the minimap's tiles: the assets site's when its latest.json names them, else the map site's)
   const latest = await fetch(new URL("latest.json", assetsBase).href, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const bases = worldBases(latest, assetsBase, mapBase.href, cfg.tilesBase || "https://map.opengea.tech/tiles/");
@@ -1314,7 +1348,8 @@ async function worldView(cfg, root) {
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
   // (the general head pieces' folder: view/outfitcaps.js; a site without it draws none)
   const pieces = latest?.pieces ? new URL(latest.pieces, assetsBase).href : null;
-  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc, pieces };
+  const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc,
+    xmasdecor: xmasDecorDoc, pieces };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
     snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   grid.onChunk = (c) => view.addChunk(c);

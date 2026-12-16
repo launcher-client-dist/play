@@ -15,7 +15,7 @@
 // many before a tap's move. Every tap on an item goes through `tapItem` (one place to change what a tap does).
 import { SLOTS, SLOT_BACKPACK, itemName, moveCount, moveRequest, useRequest, weightLine, freeWindow, countText, groundSpot, dragInReach, TOO_FAR } from "../world/items.js";
 import { closeContainerRequest, upClickContainer } from "../net/itemrecs.js";
-import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine } from "../world/depot.js";
+import { isDepot, isDepotWindow, dropSlot, cellsOf, quickTarget, inboxLine, dockRows, shownRows } from "../world/depot.js";
 import { ItemSheet, TOUCH_HOLD_MS, DOUBLE_TAP_MS } from "./itemsheet.js";
 import { RARITY_FRAME } from "../world/market.js";
 import { itemRunes } from "../world/runes.js";
@@ -200,17 +200,25 @@ export class Inventory {
     this.depotPanel.className = "depot-panel og-panel";
     this.depotPanel.hidden = true;
     root.append(this.depotPanel);
-    // the Market's Depot tab (ui/market.js, its docked layout): the depot's window drawn in the tab's left pane, the bags
-    // opened from it stacked in its right pane, in the order they opened; everything else stays where it is (the inbox's
+    // the Market's Depot tab (ui/market.js, its docked layout): the depot's window drawn in the tab's left pane; its right
+    // pane lists the open bags as rows, each with every one of its cells (10 a line): the character's backpack and the
+    // bags open in it first, in the character's order (world/depot.js dockRows; a bag inside another right after it,
+    // indented), then, under their own label, the bags opened from the depot. While the tab shows, the character's bags
+    // are there and not in the side column. A row's arrow folds it (the bags inside it fold with it; kept by bag for the
+    // session, through closing and opening again); its X closes the bag. Everything else stays where it is (the inbox's
     // window in the depot's panel). A bag right-clicked in the depot opens in a new window, docked on the right; one
     // right-clicked inside a docked bag opens in that window (its path in the title, its up going back); a docked bag of
-    // the depot itself has no up. A click on an item there (no Shift, Ctrl or Alt; a finger's tap) picks it for the strip.
+    // the depot itself has no up. A click on an item of the depot or of a bag opened from it (no Shift, Ctrl or Alt; a
+    // finger's tap) picks it for the strip. While an item is dragged over a row, the row and the cell under the pointer
+    // are lit.
     this.dockL = document.createElement("div");
     this.dockL.className = "dock-wins dock-left";
     this.dockR = document.createElement("div");
     this.dockR.className = "dock-wins dock-right mk-scroll";
     this.dock = null;          // {pick(item), picked: item id or null, onDraw(), onBag()} while the Depot tab shows
     this.docked = new Map();   // a docked bag's window index -> its path [{id, type}] (the bag first, then those opened in it)
+    this.dockShown = new Set();   // the windows drawn in the tab's panes now (none in the side column)
+    this.dockFolded = new Set();  // the bags (item ids) folded in the tab's right pane
     this.titles = new Map();   // window index -> a title the server named (the inbox's OGINB1 line)
     this.sheet = new ItemSheet(root, this, { lang, T });
     this.slotEls = new Map();
@@ -288,7 +296,7 @@ export class Inventory {
     this.s.world.windows.delete(index); this.scrolls.delete(index); this.folded.delete(index); this.dirty = true;   // (as its window's X: the server answers nothing)
   }
   // how many container windows are open (the depot's two are in their own panel)
-  bagWindows() { return [...this.s.world.windows.values()].filter((w) => !isDepotWindow(w)).length; }
+  bagWindows() { return [...this.s.world.windows].filter(([i, w]) => !isDepotWindow(w) && !this.dockShown.has(i)).length; }
   // the column's part shown while the equipment or a container window is
   showPanel() {
     const bags = this.bagWindows(), fl = floatLayout();
@@ -352,7 +360,7 @@ export class Inventory {
   setDock(d) {
     if (!d === !this.dock) { if (d) this.dock = d; return; }
     this.dock = d;
-    if (!d) { this.docked.clear(); this.dockL.replaceChildren(); this.dockR.replaceChildren(); }
+    if (!d) { this.docked.clear(); this.dockShown.clear(); this.dockL.replaceChildren(); this.dockR.replaceChildren(); }
     this.dirty = true;
   }
   // an item a click picks for the strip: in the docked depot or a docked bag
@@ -386,12 +394,26 @@ export class Inventory {
     if (added) this.dock?.onBag?.();
     return depot[0];
   }
-  // the picked item ringed where it shows in the docked windows
+  // the picked item ringed where it shows in the docked windows of the depot's (the depot and the bags opened from it, as a
+  // pick is: never in the character's rows, nor in a folded row's hidden cells)
   markPicked() {
     for (const e of [...this.dockL.querySelectorAll(".dock-picked"), ...this.dockR.querySelectorAll(".dock-picked")]) e.classList.remove("dock-picked");
     const id = this.dock?.picked;
     if (id == null) return;
-    for (const e of [...this.dockL.querySelectorAll(`.inv-item[data-item="${id}"]`), ...this.dockR.querySelectorAll(`.inv-item[data-item="${id}"]`)]) e.parentElement?.classList.add("dock-picked");
+    for (const e of [...this.dockL.querySelectorAll(`.inv-item[data-item="${id}"]`), ...this.dockR.querySelectorAll(`.inv-item[data-item="${id}"]`)])
+      if (!e.closest?.(".dock-char, .inv-folded")) e.parentElement?.classList.add("dock-picked");
+  }
+  // while an item is dragged over a row of the tab's right pane: that row lit, and the cell under the pointer ringed;
+  // (x, y) the pointer (none: where it was last, after the rows were drawn again; null: the drag ended)
+  markDrop(x, y) {
+    if (x !== undefined) this.dropAt = x == null || !this.dock ? null : { x, y };
+    for (const e of this.dockR.querySelectorAll(".dock-drop, .dock-drop-cell")) e.classList.remove("dock-drop", "dock-drop-cell");
+    const p = this.dropAt;
+    if (!p || typeof document.elementFromPoint !== "function") return;
+    const el = document.elementFromPoint(p.x, p.y), row = el?.closest?.(".dock-row");
+    if (!row || !this.dockR.contains(row)) return;
+    row.classList.add("dock-drop");
+    el.closest("[data-wslot]")?.classList.add("dock-drop-cell");
   }
 
   // ---- drawing (each frame when something changed)
@@ -459,6 +481,11 @@ export class Inventory {
     }
     if (!this.dirty) return;
     this.dirty = false;
+    // the Market's Depot tab: the depot's window, and the rows of its right pane (the character's bags, then the depot's)
+    const dockAt = this.dock ? this.dockedWindows(w) : null;
+    const rows = dockAt != null ? dockRows(w.windows, { backpackId: bag?.itemId ?? null, docked: this.docked }) : [];
+    const rowOf = new Map(rows.map((r) => [r.index, r]));
+    this.dockShown = new Set(dockAt != null ? [dockAt, ...rowOf.keys()] : []);
     this.showPanel();
     for (const [slot, el] of this.slotEls) {
       const it = w.inventory.get(slot);
@@ -488,9 +515,8 @@ export class Inventory {
     // the windows the server opened (the depot's in their own panel; with the Market's Depot tab, the depot and its bags
     // in the tab's panes)
     const els = [], depotEls = [], dockEls = new Map();
-    const dockAt = this.dock ? this.dockedWindows(w) : null;
     for (const [index, win] of [...w.windows].sort((a, b) => a[0] - b[0])) {
-      const path = this.docked.get(index);
+      const path = this.docked.get(index), row = rowOf.get(index);
       const box = document.createElement("div");
       box.className = "inv-window og-window";
       box.dataset.window = index;
@@ -500,25 +526,41 @@ export class Inventory {
       title.className = "inv-title";
       const named = path && path.length > 1 ? path.map((p) => this.name(p.type)).join(" › ") : this.titles.get(index) || this.name(win.itemType);
       title.append(this.ui.font.text(named, { font: "ApogeaLong", scale: 1, color: [255, 236, 170] }));
+      if (row) {   // (a row of the tab's right pane: its fold arrow first, ▾ open, ▸ folded; the bags inside it fold with it)
+        box.classList.add("dock-row", `dock-${row.group}`);
+        box.dataset.depth = String(Math.min(row.depth, 2));
+        const folded = this.dockFolded.has(win.containerId);
+        if (folded) box.classList.add("inv-folded");
+        const fold = document.createElement("button");
+        fold.className = "dock-fold"; fold.type = "button"; fold.textContent = folded ? "▸" : "▾";
+        fold.title = folded ? ({ pt: "Abrir", es: "Abrir", en: "Unfold", zh: "展开" }[this.lang] || "Unfold") : ({ pt: "Recolher", es: "Plegar", en: "Fold", zh: "折叠" }[this.lang] || "Fold");
+        fold.onclick = () => { if (this.dockFolded.has(win.containerId)) this.dockFolded.delete(win.containerId); else this.dockFolded.add(win.containerId); this.dirty = true; };
+        head.append(fold);
+      }
       head.append(this.iconEl(win.itemType, 1, false), title);
-      if (path || index === dockAt) {   // (docked: how full it is, at the right of its title)
+      if (row || index === dockAt) {   // (docked: how full it is, at the right of its title)
         const size = cellsOf(win, this.items[String(win.itemType)]?.bag || 0);
         const cnt = document.createElement("span");
         cnt.className = "inv-fill";
         cnt.textContent = `${win.items.filter(Boolean).length} / ${size}`;
         head.append(cnt);
       }
-      if ((win.flags & 1) && !(path && path.length === 1)) {   // a bag inside another: its parent's button (a docked bag of the depot: none)
+      // a bag inside another: its parent's button; none on a docked bag of the depot, nor on a bag of the character's
+      // listed under the one holding it (that one has its own row)
+      const upOk = row?.group === "char" ? row.depth === 0 : !(path && path.length === 1);
+      if ((win.flags & 1) && upOk) {
         const up = document.createElement("button");
         up.className = "inv-up og-btn og-btn-small"; up.type = "button"; up.textContent = "↑"; up.title = this.T.up || "Voltar";
         up.onclick = () => this.send(upClickContainer(index));
         head.append(up);
       }
-      const mn = document.createElement("button");
-      mn.className = "inv-minwin og-min"; mn.type = "button"; mn.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize", zh: "最小化" }[this.lang] || "Minimize";
-      mn.onclick = () => { if (box.classList.toggle("inv-folded")) this.folded.add(index); else this.folded.delete(index); };
-      if (this.folded.has(index)) box.classList.add("inv-folded");   // (a window minimized stays so while it is drawn again)
-      head.append(mn);
+      if (!row) {   // (a window of the side column: the desktop's minimize)
+        const mn = document.createElement("button");
+        mn.className = "inv-minwin og-min"; mn.type = "button"; mn.title = { pt: "Minimizar", es: "Minimizar", en: "Minimize", zh: "最小化" }[this.lang] || "Minimize";
+        mn.onclick = () => { if (box.classList.toggle("inv-folded")) this.folded.add(index); else this.folded.delete(index); };
+        if (this.folded.has(index)) box.classList.add("inv-folded");   // (a window minimized stays so while it is drawn again)
+        head.append(mn);
+      }
       const x = document.createElement("button");
       x.className = "inv-close og-x"; x.type = "button"; x.title = this.T.close || "Fechar";
       x.onclick = () => { this.send(closeContainerRequest(index)); w.windows.delete(index); this.scrolls.delete(index); this.folded.delete(index); this.dirty = true; };   // (the server answers nothing)
@@ -553,7 +595,7 @@ export class Inventory {
         la.onclick = () => this.loot.lootAll(index);
         box.append(la);
       }
-      if (index === dockAt || path) dockEls.set(index, box);
+      if (index === dockAt || row) dockEls.set(index, box);
       else (isDepotWindow(win) ? depotEls : els).push(box);
     }
     if (floatLayout()) {
@@ -595,10 +637,22 @@ export class Inventory {
     this.depotPanel.replaceChildren(...depotEls);
     for (const g of this.depotPanel.querySelectorAll(".inv-grid")) g.dispatchEvent(new Event("og-restore"));
     this.depotPanel.hidden = !depotEls.length;
-    // the Market's Depot tab: the depot on the left, the bags on the right in the order they opened
+    // the Market's Depot tab: the depot on the left; on the right the rows a fold leaves shown, the depot's bags under
+    // their label
     this.dockL.replaceChildren(...(dockAt != null && dockEls.has(dockAt) ? [dockEls.get(dockAt)] : []));
-    this.dockR.replaceChildren(...[...this.docked.keys()].filter((i) => dockEls.has(i)).map((i) => dockEls.get(i)));
+    const right = [];
+    for (const r of shownRows(rows, (x) => this.dockFolded.has(w.windows.get(x.index)?.containerId))) {
+      if (r.group === "depot" && !right.some((e) => e.classList.contains("dock-label"))) {
+        const label = document.createElement("div");
+        label.className = "dock-label";
+        label.textContent = { pt: "Abertas do depot", es: "Abiertas del depósito", en: "Opened from the depot", zh: "从仓库打开" }[this.lang] || "Opened from the depot";
+        right.push(label);
+      }
+      if (dockEls.has(r.index)) right.push(dockEls.get(r.index));
+    }
+    this.dockR.replaceChildren(...right);
     for (const g of [...this.dockL.querySelectorAll(".inv-grid"), ...this.dockR.querySelectorAll(".inv-grid")]) g.dispatchEvent(new Event("og-restore"));
+    this.markDrop();
     this.markPicked();
     this.dock?.onDraw?.();
     this.refreshHeld();
@@ -775,6 +829,7 @@ export class Inventory {
     const d = this.drag;
     this.drag = null;
     if (d) { clearTimeout(d.hold); d.ghost?.remove(); }
+    if (this.dropAt) this.markDrop(null);
   }
   // a mouse's click on an item (pressed and let go without a drag), in the desktop's order: Shift first (a container's
   // item only: into an open trade's offer, else the quick move), then Alt (a container's item: Move Up, ui/itemmenu.js),
@@ -957,6 +1012,7 @@ export class Inventory {
     const r = this.root.getBoundingClientRect();
     d.ghost.style.left = `${ev.clientX - r.left - 16}px`;
     d.ghost.style.top = `${ev.clientY - r.top - 16}px`;
+    if (this.dock) this.markDrop(ev.clientX, ev.clientY);
   }
   up(ev) {
     if (this.winDrag) { if (ev.pointerId === this.winDrag.pid) this.winEnd(ev); return; }
@@ -965,6 +1021,7 @@ export class Inventory {
     this.drag = null;
     if (!d) return;
     clearTimeout(d.hold);
+    if (this.dropAt) this.markDrop(null);
     if (!d.moved) {
       if (d.ground) { this.groundClick(d, ev); return; }
       // a finger's tap: here, at the lift (after a swipe on a list the browser can drop the click that would follow it)

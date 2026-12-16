@@ -45,8 +45,10 @@ export class TouchWalk {
   // creatureAt(x, y): the id of a creature under the finger (a monster, a player, an NPC), or null; onLongPress(id, x, y):
   // the finger held still on it (app.js: its look, and a monster attacked)
   // busy(): another walk runs (the stick held): a finger put on the world then is the turn's, not a walk
-  constructor(canvas, view, { onStart = () => {}, now = () => performance.now(), creatureAt = null, onLongPress = () => {}, later = (f, ms) => setTimeout(f, ms), busy = () => false } = {}) {
-    Object.assign(this, { canvas, view, onStart, now, creatureAt, onLongPress, later, busy });
+  // itemHeld(e): this press picked up an item lying on the map (its drag, ui/inventory.js, saw the press first): that
+  // finger never walks, held or dragged (the item follows it; its drop does what a drop does)
+  constructor(canvas, view, { onStart = () => {}, now = () => performance.now(), creatureAt = null, onLongPress = () => {}, later = (f, ms) => setTimeout(f, ms), busy = () => false, itemHeld = () => false } = {}) {
+    Object.assign(this, { canvas, view, onStart, now, creatureAt, onLongPress, later, busy, itemHeld });
     this.finger = null;     // {id, x, y, x0, y0, at}: the walking finger (or the one that may become it)
     this.walking = false;
     this.others = 0;        // other fingers down (the camera's)
@@ -71,7 +73,8 @@ export class TouchWalk {
     if (role === "turn") { this.turnId = e.pointerId; this.turnMoved = false; this.turnAt = { x: e.clientX, y: e.clientY }; return; }   // (the walk goes on)
     if (this.finger) { this.others++; this.stop(); return; }   // a second finger with no walk running: the camera's pinch, no walk
     this.finger = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: this.now() };
-    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }   // (also for an item's drag, as before: its lift ends this finger)
+    if (this.itemHeld(e)) { this.finger.item = true; return; }   // (an item's drag: no walk)
     const on = this.creatureAt ? this.creatureAt(e.clientX, e.clientY) : null;
     if (on != null) {
       this.finger.on = on;
@@ -93,6 +96,7 @@ export class TouchWalk {
     const f = this.finger;
     if (!f || e.pointerId !== f.id) return;
     f.x = e.clientX; f.y = e.clientY;
+    if (f.item) return;
     if (!this.walking && Math.hypot(f.x - f.x0, f.y - f.y0) > DRAG_PX) this.begin();
   }
   up(e) {
@@ -125,7 +129,7 @@ export class TouchWalk {
   // each frame: the direction to walk, or null (no finger walking, or arrived)
   dir(me) {
     const f = this.finger;
-    if (!f) return null;
+    if (!f || f.item) return null;
     if (f.on != null && !this.walking) { this.tick(); return null; }   // (held on a creature: not a walk, until it is dragged)
     if (!this.walking) {
       if (this.now() - f.at < HOLD_MS) return null;

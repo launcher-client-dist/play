@@ -78,6 +78,9 @@ export class Social {
   tradingWith(id) { return this.trade?.partner === id; }
 }
 
+// is player `id` in a party, as a member or as its leader?
+export function inAnyParty(social, id) { return social.inParty(id) || social.leads(id); }
+
 // is the cell `p` (a standing position) in a protection zone (the grid's floor cube under it carries the PZ bit)?
 export function inPz(grid, p) {
   if (!grid || !p) return false;
@@ -91,7 +94,10 @@ export function inPz(grid, p) {
 // the player menu's rows for player `target` ({id, name}), in the desktop's order (its Ctrl + click menu: Message, Copy
 // Name, Offer Trade, Follow, Invite / Accept + Refuse / Leave Party, Report Player, Mute, Add Vip), with Attack last, only
 // outside protection zones (here: neither of us in one)
+// Our own character (Ctrl + click on it, as the desktop's menu on yourself): Copy Name and Leave Party, only while we are
+// in a party (a member or its leader); out of a party, no row (the menu does not open).
 export function menuRows(social, target, { meId, pz = false } = {}) {
+  if (meId != null && target.id === meId) return inAnyParty(social, meId) ? ["copy", "partyLeave"] : [];
   const rows = ["message", "copy"];
   if (!social.tradingWith(target.id)) rows.push(social.requests.has(target.id) ? "tradeJoin" : "trade");
   rows.push("follow");

@@ -12,10 +12,14 @@
 // Escape and the Open Outfit key close it unchanged. While it is open the walk keys do nothing.
 // A phone (the Market's compact query): the same window on the whole screen, stacked: the outfits a strip, the preview, the
 // tabs and the cards; the colours one more tab ("Cores"); no "Seu visual" row (the tabs' cards tick the worn piece).
-// Opened by the top bar's Outfit button (after Traits) and the Open Outfit key (Minus).
+// Opened by the top bar's Outfit button (after Traits) and the Open Outfit key (Minus), only over a server that speaks pieces
+// (it sent OutfitPieces or OutfitPieceList on this connection: it answers the hello with everyone's in view, this player's
+// too); until then, or from a server without them, the classic window shows (ui/outfitclassic.js), as the desktop keeps the
+// game's own screen; opened before the answer, the classic window gives way to this one when it comes.
 import * as OW from "../world/outfitwin.js";
 import { outfitRequest, outfitsHello } from "../net/outfitrecs.js";
 import { piecesHello, piecesOpen, piecesClose, piecesWear } from "../net/piecerecs.js";
+import { ClassicOutfitWindow } from "./outfitclassic.js";
 import * as OP from "../world/outfitpieces.js";
 import { spendText, fill, rich, plain } from "./charopts.js";
 import { keys } from "../world/hotkeys.js";
@@ -49,6 +53,7 @@ export class OutfitWindow {
     this.mq = typeof matchMedia === "function" ? matchMedia(COMPACT_QUERY) : null;
     this.mq?.addEventListener?.("change", () => { if (this.isOpen) { this.build(); this.draw(); } });
     this.button = this.makeButton();
+    this.classic = new ClassicOutfitWindow(root, s, view, { lang, touch, toast, send: (recs) => this.send(recs), button: this.button });
     const bar = toolbar || root.querySelector?.(".toolbar");
     const traits = bar?.querySelector?.(".traits-button");
     if (traits) traits.after(this.button); else (bar || root).append(this.button);
@@ -64,7 +69,7 @@ export class OutfitWindow {
   makeButton() {
     const b = el("button", "outfit-button og-btn og-btn-small og-outline", menuName("outfit", this.lang));
     b.type = "button";
-    b.onclick = () => (this.isOpen ? this.cancel() : this.open());
+    b.onclick = () => (this.isOpen || this.classic?.isOpen ? this.cancel() : this.open());
     return b;
   }
 
@@ -72,6 +77,7 @@ export class OutfitWindow {
   hello() { if (this.saidHello) return; this.saidHello = true; this.send([outfitsHello(), piecesHello(this.lang)]); }
 
   onRecord(rec) {
+    this.classic.onRecord(rec);
     if (rec.type === "EnterGame") { this.flags = rec.flags | 0; this.saidHello = false; this.held = []; this.list = null; this.piecesOn = false; this.hello(); this.close(); }
     else if (rec.type === "OutfitUnlock") { this.held = rec.looks; if (this.isOpen) this.draw(); }
     else if (rec.type === "OutfitPieces" && !rec.unknown) { this.piecesOn = true; }
@@ -83,6 +89,8 @@ export class OutfitWindow {
       if (this.isOpen) this.draw();
     }
     else if (rec.type === "UpdateAccountItems" && this.dialog) this.ask();
+    // the server spoke pieces while the classic window shows (opened before its answer): this window takes its place
+    if (this.piecesOn && this.classic.isOpen) { this.classic.close(); this.open(); }
   }
 
   get isOpen() { return !!this.el; }
@@ -97,7 +105,7 @@ export class OutfitWindow {
   // the look the page draws for this character now: the pick while open (closed: the worn one, the server's)
   preview() {
     const p = this.pick;
-    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors, head: p.slots?.get(1) | 0 } : null;
+    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors, head: p.slots?.get(1) | 0 } : this.classic.preview();
   }
   // the list the window shows: the server's, else the one made from today's rules
   pieces() { return this.list && !this.list.local ? this.list : OP.localList(this.ctx(), this.lang); }
@@ -110,7 +118,8 @@ export class OutfitWindow {
   colorKey(cols) { return cols.map((c) => c.map((v) => +(+v).toFixed(4)).join(",")).join(","); }
 
   open() {
-    if (this.isOpen || !this.s.world.entered) return;
+    if (this.isOpen || this.classic.isOpen || !this.s.world.entered) return;
+    if (!this.piecesOn) { this.classic.open(); return; }   // (a server that has not spoken pieces: the classic window)
     this.pick = this.worn();
     this.pick.slots = this.wornSlots(this.pick.actorType);
     this.tab = 0; this.focus = null; this.back = false; this.colorsTab = false;
@@ -121,8 +130,9 @@ export class OutfitWindow {
     this.draw();
     this.button.classList.add("on");
   }
-  cancel() { this.close(); }
+  cancel() { if (this.classic.isOpen) this.classic.cancel(); else this.close(); }
   close() {
+    this.classic.close();
     if (!this.el) return;
     this.closeAsk();
     this.el.remove();
@@ -222,6 +232,8 @@ export class OutfitWindow {
   draw() {
     if (!this.el || !this.pick) return;
     const p = this.pick, ctx = this.ctx(), list = this.pieces(), P = this.P, f = this.female ? "f" : "";
+    // a piece that doesn't fit the picked body comes off (the server refuses a wear on it)
+    for (const [s, id] of [...(p.slots || [])]) if (OP.blockedOn(id, p.actorType, this.female, p.level)) p.slots.delete(s);
     // the outfits: the picked one marked; one the character may not wear greyed with how to get it
     const team = OW.isStaff(ctx);
     this.listEl.replaceChildren(...OW.ORDER.map((a) => {
@@ -305,7 +317,8 @@ export class OutfitWindow {
   }
   // a piece's card: its picture, its name under it, its state (a padlock: locked; "oculto": the team's), the chosen one ticked
   card(c, chosen, team) {
-    const st = c.id === 0 ? "free" : OP.cardState(c), ok = c.id === 0 || OP.pickable(c, team);
+    const nofit = !!c.id && OP.blockedOn(c.id, this.pick.actorType, this.female, this.pick.level);   // (greyed out: not on this body)
+    const st = c.id === 0 ? "free" : nofit ? "locked" : OP.cardState(c), ok = c.id === 0 || (!nofit && OP.pickable(c, team));
     const b = btn(`of-card of-${st}${chosen ? " on" : ""}`);
     b.dataset.piece = String(c.id);
     b.dataset.state = st;
@@ -316,7 +329,8 @@ export class OutfitWindow {
     if (st === "hidden") b.append(el("span", "of-tag", "oculto"));
     if (st === "locked") b.append(el("span", "of-lock", "🔒"));
     b.append(el("span", "of-name", c.name));
-    b.title = st === "locked" ? `${this.P.how} ${c.how || "—"}` : st === "hidden" ? this.P.hidden : c.name;
+    if (nofit) b.dataset.nofit = "1";
+    b.title = nofit ? this.P.noFit : st === "locked" ? `${this.P.how} ${c.how || "—"}` : st === "hidden" ? this.P.hidden : c.name;
     b.onpointerenter = () => { if (this.focus !== (c.id || null)) { this.focus = c.id || null; this.drawLine(); } };
     b.onclick = () => {
       if (!ok) { this.focus = c.id; this.drawLine(); return; }
@@ -328,7 +342,8 @@ export class OutfitWindow {
   }
   drawLine() {   // (a pointed card: only its line, so the grid under the pointer is not rebuilt)
     const list = this.pieces(), P = this.P, fo = this.focus && (list.pieces || []).find((x) => x.id === this.focus);
-    if (fo && OP.cardState(fo) === "locked") this.lineEl.textContent = `${P.locked}. ${P.how} ${fo.how || "—"}`;
+    if (fo && OP.blockedOn(fo.id, this.pick.actorType, this.female, this.pick.level)) this.lineEl.textContent = P.noFit;
+    else if (fo && OP.cardState(fo) === "locked") this.lineEl.textContent = `${P.locked}. ${P.how} ${fo.how || "—"}`;
     else if (fo && OP.cardState(fo) === "hidden") this.lineEl.textContent = `${P.hidden}${fo.how ? ` · ${fo.how}` : ""}`;
   }
   face(back) { this.back = back; this.draw(); }
@@ -378,6 +393,7 @@ export class OutfitWindow {
   closeAsk() { this.dialog?.remove(); this.dialog = null; }
   // Yes: the addon pieces (a server that speaks pieces: the line that goes with this request, one change, one charge), then
   // the outfit chosen (the worn hands with it); the window closes, and the server's answer draws the new look
+  // (only addon pieces changed: the wear line and the 15 all the same, as the desktop, whose game sends its 15 for an unchanged look too)
   accept() {
     const me = this.s.world.me || {};
     const rec = outfitRequest(OW.chosen(me.outfit || me, this.pick));
@@ -390,6 +406,7 @@ export class OutfitWindow {
   onKey(ev) {
     const t = ev.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""))) return;
+    if (this.classic.isOpen) { this.classic.onKey(ev); return; }
     if (keys().matches(ev, "openOutfit")) {
       if (this.isOpen) this.cancel(); else this.open();
       ev.preventDefault(); ev.stopImmediatePropagation();
