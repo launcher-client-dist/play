@@ -2727,6 +2727,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     // an entity's model and clip (the tests): {key, state} or null
     // (tests: an actor held at a model yaw, its own facing rule off until `null`)
+    // (tests) what an entity carries in both hands and where its box is this frame (view/carrying.js): the item, the body's
+    // factors, the box's base and the lowest foot in its group (y), the base over that foot; null when it carries nothing
+    carriedOf(id) { const c = ents.get(id)?.carried; return c ? { item: c.item, ...(c.last || {}) } : null; },
     holdYaw(id, yaw) { const it = ents.get(id); if (it) it.heldYaw = yaw; return !!it; },
     actorOf(id) {
       const it = ents.get(id), a = it?.actor;
