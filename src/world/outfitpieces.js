@@ -53,7 +53,7 @@ export const WORDS = {
 };
 export const words = (lang) => WORDS[lang] || WORDS.en;
 
-// the new pieces, hidden until the team frees them (generated from the shared table: outfit-caps gen_lists.py): stage 2's general
+// the new pieces, hidden until the team frees them: stage 2's general
 // head pieces (2001-2025, actor 0: every outfit, both bodies, their own colours; the Christmas Cap and Bonnet first) and stage 3's
 // outfit pieces (3001-3121: their outfit only, the wearer's colours); `drawn` this client draws it (view/outfitcaps.js: stage 3's
 // head pieces so far, not the capes and shoulders); `hair` the hair it hides (bit 0 fringe, 1 top, 2 nape, 3 sides: the server's
