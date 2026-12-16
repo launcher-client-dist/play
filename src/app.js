@@ -21,6 +21,7 @@ import { configUrl } from "./config.js";
 import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts, loadXmasDecor } from "./world/assets-cache.js";
 import { cartClick } from "./net/mountrecs.js";
 import { quickClick } from "./world/cartpose.js";
+import { withWalls as withXmasGenWalls, loadXmasGen } from "./world/xmasgen.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { permanentLight } from "./view/carried.js";
@@ -554,7 +555,11 @@ async function play(cfg, ch) {
   // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
   // gate opened, a wall raised, a piece of house furniture held solid: world/livewalls.js)
   const liveWalls = new LiveWalls();
-  const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => s.world.items.values(), () => s.walker.predicted() || s.world.pos);
+  // (the Christmas Generator's 37 cells too, while the server's WorldEffects bit 3 stands it there: world/xmasgen.js)
+  const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => withXmasGenWalls(s.world.items.values(), s.world.xmasGen), () => s.walker.predicted() || s.world.pos);
+  // the Christmas Generator itself (view/xmasgen.js) while that bit is on (world/state.js xmasGen; a new login clears it)
+  view.setXmasGen?.(!!s.world.xmasGen);
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setXmasGen?.(!!s.world.xmasGen); });
   // every step moved on that grid before it is sent: one the walls stop dead is not sent (world/collide.js)
   s.walker.move = (from, dx, dz, len) => moveBody(planCellAt, from, dx, dz, len);
   s.walker.wet = (p) => placeAt((x, z) => grid.cellAt(x, z), p).water;   // (a step in water is half as long: world/walker.js)
@@ -1341,6 +1346,7 @@ async function worldView(cfg, root) {
   // (the walk grid and the minimap's tiles: the assets site's when its latest.json names them, else the map site's)
   const latest = await fetch(new URL("latest.json", assetsBase).href, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const bases = worldBases(latest, assetsBase, mapBase.href, cfg.tilesBase || "https://map.opengea.tech/tiles/");
+  const xmasGenDoc = loadXmasGen(assetsBase).catch((e) => { console.warn("assets xmasgen:", e.message); return null; });   // (the Christmas Generator's file)
   const grid = await new Grid(bases.grid).init();
   try { localStorage.removeItem("og.look"); } catch { /* no storage */ }   // (the old look switch's saved choice)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
@@ -1350,6 +1356,7 @@ async function worldView(cfg, root) {
     xmasdecor: xmasDecorDoc };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
     snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
+  look.xmasgen = await xmasGenDoc;   // (before the first chunk: its stock tree is hidden as the chunk comes in)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
   const ground = false;   // (the grid's cells only: the ground is the full look's)

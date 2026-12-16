@@ -24,6 +24,7 @@ import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
 import { WORLD_PROGRAM, firstLogLine, ROWS_SAMPLED, FLAT_SHARE } from "./blankcheck.js";
 import { createEffects, hasEffect, hasProjectile, carriedOf } from "./effects.js";
+import { createXmasGen } from "./xmasgen.js";
 import { createOrbs } from "./orbs.js";
 import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
 import { glowOf, glowShader, glowClock, GLOW_KEY } from "./glow.js";
@@ -736,6 +737,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
     g.scene.userData.parts = crowns.flatMap(splitHideable);
+    xmasGen.chunkIn(key, g.scene);   // (the stock tree under the Christmas Generator: hidden while it shows)
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
     return g.scene;
@@ -854,6 +856,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); dispose(o); } fulls.delete(ch.key);
+    xmasGen.chunkOut(ch.key);
   }
   function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
@@ -1087,6 +1090,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance, cartsDoc: () => look.carts || null });
   // ---- players carrying a present in both hands (view/carrying.js)
   const carrying = createCarrying({ THREE });
+  // ---- the Christmas Generator on Basile's lawn (view/xmasgen.js): drawn while the server's WorldEffects bit 3 is on. Its
+  // parts on the desktop's tree-trunk dither: a dithered hole round the screen's centre always on (3.5 d - 0.25, no
+  // block level), under the level cut as every other material, so a character under or behind the globe still shows
+  const genShading = shadingOf({ rule: { kinds: { gen: [14.499, 1000, 3.5, -0.25, 1] } }, textures: { g: ["gen", 0, 0, 1, 0.001] } }, "g");
+  const xmasGen = createXmasGen({ THREE, doc: () => look.xmasgen, parent: groundG, renderer, camera, scene,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (the texture's own pixels, its glow map as the desktop's emission, the torches' light, the sun's shadows)
+      const m = n.material;
+      for (const k of ["map", "emissiveMap"]) if (m[k]) { m[k].colorSpace = THREE.NoColorSpace; m[k].magFilter = m[k].minFilter = THREE.NearestFilter; m[k].generateMipmaps = false; }
+      const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, emissiveMap: m.emissiveMap || null,
+        emissive: m.emissiveMap ? m.emissive : new THREE.Color(0, 0, 0), side: THREE.DoubleSide, clippingPlanes: clip });
+      n.material = shading ? leveled(out, genShading, !!out.map) : torchy((holed(out, true), out));
+      n.castShadow = n.receiveShadow = !!rdoc;
+      objLit(n);
+    },
+    rat: (rs) => {   // (the game's rat in its reindeer look: the actors file of its type)
+      const key = String(rs.actor);
+      return look.actors?.has(key) ? actorFile(key).then((f) => (f ? actorInstance(f, { kind: "monster" }, key) : null)) : Promise.resolve(null);
+    } });
   // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
   const carts = createCarts({ THREE, doc: look.carts || null, parent: entG,
     // (a tandem's second animal: the mount's own model, as a rider's mount is made: view/riding.js)
@@ -1946,6 +1974,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     placePlates();
     placeSun();
     waterFrame();
+    xmasGen.frame(dt, _fxLight);
     falls?.frame({ x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, camera, _fxLight);
     // (the snow: under the open sky only, no map cube over our head (the cut plane's height, set each frame: a roof, a
     // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
@@ -1956,7 +1985,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()));
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()).concat(xmasGen.lights(torches.stats.on)));
     }
     placeHole();
     hideFrame();
@@ -2626,6 +2655,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)
+    // the Christmas Generator: the server's word (WorldEffects bit 3) and what is drawn now (tests)
+    setXmasGen(on) { xmasGen.setShown(on); },
+    xmasGenNow: () => xmasGen.now(),
     setTorchRule(r) { torches?.setRule(r); },   // (tests: {pix, nvert, k, kp, kv, kf, debug, hideCut, lightUp, cellGround, cutEps})
     waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: solid.off ? 0 : 1, depth: wU.uWDepthOn.value, depthOk: foamDepth.ok, cubes: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches

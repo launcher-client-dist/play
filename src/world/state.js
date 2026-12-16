@@ -7,6 +7,7 @@ import { DeathMarks } from "./deathmark.js";
 import { Mounts } from "../net/mountrecs.js";
 import { Carries } from "../net/carryrec.js";
 import { WornPieces } from "../net/piecerecs.js";
+import { generatorOn } from "../net/worldfxrec.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -78,6 +79,10 @@ export class World {
     this.items = new Map();     // id -> {id, itemType, pos, count, rarity, enchant, light}
     this.messages = [];         // the last 50 Message records
     this.listeners = new Set();
+    // the Christmas Generator's bit 3 (world/xmasgen.js): kept from each WorldEffects record that reads, cleared at a new
+    // login (a record too short changes nothing; another version: none)
+    this.xmasGen = false;
+    this.on((r) => { if (r.type === "EnterGame") this.xmasGen = false; else if (r.type === "WorldEffects" && !r.ignored) this.xmasGen = generatorOn(r); });
     this.zh = null;             // a Chinese page: the game's Chinese texts (world/zhtexts.js) the records are shown through
     this.counts = {};          // record type -> how many came
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
