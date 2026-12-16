@@ -95,7 +95,8 @@ const part = (text, color) => ({ text, color });
 // What the character's traits add to an item's stats, as the item's tooltip shows it beside each stat (the game's rule).
 // row: the item's table row (its `tip`: h heavy armor, l light armor, g a large weapon, r a regular weapon, a its
 // swing, o its off-hand kind, n it has a negative stat); base: the item's own stats; traits: {num(trait) the held
-// rank's number (0 when not held), has(trait)}; collector: another held item makes an orb's or an artifact's part Magic;
+// rank's number (0 when not held), has(trait)}; collector: another held item makes an orb's or an artifact's part Magic
+// (null: no part at all, an orb or artifact held beside an empty hand, as the server gives it);
 // season: the Season tree (a glove's Glove Passion is Magic or Ability there, not Health Regen); gloveMagic: the other
 // hand holds a staff, an orb, a wand or an artifact (the Season's Glove Passion goes to Magic, else Ability).
 // -> {extra: {stat: n}, noNegatives: the item's negative stats count as 0}
@@ -122,7 +123,7 @@ export function traitExtras(row, type, base, traits, { collector = false, season
     if (num(TR.block)) add("defense", percentMore(base.defense || 0, 1 + num(TR.block) * 0.01));
     add("damage", num(TR.swing));
   } else if (k.o === 4) add(season ? (gloveMagic ? "magic" : "skill") : "hpRegen", num(TR.glove));
-  else if (k.o === 2 || k.o === 5) add(collector ? "magic" : "skill", num(TR.collector) * (k.o === 5 ? 2 : 1));
+  else if ((k.o === 2 || k.o === 5) && collector !== null) add(collector ? "magic" : "skill", num(TR.collector) * (k.o === 5 ? 2 : 1));
   if (k.h) { add("health", num(TR.wellProtected)); add("hpRegen", num(TR.carryMight)); add("skill", num(TR.heavyMetal)); }
   if (k.l) {
     add("mana", num(TR.cozy));
