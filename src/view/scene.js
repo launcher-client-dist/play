@@ -963,14 +963,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
   // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
   let portraits = null;
+  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>]" (the Outfit window's pictures):
+  // that level's model, tinted with those colours as a player's body is (its mask in the occlusion slot); flags "w" the whole
+  // body (the preview: no head crop, a bigger picture), "b" seen from its back
   function portrait(type, done, opts) {   // (opts: view/portraits.js get's, the whole body turned for the Bestiary)
-    if (!look.actors || type == null || type < 0) return null;
+    if (!look.actors || type == null || (typeof type === "number" && type < 0)) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
-        const k = [String(t), `${t}_0`].find((x) => look.actors?.has(x));
+        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wb]*))?$/.exec(t);
+        const k = pm ? (look.actors?.has(pm[1]) ? pm[1] : null) : [String(t), `${t}_0`].find((x) => look.actors?.has(x));
         if (!k) return null;
         const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
-        return f ? { scene: f.scene, animations: f.animations, clone } : null;
+        if (!f) return null;
+        const out = { scene: f.scene, animations: f.animations, clone };
+        if (pm) {
+          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); if (out.whole) out.px = 384;
+          const n = pm[2].split(",").map(Number), cols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
+          out.dress = (mat, src) => {
+            if (src.name !== "tint" || !src.aoMap) return;
+            src.aoMap.magFilter = src.aoMap.minFilter = THREE.NearestFilter;
+            src.aoMap.colorSpace = THREE.NoColorSpace;
+            mat.aoMap = src.aoMap;
+            tinted(mat, cols);
+          };
+        }
+        return out;
       },
       rest: (root) => {   // (the way it faces at a yaw of 0, from its bones at rest, as a body in the world)
         const bones = {}, v = new THREE.Vector3();
