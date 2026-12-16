@@ -112,7 +112,7 @@ export const GENERAL_PIECES = [
     blocked: ["12f_1", "12f_2", "168_2"] },
   { id: 3001, slot: 1, actor: 10, bodies: 3, hair: 0, drawn: true, name: {"en": "Pointed Hat", "pt": "Chapéu Pontudo", "es": "Sombrero Puntiagudo", "zh": "尖顶帽"},
     blocked: [] },
-  { id: 3002, slot: 1, actor: 10, bodies: 3, hair: 0, drawn: true, name: {"en": "Wide-Brimmed Hat", "pt": "Chapéu de Aba Larga", "es": "Sombrero de Ala Ancha", "zh": "宽檐帽"},
+  { id: 3002, slot: 1, actor: 10, bodies: 3, hair: 0, drawn: true, name: {"en": "Wide-Brimmed Hat", "pt": "Chapéu de Aba Larga", "es": "Sombrero de Ala Ancha", "zh": "宽边帽"},
     blocked: [] },
   { id: 3003, slot: 2, actor: 10, bodies: 3, hair: 0, drawn: false, name: {"en": "Mage's Cape", "pt": "Capa de Mago", "es": "Capa de Mago", "zh": "法师披风"},
     blocked: [] },
