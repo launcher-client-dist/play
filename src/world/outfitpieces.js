@@ -69,6 +69,8 @@ export function blockedOn(id, actor, female, level) {
   const g = GENERAL_PIECES.find((p) => p.id === id);
   return !!g && g.blocked.includes(`${actor}${female ? "f" : ""}_${level - 1}`);
 }
+// the Mage's Pointed Hat (stage 3, the server's row; no model of its own here yet): its card pictures the Mage level 2, which wears it
+export const MAGE_HAT = 3001;
 // the pieces this client draws on a character (view/outfitcaps.js; a card of another piece says it has no model here)
 export const DRAWN = new Set(GENERAL_PIECES.map((p) => p.id));
 

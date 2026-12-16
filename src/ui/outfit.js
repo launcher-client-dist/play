@@ -313,7 +313,8 @@ export class OutfitWindow {
     const f = this.female ? "f" : "";
     if (slot === 0 && c.level) return `p:${c.actor || this.pick.actorType}${f}_${c.level - 1}:${this.cardColors}`;
     // a general piece: on the look the window shows (its outfit and level), in the colours it opened with
-    return OP.DRAWN.has(c.id) ? `p:${this.pick.actorType}${f}_${this.pick.level - 1}:${this.cardColors}:h${c.id}` : null;
+    if (OP.DRAWN.has(c.id)) return `p:${this.pick.actorType}${f}_${this.pick.level - 1}:${this.cardColors}:h${c.id}`;
+    return c.id === OP.MAGE_HAT ? `p:10${f}_1:${this.cardColors}` : null;   // (the Mage's Pointed Hat: the Mage level 2 wears it)
   }
   // a piece's card: its picture, its name under it, its state (a padlock: locked; "oculto": the team's), the chosen one ticked
   card(c, chosen, team) {
