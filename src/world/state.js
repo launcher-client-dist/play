@@ -6,6 +6,7 @@ import { zhRecord } from "./zhtexts.js";
 import { DeathMarks } from "./deathmark.js";
 import { Mounts } from "../net/mountrecs.js";
 import { Carries } from "../net/carryrec.js";
+import { PleasOwned } from "../net/pleaownedrec.js";
 import { WornPieces } from "../net/piecerecs.js";
 import { generatorOn } from "../net/worldfxrec.js";
 
@@ -109,6 +110,7 @@ export class World {
     this.faithReserve = 0;      // the Faith kept above 120 (net/faithrec.js, after our faith hello; none came: 0, the slot as before)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
+    this.pleas = new PleasOwned();   // the Christmas Pleas that are ours while we carry the present (net/pleaownedrec.js; after our plea hello)
     this.wornPieces = new WornPieces();   // each player's addon pieces (net/piecerecs.js; after our pieces hello)
     this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)
     this.npcShops = new Map();  // the server's own NPCs' goods by actor type, the last NpcShop of each (net/npcshoprec.js)
@@ -296,6 +298,7 @@ export class World {
   // ---- the mounts and carts (net/mountrecs.js): what each rider shows, our own roster and the catalog
   // ---- what each player carries in both hands (net/carryrec.js)
   _CarryState(r) { this.carries.apply(r); }
+  _PleaOwned(r) { this.pleas.apply(r); }   // (the whole list each time: net/pleaownedrec.js)
   _OutfitPieces(r) { this.wornPieces.apply(r); }
   _MountState(r) { this.mounts.apply(r); }
   _MountRest(r) { this.mounts.apply(r); }

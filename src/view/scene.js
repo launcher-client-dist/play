@@ -31,7 +31,7 @@ import { glowOf, glowShader, glowClock, GLOW_KEY } from "./glow.js";
 import { heldModels, levelModel, stateName, shieldBase, HAND } from "../world/weapons.js";
 import { createGrass } from "./grass.js";
 import { yawFor, facingOf, restForward, modelRest, forwardRaw, forwardsOf } from "../world/facing.js";
-import { MARK, markOf, outlineSteps, outlineVertex } from "./targetmark.js";
+import { MARK, markOf, outlineSteps, outlineVertex, highlightOf, highlightColor } from "./targetmark.js";
 import { sparksOf, maxSparks, Sparks, sparkColor, sparkSize, bagGlow } from "./bagfx.js";
 import { bagLook, bagFrame, bagHop } from "./bagpose.js";
 import { glideK, GLIDE_RATE, lagOf, RUN_LAG, runPace, fadeSeconds, startTurn, stepTurn, walkTurn } from "./motion.js";
@@ -1604,6 +1604,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     it.moveSpeed = e.moveSpeed || 0;
     riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
+    it.carryType = e.carry | 0; it.plea = !!e.plea;   // (its line besides the attack's: view/targetmark.js highlightOf)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = parkedGearKey(e) || actorKey(e);
     const worn = e.worn || (e.head ? [e.head] : []);   // (the addon pieces worn: drawn on the body when this client has them)
@@ -2109,6 +2110,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     renderer.render(scene, camera);
     if (drawnAsked) { drawnAsked = false; drawnLast = pictureVaried(); }   // (the blank check's sample, right after the draw)
     markDrawn = mark.outline ? drawOutline(tg) : 0;
+    // the other lines (view/targetmark.js highlightOf): gold around whoever carries a Christmas present, magenta around our
+    // own Pleas while we carry it; the same line as the attack's, the attack target keeping its red one alone
+    hlDrawn.length = 0;
+    for (const [id, it] of ents) {
+      const kind = (it.carryType || it.plea) && it.grp.visible ? highlightOf({ carry: it.carryType, plea: it.plea, attacked: mark.outline && id === targetId }) : null;
+      if (kind && drawOutline(it, highlightColor(kind))) hlDrawn.push({ id, kind, color: highlightColor(kind) });
+    }
   }
 
   // The sun at the game's hour (view/light.js): its direction, the shadow's strength (outdoors 0.8, under a cover 1), and
@@ -2279,6 +2287,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // the target's ring (red, under the creature clicked)
   // the ring under the creature clicked: white while it is only picked, red once the server made it our attack target
   let targetId = null, targetMode = "attack", markDrawn = 0;
+  const hlDrawn = [];   // the other lines drawn this frame (view/targetmark.js highlightOf): [{id, kind, color}]
   const targetMesh = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 28), new THREE.MeshBasicMaterial({ color: MARK.select, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));   // (it wins over a floor drawn at its own height)
   targetMesh.rotation.x = -Math.PI / 2;
   targetMesh.visible = false;
@@ -2295,9 +2304,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const markBody = markMat({ colorWrite: false, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
   const markLine = markMat({ color: MARK.attack, stencilFunc: THREE.NotEqualStencilFunc });
   const _markBuf = new THREE.Vector2(), _markMeshes = [], _markKept = [];
-  function drawOutline(it) {
+  function drawOutline(it, color = MARK.attack) {
     const body = it?.body;
     if (!body) return 0;
+    markLine.color.set(color);
     _markMeshes.length = 0; _markKept.length = 0;
     body.traverse((n) => { if (n.isMesh && n.visible && n.material) { _markMeshes.push(n); _markKept.push(n.material); } });
     if (!_markMeshes.length) return 0;
@@ -2698,6 +2708,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     // attack's outline (and of how many meshes), the colour
     targetMark() { const t = targetId != null && ents.get(targetId); const m = markOf(targetMode, !!t && t.grp.visible);
       return { id: targetId, mode: targetMode, ring: targetMesh.visible, outline: m.outline && markDrawn > 0, meshes: markDrawn, color: m.color, px: MARK.px }; },
+    // (tests) the gold and magenta lines drawn in the last frame (view/targetmark.js highlightOf): [{id, kind, color}]
+    highlights() { return hlDrawn.map((h) => ({ ...h })); },
     holdGlow(s) { glowHeld = s ?? null; if (glowHeld != null) glowClock.value = glowHeld % Math.PI; return glowClock.value; },   // (tests)
     bagBox: (id) => { const g = groundItems.get(id); return g?.bag ? bagScreenBox(g, canvas.getBoundingClientRect()) : null; },   // (tests)
     isCorpse: (id) => corpses.has(id), playOnce, die, floatText, flash, shot, effect, projectile, effectState: () => effects.state(), corpse, dropCorpse, syncItems, pickItem, highlightBag, bagShown: () => (bagMesh.visible ? bagId : null), itemCount: () => groundItems.size, itemLook: (id) => { const g = groundItems.get(id); return g ? { lit: !!g.mesh.material.isMeshLambertMaterial, size: g.mesh.scale.x, under: 0, up: +(g.up || 0).toFixed(3), at: [g.at.x, +g.at.y.toFixed(3), g.at.z], pic: g.pic ?? null, shown: g.mesh.visible, sparks: g.sparks ? { rate: g.sparks.cfg.rate, live: g.sparks.live.length, lit: !!g.sparkMeshes[0]?.material.isMeshLambertMaterial, shown: g.sparkMeshes.filter((m) => m.visible).length } : null, glow: g.glow ? `#${g.glow.material.color.getHexString()}` : null,
