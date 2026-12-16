@@ -376,9 +376,11 @@ export class OutfitWindow {
     this.draw();
   }
 
-  // Done: no charge: the desktop's line, the window stays; else the question with the charges left
+  // Done: a free change (the server's list says so): sent at once; no charge: the desktop's line, the window stays; else the
+  // question with the charges left
   done() {
     if (!this.pick) return;
+    if (this.piecesOn && this.list?.free) { this.accept(); return; }   // (the server's list says a change costs no charge: no question)
     if (!OW.isStaff(this.ctx()) && OW.chargesLeft(this.s.world.me?.accountItems) <= 0) {   // (staff: no charge needed)
       this.toast(plain(fill(this.W.IAPNoCharges, this.W.UIOutfitChange))); return;
     }
