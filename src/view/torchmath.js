@@ -29,6 +29,23 @@ export function placePoint(inst, local) {
   return [x + px, y + py, z + pz];
 }
 
+// How much of a kind's light and flame is on (0..1): a torch follows its activator (level: the night rule's fade, 0 by
+// day, 1 by night); a lit prop with no activator (a campfire, a brazier, a cave torch, a lamp: "on": "always") keeps its
+// light on whatever the hour, as the desktop does with a light nothing switches
+export function kindShare(kind, level) {
+  return kind && kind.on === "always" ? 1 : Math.max(0, Math.min(1, level));
+}
+// The placed torches that light now ([{light, rootY, on}]): each with a light, on a level the cut keeps lit (cutY), and
+// either always lit or while the torches' rule has them on (level > 0)
+export function litNow(near, level, cutY = Infinity) {
+  return near.filter((t) => t.light && t.rootY <= cutY && (kindShare(t, 0) === 1 || level > 0));
+}
+// The folded rest's share (the lights past an object's 8, summed whole into its ambient): the torches' fade; whole when an
+// always-lit prop is among them (a torch's far share then shows whole during its half-second fade)
+export function foldShare(lit, level) {
+  return lit.some((t) => kindShare(t, 0) === 1) ? 1 : level;
+}
+
 // a gradient ({c: [[t, r, g, b]], a: [[t, a]]}) at u
 export function gradientAt(g, u) {
   const lin = (keys, n) => {
