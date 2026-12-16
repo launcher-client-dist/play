@@ -76,6 +76,7 @@ function emitterMesh(THREE, e) {
     uDown: { value: (sh.rotx || 0) > 0 ? -1 : 1 },
     uOrbit: { value: vel?.orbit || 0 }, uNoise: { value: new THREE.Vector3(e.noise?.strength || 0, e.noise?.freq || 0, e.noise?.scroll || 0) },
     uLit: { value: e.lit ? 1 : 0 },
+    uInside: { value: e.inside ? new THREE.Vector4(...e.inside.at, e.inside.radius) : new THREE.Vector4(0, 0, 0, 0) },
     uColT: { value: col.t }, uColV: { value: vec3s(col) }, uColN: { value: col.n },
     uAlT: { value: alpha.t }, uAlV: { value: alpha.v }, uAlN: { value: alpha.n },
     uSzT: { value: size.t }, uSzV: { value: size.v }, uSzN: { value: size.n },
@@ -91,7 +92,7 @@ uniform float uV${a}HT[${KEYS}]; uniform float uV${a}HV[${KEYS}]; uniform int uV
   const mat = new THREE.ShaderMaterial({
     uniforms: u,
     vertexShader: `uniform float uTime; uniform float uRate; uniform float uLife; uniform float uN; uniform float uSize; uniform float uGrav;
-uniform vec3 uAt; uniform vec4 uShape; uniform float uDown; uniform float uOrbit; uniform vec3 uNoise;
+uniform vec3 uAt; uniform vec4 uShape; uniform float uDown; uniform vec4 uInside; uniform float uOrbit; uniform vec3 uNoise;
 uniform float uColT[${KEYS}]; uniform vec3 uColV[${KEYS}]; uniform int uColN;
 uniform float uAlT[${KEYS}]; uniform float uAlV[${KEYS}]; uniform int uAlN;
 uniform float uSzT[${KEYS}]; uniform float uSzV[${KEYS}]; uniform int uSzN;
@@ -134,6 +135,8 @@ void main() {
     float q = uTime * uNoise.z;
     p += uNoise.x * vec3(sin(uNoise.y * p.y + q + r3 * 6.28), sin(uNoise.y * p.z + q * 1.3 + r4 * 6.28), sin(uNoise.y * p.x + q * 0.7 + r5 * 6.28)) * 0.5;
   }
+  // (a flake out of its globe is gone: the desktop's collide with it)
+  if (uInside.w > 0.0 && distance(uAt + p, uInside.xyz) > uInside.w) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0); vAlpha = 0.0; return; }
   float t = age / uLife;
   vCol = colAt(t, uColT, uColV, uColN);
   vAlpha = keyAt(t, uAlT, uAlV, uAlN);
@@ -217,9 +220,10 @@ export function createXmasGen({ THREE, doc: docIn, parent, load, dress, rat, ren
   }
 
   // Everything the first draw would do, done before it first shows and spread over frames (never a long one): one texture
-  // uploaded a frame; every program compiled for the scene's own lights (renderer.compileAsync: the browser compiles off
-  // the frame); then each part drawn once, a part a frame, into a target of one pixel with copies of the scene's lights
-  // (their shadows too): its buffers uploaded and its shadow pass's programs made, as its first real frame would.
+  // uploaded a frame; each mesh's programs compiled for the scene's own lights, a mesh a frame (renderer.compileAsync: the
+  // browser compiles off the frame); then each mesh drawn once, a mesh a frame, into a target of one pixel in the real
+  // scene (its own lights, a camera seeing that mesh alone): its buffers uploaded, nothing compiled, as its first real
+  // frame would.
   const nextFrame = () => new Promise((ok) => (globalThis.requestAnimationFrame ? requestAnimationFrame(() => ok()) : setTimeout(ok, 16)));
   async function warm() {
     const t0 = performance.now();
@@ -236,51 +240,56 @@ export function createXmasGen({ THREE, doc: docIn, parent, load, dress, rat, ren
     for (const t of textures) await step("texture", () => renderer.initTexture?.(t));
     group.visible = true;
     frame(0, null);
-    await step("compile", async () => {
-      try {
-        if (renderer.compileAsync && scene) await renderer.compileAsync(group, camera, scene);
-        else if (renderer.compile && scene) renderer.compile(group, camera, scene);
-      } catch (e) { console.warn("xmasgen compile", e); }
-    });
+    // (each mesh's programs asked for on a frame of its own: the asking itself (the shader's text made and handed to the
+    // browser) is the part that costs a frame, the browser's compile then runs beside the game)
+    const toCompile = [];
+    group.traverse((o) => { if (o.isMesh) toCompile.push(o); });
+    for (const m of toCompile) {
+      await step(`compile ${m.parent?.name || ""}/${m.name || m.type}`, async () => {
+        try {
+          if (renderer.compileAsync && scene) await renderer.compileAsync(m, camera, scene);
+          else if (renderer.compile && scene) renderer.compile(m, camera, scene);
+        } catch (e) { console.warn("xmasgen compile", e); }
+      });
+    }
     if (scene && camera) {
-      const rt = new THREE.WebGLRenderTarget(1, 1);
-      const tmp = new THREE.Scene();
-      tmp.fog = scene.fog || null;
+      // (drawn in the real scene, so its programs are the ones it will use: a camera that sees one spare layer only, the
+      // group moved onto it (the game's camera and the shadow pass never see it there) and the scene's lights added to it
+      // for the draw; the sun's shadow map left as it is)
+      const LAYER = 31, rt = new THREE.WebGLRenderTarget(1, 1), cam = camera.clone();
+      cam.layers.set(LAYER);
       const lights = [];
-      scene.traverse((o) => { if (o.isLight && o.visible) lights.push(o); });
-      for (const l of lights) {
-        const c = l.clone();
-        if (c.shadow && l.shadow) { c.shadow = l.shadow.clone(); c.shadow.mapSize.set(16, 16); c.shadow.map = null; }
-        if (c.target && l.target) { c.target = l.target.clone(); tmp.add(c.target); }
-        tmp.add(c);
-      }
-      const holder = new THREE.Group();
-      holder.scale.z = -1;   // (the game's axes, as the world's group)
-      tmp.add(holder);
-      holder.add(group);
+      scene.traverse((o) => { if (o.isLight) lights.push(o); });
+      const HIDE = 30, meshes = [], culled = [];   // (the meshes wait on a layer no camera sees; the one drawn on LAYER)
+      group.traverse((o) => { o.layers.set(HIDE); if (o.isMesh) { meshes.push(o); if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } } });   // (drawn wherever the camera is)
+      parent.add(group);
       const draw = () => {
-        const was = renderer.getRenderTarget(), need = renderer.shadowMap.needsUpdate;
-        renderer.shadowMap.needsUpdate = true;
-        renderer.setRenderTarget(rt);
-        renderer.render(tmp, camera);
-        renderer.setRenderTarget(was);
-        renderer.shadowMap.needsUpdate = need;
+        const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, need = renderer.shadowMap.needsUpdate;
+        for (const l of lights) l.layers.enable(LAYER);
+        renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false;
+        try {
+          renderer.setRenderTarget(rt);
+          renderer.render(scene, cam);
+        } finally {
+          renderer.setRenderTarget(was);
+          renderer.shadowMap.autoUpdate = auto; renderer.shadowMap.needsUpdate = need;
+          for (const l of lights) l.layers.disable(LAYER);
+        }
       };
-      const kids = group.children.slice(), culled = [];
-      group.traverse((o) => { if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });   // (drawn wherever the camera is)
-      for (const k of kids) {
-        await step(`draw ${k.name}`, () => { for (const o of kids) o.visible = o === k; try { draw(); } catch (e) { console.warn("xmasgen warm draw", e); } });
+      // (one mesh a frame: a browser that links a program only at its first use pays for one program a frame, never all at once)
+      for (const m of meshes) {
+        await step(`draw ${m.parent?.name || ""}/${m.name || m.type}`, () => { m.layers.set(LAYER); try { draw(); } catch (e) { console.warn("xmasgen warm draw", e); } m.layers.set(HIDE); });
       }
-      for (const o of kids) o.visible = true;
       for (const o of culled) o.frustumCulled = true;
-      holder.remove(group);
-      tmp.traverse((o) => { if (o.isLight && o.shadow?.map) o.shadow.map.dispose(); });
+      group.traverse((o) => o.layers.set(0));   // (back on the world's layer: hidden by its group until it shows)
       rt.dispose();
     }
     group.visible = false;
     parent.add(group);
     stats.warmMs = Math.round(performance.now() - t0);
     stats.warmSteps = steps;
+    // (whether this browser compiles in the background: without it a program is linked at its first draw, one a frame here)
+    stats.parallelCompile = !!renderer.extensions?.has?.("KHR_parallel_shader_compile");
     ready = true;
   }
 
