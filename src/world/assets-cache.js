@@ -177,9 +177,10 @@ export async function loadSnowCover(base, fetchImpl = (...a) => globalThis.fetch
   if (!r.ok) return null;
   const doc = await r.json();
   if (!doc || doc.format !== 1 || !doc.textures || typeof doc.textures !== "object") return null;
-  // ("city": the snowed cells, view/snowcover.js cityCells)
+  // ("city": the snowed cells, view/snowcover.js cityCells; "roof": the cells an arch or a porch stands over, roofCells;
+  // "props": the twins only props draw, each piece covered whole)
   return { textures: doc.textures, url: (name) => (doc.textures[name] ? new URL(doc.textures[name], url).href : null),
-    city: doc.city || null };
+    city: doc.city || null, roof: doc.roof || null, props: Array.isArray(doc.props) ? doc.props : [] };
 }
 
 export async function loadGrass(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
