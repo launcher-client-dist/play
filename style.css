@@ -2383,60 +2383,175 @@ html.touch .battle-row { min-height: 40px; align-content: center; }
 .book-copy::before { content: "\2398"; font: 16px/1 system-ui, sans-serif; }
 @media (pointer: coarse) { .book-head .og-x { width: 32px; height: 32px; } .book-copy { width: 40px; min-height: 36px; } }
 
-/* ---- the Outfit window (ui/outfit.js): the controls round the character, the desktop's places at 1600x900 measured
+/* ---- the Outfit window (ui/outfit.js): mock A2: one framed window on the Market's frame (mk-root), the
+   outfits on the left, the preview in its own well in the middle with Front / Back under it, the slots' tabs, the pieces, the
+   colours and the worn look on the right, Done and Cancel at the bottom right. A phone: the whole screen, stacked. */
+.of-host { pointer-events: auto; background: rgba(0, 0, 0, 0.45); }
+.of-root { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 8px; }
+.of-titlebar { flex: none; }
+.of-titlebar .mk-name { flex: none; }
+.of-subtitle { color: var(--mk-dim); padding-left: 10px; }
+.of-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px 380px 1fr; gap: 14px; }
+.of-label { color: var(--mk-dim); margin: 2px 0 4px; }
+.of-left, .of-mid, .of-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.of-outfits { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+.of-outfit { position: relative; flex: none; display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 4px 8px;
+  border: 2px solid var(--mk-ink); background: var(--mk-slot); box-shadow: inset 0 0 0 1px var(--mk-mid); text-align: left; }
+.of-outfit.on { background: var(--mk-wine); border-color: #1e1712; box-shadow: inset 0 2px 0 var(--mk-amber), inset 0 0 0 2px var(--mk-rust); }
+.of-outfit:not(.on):hover { box-shadow: inset 0 0 0 1px #8a8682; }
+.of-outfit.of-locked { opacity: 0.6; cursor: default; }
+.of-opic { flex: none; width: 48px; height: 48px; background: #1a1818 center / cover no-repeat; box-shadow: inset 0 0 0 2px var(--mk-ink); }
+.of-outfit.of-locked .of-opic { filter: grayscale(1); }
+.of-otext { display: grid; gap: 2px; min-width: 0; }
+.of-oname { color: var(--mk-text); }
+.of-outfit.on .of-oname { color: var(--mk-hot); }
+.of-osub { color: var(--mk-dim2); font-size: 16px; }
+.of-outfit.on .of-osub { color: var(--mk-cream); }
+.of-outfit .of-lock { position: absolute; right: 8px; top: 8px; font-size: 14px; filter: grayscale(1); }
+.of-mid { gap: 10px; }
+.of-well { flex: 1; min-height: 0; position: relative; border: 2px solid var(--mk-ink); background: var(--mk-deep); box-shadow: inset 0 0 0 1px var(--mk-mid); }
+.of-compact .of-wname { padding: 3px 0; }
+.of-wname { position: absolute; left: 2px; right: 2px; top: 2px; z-index: 1; padding: 6px 0; text-align: center; color: var(--mk-text); background: rgba(17, 14, 14, 0.6); }
+.of-preview { position: absolute; inset: 40px 6px 6px; background: center / 135% auto no-repeat; image-rendering: auto; }
+.of-compact .of-preview { inset: 30px 4px 4px; background-size: contain; }
+.of-views { flex: none; display: flex; gap: 10px; justify-content: center; }
+.of-views .og-btn { min-width: 120px; min-height: 34px; }
+.of-views .og-btn.on, .of-tab.on { color: var(--gold); box-shadow: inset 0 -3px 0 var(--gold); }
+.of-right { gap: 4px; }
+.of-tabs { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.of-tab { min-height: 34px; padding: 0 2px; }
+.of-grid { flex: none; height: 196px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; align-content: start; padding: 8px;
+  border: 2px solid var(--mk-ink); background: var(--mk-deep); }
+.of-card { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 6px 6px 8px;
+  border: 2px solid var(--mk-ink); background: var(--mk-slot); box-shadow: inset 0 0 0 1px var(--mk-mid); color: var(--mk-text); }
+.of-card:not(.on):hover { box-shadow: inset 0 0 0 1px #8a8682; }
+.of-card.on { border-color: var(--mk-gold); box-shadow: inset 0 0 0 2px var(--mk-gold); }
+.of-card.on::after { content: "✓"; position: absolute; right: 8px; top: 6px; color: var(--mk-good); font-size: 18px; }
+.of-pic { width: 100%; aspect-ratio: 1; background: #1a1818 center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--mk-ink); }
+.of-pic.of-none, .of-ypic.of-none { display: grid; place-items: center; color: #5a5a5a; font-size: 30px; }
+.of-card.of-locked { background: #1e1e1e; color: #787878; cursor: help; }
+.of-card.of-locked .of-pic { filter: grayscale(1) brightness(0.55); }
+.of-card .of-lock { position: absolute; left: 10px; top: 9px; font-size: 16px; filter: grayscale(1); }
+.of-card.of-hidden { border-color: #aa78e6; box-shadow: inset 0 0 0 2px #aa78e6; }
+.of-card .of-tag { position: absolute; left: 8px; right: 8px; top: 8px; background: rgba(60, 30, 80, 0.92); color: #dcbeff; font-size: 15px; text-align: center; }
+.of-name { line-height: 1.05; text-align: center; overflow-wrap: anywhere; font-size: 16px; }
+.of-empty { grid-column: 1 / -1; color: var(--mk-dim); text-align: center; padding: 30px 0; }
+.of-line { flex: none; min-height: 24px; color: var(--mk-cream); }
+.of-colors { flex: none; display: grid; gap: 2px; }
+.of-row { display: grid; grid-template-columns: 118px 1fr; align-items: center; min-height: 26px; padding: 1px 8px; background: var(--mk-deep); }
+.of-row-name { color: var(--mk-text); font-size: 17px; }
+.of-cells { display: flex; gap: 2px; justify-content: space-between; }
+.of-sw { width: 20px; height: 20px; padding: 0; border: 2px solid var(--mk-ink); background: var(--c); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18); }
+.of-sw:hover { border-color: #8a8682; }
+.of-sw.on { outline: 2px solid var(--mk-cream); outline-offset: 2px; }
+.of-yours { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 6px; border: 2px solid var(--mk-ink); background: var(--mk-deep); }
+.of-ycell { display: grid; justify-items: center; gap: 2px; min-width: 0; cursor: pointer; text-align: center; }
+.of-ycell.on .of-yslot { color: var(--mk-gold); }
+.of-ypic { flex: none; width: 44px; height: 44px; background: #1a1818 center / cover no-repeat; box-shadow: inset 0 0 0 2px var(--mk-ink); }
+.of-ycell.on .of-ypic { box-shadow: inset 0 0 0 2px var(--mk-gold); }
+.of-ytext { display: grid; min-width: 0; max-width: 100%; line-height: 1.05; }
+.of-yslot { color: var(--mk-dim); font-size: 14px; }
+.of-ypiece { color: var(--mk-text); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-foot { flex: none; display: flex; justify-content: flex-end; gap: 12px; }
+.of-foot .mk-btn { min-width: 170px; height: 44px; padding: 6px 12px 4px; font: var(--mk-fs-btn)/22px var(--font-thick); word-spacing: 7px; text-align: center; }
+.of-foot .of-cancel { color: #f5a097; }
+.of-veil { z-index: 20; pointer-events: auto; }
+.of-tab-colors { display: none; }
+/* a phone: the whole screen; upright: the outfits a strip across, the preview, the tabs (+ Cores), the cards or the colours,
+   Done and Cancel; on its side: the outfits, the preview and the pieces side by side */
+.of-compact .of-root { --mk-fs: 15px; --mk-lh: 17px; border-width: 8px 4px 6px 4px; padding: 0 4px 4px; gap: 4px;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.of-compact .of-subtitle { display: none; }
+.of-compact .of-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(150px, 1fr) auto; gap: 6px; }
+.of-compact .of-label { display: none; }
+.of-compact .of-outfits { flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 4px; padding: 0 0 4px; }
+.of-compact .of-outfit { min-height: 0; flex: 0 0 auto; flex-direction: column; gap: 2px; padding: 4px; width: 76px; }
+.of-compact .of-opic { width: 40px; height: 40px; }
+.of-compact .of-osub { display: none; }
+.of-compact .of-oname { font-size: 13px; text-align: center; }
+.of-compact .of-mid { gap: 4px; }
+.of-compact .of-views .og-btn { min-width: 90px; min-height: 30px; }
+.of-compact .of-tabs { grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.of-compact .of-tab { min-height: 30px; font-size: 12px; }
+.of-compact .of-tab-colors { display: block; }
+.of-compact .of-grid { height: auto; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; }
+.of-compact .of-name { font-size: 12px; }
+.of-compact .of-card { padding: 3px 3px 4px; }
+.of-compact .of-colors { display: none; }
+.of-compact.show-colors .of-colors { display: grid; }
+.of-compact.show-colors .of-grid, .of-compact.show-colors .of-line { display: none; }
+.of-compact .of-row { grid-template-columns: 1fr; padding: 1px 4px; min-height: 0; }
+.of-compact .of-row-name { font-size: 12px; }
+.of-compact .of-cells { gap: 2px; justify-content: space-between; }
+.of-compact .of-sw { width: 18px; height: 20px; }
+.of-compact .of-line { min-height: 16px; font-size: 12px; }
+.of-compact .of-foot .mk-btn { min-width: 0; flex: 1; height: 40px; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .of-compact .of-body { grid-template-columns: 150px 220px 1fr; grid-template-rows: 1fr; }
+  .of-compact .of-outfits { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  .of-compact .of-outfit { width: auto; flex-direction: row; gap: 6px; }
+  .of-compact .of-opic { width: 30px; height: 30px; }
+  .of-compact .of-oname { text-align: left; }
+  .of-compact .of-right { overflow-y: auto; }
+  .of-compact .of-grid { grid-template-columns: repeat(4, 1fr); }
+  .of-compact .of-foot { justify-content: flex-end; }
+  .of-compact .of-foot .mk-btn { flex: 0 0 140px; }
+}
+
+/* ---- the classic Outfit window (ui/outfitclassic.js: what ui/outfit.js shows until the server speaks pieces): the controls round the character, the desktop's places at 1600x900 measured
    from the screen's middle (the character): the shirt and the title over it, the colour rows to its right, Done and
    Cancel under it. The world under it takes no click (a drag turns the character). */
-.outfit-win { position: absolute; inset: 0; z-index: 5; pointer-events: none; font: var(--fs)/1.2 var(--font-long); color: var(--ink); }
-.outfit-win .of-shield { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
-.of-sprite { display: inline-block; background-repeat: no-repeat; image-rendering: pixelated; flex: none; }
-.of-head { position: absolute; left: 50%; top: calc(50% - 214px); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; pointer-events: none; }
-.of-title-row { display: grid; grid-template-columns: 34px 220px 34px; align-items: center; justify-items: center; gap: 12px; }
-.of-title { font: calc(var(--fs-thick) / 2)/1 var(--font-thick); color: #fff; white-space: nowrap; text-align: center; }
-.of-arrow { pointer-events: auto; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
-.of-arrow:hover .of-sprite { filter: brightness(1.25); }
-.of-arrow:focus-visible { outline: 2px solid var(--gold); }
-.of-boxes { display: flex; gap: 5px; min-height: 26px; }
-.of-box { pointer-events: auto; width: 26px; height: 26px; padding: 0; position: relative; cursor: pointer; background: #1f1d1b;
+.ofc-win { position: absolute; inset: 0; z-index: 5; pointer-events: none; font: var(--fs)/1.2 var(--font-long); color: var(--ink); }
+.ofc-win .ofc-shield { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
+.ofc-sprite { display: inline-block; background-repeat: no-repeat; image-rendering: pixelated; flex: none; }
+.ofc-head { position: absolute; left: 50%; top: calc(50% - 214px); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; pointer-events: none; }
+.ofc-title-row { display: grid; grid-template-columns: 34px 220px 34px; align-items: center; justify-items: center; gap: 12px; }
+.ofc-title { font: calc(var(--fs-thick) / 2)/1 var(--font-thick); color: #fff; white-space: nowrap; text-align: center; }
+.ofc-arrow { pointer-events: auto; width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.ofc-arrow:hover .ofc-sprite { filter: brightness(1.25); }
+.ofc-arrow:focus-visible { outline: 2px solid var(--gold); }
+.ofc-boxes { display: flex; gap: 5px; min-height: 26px; }
+.ofc-box { pointer-events: auto; width: 26px; height: 26px; padding: 0; position: relative; cursor: pointer; background: #1f1d1b;
   border: calc(2 * var(--px)) solid #4a4744; border-image: var(--sp-checkbox, none) 4 fill / calc(2 * var(--px)); image-rendering: pixelated; }
-.of-box[hidden] { display: none; }
-.of-box.on::after { content: ""; position: absolute; inset: 5px; background: #d9d9d9; box-shadow: inset 0 0 0 2px #9b9b9b; }
-.of-colors { position: absolute; left: calc(50% + 145px); top: calc(50% - 150px); width: 445px; box-sizing: border-box; padding: 4px 8px 8px;
+.ofc-box[hidden] { display: none; }
+.ofc-box.on::after { content: ""; position: absolute; inset: 5px; background: #d9d9d9; box-shadow: inset 0 0 0 2px #9b9b9b; }
+.ofc-colors { position: absolute; left: calc(50% + 145px); top: calc(50% - 150px); width: 445px; box-sizing: border-box; padding: 4px 8px 8px;
   display: grid; justify-items: stretch; background: rgba(20, 20, 20, 0.62); pointer-events: auto; }
-.of-row-name { text-align: center; color: #fff; padding-top: 2px; }
-.of-row { display: flex; justify-content: space-around; align-items: center; min-height: 26px; }
-.of-sw { width: 20px; height: 20px; padding: 0; box-sizing: border-box; border: 2px solid #3d3a38; background: var(--c); cursor: pointer;
+.ofc-row-name { text-align: center; color: #fff; padding-top: 2px; }
+.ofc-row { display: flex; justify-content: space-around; align-items: center; min-height: 26px; }
+.ofc-sw { width: 20px; height: 20px; padding: 0; box-sizing: border-box; border: 2px solid #3d3a38; background: var(--c); cursor: pointer;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
-.of-sw:hover { border-color: #8a8682; }
-.of-sw:focus-visible { outline: 2px solid var(--gold); }
-.of-hint { text-align: center; color: #fff; padding-top: 4px; }
-.of-buttons { position: absolute; left: 50%; top: calc(50% + 146px); transform: translateX(-50%); display: grid; gap: 12px; pointer-events: auto; }
-.of-buttons .og-btn { min-width: 138px; min-height: 28px; }
-.of-cancel { color: #f5a097; }
-.of-veil { z-index: 2; pointer-events: auto; }
+.ofc-sw:hover { border-color: #8a8682; }
+.ofc-sw:focus-visible { outline: 2px solid var(--gold); }
+.ofc-hint { text-align: center; color: #fff; padding-top: 4px; }
+.ofc-buttons { position: absolute; left: 50%; top: calc(50% + 146px); transform: translateX(-50%); display: grid; gap: 12px; pointer-events: auto; }
+.ofc-buttons .og-btn { min-width: 138px; min-height: 28px; }
+.ofc-cancel { color: #f5a097; }
+.ofc-veil { z-index: 2; pointer-events: auto; }
 /* a touch screen: bigger swatches to tap */
-.outfit-win.touch .of-sw { width: 24px; height: 24px; }
-.outfit-win.touch .of-row { min-height: 32px; }
+.ofc-win.touch .ofc-sw { width: 24px; height: 24px; }
+.ofc-win.touch .ofc-row { min-height: 32px; }
 /* a phone upright: the title over the character, Done and Cancel side by side under it, the colours under them */
 @media (max-width: 520px) {
-  .of-head { top: 160px; }   /* (under the minimap) */
-  .of-title-row { grid-template-columns: 34px minmax(150px, 1fr) 34px; gap: 6px; }
-  .of-title { font-size: var(--fs); }
-  .of-buttons { top: calc(50% + 40px); grid-auto-flow: column; gap: 10px; }
-  .of-buttons .og-btn { min-width: 110px; }
-  .of-colors { left: 8px; right: 8px; width: auto; top: calc(50% + 90px); padding: 2px 4px 6px; }
-  .outfit-win.touch .of-sw { width: 19px; height: 26px; }
-  .outfit-win .of-row-name { font-size: 13px; }
+  .ofc-head { top: 160px; }   /* (under the minimap) */
+  .ofc-title-row { grid-template-columns: 34px minmax(150px, 1fr) 34px; gap: 6px; }
+  .ofc-title { font-size: var(--fs); }
+  .ofc-buttons { top: calc(50% + 40px); grid-auto-flow: column; gap: 10px; }
+  .ofc-buttons .og-btn { min-width: 110px; }
+  .ofc-colors { left: 8px; right: 8px; width: auto; top: calc(50% + 90px); padding: 2px 4px 6px; }
+  .ofc-win.touch .ofc-sw { width: 19px; height: 26px; }
+  .ofc-win .ofc-row-name { font-size: 13px; }
 }
 /* a phone on its side: the colours at the left, Done and Cancel under the character */
 @media (max-height: 500px) and (orientation: landscape) {
-  .of-head { top: 8px; }
-  .of-title { font-size: var(--fs); }
-  .of-colors { left: 8px; top: 110px; width: min(360px, calc(50% - 90px)); padding: 0 6px 4px; }   /* (the left: the minimap and the menu's column hold the right) */
-  .outfit-win.touch .of-row { min-height: 26px; }
-  .outfit-win.touch .of-sw { width: 18px; height: 20px; }
-  .outfit-win .of-row-name { font-size: 13px; }
-  .of-buttons { top: auto; bottom: 70px; gap: 6px; }
-  .of-buttons .og-btn { min-width: 110px; min-height: 30px; }
+  .ofc-head { top: 8px; }
+  .ofc-title { font-size: var(--fs); }
+  .ofc-colors { left: 8px; top: 110px; width: min(360px, calc(50% - 90px)); padding: 0 6px 4px; }   /* (the left: the minimap and the menu's column hold the right) */
+  .ofc-win.touch .ofc-row { min-height: 26px; }
+  .ofc-win.touch .ofc-sw { width: 18px; height: 20px; }
+  .ofc-win .ofc-row-name { font-size: 13px; }
+  .ofc-buttons { top: auto; bottom: 70px; gap: 6px; }
+  .ofc-buttons .og-btn { min-width: 110px; min-height: 30px; }
 }
 
 /* a phone's first steps (ui/walkhint.js): a faint line over the world, above the character, until the first walk */
@@ -2874,7 +2989,7 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .dock-wins .inv-window { width: 100%; justify-self: stretch; box-sizing: border-box; padding: 2px 0; background: rgba(12, 12, 14, 0.5); }
 .dock-wins .inv-head { padding-right: 4px; box-sizing: border-box; }
 .dock-wins .inv-fill { color: var(--mk-dim, #9e9e9e); white-space: nowrap; margin-left: auto; font: 16px/20px var(--font-long, sans-serif); }
-.dock-wins .inv-fill + .inv-minwin, .dock-wins .inv-fill + .inv-up { margin-left: 6px; }
+.dock-wins .inv-fill + .inv-minwin, .dock-wins .inv-fill + .inv-up, .dock-wins .inv-fill + .inv-close, .dock-wins .inv-up + .inv-close { margin-left: 6px; }
 .dock-wins .inv-window .inv-grid { grid-template-columns: repeat(auto-fill, calc(22 * var(--px))); max-height: none; }
 .dock-left .inv-window { height: 100%; display: flex; flex-direction: column; }
 .dock-left .inv-window .inv-head { display: none; }   /* (the pane's own header names it and counts it) */
@@ -2883,6 +2998,23 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .dock-left .inv-window .inv-rail { display: none !important; }
 .dock-wins .inv-window.inv-folded .inv-body, .dock-wins .inv-window.inv-folded .inv-lootall { display: none; }
 .dock-wins .dock-picked { outline: 2px solid var(--mk-orange, #f07a72); outline-offset: -2px; }
+/* the right pane's rows (ui/inventory.js): every cell of a bag, always 10 a line (the scrollbar's room is kept whether
+   or not it shows, so a row never jumps between 10 and 11), the pane scrolling as a whole; a bag inside another indented
+   under it with a tree line (two steps at most); the fold arrow in the title's gold; the label over the bags opened
+   from the depot; the row and the cell under a dragged item lit */
+.dock-right { scrollbar-gutter: stable; }
+.dock-right .inv-window .inv-grid { grid-template-columns: repeat(10, minmax(0, calc(22 * var(--px)))); justify-content: start; }
+.dock-right .inv-window .inv-rail { display: none !important; }
+.dock-right .dock-row { position: relative; }
+.dock-right .dock-row[data-depth="1"] { margin-left: 26px; width: calc(100% - 26px); }
+.dock-right .dock-row[data-depth="2"] { margin-left: 52px; width: calc(100% - 52px); }
+.dock-right .dock-row:not([data-depth="0"])::before { content: ""; position: absolute; left: -16px; top: -8px; width: 10px; height: 22px;
+  border-left: 2px solid rgba(255, 236, 170, 0.35); border-bottom: 2px solid rgba(255, 236, 170, 0.35); pointer-events: none; }
+.dock-fold { flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: #ffecaa; font: 16px/22px var(--font-long, sans-serif); cursor: pointer; }
+.dock-fold:hover { filter: brightness(1.35); }
+.dock-label { flex: none; color: var(--mk-dim, #9e9e9e); font: 16px/20px var(--font-long, sans-serif); padding: 4px 2px 0; }
+.dock-right .dock-drop { outline: 2px solid var(--mk-orange, #f07a72); outline-offset: -2px; }
+.dock-right .dock-drop-cell { box-shadow: inset 0 0 0 3px var(--mk-orange, #f07a72); }
 .mk-dhints { flex: none; display: flex; flex-direction: column; gap: 4px; color: var(--mk-dim); }
 .mk-dhints .mk-hint { white-space: normal; }
 .mk-strip { width: 100%; height: 112px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px; box-sizing: border-box;
@@ -2910,6 +3042,7 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .mk-compact .mk-dswitch .mk-btn { height: 42px; }
 .mk-compact .mk-dleft, .mk-compact .mk-dright { width: 100%; height: auto; flex: 1 1 auto; padding: 8px; box-shadow: none; }
 .mk-compact .dock-left .inv-window .inv-grid { grid-template-columns: repeat(auto-fill, calc(22 * var(--px))); }
+.mk-compact .dock-right .inv-window .inv-grid { grid-template-columns: repeat(auto-fill, calc(22 * var(--px))); }   /* (a phone: as many as fit) */
 .mk-compact .mk-strip { height: auto; min-height: 88px; flex-wrap: wrap; gap: 8px 10px; padding: 8px; }
 .mk-compact .mk-strip .mk-sname { width: auto; flex: 1 1 160px; }
 .mk-compact .mk-strip .mk-stats { display: none; }
@@ -3006,3 +3139,16 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 @media (max-width: 520px) {
   .bestiary-button { position: absolute; left: 0; top: 348px; z-index: 5; }
 }
+
+/* ---- the gift-opening screen (ui/giftopen.js): the desktop's window on the Market's kit ---- */
+.gf-host { z-index: 32; }
+.gf-root { cursor: pointer; }
+.gf-stage { overflow: hidden; background: #161313; }
+.gf-canvas { display: block; width: 100%; height: 100%; image-rendering: auto; }
+.gf-root .gf-name { font-size: 32px; line-height: 40px; height: 40px; }
+.gf-row { gap: 16px; }
+.gf-pill { display: inline-block; height: 24px; line-height: 24px; padding: 0 10px; }
+.gf-count { color: var(--mk-dim); }
+.gf-depot { color: var(--mk-good); }
+.gf-take { display: flex; align-items: center; justify-content: center; color: var(--mk-hot); }
+.gf-hint { color: var(--mk-dim2); }

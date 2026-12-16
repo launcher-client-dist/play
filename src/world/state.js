@@ -6,6 +6,7 @@ import { zhRecord } from "./zhtexts.js";
 import { DeathMarks } from "./deathmark.js";
 import { Mounts } from "../net/mountrecs.js";
 import { Carries } from "../net/carryrec.js";
+import { WornPieces } from "../net/piecerecs.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -82,6 +83,7 @@ export class World {
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
     this.deathMarks = new DeathMarks();   // the Morte Certa stacks on monsters (world/deathmark.js)
     this.spells = new Set();    // the spells we know (EnterGame, KnownSpell)
+    this.enteredAt = null;      // when the last EnterGame came (Date.now()): our own spells' login burst (world/spells.js)
     this.dead = null;           // {lostExp, levelsLost, at, moved}: from YouAreDead (255) to alive again at the temple
     this.battle = 0;            // the battle timer's seconds (UpdateTimers)
     this.timers = null;         // every timer the server sent (UpdateTimers, a field kept until sent again)
@@ -98,8 +100,10 @@ export class World {
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
     this.snowCover = false;     // snow lies on the ground and roofs: the server's WorldEffects bit 1 (view/snowcover.js)
     this.snowCity = false;      // that cover in Basile: its bit 2 (both needed for any cover)
+    this.xmasDecor = false;     // Basile's Christmas decoration shows: its bit 4 (view/xmasdecor.js; none came: none)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
+    this.wornPieces = new WornPieces();   // each player's addon pieces (net/piecerecs.js; after our pieces hello)
     this.runes2 = new Map();    // item id -> {enchant, counts}: its second rune as the server last told it (net/runesrec.js)
     this.npcShops = new Map();  // the server's own NPCs' goods by actor type, the last NpcShop of each (net/npcshoprec.js)
     this.shopLinks = new Map(); // NPC id -> the actor type of the shop the server answered our Start with him by (ui/talk.js)
@@ -136,12 +140,14 @@ export class World {
 
   _EnterGame(r) {
     this.meId = r.playerId;
+    this.enteredAt = Date.now();
     this.clocks = {};
     this.partyBonus = null;
     this.xpBonus = null;
     this.deathMarks.clear();
     this.snow = false;   // (a new connection: no snow until the server says so again)
     this.snowCover = false; this.snowCity = false;
+    this.xmasDecor = false;   // (nor the decoration)
     this.runes2 = new Map();    // (a new connection: its server says each second rune again)
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
@@ -172,8 +178,8 @@ export class World {
   _WorldBonus(r) { if (!r.ignored && r.kind === "xp") this.xpBonus = r.bonus; }
   // the whole roster each time (a record that did not read changes nothing)
   _StaffRoster(r) { if (r.staff) this.staff = r.staff; }
-  // (a record too short to read changes nothing; any other: its bit 0, a version the page does not know = no snow)
-  _WorldEffects(r) { if (!r.ignored) { this.snow = !!r.snow; this.snowCover = !!r.cover; this.snowCity = !!r.city; } }
+  // (a record too short to read changes nothing; any other: its bits 0, 1, 2 and 4, a version the page does not know = none)
+  _WorldEffects(r) { if (!r.ignored) { this.snow = !!r.snow; this.snowCover = !!r.cover; this.snowCity = !!r.city; this.xmasDecor = !!r.decor; } }
   // an item's second rune: set, or gone with a 0 (a record the page leaves alone changes nothing); the oldest entries
   // go past RUNES2_CAP (an entry for an item long gone is harmless)
   _ItemRunes(r) {
@@ -276,11 +282,12 @@ export class World {
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light), solid: !!r.solid }); }
   _EntityDisappear(r) {
     (r.creature ? this.creatures : this.items).delete(r.entityId);
-    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) { this.mounts.forget(r.entityId); this.carries.forget(r.entityId); } }
+    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) { this.mounts.forget(r.entityId); this.carries.forget(r.entityId); this.wornPieces.forget(r.entityId); } }
   }
   // ---- the mounts and carts (net/mountrecs.js): what each rider shows, our own roster and the catalog
   // ---- what each player carries in both hands (net/carryrec.js)
   _CarryState(r) { this.carries.apply(r); }
+  _OutfitPieces(r) { this.wornPieces.apply(r); }
   _MountState(r) { this.mounts.apply(r); }
   _MountRest(r) { this.mounts.apply(r); }
   _MountRoster(r) { this.mounts.apply(r); }
