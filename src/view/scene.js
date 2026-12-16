@@ -14,7 +14,7 @@ import { staffPlateColor } from "../world/staffplates.js";
 import { markFraction, MARK_RGB } from "../world/deathmark.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
 import { actorKeyOf } from "../world/state.js";
-import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
+import { splitParts, crosses, partDraw, drawnForPress, sweepMeets, pieces, assignPieces, clipState, clipStep, HIDER_RULE } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
@@ -24,6 +24,7 @@ import { createFalls } from "./falls.js";
 import { createTorches, torchLit } from "./torches.js";
 import { WORLD_PROGRAM, firstLogLine, ROWS_SAMPLED, FLAT_SHARE } from "./blankcheck.js";
 import { createEffects, hasEffect, hasProjectile, carriedOf } from "./effects.js";
+import { createXmasGen } from "./xmasgen.js";
 import { createOrbs } from "./orbs.js";
 import { holdsOrb, HEAD_BONE } from "../world/orbs.js";
 import { glowOf, glowShader, glowClock, GLOW_KEY } from "./glow.js";
@@ -46,6 +47,7 @@ import { seatedInCart } from "../world/cartseat.js";
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
 import { createSnow, SNOW } from "./snow.js";
 import { createSnowCover } from "./snowcover.js";
+import { createCaps, HEAD_SLOT } from "./outfitcaps.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
 // The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
@@ -196,9 +198,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const lvTarget = { hidden: OPEN, block: OPEN };
   let lvStandY = NaN;   // (our own height, as the levels were asked for: the creatures' cut)
   // a material drawn with the desktop's level test: sh (levels.js shadingOf), the texture's coordinate when it has one
+  const lvOwnOf = new WeakMap();   // a leveled material -> its own uniforms (a fading part's clip moves its uLvClip)
   function leveled(mat, sh, withMap) {
     const own = { uLvA: { value: new THREE.Vector4(...sh.a) }, uLvB: { value: new THREE.Vector4(...sh.b) }, uLvClip: { value: sh.clip },
       uLvTex: { value: new THREE.Vector2(1, 1) } };
+    lvOwnOf.set(mat, own);
     mat.onBeforeCompile = (s) => {
       if (withMap && mat.map?.image) own.uLvTex.value.set(mat.map.image.width || 1, mat.map.image.height || 1);
       Object.assign(s.uniforms, lvU, own);
@@ -420,6 +424,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     c.userData = { ...mat.userData, snowTwin: true }; c.onBeforeRender = mat.onBeforeRender; c.needsUpdate = true;
     return c;
   });
+  // the general head pieces (view/outfitcaps.js: the assets site's "pieces" folder; none: no piece is drawn)
+  const caps = createCaps({ THREE, base: look.pieces || null, loader, paint: (src, colors) => {   // (stage 3: a piece in the wearer's colours)
+    const out = new THREE.MeshLambertMaterial({ map: src.map || null, side: THREE.DoubleSide });
+    if (src.aoMap) { out.aoMap = src.aoMap; tinted(out, (colors && colors.length === 5 ? colors : [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]])); }
+    return out;
+  } });
+
   // tex: the texture's name in the chunk (the shading table's key)
   function fullMaterial(m, hasColor, tex = null) {
     if (m.map) {
@@ -739,7 +750,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         n.renderOrder = 1; n.material.onBeforeRender = snapDepth;   // (after everything solid: the foam's depth is copied before the first sheet)
         if (!waterLook) n.material = plain;
       } else { const lidPart = n.material.name === "lid", doorPart = n.material.name === "door", contPart = n.material.name === "contents"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; if (doorPart) n.material.userData.door = true; if (contPart) n.material.userData.contents = true; }
-      if (crown) crowns.push(n);
+      if (crown) { n.userData.crownTex = tex; crowns.push(n); }
       // (the desktop's casters: every texture whose shader has a caster pass and whose renderers cast; the water never;
       // the grass cards are the page's stand-ins for the desktop's grass, which it grows itself: they cast none)
       n.castShadow = !!rdoc && !water && !noCast.has(tex) && shadingOf(shading, tex).kind !== "grass";
@@ -753,10 +764,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (lidDoc) await addLids(key, g.scene);
     if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
-    g.scene.userData.parts = crowns.flatMap(splitHideable);
+    g.scene.userData.parts = look.hiders && shading ? crowns.flatMap((n) => hiderParts(key, n)) : crowns.flatMap(splitHideable);
     const blades = new Set(); g.scene.userData.grass?.blades?.traverse((n) => blades.add(n));
     // (the cover splits them by the city; not the grass, blades or their stand-in cards, as the desktop's cover never reaches its grass)
     g.scene.traverse((n) => { if (n.isMesh && n.material?.userData?.tex && !blades.has(n) && !n.userData.grassCard) snowCover.addMesh(n); });
+    xmasGen.chunkIn(key, g.scene);   // (the stock tree under the Christmas Generator: hidden while it shows)
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
     return g.scene;
@@ -770,20 +782,65 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     for (let i = 0; i < pos.count; i++) { flat[3 * i] = pos.getX(i); flat[3 * i + 1] = pos.getY(i); flat[3 * i + 2] = pos.getZ(i); }
     const parts = splitParts(flat, idx.array);
     if (!parts || parts.length < 2) { const [p0] = parts || []; return [{ mesh: n, lo: p0 ? p0.lo : null, hi: p0 ? p0.hi : null }]; }
-    const parent = n.parent, out = [];
-    for (const p of parts) {
-      const g2 = new THREE.BufferGeometry();
-      for (const [k, a] of Object.entries(geo.attributes)) g2.setAttribute(k, a);
-      const ix = new Uint32Array(p.tris.length * 3);
-      p.tris.forEach((t, i) => { ix[3 * i] = idx.array[3 * t]; ix[3 * i + 1] = idx.array[3 * t + 1]; ix[3 * i + 2] = idx.array[3 * t + 2]; });
-      g2.setIndex(new THREE.BufferAttribute(ix, 1));
-      const m = new THREE.Mesh(g2, n.material);
-      m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
-      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tOwn = n.userData.tOwn; m.renderOrder = n.renderOrder;
-      parent.add(m);
-      out.push({ mesh: m, lo: p.lo, hi: p.hi });
+    const out = parts.map((p) => ({ mesh: subMesh(n, p.tris, n.material), lo: p.lo, hi: p.hi }));
+    n.parent.remove(n);
+    return out;
+  }
+  // a mesh of some of n's triangles (n's attributes shared), set beside it
+  function subMesh(n, tris, material) {
+    const geo = n.geometry, idx = geo.index, g2 = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(geo.attributes)) g2.setAttribute(k, a);
+    const ix = new Uint32Array(tris.length * 3);
+    tris.forEach((t, i) => { ix[3 * i] = idx.array[3 * t]; ix[3 * i + 1] = idx.array[3 * t + 1]; ix[3 * i + 2] = idx.array[3 * t + 2]; });
+    g2.setIndex(new THREE.BufferAttribute(ix, 1));
+    const m = new THREE.Mesh(g2, material);
+    m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
+    m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tOwn = n.userData.tOwn; m.renderOrder = n.renderOrder;
+    n.parent.add(m);
+    return m;
+  }
+  // The desktop's own fading of props (hider.js), with the assets site's hiders file: a chunk's crown mesh taken apart into its
+  // loose pieces, each given to the file's part (a tree's crown, its upper trunk, a roof) whose drawn box holds it; each
+  // part a mesh of its own with its own material, drawn by the part's own material's shading row (the table keeps one
+  // row a texture, and the Plains tree's upper trunk shares its texture with a grass), whose alpha clip hideFrame moves.
+  // The pieces no part holds stay one mesh, never faded (a part with no collider). -> [{ mesh, col, st, was, own, sh }]
+  function hiderParts(key, n) {
+    const geo = n.geometry, pos = geo.attributes.position, idx = geo.index, rows = look.hiders.chunks[key];
+    if (!pos || !idx || !rows) return [];
+    n.updateWorldMatrix(true, false);   // (the chunk's own nodes only: it is not in the world yet, so this is game axes)
+    const flat = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      _c.fromBufferAttribute(pos, i).applyMatrix4(n.matrixWorld);
+      flat[3 * i] = _c.x; flat[3 * i + 1] = _c.y; flat[3 * i + 2] = _c.z;
     }
-    parent.remove(n);
+    const tex = n.userData.crownTex;
+    const ia = idx.array;
+    const triBox = (t) => {   // (a triangle's box in game axes: a piece two parts share is split by its triangles)
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let c = 0; c < 3; c++) for (let a = 0; a < 3; a++) {
+        const v = flat[3 * ia[3 * t + c] + a];
+        if (v < lo[a]) lo[a] = v;
+        if (v > hi[a]) hi[a] = v;
+      }
+      return [lo, hi];
+    };
+    const { parts, loose } = assignPieces(pieces(flat, ia), rows, tex, 0.02, triBox);
+    if (!parts.size) return [];
+    const out = [];
+    for (const [ri, pcs] of parts) {
+      const r = rows[ri], si = r[5][r[0].indexOf(tex)];
+      const sh = shadingOf(shading, tex, look.hiders.shading[si] || null);
+      const mat = n.material.clone();
+      leveled(mat, sh, !!mat.map);
+      mat.userData.shading = { ...sh };   // (its own: the press reads the clip it fades to)
+      const m = subMesh(n, pcs.flatMap((p) => p.tris), mat);
+      // (it casts by its own material too: the Plains tree's upper trunk, a dithered standard material, has a caster pass, while
+      // the texture's row (a grass's) said none)
+      m.castShadow = !!rdoc && !noCast.has(tex) && sh.kind !== "grass";
+      out.push({ mesh: m, col: [r[3], r[4]], st: clipState(sh.clip), was: false, own: lvOwnOf.get(mat), sh: mat.userData.shading });
+    }
+    if (loose.length) subMesh(n, loose.flatMap((p) => p.tris), n.material);
+    n.parent.remove(n);
     return out;
   }
   let hide = true;   // (setHide(false): the before picture)
@@ -800,13 +857,35 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return g;
   }
-  function hideFrame() {
+  const hiderStats = { parts: 0, blocked: 0, fading: 0 };
+  const _swEye = [0, 0, 0], _swFeet = [0, 0, 0];   // (tests: the parts with a collider, blocked now, easing now)
+  function hideFrame(dt = 0) {
     _eye[0] = camera.position.x; _eye[1] = camera.position.y; _eye[2] = -camera.position.z;
     _feet[0] = S.x; _feet[1] = S.y; _feet[2] = S.z;
     const mapDrawn = renderer.shadowMap.enabled && renderer.shadowMap.autoUpdate;
+    const rule = look.hiders ? { fade: look.hiders.fade ?? HIDER_RULE.fade, blocked: look.hiders.blocked ?? HIDER_RULE.blocked,
+      unblocked: look.hiders.unblocked ?? HIDER_RULE.unblocked } : HIDER_RULE;
+    const radius = look.hiders?.radius ?? 1;
+    // (the desktop's sweep runs from its camera to the character's transform, the server's height: the page's S.y is
+    // the ground under it, STAND lower, and the page's eye is placed from that ground, so both ends go up by STAND)
+    _swEye[0] = _eye[0]; _swEye[1] = _eye[1] + STAND; _swEye[2] = _eye[2];
+    _swFeet[0] = S.x; _swFeet[1] = S.y + STAND; _swFeet[2] = S.z;
+    hiderStats.parts = hiderStats.blocked = hiderStats.fading = 0;
     for (const o of fulls.values()) {
       if (!o || !o.visible || !o.userData.parts) continue;
       for (const p of o.userData.parts) {
+        if (p.col) {   // (the desktop's own rule: the collider met by the sphere's sweep, the clip eased, nothing hidden whole)
+          const blocked = hide && sweepMeets(p.col[0], p.col[1], _swEye, _swFeet, radius);
+          const clip = clipStep(p.st, blocked, p.was, dt, rule);
+          p.was = blocked;
+          p.hidden = blocked;
+          if (p.own) p.own.uLvClip.value = clip;
+          p.sh.clip = clip;
+          hiderStats.parts++;
+          if (blocked) hiderStats.blocked++;
+          if (p.st.t != null) hiderStats.fading++;
+          continue;
+        }
         if (!p.lo) continue;
         if (!p.box) {   // (its box in game axes, once its chunk is in the scene: the mesh's own corners through its matrix, z mirrored)
           p.mesh.updateWorldMatrix(true, false);
@@ -875,6 +954,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     dropDoors(ch.key);
     const m = meshes.get(ch.key); if (m) { groundG.remove(m); dispose(m); meshes.delete(ch.key); }
     const o = fulls.get(ch.key); if (o) { groundG.remove(o); grass?.drop(o.userData.grass?.blades); o.traverse((n) => { if (n.isMesh) { snowCover.dropMesh(n); const m0 = Array.isArray(n.material) ? n.material[0] : n.material; if (m0?.userData?.tex) snowCover.dropMaterial(m0, m0.userData.tex); } }); dispose(o); } fulls.delete(ch.key);
+    xmasGen.chunkOut(ch.key);
   }
   function dispose(o) { o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); }
 
@@ -981,24 +1061,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return m.get(size);
   }
+  // (tests) the pieces drawn on a body: their ids
+  const piecesOn = (root) => { const out = []; root?.traverse?.((n) => { if (n.userData?.piece) out.push(n.userData.piece); }); return out; };
   // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
   // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
   let portraits = null;
-  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>]" (the Outfit window's pictures):
+  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>][:h<piece>]" (the Outfit window's pictures):
   // that level's model, tinted with those colours as a player's body is (its mask in the occlusion slot); flags "w" the whole
-  // body (the preview: no head crop, a bigger picture), "b" seen from its back
+  // body (the preview: no head crop, a bigger picture), "b" seen from its back, "s" from its left side (the team's pictures)
   function portrait(type, done, opts) {   // (opts: view/portraits.js get's, the whole body turned for the Bestiary)
     if (!look.actors || type == null || (typeof type === "number" && type < 0)) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
-        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wb]*))?$/.exec(t);
+        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wbs]*))?(?::h([0-9.]+))?$/.exec(t);
         const k = pm ? (look.actors?.has(pm[1]) ? pm[1] : null) : [String(t), `${t}_0`].find((x) => look.actors?.has(x));
         if (!k) return null;
         const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
         if (!f) return null;
         const out = { scene: f.scene, animations: f.animations, clone };
+        if (pm && pm[4]) {   // (a head piece on it: view/outfitcaps.js, put on the posed copy)
+          const list = pm[4].split(".").map(Number), mdls = await Promise.all(list.map((x) => caps.prepare(x)));
+          const n = pm[2].split(",").map(Number), pcols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
+          out.decorate = (root) => list.forEach((x, i) => caps.apply(root, k, x, mdls[i], pcols));
+        }
         if (pm) {
-          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); if (out.whole) out.px = 384;
+          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); out.side = /s/.test(pm[3] || ""); if (out.whole) out.px = 384;
           const n = pm[2].split(",").map(Number), cols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
           out.dress = (mat, src) => {
             if (src.name !== "tint" || !src.aoMap) return;
@@ -1108,6 +1195,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const riding = createRiding({ THREE, has: (k) => !!look.actors?.has(k), actorFile, actorInstance, cartsDoc: () => look.carts || null });
   // ---- players carrying a present in both hands (view/carrying.js)
   const carrying = createCarrying({ THREE });
+  // ---- the Christmas Generator on Basile's lawn (view/xmasgen.js): drawn while the server's WorldEffects bit 3 is on. Its
+  // parts on the desktop's tree-trunk dither: a dithered hole round the screen's centre always on (3.5 d - 0.25, no
+  // block level), under the level cut as every other material, so a character under or behind the globe still shows
+  const genShading = shadingOf({ rule: { kinds: { gen: [14.499, 1000, 3.5, -0.25, 1] } }, textures: { g: ["gen", 0, 0, 1, 0.001] } }, "g");
+  const xmasGen = createXmasGen({ THREE, doc: () => look.xmasgen, parent: groundG, renderer, camera, scene,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (the texture's own pixels, its glow map as the desktop's emission, the torches' light, the sun's shadows)
+      const m = n.material;
+      for (const k of ["map", "emissiveMap"]) if (m[k]) { m[k].colorSpace = THREE.NoColorSpace; m[k].magFilter = m[k].minFilter = THREE.NearestFilter; m[k].generateMipmaps = false; }
+      const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, emissiveMap: m.emissiveMap || null,
+        emissive: m.emissiveMap ? m.emissive : new THREE.Color(0, 0, 0), side: THREE.DoubleSide, clippingPlanes: clip });
+      n.material = shading ? leveled(out, genShading, !!out.map) : torchy((holed(out, true), out));
+      n.castShadow = n.receiveShadow = !!rdoc;
+      objLit(n);
+    },
+    rat: (rs) => {   // (the game's rat in its reindeer look: the actors file of its type)
+      const key = String(rs.actor);
+      return look.actors?.has(key) ? actorFile(key).then((f) => (f ? actorInstance(f, { kind: "monster" }, key) : null)) : Promise.resolve(null);
+    } });
   // ---- the carts behind their mounts, ridden or parked (view/carts.js): the assets site's models, else a stand-in
   const carts = createCarts({ THREE, doc: look.carts || null, parent: entG,
     // (a tandem's second animal: the mount's own model, as a rider's mount is made: view/riding.js)
@@ -1493,13 +1605,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = parkedGearKey(e) || actorKey(e);
-    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
+    const worn = e.worn || (e.head ? [e.head] : []);   // (the addon pieces worn: drawn on the body when this client has them)
+    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}|${worn.join(".")}`;
     if (look !== it.look) {
       it.look = look;
       it.actorType = e.actorType;
       const want = look;
       if (key) {
-        actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null)).then((inst) => {
+        actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null))
+          .then(async (inst) => { if (inst) for (const pc of worn) await caps.dress(inst.root, key, pc, e.colors); return inst; }).then((inst) => {
           if (!inst || it.look !== want || !ents.has(id)) return;
           it.grp.remove(it.body);
           it.body = inst.root;
@@ -1967,6 +2081,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     placePlates();
     placeSun();
     waterFrame();
+    xmasGen.frame(dt, _fxLight);
     falls?.frame({ x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, camera, _fxLight);
     // (the snow: under the open sky only, no map cube over our head (the cut plane's height, set each frame: a roof, a
     // ceiling, a deck; not the levels' roof cut, which also opens a house we only stand beside), and out of caves)
@@ -1978,10 +2093,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (torches) {
       torches.mesh.material.uniforms.uTLight.value.copy(hemi.color).add(sun.color);
       camera.updateMatrixWorld();
-      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()));
+      torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()).concat(xmasGen.lights(torches.stats.on)));
     }
     placeHole();
-    hideFrame();
+    hideFrame(dt);
     if (shading) {   // the desktop's hidden level eases toward its target; the block level is set at once
       lvU.uLvHidden.value = easeHidden(lvU.uLvHidden.value, lvTarget.hidden, dt);
       lvU.uLvBlock.value = lvTarget.block;
@@ -2652,6 +2767,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
     torchesNow: () => (torches ? { ...torches.stats } : null),   // (tests)
+    // the Christmas Generator: the server's word (WorldEffects bit 3) and what is drawn now (tests)
+    setXmasGen(on) { xmasGen.setShown(on); },
+    xmasGenNow: () => xmasGen.now(),
     setTorchRule(r) { torches?.setRule(r); },   // (tests: {pix, nvert, k, kp, kv, kf, debug, hideCut, lightUp, cellGround, cutEps})
     waterNow: () => ({ on: !!(rdoc && rdoc.water), foam: solid.off ? 0 : 1, depth: wU.uWDepthOn.value, depthOk: foamDepth.ok, cubes: wU.uWOn.value, origin: wU.uWOrigin.value.toArray(), buildMs: solid.ms ?? null, time: wU.uWTime.value }),   // (tests)
     // the game's hour (view/light.js hourOf: the clock's; null: none yet, drawn as noon): the sun, the light, the torches
@@ -2675,6 +2793,20 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       }
       return out;
     },
+    // (tests) the desktop-rule fading parts whose collider is within r cells of x, z: the collider (game axes), blocked
+    // now, the alpha clip now, the part's shading kind and triangles, drawn (in the picture) and casting
+    hidersNear(x, z, r = 6) {
+      const out = [];
+      for (const o of fulls.values()) for (const p of (o && o.userData.parts) || []) {
+        if (!p.col) continue;
+        const [lo, hi] = p.col;
+        if (lo[0] > x + r || hi[0] < x - r || lo[2] > z + r || hi[2] < z - r) continue;
+        out.push({ col: [...lo, ...hi], blocked: !!p.hidden, clip: +p.st.clip.toFixed(4), kind: p.sh.kind, ell: p.sh.b[2],
+          tris: p.mesh.geometry.index.count / 3, drawn: p.mesh.visible, casting: p.mesh.visible && p.mesh.castShadow });
+      }
+      return out;
+    },
+    hiderStats: () => ({ on: !!(look.hiders && shading), ...hiderStats }),
     setHide(on) { hide = !!on; },       // the MeshHider rule on (the default): the before picture turns it off
     setCover(on) { cover = !!on; },     // the dithered hole through covers around the character (on by default)
     setMinCells(n) { minCells = n || null; },   // a portrait screen's camera: at least n cells across (null: the game's angle)
@@ -2753,13 +2885,17 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     },
     // an entity's model and clip (the tests): {key, state} or null
     // (tests: an actor held at a model yaw, its own facing rule off until `null`)
+    // (tests) what an entity carries in both hands and where its box is this frame (view/carrying.js): the item, the body's
+    // factors, the box's base and the lowest foot in its group (y), the base over that foot; null when it carries nothing
+    carriedOf(id) { const c = ents.get(id)?.carried; return c ? { item: c.item, ...(c.last || {}) } : null; },
     holdYaw(id, yaw) { const it = ents.get(id); if (it) it.heldYaw = yaw; return !!it; },
     actorOf(id) {
       const it = ents.get(id), a = it?.actor;
       return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: lagOf(it.shown, it.target) * GLIDE_RATE,
         clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null, pulse: a ? a.pulses : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
-        timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+        timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null,
+        pieces: a ? piecesOn(a.root) : [] } : null;   // (pieces: the head pieces drawn on it, view/outfitcaps.js)
     },
     // the actor whose drawn cart is under a page point (CSS pixels), or null
     cartAt(x, y) {

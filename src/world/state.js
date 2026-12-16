@@ -7,6 +7,7 @@ import { DeathMarks } from "./deathmark.js";
 import { Mounts } from "../net/mountrecs.js";
 import { Carries } from "../net/carryrec.js";
 import { WornPieces } from "../net/piecerecs.js";
+import { generatorOn } from "../net/worldfxrec.js";
 
 // The server's id ranges: players under NPC_ID_BASE, then NPCs, monsters (timed spawns and summons in their own bands),
 // parked mounts at the top.
@@ -78,6 +79,10 @@ export class World {
     this.items = new Map();     // id -> {id, itemType, pos, count, rarity, enchant, light}
     this.messages = [];         // the last 50 Message records
     this.listeners = new Set();
+    // the Christmas Generator's bit 3 (world/xmasgen.js): kept from each WorldEffects record that reads, cleared at a new
+    // login (a record too short changes nothing; another version: none)
+    this.xmasGen = false;
+    this.on((r) => { if (r.type === "EnterGame") this.xmasGen = false; else if (r.type === "WorldEffects" && !r.ignored) this.xmasGen = generatorOn(r); });
     this.zh = null;             // a Chinese page: the game's Chinese texts (world/zhtexts.js) the records are shown through
     this.counts = {};          // record type -> how many came
     this.target = null;         // the creature we attack (the server's SetTarget; null: none)
@@ -101,6 +106,7 @@ export class World {
     this.snowCover = false;     // snow lies on the ground and roofs: the server's WorldEffects bit 1 (view/snowcover.js)
     this.snowCity = false;      // that cover in Basile: its bit 2 (both needed for any cover)
     this.xmasDecor = false;     // Basile's Christmas decoration shows: its bit 4 (view/xmasdecor.js; none came: none)
+    this.faithReserve = 0;      // the Faith kept above 120 (net/faithrec.js, after our faith hello; none came: 0, the slot as before)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
     this.wornPieces = new WornPieces();   // each player's addon pieces (net/piecerecs.js; after our pieces hello)
@@ -148,6 +154,7 @@ export class World {
     this.snow = false;   // (a new connection: no snow until the server says so again)
     this.snowCover = false; this.snowCity = false;
     this.xmasDecor = false;   // (nor the decoration)
+    this.faithReserve = 0;   // (nor a Faith reserve: the server says it again after the hello)
     this.runes2 = new Map();    // (a new connection: its server says each second rune again)
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
@@ -180,6 +187,8 @@ export class World {
   _StaffRoster(r) { if (r.staff) this.staff = r.staff; }
   // (a record too short to read changes nothing; any other: its bits 0, 1, 2 and 4, a version the page does not know = none)
   _WorldEffects(r) { if (!r.ignored) { this.snow = !!r.snow; this.snowCover = !!r.cover; this.snowCity = !!r.city; this.xmasDecor = !!r.decor; } }
+  // the Faith reserve (the Faith slot shows Faith + reserve, world/faith.js); a record the page leaves alone changes nothing
+  _FaithReserve(r) { if (!r.ignored) this.faithReserve = r.reserve; }
   // an item's second rune: set, or gone with a 0 (a record the page leaves alone changes nothing); the oldest entries
   // go past RUNES2_CAP (an entry for an item long gone is harmless)
   _ItemRunes(r) {

@@ -1,10 +1,11 @@
 // A player drawn carrying a present in both hands (world/carrypose.js has the maths): a wrapped box in front of the belly,
 // turned with the player, both hands on its sides (each arm bent to its hand's place, the elbow toward its pole), eased in
 // over 0.15 s; the legs keep their walk and idle; the weapons in hand hidden while the hands are the box's, shown again at
-// the end. The box is drawn here (a red box, a gold ribbon each way, a bow on top). A rider never carries (the server sees to
+// the end. A carrier of another size (the Christmas Plea) is posed on its own body: its arm's length against a player's,
+// the box never under its feet (world/carrypose.js carryBody). The box is drawn here (a red box, a gold ribbon each way, a bow on top). A rider never carries (the server sees to
 // it): a body on a mount is left to the riding.
 import { boneName, twoBoneIK, easeTo, qmul, qconj, qnorm, qslerp } from "../world/mountpose.js";
-import { carryPose, CARRY } from "../world/carrypose.js";
+import { carryPose, carryBody, CARRY } from "../world/carrypose.js";
 
 export const PRESENT_RED = 0xc8302a, PRESENT_GOLD = 0xf2c14a;
 
@@ -61,10 +62,17 @@ export function createCarrying({ THREE }) {
       const chain = [`DEF-upper_arm.${side}`, `DEF-forearm.${side}`, `DEF-hand.${side}`].map((n) => a.root.getObjectByName(boneName(n)));
       if (chain.every(Boolean)) arms[side] = chain;
     }
+    const feet = ["DEF-foot.L", "DEF-foot.R"].map((n) => a.root.getObjectByName(boneName(n)));   // (the player rig's and the Plea's alike)
+    c.feet = feet.every(Boolean) ? feet : null;
     c.arms = arms;
     c.root = a.root;
     return arms;
   }
+  // the longer arm, shoulder to elbow to wrist, in the group (0: no arms)
+  const armLength = (arms, grp) => Math.max(0, ...["L", "R"].filter((s) => arms[s]).map((s) => {
+    const [u, f, h] = arms[s].map((n) => groupPos(n, grp));
+    return Math.hypot(f[0] - u[0], f[1] - u[1], f[2] - u[2]) + Math.hypot(h[0] - f[0], h[1] - f[1], h[2] - f[2]);
+  }));
 
   // Every frame, after the body's own clips stepped.
   function frame(it, dt) {
@@ -75,9 +83,13 @@ export function createCarrying({ THREE }) {
     const arms = armsOf(c, a), f = a.rest || [1, 0];
     const shoulders = arms.L && arms.R ? [groupPos(arms.L[0], it.grp), groupPos(arms.R[0], it.grp)] : null;
     // (no arm bones: a body of another rig keeps its arms; the box goes where a player's chest would be)
-    const p = carryPose(shoulders ? shoulders[0] : [0, 1.35, 0.16], shoulders ? shoulders[1] : [0, 1.35, -0.16], f);
+    const body = shoulders ? carryBody(armLength(arms, it.grp)) : null;
+    const feet = shoulders && c.feet ? Math.min(groupPos(c.feet[0], it.grp)[1], groupPos(c.feet[1], it.grp)[1]) : null;
+    const p = carryPose(shoulders ? shoulders[0] : [0, 1.35, 0.16], shoulders ? shoulders[1] : [0, 1.35, -0.16], f, CARRY, body, feet);
     c.box.position.fromArray(p.base);
     c.box.rotation.set(0, p.yaw, 0);
+    c.box.scale?.setScalar(p.size);
+    c.last = { k: body ? body.k : 1, size: p.size, base: p.base[1], feet, over: feet == null ? null : p.base[1] - feet };   // (tests: view's carriedOf)
     c.w = easeTo(c.w, true, dt);
     if (!shoulders) return true;
     for (const side of ["L", "R"]) {

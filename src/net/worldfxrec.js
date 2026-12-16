@@ -27,3 +27,8 @@ export function readWorldEffects(r) {
     city: known && (flags & FX_CITY) !== 0, decor: known && (flags & FX_DECOR) !== 0 };
 }
 registerServer(TAG_WORLD_EFFECTS, readWorldEffects);
+
+// bit 3 (0x08): the Christmas Generator stands on Basile's lawn (world/xmasgen.js), its own switch apart from the snow; a
+// record too short, or of a version the page does not know, never shows it
+export const FX_GENERATOR = 0x08;
+export const generatorOn = (r) => !!r && !r.ignored && r.version === WORLD_EFFECTS_V && (r.flags & FX_GENERATOR) !== 0;

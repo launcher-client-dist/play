@@ -170,9 +170,13 @@ export class Tooltips {
   traitView(item) {
     const tree = this.traitTree?.();
     if (!tree) return {};
-    const hands = [4, 6].map((s) => this.s.world.inventory?.get(s)).filter((it) => it && it.itemId !== item?.itemId);
+    const held = [4, 6].map((s) => this.s.world.inventory?.get(s));
+    const hands = held.filter((it) => it && it.itemId !== item?.itemId);
     const tipOf = (it) => this.items?.[String(it.itemType)]?.tip || {};
-    const collector = hands.some((it) => { const k = tipOf(it); return !!k.o || k.a === 2 || k.a === 26; });
+    // (an orb or artifact held in one hand beside an empty one gets no Magic Collector part: the server's rule, and the desktop's
+    // since its tooltip stopped asking the game's hand check there)
+    const inHand = item?.itemId != null && held.some((it) => it?.itemId === item.itemId);
+    const collector = inHand && !hands.length ? null : hands.some((it) => { const k = tipOf(it); return !!k.o || k.a === 2 || k.a === 26; });
     const gloveMagic = hands.some((it) => { const k = tipOf(it); return k.a === 2 || k.a === 26 || k.o === 2 || k.o === 5; });
     return { traits: { num: (t) => tree.state(t).current?.number ?? 0, has: (t) => tree.holds(t) }, collector, season: !!tree.data?.season, gloveMagic };
   }

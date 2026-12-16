@@ -18,9 +18,10 @@ import { groundPicture } from "./world/items.js";
 import { createView, STAND } from "./view/scene.js";
 import { snowBudget } from "./view/snow.js";
 import { configUrl } from "./config.js";
-import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts, loadXmasDecor, loadSnowCover } from "./world/assets-cache.js";
+import { AssetStore, loadShading, loadRender, loadGrass, loadLids, loadDoors, loadCarts, loadXmasDecor, loadSnowCover, loadHiders } from "./world/assets-cache.js";
 import { cartClick } from "./net/mountrecs.js";
 import { quickClick } from "./world/cartpose.js";
+import { withWalls as withXmasGenWalls, loadXmasGen } from "./world/xmasgen.js";
 import { coveredAt, roofCubes } from "./view/levels.js";
 import { gridBetween } from "./view/seethrough.js";
 import { permanentLight } from "./view/carried.js";
@@ -554,7 +555,11 @@ async function play(cfg, ch) {
   // the grid the routes plan on: the map's, with the walls the server stands up or takes down now laid over it (a lever's
   // gate opened, a wall raised, a piece of house furniture held solid: world/livewalls.js)
   const liveWalls = new LiveWalls();
-  const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => s.world.items.values(), () => s.walker.predicted() || s.world.pos);
+  // (the Christmas Generator's 37 cells too, while the server's WorldEffects bit 3 stands it there: world/xmasgen.js)
+  const planCellAt = liveWalls.reader((x, z) => grid.cellAt(x, z), () => withXmasGenWalls(s.world.items.values(), s.world.xmasGen), () => s.walker.predicted() || s.world.pos);
+  // the Christmas Generator itself (view/xmasgen.js) while that bit is on (world/state.js xmasGen; a new login clears it)
+  view.setXmasGen?.(!!s.world.xmasGen);
+  s.world.on((rec) => { if (rec.type === "WorldEffects" || rec.type === "EnterGame") view.setXmasGen?.(!!s.world.xmasGen); });
   // every step moved on that grid before it is sent: one the walls stop dead is not sent (world/collide.js)
   s.walker.move = (from, dx, dz, len) => moveBody(planCellAt, from, dx, dz, len);
   s.walker.wet = (p) => placeAt((x, z) => grid.cellAt(x, z), p).water;   // (a step in water is half as long: world/walker.js)
@@ -1233,12 +1238,12 @@ async function play(cfg, ch) {
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         ...bodyLook(c),   // (its type, one of the server's own creatures' fields, an NPC's template body: world/state.js)
         mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
-        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id), carry: w.carries.of(c.id),
+        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id), carry: w.carries.of(c.id), worn: [...w.wornPieces.of(c.id, c.actorType).values()].filter(Boolean),
         staff: staffRole(w.staff, c) }));   // (a staff plate: the role's colour, no bar: world/staffplates.js)
     // (our own body in one of the server's own creatures' looks, Papai Noel: its fields too, as every other creature's)
     list.push({ id: w.meId, name: w.me.name, kind: "me", ...bodyLook(w.me), actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
       female: w.me.female, health: w.me.health, maxHealth: w.me.maxHealth, mana: w.me.mana, maxMana: w.me.maxMana, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,
-      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), carry: w.carries.of(w.meId), staff: staffRole(w.staff, { kind: "me", name: w.me.name }), ...outfitWin?.preview() });
+      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), carry: w.carries.of(w.meId), worn: [...w.wornPieces.of(w.meId, w.me.actorType).values()].filter(Boolean), staff: staffRole(w.staff, { kind: "me", name: w.me.name }), ...outfitWin?.preview() });
     view.syncEntities(list);
     plateIcons.tick(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
@@ -1333,27 +1338,32 @@ async function worldView(cfg, root) {
   const mapBase = new URL(cfg.mapBase || "https://map.opengea.tech/map3d/", location.href);
   const assetsBase = new URL(cfg.assetsBase || "https://assets.opengea.tech/", location.href).href;
   const open = (kind) => new AssetStore(assetsBase, kind).init().catch((e) => { console.warn(`assets ${kind}:`, e.message); return null; });
-  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc, xmasDecorDoc] = await Promise.all([open("full"), open("actors"),
+  const [store, actors, shading, renderDoc, grassDoc, lidsDoc, doorsDoc, cartsDoc, xmasDecorDoc, hidersDoc] = await Promise.all([open("full"), open("actors"),
     loadShading(assetsBase).catch((e) => { console.warn("assets shading:", e.message); return null; }),
     loadRender(assetsBase).catch((e) => { console.warn("assets render:", e.message); return null; }),
     loadGrass(assetsBase).catch((e) => { console.warn("assets grass:", e.message); return null; }),
     loadLids(assetsBase).catch((e) => { console.warn("assets lids:", e.message); return null; }),
     loadDoors(assetsBase).catch((e) => { console.warn("assets doors:", e.message); return null; }),
     loadCarts(assetsBase).catch((e) => { console.warn("assets carts:", e.message); return null; }),
-    loadXmasDecor(assetsBase).catch((e) => { console.warn("assets xmasdecor:", e.message); return null; })]);
+    loadXmasDecor(assetsBase).catch((e) => { console.warn("assets xmasdecor:", e.message); return null; }),
+    loadHiders(assetsBase).catch((e) => { console.warn("assets hiders:", e.message); return null; })]);
   // (the walk grid and the minimap's tiles: the assets site's when its latest.json names them, else the map site's)
   const latest = await fetch(new URL("latest.json", assetsBase).href, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const bases = worldBases(latest, assetsBase, mapBase.href, cfg.tilesBase || "https://map.opengea.tech/tiles/");
+  const xmasGenDoc = loadXmasGen(assetsBase).catch((e) => { console.warn("assets xmasgen:", e.message); return null; });   // (the Christmas Generator's file)
   const grid = await new Grid(bases.grid).init();
   try { localStorage.removeItem("og.look"); } catch { /* no storage */ }   // (the old look switch's saved choice)
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
   const snowPack = () => loadSnowCover(assetsBase).catch((e) => { console.warn("assets snow cover:", e.message); return null; });   // (opened the first time the cover is on)
+  // (the general head pieces' folder: view/outfitcaps.js; a site without it draws none)
+  const pieces = latest?.pieces ? new URL(latest.pieces, assetsBase).href : null;
   const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc,
-    xmasdecor: xmasDecorDoc, snowPack };
+    xmasdecor: xmasDecorDoc, pieces, hiders: hidersDoc, snowPack };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
     snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
+  look.xmasgen = await xmasGenDoc;   // (before the first chunk: its stock tree is hidden as the chunk comes in)
   grid.onChunk = (c) => view.addChunk(c);
   view.setSolid((x, z) => grid.cellAt(x, z));   // (the water's foam: the map's solid cubes)
   const ground = false;   // (the grid's cells only: the ground is the full look's)
