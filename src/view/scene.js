@@ -38,6 +38,7 @@ import { createPortraits } from "./portraits.js";
 import { createRiding } from "./riding.js";
 import { createCarrying } from "./carrying.js";
 import { createCarts } from "./carts.js";
+import { createXmasDecor } from "./xmasdecor.js";
 import { mountDef } from "../world/mountpose.js";
 import { seatedInCart } from "../world/cartseat.js";
 
@@ -1095,6 +1096,28 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       objLit(n);
     } });
   const _cartV = new THREE.Vector3();
+  // ---- Basile's Christmas decoration (view/xmasdecor.js): drawn while the server's WorldEffects bit 4 is on. Its props in
+  // the map's own look: the level cut (block offset 1, as most of the client's materials), the torches' light by their
+  // own cells, the sun's light and shadows taken, none cast
+  const decorShading = shading ? shadingOf({ textures: { d: ["std", 0, 1, 1, 0.001] } }, "d") : null;
+  const xmasDecor = createXmasDecor({ THREE, doc: look.xmasdecor || null, parent: groundG, renderer, camera, scene,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (the texture's own pixels, its glow map as the desktop's emission)
+      const m = n.material;
+      for (const k of ["map", "emissiveMap"]) if (m[k]) { m[k].colorSpace = THREE.NoColorSpace; m[k].magFilter = m[k].minFilter = THREE.NearestFilter; m[k].generateMipmaps = false; }
+      const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, emissiveMap: m.emissiveMap || null,
+        emissive: m.emissiveMap ? m.emissive : new THREE.Color(0, 0, 0), side: THREE.DoubleSide, clippingPlanes: clip });
+      if (decorShading) leveled(out, decorShading, !!out.map);
+      else { holed(out); torchy(out); }
+      n.material = out;
+      torches?.setPiece(n, "full");
+    } });
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
   // clips by state, the tables). Fetched once, after the first player's model is drawn; a site without it: nothing in
@@ -1902,6 +1925,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     effects.frame(dt, camera, _fxLight);
     orbs.frame(orbHolders(), dt, camera, _fxLight);
+    xmasDecor.frame();
     placePlates();
     placeSun();
     waterFrame();
@@ -2578,6 +2602,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setSnow(on) { snow.setOn(on); },
     setWeatherOff(off) { snow.setWeatherOff(off); },
     snowNow: () => snow.now(),
+    // Basile's Christmas decoration: the server's word (WorldEffects bit 4) and what is drawn now (tests)
+    setXmasDecor(on) { xmasDecor.setShown(on); },
+    xmasDecorNow: () => xmasDecor.now(),
     holdSnow(share) { snow.hold(share); },
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)
