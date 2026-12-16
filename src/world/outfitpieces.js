@@ -58,10 +58,56 @@ export const words = (lang) => WORDS[lang] || WORDS.en;
 // fringe, 1 top, 2 nape, 3 sides: the server's row; this client tucks the hair inside the piece instead, view/outfitcaps.js)
 const STAFF_HOW = { en: "Hidden: team only", pt: "Oculta: só a equipe", es: "Oculta: solo el equipo", zh: "隐藏:仅团队" };
 export const GENERAL_PIECES = [
-  { id: 2001, slot: 1, actor: 0, bodies: 3, hair: 3, name: {en: "Christmas Cap", pt: "Gorro de Natal", es: "Gorro Navideño", zh: "圣诞帽"},
+  { id: 2001, slot: 1, actor: 0, bodies: 3, hair: 3, name: {"en": "Christmas Cap", "pt": "Gorro de Natal", "es": "Gorro Navideño", "zh": "圣诞帽"},
     blocked: ["12f_1", "12f_2", "11_1", "11_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
-  { id: 2002, slot: 1, actor: 0, bodies: 3, hair: 15, name: {en: "Christmas Bonnet", pt: "Touca de Natal", es: "Cofia Navideña", zh: "圣诞软帽"},
+  { id: 2002, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Christmas Bonnet", "pt": "Touca de Natal", "es": "Cofia Navideña", "zh": "圣诞软帽"},
     blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2", "257_0", "257_1", "257_2"] },
+  { id: 2003, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Royal Crown", "pt": "Coroa Real", "es": "Corona Real", "zh": "王冠"},
+    blocked: ["257f_0", "257f_1", "257f_2", "171_2", "168_1", "168_2", "170_0", "170_1", "170_2", "12_1", "12_2", "12f_1", "12f_2", "11_1"] },
+  { id: 2004, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Jester's Hat", "pt": "Chapéu de Bobo", "es": "Gorro de Bufón", "zh": "小丑帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2"] },
+  { id: 2005, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Monk's Hood", "pt": "Capuz de Monge", "es": "Capucha de Monje", "zh": "修士兜帽"},
+    blocked: ["12_1", "12f_1", "12f_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2006, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Cultist's Hood", "pt": "Capuz de Cultista", "es": "Capucha de Sectario", "zh": "邪教徒兜帽"},
+    blocked: ["12_1", "12f_1", "12f_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2007, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Acolyte's Hood", "pt": "Capuz de Acólito", "es": "Capucha de Acólito", "zh": "侍僧兜帽"},
+    blocked: ["12_1", "12f_1", "12f_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2008, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Straw Hat", "pt": "Chapéu de Palha", "es": "Sombrero de Paja", "zh": "草帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2", "257_0", "257_1", "257_2"] },
+  { id: 2009, slot: 1, actor: 0, bodies: 3, hair: 0, name: {"en": "Apprentice's Hat", "pt": "Chapéu de Aprendiz", "es": "Sombrero de Aprendiz", "zh": "学徒帽"},
+    blocked: ["168_2"] },
+  { id: 2010, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Blue Wizard Hat", "pt": "Chapéu de Mago Azul", "es": "Sombrero de Mago Azul", "zh": "蓝色巫师帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2"] },
+  { id: 2011, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Purple Wizard Hat", "pt": "Chapéu de Mago Roxo", "es": "Sombrero de Mago Morado", "zh": "紫色巫师帽"},
+    blocked: ["12f_1", "12f_2", "168_2"] },
+  { id: 2012, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Green Beret", "pt": "Boina Verde", "es": "Boina Verde", "zh": "绿色贝雷帽"},
+    blocked: ["12f_1", "12f_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2013, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Purple Beret", "pt": "Boina Roxa", "es": "Boina Morada", "zh": "紫色贝雷帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2"] },
+  { id: 2014, slot: 1, actor: 0, bodies: 3, hair: 2, name: {"en": "Blue Beret", "pt": "Boina Azul", "es": "Boina Azul", "zh": "蓝色贝雷帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2"] },
+  { id: 2015, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Dark Beret", "pt": "Boina Escura", "es": "Boina Oscura", "zh": "深色贝雷帽"},
+    blocked: ["12f_1", "12f_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2016, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Fisherman's Cap", "pt": "Gorro de Pescador", "es": "Gorra de Pescador", "zh": "渔夫帽"},
+    blocked: ["12f_1", "12f_2", "171_2", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2017, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Cook's Cap", "pt": "Touca de Cozinheiro", "es": "Gorro de Cocinero", "zh": "厨师帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2018, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Red Cap", "pt": "Gorro Vermelho", "es": "Gorro Rojo", "zh": "红色便帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2019, slot: 1, actor: 0, bodies: 3, hair: 2, name: {"en": "Maid's Cap", "pt": "Touca de Criada", "es": "Cofia de Criada", "zh": "女仆帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2"] },
+  { id: 2020, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Bandit's Cap", "pt": "Touca de Bandido", "es": "Gorro de Bandido", "zh": "强盗帽"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2021, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "White Kerchief", "pt": "Lenço Branco", "es": "Pañuelo Blanco", "zh": "白头巾"},
+    blocked: ["12f_1", "12f_2", "168_2"] },
+  { id: 2022, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Bandana", "pt": "Bandana", "es": "Bandana", "zh": "发带"},
+    blocked: ["12_2", "12f_1", "12f_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2023, slot: 1, actor: 0, bodies: 3, hair: 14, name: {"en": "Circlet", "pt": "Tiara", "es": "Diadema", "zh": "头环"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "171_2", "168_1", "168_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2024, slot: 1, actor: 0, bodies: 3, hair: 11, name: {"en": "Crow Mask", "pt": "Máscara de Corvo", "es": "Máscara de Cuervo", "zh": "乌鸦面具"},
+    blocked: ["12_1", "12_2", "12f_1", "12f_2", "168_1", "168f_1", "168f_2", "257f_0", "257f_1", "257f_2"] },
+  { id: 2025, slot: 1, actor: 0, bodies: 3, hair: 15, name: {"en": "Black Horns", "pt": "Chifres Negros", "es": "Cuernos Negros", "zh": "黑角"},
+    blocked: ["12f_1", "12f_2", "168_2"] },
 ];
 // the bodies a general piece doesn't fit ("<actor>[f]_<level 0-2>", the shared table's blocked_bodies: a built-in hood or helm, a face that
 // crosses it): the server refuses a wear there and keeps no copy on the wire, so the window greys the piece out on them
@@ -71,6 +117,16 @@ export function blockedOn(id, actor, female, level) {
 }
 // the Mage's Pointed Hat (stage 3, the server's row; no model of its own here yet): its card pictures the Mage level 2, which wears it
 export const MAGE_HAT = 3001;
+// a slot's cards a page at a time (the grid shows None and PAGE more): the page to show (the chosen card's when `page` is null) and
+// the cards on it -> {page, pages, cards}
+export const PAGE = 4;
+export function pageOf(cards, page, chosen) {
+  const pages = Math.max(1, Math.ceil(cards.length / PAGE));
+  let p = page;
+  if (p == null) { const ix = cards.findIndex((c) => c.id === chosen); p = ix >= 0 ? Math.floor(ix / PAGE) : 0; }
+  p = Math.max(0, Math.min(pages - 1, p | 0));
+  return { page: p, pages, cards: cards.slice(p * PAGE, p * PAGE + PAGE) };
+}
 // the pieces this client draws on a character (view/outfitcaps.js; a card of another piece says it has no model here)
 export const DRAWN = new Set(GENERAL_PIECES.map((p) => p.id));
 

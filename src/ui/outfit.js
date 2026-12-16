@@ -263,9 +263,21 @@ export class OutfitWindow {
     const cards = OP.cards(list, this.tab, p.actorType, this.female, list.team);
     const chosen = this.tab === 0 ? OP.corpoId(p.actorType, p.level) : (p.slots.get(this.tab) || 0);
     const items = [];
+    // an addon slot a page at a time (None and OP.PAGE cards; the chosen card's page when the tab opens)
+    if (this.pageTab !== this.tab) { this.pageTab = this.tab; this.page = null; }
+    const pg = this.tab > 0 ? OP.pageOf(cards, this.page, chosen) : { page: 0, pages: 1, cards };
+    this.page = pg.page;
     if (this.tab > 0 && cards.length) items.push(this.card({ id: 0, name: P.none, state: 0, owned: true }, chosen === 0, list.team));
-    for (const c of cards) items.push(this.card(c, c.id === chosen, list.team));
+    for (const c of pg.cards) items.push(this.card(c, c.id === chosen, list.team));
     if (!cards.length) items.push(el("div", "of-empty", P.empty));
+    if (pg.pages > 1) {
+      const pager = el("div", "of-pager");
+      const prev = btn("og-btn og-btn-small of-prev", "◄", () => { this.page = Math.max(0, pg.page - 1); this.draw(); });
+      const next = btn("og-btn og-btn-small of-next", "►", () => { this.page = Math.min(pg.pages - 1, pg.page + 1); this.draw(); });
+      prev.disabled = pg.page === 0; next.disabled = pg.page === pg.pages - 1;
+      pager.append(prev, el("span", "of-pages", `${pg.page + 1}/${pg.pages}`), next);
+      items.push(pager);
+    }
     this.gridEl.replaceChildren(...items);
     const fo = this.focus && (list.pieces || []).find((x) => x.id === this.focus);
     let line = "";

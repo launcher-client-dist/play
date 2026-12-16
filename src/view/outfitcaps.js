@@ -1,7 +1,8 @@
-// The general head pieces (outfit stage 2: the Christmas Cap 2001 and the Christmas Bonnet 2002), drawn on a player's
+// The general head pieces (outfit stage 2: the 25 NPC head pieces 2001-2025, the Christmas Cap and Bonnet first), drawn on a player's
 // body as the desktop draws them. The assets site's latest.json "pieces" names a folder with caps.json and one small
 // model per piece (its own triangles of the NPC's head piece, in that NPC mesh's own space, its own colours). caps.json:
-//   {version: 1, bone: <the head bone's name>, pieces: {<id>: {file, names, bodies: {"<actor>[f]_<level 0-2>": {
+//   {version: 2, bone: <the head bone's name>, pieces: {<id>: {file, rows: "<id>.json", names, keys}}}, and each <id>.json
+//   {bodies: {"<actor>[f]_<level 0-2>": {   (fetched when the piece is first drawn; version 1 kept the bodies in caps.json itself)
 //     local: the 16 numbers (row by row) that take the piece's points into the head bone's own space (where it sits on
 //            that body, its scale and lift included),
 //     move: [[ox, oy, oz, nx, ny, nz], ...]: points of the body that change while the piece is worn, by their place in the
@@ -57,7 +58,7 @@ export function matchMoves(places, moves) {
 export function capRow(doc, piece, key) {
   return doc?.pieces?.[String(piece)]?.bodies?.[key] || null;
 }
-// the pieces this client can draw (its table's ids)
+// the pieces this client can draw (its index's ids)
 export const drawnPieces = (doc) => new Set(Object.keys(doc?.pieces || {}).map(Number));
 
 // The page's side: `base` the folder's URL (null: no pieces on this site). dress(root, key, piece) puts the piece on a
@@ -72,6 +73,7 @@ export function createCaps({ THREE, base, loader }) {
       models.set(piece, table().then(async (d) => {
         const p = d?.pieces?.[String(piece)];
         if (!p) return null;
+        if (!p.bodies && p.rows) p.bodies = (await fetch(new URL(p.rows, base).href).then((r) => (r.ok ? r.json() : null)))?.bodies || {};   // (version 2: its rows apart)
         const l = await loader();
         const buf = await fetch(new URL(p.file, base).href).then((r) => r.arrayBuffer());
         const g = await new Promise((ok, bad) => l.parse(buf, base, ok, bad));
