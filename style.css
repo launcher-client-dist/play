@@ -3249,3 +3249,4 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .ck-tall .ck-alts { width: 520px; }
 .ck-tall .ck-detailsbox { width: 520px; }
 .ck-tall .ck-dcols { grid-template-columns: 1fr; }
+.ck-root .ck-go { font: var(--mk-fs)/22px var(--font-long); word-spacing: 2px; }   /* (the desktop draws Cook and Try in the long font) */
