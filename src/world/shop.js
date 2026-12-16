@@ -60,6 +60,19 @@ export function prices(actor, ticks, shops = SHOPS) {
 }
 export const isTrader = (actor, shops = SHOPS) => !!shops[actor];
 
+// The Cooking furniture and tools on sale, as the desktop adds them: Margery at Basile's market (83) sells the Stove and the
+// Larder after her own goods, Margery at the Basile Inn (149) the Cooking Pot and the Steel Pan; nobody buys them back.
+// [actor, item type, sell]. The prices equal the server's (its cooking stations' sellers): a price the two sides disagree
+// on refuses the buy, so a change here is a change there. Shown only while the page draws the Cooking window, the
+// server's professions list marks Cooking active (the server sells them only then) and the item table has the item.
+export const COOKING_SKILL = 3;
+export const COOK_SHOP_ADDS = [[83, 61653, 450], [83, 61654, 400], [149, 61591, 40], [149, 61592, 600]];
+// -> the rows to add to `actor`'s table: [[item type, {sell, buy, stock}]]
+export function cookShopRows(actor, { on = false, skills = null, items = null } = {}) {
+  if (!on || !skills?.list?.skills?.some((k) => k.skill === COOKING_SKILL && k.active)) return [];
+  return COOK_SHOP_ADDS.filter(([a, type]) => a === actor && items && items[String(type)]).map(([, type, sell]) => [type, { sell, buy: 0, stock: 0 }]);
+}
+
 // ---- the server's own NPCs' shops (NpcShop, net/npcshoprec.js: the travelling trader)
 // The shop of the NPC `npcId`: the one of its own actor type (a page shown his type of ours), else the one the server
 // answered our Start with him by (a page shown him as his body: the World's shopLinks, ui/talk.js); null: none

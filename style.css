@@ -3156,3 +3156,96 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .gf-depot { color: var(--mk-good); }
 .gf-take { display: flex; align-items: center; justify-content: center; color: var(--mk-hot); }
 .gf-hint { color: var(--mk-dim2); }
+
+/* ---- the Cooking window (ui/cookwin.js): the desktop's (the owner's mock v3 A) on the Market's kit, an 880 x 600 board
+   (68 more with the Larder bar) scaled to the world's view; a phone held upright: 560 wide, the list above the dish ---- */
+.ck-root { padding: 0 8px 8px; gap: 6px; }
+.ck-root .ck-name { flex: none; letter-spacing: 2px; }
+.ck-station { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; overflow: hidden; }
+.ck-st, .ck-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
+.ck-st { flex: none; max-width: 60%; }
+.ck-sub { flex: 1; min-width: 0; }
+.ck-tab { min-width: 84px; }
+.ck-trytab { margin-left: auto; }
+.ck-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.ck-well { background: var(--mk-deep); box-shadow: inset 0 0 0 2px var(--mk-ink); }
+.ck-wait { margin: auto; color: var(--mk-cream); }
+.ck-list { width: 304px; flex: none; display: flex; flex-direction: column; padding: 6px; }
+.ck-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.ck-row { height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 4px; text-align: left; }
+.ck-row:not(.on):hover:not(:disabled) { background: #2c2a27; }
+.ck-row.on { background: var(--mk-wine); box-shadow: inset 0 2px 0 var(--mk-amber), inset 0 0 0 2px #1e1712; color: var(--mk-hot); }
+.ck-row.dim .ck-nm { color: var(--mk-dim); }
+.ck-row.missing .ck-nm { color: #b0b0b0; }
+.ck-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ck-nm, .ck-rsub, .ck-use, .ck-footline, .ck-ltitle, .ck-lline, .ck-qtext, .ck-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
+.ck-empty { padding: 30px 10px; text-align: center; color: var(--mk-dim); }
+.ck-foot { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 2px 0 6px; }
+.ck-footline { flex: 1; min-width: 0; }
+.ck-pager { display: flex; align-items: center; gap: 4px; flex: none; }
+.ck-pg { width: 34px; height: 34px; padding: 0; text-align: center !important; }
+.ck-of { width: 60px; text-align: center; color: var(--mk-dim); }
+.ck-ibox img.ck-dim { filter: brightness(0.32); }
+.ck-page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 14px 18px 12px 20px; position: relative; }
+.ck-head { display: flex; align-items: flex-start; gap: 16px; min-height: 84px; }
+.ck-htxt { flex: 1; min-width: 0; padding-top: 6px; }
+.ck-dname { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-lore { margin: 4px 0 0; color: var(--mk-dim); line-height: 20px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ck-details { height: 36px; flex: none; padding: 0 12px; }
+.ck-rule { margin: 2px -6px; }
+.ck-slots { display: flex; flex-direction: column; gap: 4px; }
+.ck-slot { height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 6px; text-align: left; }
+.ck-slots.five .ck-slot { height: 42px; }
+.ck-slot.pick:hover:not(:disabled) { background: #2c2a27; }
+.ck-have { flex: none; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.ck-check, .ck-nocheck { flex: none; width: 16px; }
+.ck-status { min-height: 40px; margin-top: auto; display: flex; align-items: center; gap: 10px; }
+.ck-result { line-height: 18px; max-height: 38px; overflow: hidden; }
+.ck-qbar { width: 42%; height: 14px; flex: none; background: var(--mk-ink); padding: 2px; }
+.ck-qfill { display: block; height: 100%; background: var(--mk-amber); }
+.ck-bottom { display: flex; align-items: center; gap: 4px; }
+.ck-cnt { width: 40px; height: 44px; padding: 0; text-align: center !important; }
+.ck-count { width: 44px; text-align: center; }
+.ck-bottom .ck-go { flex: 1; margin-left: 12px; }
+.ck-bottom .ck-cnt + .ck-count + .ck-cnt + .ck-go { margin-left: 16px; }
+.ck-ins { margin: 0; line-height: 20px; }
+.ck-pot { display: flex; gap: 10px; margin: 6px 0 4px; }
+.ck-place { position: relative; width: 64px; height: 64px; flex: none; }
+.ck-place.empty { color: var(--mk-dim); }
+.ck-pn { position: absolute; right: 6px; bottom: 2px; line-height: 20px; }
+.ck-tryrow { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.ck-tries { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ck-method { min-width: 0; height: 40px; padding: 0 10px; }
+.ck-tryrow .ck-go { width: 150px; flex: none; margin-left: auto; }
+.ck-larder { height: 62px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 6px; }
+.ck-stripe { width: 3px; align-self: stretch; margin: 5px 0; flex: none; }
+.ck-ltitle { font-size: 18px; line-height: 22px; }
+.ck-lline { font-size: 15px; }
+.ck-veil { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(8, 6, 6, 0.62); }
+.ck-dlg { display: flex; flex-direction: column; gap: 8px; padding: 8px 14px 6px; max-height: calc(100% - 20px); }
+.ck-dtitle { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-alts { width: 440px; }
+.ck-arows { display: flex; flex-direction: column; gap: 4px; }
+.ck-arows.paged { min-height: calc(8 * 48px); }
+.ck-dfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.ck-dfoot.center { justify-content: center; }
+.ck-back { min-width: 160px; height: 44px; text-align: center !important; }
+.ck-detailsbox { width: 840px; }
+.ck-dcols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; overflow: auto; }
+.ck-dsec { margin-bottom: 12px; }
+.ck-dshead { display: block; padding-bottom: 4px; margin-bottom: 6px; box-shadow: inset 0 -2px 0 var(--mk-split); }
+.ck-drow { display: grid; gap: 6px; line-height: 22px; }
+.ck-drow.n1 { grid-template-columns: 1fr; }
+.ck-drow.n2 { grid-template-columns: 3fr 2fr; }
+.ck-drow.n3 { grid-template-columns: 1fr 1fr 1fr; }
+.ck-drow .ck-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-drow.n2 .ck-cell + .ck-cell, .ck-drow.n3 .ck-cell + .ck-cell { text-align: right; }
+.ck-tall .ck-tabs { height: auto; flex-wrap: wrap; }
+.ck-tall .ck-tab { min-width: 0; flex: 1 0 auto; }
+.ck-tall .ck-trytab { margin-left: 0; }
+.ck-tall .ck-body { flex-direction: column; }
+.ck-tall .ck-list { width: auto; height: 300px; }
+.ck-tall .ck-rows { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 44px; gap: 6px; align-content: start; }
+.ck-tall .ck-alts { width: 520px; }
+.ck-tall .ck-detailsbox { width: 520px; }
+.ck-tall .ck-dcols { grid-template-columns: 1fr; }

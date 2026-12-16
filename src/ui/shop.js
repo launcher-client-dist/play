@@ -50,7 +50,9 @@ export function npcSide(offered, table) {
 export class ShopWindow {
   // root: the world's element; s: the GameSession; inv: the Inventory (names, icons, the bag); talk: the NpcTalk (its tx,
   // its trade hooks); send(records[])
-  constructor(root, s, inv, talk, { lang = "pt", touch = false, send = (recs) => s.conn.send(recs) } = {}) {
+  // adds(actor): rows to add after a stock NPC's goods ([[item type, {sell, buy, stock}]]: world/shop.js cookShopRows)
+  constructor(root, s, inv, talk, { lang = "pt", touch = false, send = (recs) => s.conn.send(recs), adds = () => [] } = {}) {
+    this.adds = adds;
     Object.assign(this, { root, s, inv, talk, send, touch });
     this.W = wordsFor(WORDS, lang);
     this.clock = new GameClock(s.world);
@@ -80,6 +82,8 @@ export class ShopWindow {
     const own = isTrader(n.actorType) ? null : npcShopOf(this.s.world, npcId);
     const table = own ? npcShopTable(own, this.inv.items || null) : isTrader(n.actorType) ? prices(n.actorType, this.clock.read() ?? 0) : null;
     if (!table) return false;
+    // (the rows the page's own windows add after a stock NPC's goods: Margery's cooking furniture and tools)
+    if (!own) for (const [type, p] of this.adds(n.actorType)) if (!table.has(type)) table.set(type, p);
     this.npcId = npcId;
     this.actor = n.actorType;
     this.ownShop = own ? own.actorType : null;

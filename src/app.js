@@ -104,6 +104,8 @@ import { TradeWindow } from "./ui/tradewin.js";
 import { FriendsPanel } from "./ui/friends.js";
 import { Skills } from "./world/skills.js";
 import { SkillPanel } from "./ui/skillpanel.js";
+import { Cooking } from "./world/cooking.js";
+import { CookWindow } from "./ui/cookwin.js";
 import { Fishing } from "./world/fishing.js";
 import { ActionAnims } from "./world/actionanim.js";
 import { FishUi } from "./ui/fishing.js";
@@ -127,7 +129,7 @@ import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { BossBar } from "./ui/bossbar.js";
 import { LootUi } from "./ui/loot.js"; import { ItemMenu } from "./ui/itemmenu.js";
 import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js"; import { keys } from "./world/hotkeys.js"; import { codeOfEvent } from "./world/keynames.js";
-import { isTrader } from "./world/shop.js";
+import { isTrader, cookShopRows } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 import { GameClock } from "./net/clockrec.js";
 import { BloodMoon } from "./ui/bloodmoon.js";
@@ -500,6 +502,10 @@ async function play(cfg, ch) {
   // the professions and the quest log (world/skills.js, world/questlog.js): from the first record too (the hello's answer
   // and the quest rows come right after the login)
   const skills = new Skills(s.world), questLog = new QuestLog(s.world);
+  // the Cooking window's state (world/cooking.js): a station's CookOpen may come at any time, so it listens from the first
+  // record; a new login forgets the window (the server forgot it too). Its lines go only while the session draws it.
+  const cooking = window.__og_cooking = new Cooking({ lang: L, send: (rec) => { if (s.cooking) s.conn?.send([rec]); } });
+  s.world.on((rec) => { if (rec.type === "EnterGame") cooking.reset(); else if (s.cooking) cooking.take(rec); });
   // the Task panel (world/tasks.js): a server with the task module pushes its state right after the login, so it listens from the first record
   const tasks = new Tasks(s.world, L);
   // the Bestiary (world/bestiary.js): a server with the module pushes its list right after the login, so it listens from the first record
@@ -707,7 +713,9 @@ async function play(cfg, ch) {
     // a prop's own words under the mouse (world/hints.js, world/signs.js): a depot's chest, a fire or a well, else the
     // doors, chests, ladders and links
     tips.propTip = (x, y) => window.__og.depot?.tipAt?.(x, y, L) || window.__og.craft?.tipAt?.(x, y, L) || window.__og.props?.tipAt?.(x, y) || null;
-    shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang, touch: TOUCH });
+    shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang, touch: TOUCH,
+      // (Margery's cooking furniture and tools, as the desktop adds them: only while the page draws the Cooking window)
+      adds: (actor) => cookShopRows(actor, { on: s.cooking, skills, items: ui.items || null }) });
     // a touch screen's thumb controls: the potion slots by the left thumb (ui/potionslots.js: the desktop's item hotkey,
     // kept per character), the spell bar in an arc round the camera stick when held sideways (ui/skillarc.js: the
     // Options' "Skills in an arc"), the big attack button (ui/attackbutton.js: the Auto Target key's choice; held: Cancel Attack)
@@ -775,6 +783,12 @@ async function play(cfg, ch) {
     forgeWin = window.__og.forge = new ForgeWindow(root, { view, s, ui, items: ui.items || {}, lang: L,
       busy: (ev) => { const id = view.pickEntity(ev.clientX, ev.clientY, s.world.meId, 6); return id != null && s.world.creatures.get(id)?.health !== 0; } });
     window.__og.questLog = questLog;
+    // the Cooking window (ui/cookwin.js): only the server's CookOpen opens it (a right click on a fire, a pan, a Stove);
+    // one window of the kit at a time (it closes the Market, the Task panel, the Bestiary; one of them opening closes it);
+    // the server's closing line goes to the chat as a profession's line
+    cookWin = window.__og.cooking = new CookWindow(root, cooking, { ui, items: ui.items || {},
+      say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }),
+      others: () => [marketWin, taskPanel, bestiaryWin, giftWin].filter(Boolean) });
     // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
     marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, inventory, s, lang: L,
       toolbar: root.querySelector(".toolbar"),
@@ -807,7 +821,7 @@ async function play(cfg, ch) {
   // the fight (ui/fight.js): a click on a creature attacks it and the page walks into reach of it (`chase`) until a
   // click on the ground, a walk by the keys, or the target gone; keys 1-9 cast at the cursor's cell when no target
   let potionSlots = null, skillArc = null, attackButton = null, stopButton = null;   // (a touch screen's thumb controls: ui/potionslots.js, ui/skillarc.js, ui/attackbutton.js)
-  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null, forgeWin = null, bestiaryWin = null, giftWin = null;
+  let outfitWin = null, lootButton = null, battle = null, bossBar = null, tips = null, inventory = null, shop = null, stats = null, trade = null, friends = null, skillPanel = null, quests = null, marketWin = null, taskPanel = null, mountPanel = null, forgeWin = null, bestiaryWin = null, giftWin = null, cookWin = null;
   let fight = null, chase = false, chaseAt = 0, mouse = null, lastChase = null, chaseWalk = false;
   // the present's cancel (ui/carrybutton.js): shown while we carry a present in both hands; it, or the X key, puts it down
   const carryButton = window.__og.carryButton = new CarryButton(root, { lang: L, carrying: () => !!s.world.carries.of(s.world.meId),
@@ -1280,6 +1294,7 @@ async function play(cfg, ch) {
     giftWin?.tick();
     mountPanel?.tick();
     forgeWin?.tick();
+    cookWin?.tick();
     quests?.tick();
     battle?.tick(now);
     bossBar?.tick();

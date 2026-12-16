@@ -2,7 +2,8 @@
 import { Connection } from "./net/connection.js";
 import { importServerKey } from "./net/crypto.js";
 import { decodeServer, enterGameRequest, leaveGameRequest, recordName, speakRequest } from "./net/records.js";
-import { skillsHello } from "./net/skillrecs.js";
+import { helloLines } from "./net/skillrecs.js";
+import "./net/cookrecs.js";     // (the Cooking window's records join the table)
 import { taskLine } from "./net/taskrec.js";   // (the Task panel's record joins the table; the test switch's task_open)
 import { OPEN_LINE as TASK_OPEN } from "./world/tasks.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
@@ -54,6 +55,8 @@ export class GameSession {
   constructor(config, { log = () => {}, WebSocketImpl, web = true, lang = null, taskHello = false } = {}) {
     this.web = web;
     this.taskHello = taskHello;
+    // the Cooking window: on unless the config says "cooking": false (then the hello stays 5 and no cooking record comes)
+    this.cooking = config.cooking !== false;
     this.lang = gameLang(lang ?? config.lang);
     this.enterOptions = null;   // the options byte EnterGame carries (the page's Options: world/options.js); null: the desktop's default
     this.config = config;
@@ -151,7 +154,7 @@ export class GameSession {
     // the faith hello (net/faithrec.js) after it: the server then tells this page its Faith reserve (the Faith slot's sum)
     // the plea hello (net/pleaownedrec.js) last: the server then tells this page, while it carries the present, which
     // Christmas Pleas are its own (view/targetmark.js highlightOf)
-    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), skillsHello(), carryHello(), giftsHello(), faithHello(), pleaHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), ...helloLines(this.cooking), carryHello(), giftsHello(), faithHello(), pleaHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
     this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }

@@ -20,6 +20,20 @@ const T = SKILL_TAG;
 // page. The desktop's opt-ins (mimics, album, anims, outfits, names) are not said: each brings records the page does not
 // draw, where the server otherwise sends the stock ones.
 export const SKILLS_CHANNEL = 204, SKILLS_HELLO = 5;
+// With the Cooking window (ui/cookwin.js, net/cookrecs.js) the page says 10, exactly as the desktop that draws it: 9 is
+// the window, 10 the window with the Stove's Larder bar. The level also says 6 to 8: Fisher's Eye (the page knows the
+// spell: world/spells.js), the line colours (records the page leaves alone) and the Seal window, which the page lacks:
+// so right after it the page says SEALS_OFF (below), and the server keeps the seal lines in the fishing NPCs' talk.
+export const COOK_HELLO = 10;
+// the page has no Seal window: "seals 0" on the mounts' speak type, right after a hello of 8 or more (a per-connection
+// opt-out of the Seal window). When the page gets a Seal window, SEAL_WINDOW goes true and the line is no longer said.
+export const SEAL_WINDOW = false, SEALS_SPEAK = 201, SEALS_OFF = "seals 0";
+export const sealsOff = () => speakRequest(SEALS_SPEAK, SEALS_OFF);
+// the page's hello lines: the hello, then (only when it says 8 or more without a Seal window) the seals opt-out
+export const helloLines = (cooking = true) => {
+  const n = cooking ? COOK_HELLO : SKILLS_HELLO;
+  return [skillsHello(n), ...(n >= 8 && !SEAL_WINDOW ? [sealsOff()] : [])];
+};
 // SkillText's `what`: 1 a line to show now, 2 an action's bar label, 3 and 4 our spells' (hello 4: the spell window's
 // own tab's name, and an own spell's description, its key in the action id), 5 a fishing result's word, 6 fishing's hook
 // label
