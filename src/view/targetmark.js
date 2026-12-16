@@ -9,6 +9,8 @@
 
 export const MARK = {
   attack: "#cf402a",   // the desktop's line, read from its frames (207, 64, 42)
+  present: "#ffc61a",  // whoever carries the Christmas present, seen by every player: gold
+  plea: "#d65cff",     // the Christmas Pleas that are ours while we carry the present, seen by us alone: magenta
   select: "#f2f2f2",   // the picked ring
   px: 1.5,             // the line's reach from the body's edge, in CSS pixels (the desktop's is 2 to 4 screen pixels wide)
   pull: 0.006,         // how far a copy is pulled toward the eye (a share of its distance)
@@ -20,6 +22,22 @@ export function markOf(mode, has) {
   if (!has) return { ring: false, outline: false, color: null };
   return mode === "select" ? { ring: true, outline: false, color: MARK.select } : { ring: false, outline: true, color: MARK.attack };
 }
+
+// The Christmas presents a player lifts and carries in both hands (CarryState's item type): the sleigh's present and the
+// two hidden ones staff lay on the ground. Any other carried item (none today) draws no line.
+export const PRESENTS = new Set([61702, 61704, 61705]);
+
+// The line a creature gets besides the attack's (null: none), the same line as the attack's in another colour:
+//   - "present": it carries a Christmas present (every page that hears CarryState draws it: the carrier's own included);
+//   - "plea": it is one of our own Pleas (PleaOwned: only the carrier's page hears it).
+// The attack target keeps its red line alone (drawn by markOf), whatever else it is.
+export function highlightOf({ carry = 0, plea = false, attacked = false } = {}) {
+  if (attacked) return null;
+  if (PRESENTS.has(carry | 0)) return "present";
+  if (plea) return "plea";
+  return null;
+}
+export const highlightColor = (kind) => (kind ? MARK[kind] || null : null);
 
 // the eight steps of the line (clip-space x, y: a pixel of the drawing buffer is 2 / its size), for a buffer of w x h
 // pixels at `ratio` buffer pixels a CSS pixel
