@@ -94,22 +94,26 @@ export function easeHidden(cur, target, dt) {
   return Math.abs(v - target) < 1e-3 ? target : v;
 }
 
-// each kind's constants: [cut add, block add, ellipse a, ellipse b, threshold also outside the block 1/0]
+// each kind's constants: [cut add, block add, ellipse a, ellipse b, threshold also outside the block 1/0, the ellipse
+// everywhere 1/0 (no block test: the vegetation's and the dithered standard material's hole round the screen's centre, always on)]
 export const KINDS = {
   std: [14.49, 16.49, 4.0, -0.6, 1], fade: [14.49, 16.49, 4.0, -0.6, 1],
-  grass: [14.599, 16.499, 5.0, -0.5, 0], veg: [14.499, 0, 0, 0, 0],
+  grass: [14.599, 16.499, 5.0, -0.5, 0], veg: [14.499, 0, 3.5, -0.5, 1, 1], dither: [14.499, 0, 3.5, -0.25, 1, 1],
+  tint: [-1000, 0, 0, 0, 0, 0],   // (the vegetation's Tint shader: no cut, no hole)
 };
 const PLAIN = [14.49, 0, 0, 0, 0];   // a kind with no see-through (water, terrain, others): the cut only
 
 // one texture's numbers from the table ([kind, hiddenOffset, blockOffset, dither, alphaClip]); a texture the table does
-// not name gets the desktop's default material (offsets 0, the see-through on)
-// -> {kind, a: [cut add, block add, ea, eb], b: [hiddenOffset, blockOffset, dither, threshold outside], clip}
-export function shadingOf(doc, tex) {
-  const row = (doc && tex && doc.textures && doc.textures[tex]) || ["std", 0, 0, 1, 0.001];
+// not name gets the desktop's default material (offsets 0, the see-through on). row: a row of its own instead (the
+// hiders file's, from the part's own material). The table's kinds come first (an older table's "veg" has no hole).
+// -> {kind, a: [cut add, block add, ea, eb], b: [hiddenOffset, blockOffset, ellipse 0 / 1 in the block / 2 everywhere,
+// threshold outside], clip}
+export function shadingOf(doc, tex, row = null) {
+  row = row || (doc && tex && doc.textures && doc.textures[tex]) || ["std", 0, 0, 1, 0.001];
   const kinds = (doc && doc.rule && doc.rule.kinds) || KINDS;
   const k = kinds[row[0]] || KINDS[row[0]] || PLAIN;
-  const dither = row[3] ? 1 : 0;
-  return { kind: row[0], a: [k[0], k[1], k[2], k[3]], b: [row[1] || 0, row[2] || 0, dither && k[2] ? 1 : 0, k[4] ? 1 : 0], clip: row[4] || 0 };
+  const ell = k[5] && k[2] ? 2 : row[3] && k[2] ? 1 : 0;
+  return { kind: row[0], a: [k[0], k[1], k[2], k[3]], b: [row[1] || 0, row[2] || 0, ell, k[4] ? 1 : 0], clip: row[4] || 0 };
 }
 
 // the texture's name as the full look's chunks give it ("tex/<sha16>.<ext>" -> "<sha16>")
@@ -126,7 +130,7 @@ export function drawn(sh, y, H, B, d, th) {
   const lvl = roundToInt(y + sh.a[0] + sh.b[0]);
   const t = H >= lvl ? Math.min(Math.abs(lvl - H), 1) : 0;
   let a = 1, blk = false;
-  if (sh.b[2]) { blk = roundToInt(y + sh.a[1] - sh.b[1]) >= B; if (blk) a = sh.a[2] * d + sh.a[3]; }
+  if (sh.b[2]) { blk = sh.b[2] > 1.5 ? B !== Infinity : roundToInt(y + sh.a[1] - sh.b[1]) >= B; if (blk) a = sh.a[2] * d + sh.a[3]; }
   const cut = sh.b[3] || blk ? th : 0;
   return a * t - cut >= sh.clip;
 }
@@ -167,7 +171,7 @@ export function glslTest(uv) {
     float lvl = lvRound(lvY + uLvA.x + uLvB.x);
     float lvT = uLvHidden >= lvl ? min(abs(lvl - uLvHidden), 1.0) : 0.0;
     float lvA = 1.0; float lvBlk = 0.0;
-    if (uLvB.z > 0.5 && uLvOn > 0.5 && lvRound(lvY + uLvA.y - uLvB.y) >= uLvBlock) {
+    if (uLvB.z > 0.5 && uLvOn > 0.5 && (uLvB.z > 1.5 || lvRound(lvY + uLvA.y - uLvB.y) >= uLvBlock)) {
       lvBlk = 1.0;
       vec2 s = gl_FragCoord.xy / uLvRes - 0.5;
       s.x *= uLvRes.x / uLvRes.y * 0.75;

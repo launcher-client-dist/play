@@ -14,7 +14,7 @@ import { staffPlateColor } from "../world/staffplates.js";
 import { markFraction, MARK_RGB } from "../world/deathmark.js";
 import { platePixels, plateStack, plateHeight, plateIcons, lookBox, speechDy, LOOK_BOX_ALPHA, LOOK_OUTLINE } from "./plates.js";
 import { actorKeyOf } from "../world/state.js";
-import { splitParts, crosses, partDraw, drawnForPress } from "./hider.js";
+import { splitParts, crosses, partDraw, drawnForPress, sweepMeets, pieces, assignPieces, clipState, clipStep, HIDER_RULE } from "./hider.js";
 import { levelsFor, easeHidden, shadingOf, texName, GLSL_HEAD, glslTest, OPEN, cutColumns, roofCut, pressDrawn, pressDistance, actorDrawn } from "./levels.js";
 import { lightTarget, sunTravel, easeShare, pageScale } from "./light.js";
 import { caveCount, darkColumns, CAVE_RULE } from "./cave.js";
@@ -195,9 +195,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const lvTarget = { hidden: OPEN, block: OPEN };
   let lvStandY = NaN;   // (our own height, as the levels were asked for: the creatures' cut)
   // a material drawn with the desktop's level test: sh (levels.js shadingOf), the texture's coordinate when it has one
+  const lvOwnOf = new WeakMap();   // a leveled material -> its own uniforms (a fading part's clip moves its uLvClip)
   function leveled(mat, sh, withMap) {
     const own = { uLvA: { value: new THREE.Vector4(...sh.a) }, uLvB: { value: new THREE.Vector4(...sh.b) }, uLvClip: { value: sh.clip },
       uLvTex: { value: new THREE.Vector2(1, 1) } };
+    lvOwnOf.set(mat, own);
     mat.onBeforeCompile = (s) => {
       if (withMap && mat.map?.image) own.uLvTex.value.set(mat.map.image.width || 1, mat.map.image.height || 1);
       Object.assign(s.uniforms, lvU, own);
@@ -721,7 +723,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         n.renderOrder = 1; n.material.onBeforeRender = snapDepth;   // (after everything solid: the foam's depth is copied before the first sheet)
         if (!waterLook) n.material = plain;
       } else { const lidPart = n.material.name === "lid", doorPart = n.material.name === "door", contPart = n.material.name === "contents"; n.material = fullMaterial(n.material, !!n.geometry.attributes.color, tex); if (lidPart) n.material.userData.lid = true; if (doorPart) n.material.userData.door = true; if (contPart) n.material.userData.contents = true; }
-      if (crown) crowns.push(n);
+      if (crown) { n.userData.crownTex = tex; crowns.push(n); }
       // (the desktop's casters: every texture whose shader has a caster pass and whose renderers cast; the water never;
       // the grass cards are the page's stand-ins for the desktop's grass, which it grows itself: they cast none)
       n.castShadow = !!rdoc && !water && !noCast.has(tex) && shadingOf(shading, tex).kind !== "grass";
@@ -735,7 +737,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (lidDoc) await addLids(key, g.scene);
     if (doorDoc) await addDoors(key, g.scene);
     if (grass) await growGrass(key, g.scene);
-    g.scene.userData.parts = crowns.flatMap(splitHideable);
+    g.scene.userData.parts = look.hiders && shading ? crowns.flatMap((n) => hiderParts(key, n)) : crowns.flatMap(splitHideable);
     lookStats.loaded++;
     lookStats.ms.push(Math.round(performance.now() - t0));
     return g.scene;
@@ -749,20 +751,65 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     for (let i = 0; i < pos.count; i++) { flat[3 * i] = pos.getX(i); flat[3 * i + 1] = pos.getY(i); flat[3 * i + 2] = pos.getZ(i); }
     const parts = splitParts(flat, idx.array);
     if (!parts || parts.length < 2) { const [p0] = parts || []; return [{ mesh: n, lo: p0 ? p0.lo : null, hi: p0 ? p0.hi : null }]; }
-    const parent = n.parent, out = [];
-    for (const p of parts) {
-      const g2 = new THREE.BufferGeometry();
-      for (const [k, a] of Object.entries(geo.attributes)) g2.setAttribute(k, a);
-      const ix = new Uint32Array(p.tris.length * 3);
-      p.tris.forEach((t, i) => { ix[3 * i] = idx.array[3 * t]; ix[3 * i + 1] = idx.array[3 * t + 1]; ix[3 * i + 2] = idx.array[3 * t + 2]; });
-      g2.setIndex(new THREE.BufferAttribute(ix, 1));
-      const m = new THREE.Mesh(g2, n.material);
-      m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
-      m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tOwn = n.userData.tOwn; m.renderOrder = n.renderOrder;
-      parent.add(m);
-      out.push({ mesh: m, lo: p.lo, hi: p.hi });
+    const out = parts.map((p) => ({ mesh: subMesh(n, p.tris, n.material), lo: p.lo, hi: p.hi }));
+    n.parent.remove(n);
+    return out;
+  }
+  // a mesh of some of n's triangles (n's attributes shared), set beside it
+  function subMesh(n, tris, material) {
+    const geo = n.geometry, idx = geo.index, g2 = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(geo.attributes)) g2.setAttribute(k, a);
+    const ix = new Uint32Array(tris.length * 3);
+    tris.forEach((t, i) => { ix[3 * i] = idx.array[3 * t]; ix[3 * i + 1] = idx.array[3 * t + 1]; ix[3 * i + 2] = idx.array[3 * t + 2]; });
+    g2.setIndex(new THREE.BufferAttribute(ix, 1));
+    const m = new THREE.Mesh(g2, material);
+    m.position.copy(n.position); m.quaternion.copy(n.quaternion); m.scale.copy(n.scale); m.name = n.name;
+    m.castShadow = n.castShadow; m.receiveShadow = n.receiveShadow; m.onBeforeRender = n.onBeforeRender; m.userData.tOwn = n.userData.tOwn; m.renderOrder = n.renderOrder;
+    n.parent.add(m);
+    return m;
+  }
+  // The desktop's own fading of props (hider.js), with the assets site's hiders file: a chunk's crown mesh taken apart into its
+  // loose pieces, each given to the file's part (a tree's crown, its upper trunk, a roof) whose drawn box holds it; each
+  // part a mesh of its own with its own material, drawn by the part's own material's shading row (the table keeps one
+  // row a texture, and the Plains tree's upper trunk shares its texture with a grass), whose alpha clip hideFrame moves.
+  // The pieces no part holds stay one mesh, never faded (a part with no collider). -> [{ mesh, col, st, was, own, sh }]
+  function hiderParts(key, n) {
+    const geo = n.geometry, pos = geo.attributes.position, idx = geo.index, rows = look.hiders.chunks[key];
+    if (!pos || !idx || !rows) return [];
+    n.updateWorldMatrix(true, false);   // (the chunk's own nodes only: it is not in the world yet, so this is game axes)
+    const flat = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      _c.fromBufferAttribute(pos, i).applyMatrix4(n.matrixWorld);
+      flat[3 * i] = _c.x; flat[3 * i + 1] = _c.y; flat[3 * i + 2] = _c.z;
     }
-    parent.remove(n);
+    const tex = n.userData.crownTex;
+    const ia = idx.array;
+    const triBox = (t) => {   // (a triangle's box in game axes: a piece two parts share is split by its triangles)
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let c = 0; c < 3; c++) for (let a = 0; a < 3; a++) {
+        const v = flat[3 * ia[3 * t + c] + a];
+        if (v < lo[a]) lo[a] = v;
+        if (v > hi[a]) hi[a] = v;
+      }
+      return [lo, hi];
+    };
+    const { parts, loose } = assignPieces(pieces(flat, ia), rows, tex, 0.02, triBox);
+    if (!parts.size) return [];
+    const out = [];
+    for (const [ri, pcs] of parts) {
+      const r = rows[ri], si = r[5][r[0].indexOf(tex)];
+      const sh = shadingOf(shading, tex, look.hiders.shading[si] || null);
+      const mat = n.material.clone();
+      leveled(mat, sh, !!mat.map);
+      mat.userData.shading = { ...sh };   // (its own: the press reads the clip it fades to)
+      const m = subMesh(n, pcs.flatMap((p) => p.tris), mat);
+      // (it casts by its own material too: the Plains tree's upper trunk, a dithered standard material, has a caster pass, while
+      // the texture's row (a grass's) said none)
+      m.castShadow = !!rdoc && !noCast.has(tex) && sh.kind !== "grass";
+      out.push({ mesh: m, col: [r[3], r[4]], st: clipState(sh.clip), was: false, own: lvOwnOf.get(mat), sh: mat.userData.shading });
+    }
+    if (loose.length) subMesh(n, loose.flatMap((p) => p.tris), n.material);
+    n.parent.remove(n);
     return out;
   }
   let hide = true;   // (setHide(false): the before picture)
@@ -779,13 +826,35 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return g;
   }
-  function hideFrame() {
+  const hiderStats = { parts: 0, blocked: 0, fading: 0 };
+  const _swEye = [0, 0, 0], _swFeet = [0, 0, 0];   // (tests: the parts with a collider, blocked now, easing now)
+  function hideFrame(dt = 0) {
     _eye[0] = camera.position.x; _eye[1] = camera.position.y; _eye[2] = -camera.position.z;
     _feet[0] = S.x; _feet[1] = S.y; _feet[2] = S.z;
     const mapDrawn = renderer.shadowMap.enabled && renderer.shadowMap.autoUpdate;
+    const rule = look.hiders ? { fade: look.hiders.fade ?? HIDER_RULE.fade, blocked: look.hiders.blocked ?? HIDER_RULE.blocked,
+      unblocked: look.hiders.unblocked ?? HIDER_RULE.unblocked } : HIDER_RULE;
+    const radius = look.hiders?.radius ?? 1;
+    // (the desktop's sweep runs from its camera to the character's transform, the server's height: the page's S.y is
+    // the ground under it, STAND lower, and the page's eye is placed from that ground, so both ends go up by STAND)
+    _swEye[0] = _eye[0]; _swEye[1] = _eye[1] + STAND; _swEye[2] = _eye[2];
+    _swFeet[0] = S.x; _swFeet[1] = S.y + STAND; _swFeet[2] = S.z;
+    hiderStats.parts = hiderStats.blocked = hiderStats.fading = 0;
     for (const o of fulls.values()) {
       if (!o || !o.visible || !o.userData.parts) continue;
       for (const p of o.userData.parts) {
+        if (p.col) {   // (the desktop's own rule: the collider met by the sphere's sweep, the clip eased, nothing hidden whole)
+          const blocked = hide && sweepMeets(p.col[0], p.col[1], _swEye, _swFeet, radius);
+          const clip = clipStep(p.st, blocked, p.was, dt, rule);
+          p.was = blocked;
+          p.hidden = blocked;
+          if (p.own) p.own.uLvClip.value = clip;
+          p.sh.clip = clip;
+          hiderStats.parts++;
+          if (blocked) hiderStats.blocked++;
+          if (p.st.t != null) hiderStats.fading++;
+          continue;
+        }
         if (!p.lo) continue;
         if (!p.box) {   // (its box in game axes, once its chunk is in the scene: the mesh's own corners through its matrix, z mirrored)
           p.mesh.updateWorldMatrix(true, false);
@@ -1959,7 +2028,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       torches.frame(dt, { x: S.x, y: S.y, z: S.z, hidden: shading ? lvTarget.hidden : null }, sunState.hour, sunState.count > ((rdoc.torches.rule && rdoc.torches.rule.cave) ?? 50), camera, torchForce, look.mode === "full", carriedNow().concat(effects.lights()));
     }
     placeHole();
-    hideFrame();
+    hideFrame(dt);
     if (shading) {   // the desktop's hidden level eases toward its target; the block level is set at once
       lvU.uLvHidden.value = easeHidden(lvU.uLvHidden.value, lvTarget.hidden, dt);
       lvU.uLvBlock.value = lvTarget.block;
@@ -2649,6 +2718,20 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       }
       return out;
     },
+    // (tests) the desktop-rule fading parts whose collider is within r cells of x, z: the collider (game axes), blocked
+    // now, the alpha clip now, the part's shading kind and triangles, drawn (in the picture) and casting
+    hidersNear(x, z, r = 6) {
+      const out = [];
+      for (const o of fulls.values()) for (const p of (o && o.userData.parts) || []) {
+        if (!p.col) continue;
+        const [lo, hi] = p.col;
+        if (lo[0] > x + r || hi[0] < x - r || lo[2] > z + r || hi[2] < z - r) continue;
+        out.push({ col: [...lo, ...hi], blocked: !!p.hidden, clip: +p.st.clip.toFixed(4), kind: p.sh.kind, ell: p.sh.b[2],
+          tris: p.mesh.geometry.index.count / 3, drawn: p.mesh.visible, casting: p.mesh.visible && p.mesh.castShadow });
+      }
+      return out;
+    },
+    hiderStats: () => ({ on: !!(look.hiders && shading), ...hiderStats }),
     setHide(on) { hide = !!on; },       // the MeshHider rule on (the default): the before picture turns it off
     setCover(on) { cover = !!on; },     // the dithered hole through covers around the character (on by default)
     setMinCells(n) { minCells = n || null; },   // a portrait screen's camera: at least n cells across (null: the game's angle)

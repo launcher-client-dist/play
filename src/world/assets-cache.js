@@ -141,6 +141,22 @@ export async function loadShading(base, fetchImpl = (...a) => globalThis.fetch(.
   return doc && doc.format === 1 && doc.textures ? doc : null;
 }
 
+// The hiders file (the props' parts the desktop fades while they stand between its camera and its character: each part's
+// textures, drawn box, collider box and its own material's shading row, by chunk: view/hider.js), when the site's
+// latest.json names one ("hiders": "<V>/hiders/hiders.json"): its JSON, or null (an older site: the page's earlier
+// stand-in, the part's drawn box hidden whole).
+export async function loadHiders(base, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const root = new URL(base.endsWith("/") ? base : base + "/");
+  const lr = await fetchImpl(new URL("latest.json", root).href, { cache: "no-cache" });
+  if (!lr.ok) return null;
+  const path = (await lr.json()).hiders;
+  if (!path) return null;
+  const r = await fetchImpl(new URL(path, root).href);
+  if (!r.ok) return null;
+  const doc = await r.json();
+  return doc && doc.format === 1 && doc.chunks && Array.isArray(doc.shading) ? doc : null;
+}
+
 // The render file (the desktop's sun, day / night / cave light, shadow casters, water and torches: view/light.js), when
 // the site's latest.json names one ("render": "<V>/render.json"): its JSON with "base" (its textures' folder URL), or
 // null (an older site: the page keeps its noon look, no shadows, the still water).
