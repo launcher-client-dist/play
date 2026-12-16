@@ -788,7 +788,7 @@ async function play(cfg, ch) {
     // the server's closing line goes to the chat as a profession's line
     cookWin = window.__og.cooking = new CookWindow(root, cooking, { ui, items: ui.items || {},
       say: (text) => chatBox?.add({ kind: "system", from: "", verb: "", text, color: COLORS.system }),
-      others: () => [marketWin, taskPanel, bestiaryWin, giftWin].filter(Boolean) });
+      others: () => [marketWin, taskPanel, bestiaryWin].filter(Boolean) });
     // the Market's window and its button (ui/market.js): opened at a depot, as the desktop's
     marketWin = window.__og.market = new MarketWindow(root, market, { ui, items: ui.items || {}, depotUse, inventory, s, lang: L,
       toolbar: root.querySelector(".toolbar"),
