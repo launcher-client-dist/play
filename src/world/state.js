@@ -104,6 +104,7 @@ export class World {
     this.staff = new Map();     // the staff roster: character name -> role (1 Developer, 2 Game Master, 3 Tester; net/staffrosterrec.js)
     this.snow = false;          // snow falls everywhere: the server's WorldEffects bit 0 (net/worldfxrec.js; none came: no snow)
     this.xmasDecor = false;     // Basile's Christmas decoration shows: its bit 4 (view/xmasdecor.js; none came: none)
+    this.faithReserve = 0;      // the Faith kept above 120 (net/faithrec.js, after our faith hello; none came: 0, the slot as before)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
     this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
     this.wornPieces = new WornPieces();   // each player's addon pieces (net/piecerecs.js; after our pieces hello)
@@ -150,6 +151,7 @@ export class World {
     this.deathMarks.clear();
     this.snow = false;   // (a new connection: no snow until the server says so again)
     this.xmasDecor = false;   // (nor the decoration)
+    this.faithReserve = 0;   // (nor a Faith reserve: the server says it again after the hello)
     this.runes2 = new Map();    // (a new connection: its server says each second rune again)
     this.pos = copy(r.pos);
     this.me = { ...this.me, name: r.name, skills: r.skills, health: r.skills.health, maxHealth: r.skills.maxHealth,
@@ -182,6 +184,8 @@ export class World {
   _StaffRoster(r) { if (r.staff) this.staff = r.staff; }
   // (a record too short to read changes nothing; any other: its bits 0 and 4, a version the page does not know = neither)
   _WorldEffects(r) { if (!r.ignored) { this.snow = !!r.snow; this.xmasDecor = !!r.decor; } }
+  // the Faith reserve (the Faith slot shows Faith + reserve, world/faith.js); a record the page leaves alone changes nothing
+  _FaithReserve(r) { if (!r.ignored) this.faithReserve = r.reserve; }
   // an item's second rune: set, or gone with a 0 (a record the page leaves alone changes nothing); the oldest entries
   // go past RUNES2_CAP (an entry for an item long gone is harmless)
   _ItemRunes(r) {
