@@ -3021,6 +3021,7 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
   box-shadow: inset 0 2px 0 var(--mk-ink), inset 0 4px 0 var(--mk-split); }
 .mk-strip .mk-sname { width: 300px; flex: none; gap: 8px; min-width: 0; }
 .mk-strip .mk-sname .mk-hname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-strip .mk-sname .mk-sdrop { align-self: flex-start; height: 36px; padding: 0 14px; white-space: nowrap; }   /* (Drop on ground, under the name and its line) */
 .mk-strip .mk-stats { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 .mk-strip .mk-cards { width: 390px; flex: none; }
 .mk-strip .mk-card { height: 92px; overflow: hidden; }   /* (its line under the title in two lines, inside the card) */

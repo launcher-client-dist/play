@@ -64,13 +64,13 @@ const ROOM = { list: [60, 4], inbox: [64, 6], mine: [66, 8] }, SLOT = [62, 8];
 
 export const WORDS = {
   pt: { button: "Mercado", title: "Abrir o Mercado (num depósito)", goDepot: "Vá até um depósito para abrir o Mercado",
-    loading: "Carregando...", noAnswer: "Sem resposta do servidor. Tente de novo.", broken: "Algo deu errado.", retry: "Tentar de novo", close: "Fechar", back: "Voltar", categories: "Categorias" },
+    loading: "Carregando...", noAnswer: "Sem resposta do servidor. Tente de novo.", broken: "Algo deu errado.", retry: "Tentar de novo", close: "Fechar", back: "Voltar", categories: "Categorias", drop: "Jogar no chão", amount: "Quantidade", all: "Tudo" },
   en: { button: "Market", title: "Open the Market (at a depot)", goDepot: "Go to a depot to open the Market",
-    loading: "Loading...", noAnswer: "No answer from the server. Try again.", broken: "Something went wrong.", retry: "Retry", close: "Close", back: "Back", categories: "Categories" },
+    loading: "Loading...", noAnswer: "No answer from the server. Try again.", broken: "Something went wrong.", retry: "Retry", close: "Close", back: "Back", categories: "Categories", drop: "Drop on ground", amount: "Amount", all: "All" },
   es: { button: "Mercado", title: "Abrir el Mercado (en un depósito)", goDepot: "Ve a un depósito para abrir el Mercado",
-    loading: "Cargando...", noAnswer: "Sin respuesta del servidor. Inténtalo de nuevo.", broken: "Algo salió mal.", retry: "Reintentar", close: "Cerrar", back: "Volver", categories: "Categorías" },
+    loading: "Cargando...", noAnswer: "Sin respuesta del servidor. Inténtalo de nuevo.", broken: "Algo salió mal.", retry: "Reintentar", close: "Cerrar", back: "Volver", categories: "Categorías", drop: "Tirar al suelo", amount: "Cantidad", all: "Todo" },
   zh: { button: "市场", title: "打开市场（在仓库）", goDepot: "前往仓库以打开市场",
-    loading: "加载中……", noAnswer: "服务器没有响应。请再试一次。", broken: "出错了。", retry: "重试", close: "关闭", back: "返回", categories: "分类" },
+    loading: "加载中……", noAnswer: "服务器没有响应。请再试一次。", broken: "出错了。", retry: "重试", close: "关闭", back: "返回", categories: "分类", drop: "丢在地上", amount: "数量", all: "全部" },
 };
 
 // ---- small DOM pieces ------------------------------------------------------------------------------------------------
@@ -243,6 +243,7 @@ export class MarketWindow {
     // the last action's answer stays until the next press: a view the server pushes unasked (the depot changed) has none
     if (v.status) this.keptStatus = v.status; else if (this.keptStatus) v.status = this.keptStatus;
     this.view = v;
+    this.dropSaved = null;   // (a view from the server takes the drop's confirm away)
     this.form.setView(v);
     this.wait.update(v, this.now());
     this.dropOpen = -1;
@@ -252,6 +253,7 @@ export class MarketWindow {
   // one press: its act and the form's fields (a confirm's own when `modal`); quiet: asked by the window itself (a list's
   // room, a search as typed): no veil
   request(act, modal = false, quiet = false, force = false) {
+    if (String(act).startsWith("og:")) { this.local(act); return null; }   // (the page's own: the drop's confirm, never sent)
     if (!force && !quiet && this.busy.at) { console.info(`market: "${act}" not sent: the last press still waits for its answer`); return null; }   // (a press already waits: the veil takes this one)
     const m = modal || CONFIRM_ACTS.has(act);
     const pairs = this.form.pairs(m, this.caps);
@@ -322,7 +324,7 @@ export class MarketWindow {
     const step = escapeStep({ field, menu: this.dropOpen >= 0, confirm: !!this.view?.rows.some((r) => r.modal), busy: !!this.busy.at });
     if (step === "blur") { this.focus = null; document.activeElement.blur(); }
     else if (step === "menu") { this.dropOpen = -1; this.render(); }
-    else if (step === "back") this.request("modal:close", true);
+    else if (step === "back") { if (this.dropSaved) this.dropEnd(); else this.request("modal:close", true); }
     else if (step === "close") this.close();
     return step;
   }
@@ -988,6 +990,45 @@ export class MarketWindow {
     body.append(left, right, this.strip());
     this.dockDrawn();
   }
+  // "Drop on ground" (the desktop's twin): one item goes at once; a stack asks how many first, in the Market's own confirm
+  // (the sell form's look: the item, the amount with - + and All, Back and the drop), starting with the whole stack as a
+  // drag does and kept within 1..the stack. That confirm is the page's own: rows laid over the server's view (kept, given
+  // back at Back, Escape or the drop; a new view takes it away); its acts start "og:" and never reach the server.
+  dropPress() {
+    const f = this.inv?.dockDropItem?.(this.pickedId);
+    if (!f) return;
+    const n = f.item.count ?? 1;
+    if (n <= 1) { this.inv.dockDrop(this.pickedId, 1); return; }
+    const rows = inPane(this.view, "strip"), ic = rows.find((x) => x.k === "icon"), ti = rows.find((x) => x.k === "ititle");
+    const sub = ic ? rows.slice(rows.indexOf(ic) + 1).find((x) => x.k === "hint") : null;
+    if (!ic) return;
+    const W = this.words(), rar = sub && sub.f[1] === "-" ? String(sub.f[2] || "").split(" - ")[0] : "";
+    const ask = parseView(["OGPNL1", `modal\t${W.drop}\t0`, `irow\t-\t${ic.f[1]}\t-\t${n} x ${ti?.f[2] || ""}\t${rar}\t-\t0\t0`, "rule", "box",
+      `num\tog.n\t${W.amount}\t${n}\t1\t${n}\t1\t${W.all}`, "endbox", `btn\tog:back\t${W.back}\t1\t1`, `btn\tog:go\t${W.drop}\t1\t1`, "endmodal", ""].join("\n"));
+    this.dropSaved = this.view;
+    this.dropCount = n;
+    this.view = { ...this.view, rows: [...this.view.rows, ...ask.rows], modal: ask.modal };
+    this.form.setView(this.view);
+    this.form.typed[1] = new Map();
+    this.render();
+  }
+  dropEnd() {
+    if (!this.dropSaved) return;
+    this.view = this.dropSaved;
+    this.dropSaved = null;
+    this.form.setView(this.view);
+    this.form.typed[1] = new Map();
+    this.render();
+  }
+  local(act) {
+    if (act === "og:back") this.dropEnd();
+    else if (act === "og:go" && this.dropSaved) {
+      const most = this.dropCount, typed = String(this.form.value("og.n", true)).trim();
+      const v = /^\d+$/.test(typed) ? Math.max(1, Math.min(most, +typed)) : most;   // (nothing typed: all of it)
+      this.dropEnd();
+      this.inv?.dockDrop?.(this.pickedId, v);
+    }
+  }
   // "17 / 48": the depot's items and its cells, as its window has them now
   depotCount() {
     const d = [...this.windows().values()].find(isDepot);
@@ -1014,6 +1055,12 @@ export class MarketWindow {
     if (ti) col.append(el("span", "mk-hname og-thick", ti.f[2] || ""));
     if (sub && sub.f[1] && sub.f[1] !== "-") { const w = el("span", "mk-sub mk-why", sub.f[2] || ""); w.style.color = rgb(sub.f[1], "#F07A72"); col.append(w); }
     else if (sub) col.append(this.rarityLine(sub, r.f[1]));
+    // "Drop on ground": under the name and its line while the picked item lies in the depot or a bag opened from it
+    if (this.inv?.dockDropItem?.(this.pickedId)) {
+      const db = this.button_("mk-btn mk-small mk-sdrop", this.words().drop, () => this.dropPress());
+      db.dataset.act = "og:drop";
+      col.append(db);
+    }
     s.append(col);
     const stats = rows.filter((x) => x.k === "stat").slice(0, 3);
     if (stats.length) {
@@ -1185,7 +1232,7 @@ export class MarketWindow {
         dlg.append(it);
         afterItem = true;
       } else if (r.k === "rule" && afterItem) { afterItem = false; dlg.append(el("div", "mk-rule")); }
-      else if (r.k === "btn" && r.f[1] === "modal:close") back = r;
+      else if (r.k === "btn" && (r.f[1] === "modal:close" || r.f[1] === "og:back")) back = r;   // (og:back: the drop's own confirm)
       else { afterItem = false; rest.push(r); }
     }
     const tmp = el("div");
@@ -1194,7 +1241,7 @@ export class MarketWindow {
     if (main) main.remove();
     dlg.append(...tmp.childNodes);
     const bb = el("div", "mk-btns");
-    if (back) bb.append(this.button_("mk-btn mk-cancel", back.f[2] || "", () => this.request("modal:close", true)));
+    if (back) bb.append(this.button_("mk-btn mk-cancel", back.f[2] || "", () => this.request(back.f[1], true)));
     if (main) bb.append(main);
     dlg.append(bb);
     veil.append(dlg);
