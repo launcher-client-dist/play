@@ -39,6 +39,7 @@ import { createPortraits } from "./portraits.js";
 import { createRiding } from "./riding.js";
 import { createCarrying } from "./carrying.js";
 import { createCarts } from "./carts.js";
+import { createXmasDecor } from "./xmasdecor.js";
 import { mountDef } from "../world/mountpose.js";
 import { seatedInCart } from "../world/cartseat.js";
 
@@ -965,14 +966,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
   // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
   let portraits = null;
+  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>]" (the Outfit window's pictures):
+  // that level's model, tinted with those colours as a player's body is (its mask in the occlusion slot); flags "w" the whole
+  // body (the preview: no head crop, a bigger picture), "b" seen from its back
   function portrait(type, done, opts) {   // (opts: view/portraits.js get's, the whole body turned for the Bestiary)
-    if (!look.actors || type == null || type < 0) return null;
+    if (!look.actors || type == null || (typeof type === "number" && type < 0)) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
-        const k = [String(t), `${t}_0`].find((x) => look.actors?.has(x));
+        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wb]*))?$/.exec(t);
+        const k = pm ? (look.actors?.has(pm[1]) ? pm[1] : null) : [String(t), `${t}_0`].find((x) => look.actors?.has(x));
         if (!k) return null;
         const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
-        return f ? { scene: f.scene, animations: f.animations, clone } : null;
+        if (!f) return null;
+        const out = { scene: f.scene, animations: f.animations, clone };
+        if (pm) {
+          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); if (out.whole) out.px = 384;
+          const n = pm[2].split(",").map(Number), cols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
+          out.dress = (mat, src) => {
+            if (src.name !== "tint" || !src.aoMap) return;
+            src.aoMap.magFilter = src.aoMap.minFilter = THREE.NearestFilter;
+            src.aoMap.colorSpace = THREE.NoColorSpace;
+            mat.aoMap = src.aoMap;
+            tinted(mat, cols);
+          };
+        }
+        return out;
       },
       rest: (root) => {   // (the way it faces at a yaw of 0, from its bones at rest, as a body in the world)
         const bones = {}, v = new THREE.Vector3();
@@ -1123,6 +1141,28 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       objLit(n);
     } });
   const _cartV = new THREE.Vector3();
+  // ---- Basile's Christmas decoration (view/xmasdecor.js): drawn while the server's WorldEffects bit 4 is on. Its props in
+  // the map's own look: the level cut (block offset 1, as most of the client's materials), the torches' light by their
+  // own cells, the sun's light and shadows taken, none cast
+  const decorShading = shading ? shadingOf({ textures: { d: ["std", 0, 1, 1, 0.001] } }, "d") : null;
+  const xmasDecor = createXmasDecor({ THREE, doc: look.xmasdecor || null, parent: groundG, renderer, camera, scene,
+    load: async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const buf = await unpack(new Uint8Array(await r.arrayBuffer()));
+      const l = await loader();
+      return await new Promise((ok, bad) => l.parse(buf, url.slice(0, url.lastIndexOf("/") + 1), ok, bad));
+    },
+    dress: (n) => {   // (the texture's own pixels, its glow map as the desktop's emission)
+      const m = n.material;
+      for (const k of ["map", "emissiveMap"]) if (m[k]) { m[k].colorSpace = THREE.NoColorSpace; m[k].magFilter = m[k].minFilter = THREE.NearestFilter; m[k].generateMipmaps = false; }
+      const out = new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color, emissiveMap: m.emissiveMap || null,
+        emissive: m.emissiveMap ? m.emissive : new THREE.Color(0, 0, 0), side: THREE.DoubleSide, clippingPlanes: clip });
+      if (decorShading) leveled(out, decorShading, !!out.map);
+      else { holed(out); torchy(out); }
+      n.material = out;
+      torches?.setPiece(n, "full");
+    } });
 
   // ---- what a player holds (world/weapons.js; the assets site's kind "weapons": the weapon models, the players' own
   // clips by state, the tables). Fetched once, after the first player's model is drawn; a site without it: nothing in
@@ -1930,6 +1970,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     effects.frame(dt, camera, _fxLight);
     orbs.frame(orbHolders(), dt, camera, _fxLight);
+    xmasDecor.frame();
     placePlates();
     placeSun();
     waterFrame();
@@ -2607,6 +2648,9 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     setSnow(on) { snow.setOn(on); },
     setWeatherOff(off) { snow.setWeatherOff(off); },
     snowNow: () => snow.now(),
+    // Basile's Christmas decoration: the server's word (WorldEffects bit 4) and what is drawn now (tests)
+    setXmasDecor(on) { xmasDecor.setShown(on); },
+    xmasDecorNow: () => xmasDecor.now(),
     holdSnow(share) { snow.hold(share); },
     setFoam(on) { solid.off = !on; solid.t = 0; if (!on) { wU.uWOn.value = 0; wU.uWDepthOn.value = 0; } },
     setTorches(on) { torchForce = on == null ? null : !!on; },   // (tests: the torches forced on / off; null: the desktop's rule)

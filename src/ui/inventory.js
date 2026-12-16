@@ -394,12 +394,14 @@ export class Inventory {
     if (added) this.dock?.onBag?.();
     return depot[0];
   }
-  // the picked item ringed where it shows in the docked windows
+  // the picked item ringed where it shows in the docked windows of the depot's (the depot and the bags opened from it, as a
+  // pick is: never in the character's rows, nor in a folded row's hidden cells)
   markPicked() {
     for (const e of [...this.dockL.querySelectorAll(".dock-picked"), ...this.dockR.querySelectorAll(".dock-picked")]) e.classList.remove("dock-picked");
     const id = this.dock?.picked;
     if (id == null) return;
-    for (const e of [...this.dockL.querySelectorAll(`.inv-item[data-item="${id}"]`), ...this.dockR.querySelectorAll(`.inv-item[data-item="${id}"]`)]) e.parentElement?.classList.add("dock-picked");
+    for (const e of [...this.dockL.querySelectorAll(`.inv-item[data-item="${id}"]`), ...this.dockR.querySelectorAll(`.inv-item[data-item="${id}"]`)])
+      if (!e.closest?.(".dock-char, .inv-folded")) e.parentElement?.classList.add("dock-picked");
   }
   // while an item is dragged over a row of the tab's right pane: that row lit, and the cell under the pointer ringed;
   // (x, y) the pointer (none: where it was last, after the rows were drawn again; null: the drag ended)

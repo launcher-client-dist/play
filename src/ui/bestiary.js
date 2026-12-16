@@ -34,6 +34,7 @@ import { wordsFor } from "./words.js";
 const K = 880 / 846;   // the desktop's mock pixels -> the kit's units (the Market's board: 880 units on 94% of the screen)
 export const P = (v) => v * K;
 export const BS_W = P(1180), BS_H = P(830), BD_W = P(1000), BD_H = P(720);
+const MODE_NAME = ["closed", "the window", "the Diary"];   // (the console lines)
 export const BS_COMPACT = `${COMPACT_QUERY}, (hover: none) and (pointer: coarse)`;
 export const WORDS = {
   pt: { button: "Bestiário", close: "Fechar" },
@@ -109,7 +110,7 @@ export class BestiaryWindow {
     this.button = el("button", "bestiary-button og-btn og-btn-small og-outline", this.W.button);
     this.button.type = "button";
     this.button.hidden = !bestiary.has;
-    this.button.onclick = () => this.toggle();
+    this.button.onclick = () => this.toggle("the button");
     (toolbar || root).append(this.button);
     bestiary.on((what) => this.took(what));
     if (bestiary.has) this.took("list");
@@ -117,13 +118,13 @@ export class BestiaryWindow {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
       if (this.S.has && !typing && ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey && (ev.key === "b" || ev.key === "B")) {
         ev.preventDefault(); ev.stopImmediatePropagation();
-        this.setMode(this.mode === 1 ? 0 : 1);
+        this.setMode(this.mode === 1 ? 0 : 1, "Ctrl+B");
         return;
       }
       if (ev.key !== "Escape" || !this.mode) return;
       ev.preventDefault(); ev.stopImmediatePropagation();
-      if (this.mode === 2) { this.L.diaryOpen = false; this.setMode(0); return; }   // (the Diary closes, refusing nothing)
-      if (this.L.escape()) this.render(); else this.setMode(0);
+      if (this.mode === 2) { this.L.diaryOpen = false; this.setMode(0, "Escape"); return; }   // (the Diary closes, refusing nothing)
+      if (this.L.escape()) this.render(); else this.setMode(0, "Escape");
     };
     addEventListener("keydown", this._keys, true);
     addEventListener("resize", () => this.render());
@@ -132,35 +133,51 @@ export class BestiaryWindow {
   word(k) { return this.L.word(k); }
   // a body the state took: the button once the list came, the Diary opening or closing, the cast bar, a redraw
   took(what) {
-    if (what === "reset") { this.button.hidden = true; this.setMode(0); this.helloSaid = false; this.cast.hidden = true; return; }
+    if (what === "reset") { this.button.hidden = true; this.setMode(0, "a new connection"); this.helloSaid = false; this.cast.hidden = true; return; }
     if (what === "list") {
       this.button.hidden = false;
       this.button.title = this.word("bestiary.button");
       // the hello: after the connection's first list, once, when the page's spell table holds the Home teleport in its group
       if (helloDue(this.S.has, this.b.helloSaid, this.spellGroup(HOME_SPELL))) { this.b.helloSaid = true; this.send(HELLO_LINE); }
     }
-    if (what === "diary" && this.L.diaryOpen) this.setMode(2);
-    if (what === "diary_result" && this.mode === 2 && !this.L.diaryOpen) this.setMode(0);
+    if (what === "diary" && this.L.diaryOpen) this.setMode(2, "the server's Diary");
+    if (what === "diary_result" && this.mode === 2 && !this.L.diaryOpen) this.setMode(0, "the Diary's answer");
     if (what === "cast" && this.S.cast.state === "refused" && this.S.cast.text) this.lower(this.S.cast.text);   // (a refusal: one line, as the game's own)
     this.render();
   }
 
   // ---- open and close ----------------------------------------------------------------------------------------------
-  toggle() { this.setMode(this.mode === 1 ? 0 : 1); return this.shown; }
-  open() { return this.setMode(1); }
-  close() { this.setMode(0); }
-  // on: 1 the window, 2 the Diary, 0 hidden
-  setMode(on) {
+  toggle(by = "the menu") { this.setMode(this.mode === 1 ? 0 : 1, by); return this.shown; }
+  open() { return this.setMode(1, "another window"); }
+  close() { this.setMode(0, "another window of the kit opened"); }
+  // on: 1 the window, 2 the Diary, 0 hidden; by: what did it (the console line)
+  setMode(on, by = "?") {
     if (on === this.mode) return this.shown;
     if (on && !this.S.has) return false;
     if (on) for (const o of this.others()) if (o !== this) o?.close?.();
-    const was = this.mode;
+    const was = this.mode, at = performance.now();
     this.mode = on;
     this.host.hidden = !on;
     if (!on) { this.drag = null; if (was === 2) this.L.diaryOpen = false; }
     if (on === 1) for (const line of this.L.opened(this.now())) this.send(line);   // (the server's refresh; a family or a page asked again)
     this.render();
+    console.info(on ? `bestiary: ${MODE_NAME[on]} opened by ${by} (${this.L.view})`
+      : `bestiary: ${MODE_NAME[was]} closed by ${by} after ${((at - (this.openAt || at)) / 1000).toFixed(1)} s${this.unseen ? `; NOT on screen: ${this.unseen}` : ""}`);
+    this.openAt = on ? at : 0; this.unseen = ""; this.seenAt = 0;
     return this.shown;
+  }
+  // open but not on screen: the host hidden, the board drawn at no size or off the page.
+  // Checked once a second while open; a line in the console, and the board drawn and fitted again.
+  seenCheck(t) {
+    if (!this.mode || t - (this.seenAt || 0) < 1000) return;
+    this.seenAt = t;
+    const r = this.board.getBoundingClientRect?.(), { w, h } = this.screen();
+    const why = this.host.hidden ? "the window's holder is hidden"
+      : !r ? "" : r.width < 8 || r.height < 8 ? "the board has no size"
+      : r.right < 8 || r.bottom < 8 || r.left > w - 8 || r.top > h - 8 ? "the board is off the page" : "";
+    if (why && why !== this.unseen) { console.warn(`bestiary: open but not on screen: ${why} (board ${Math.round(r?.left ?? 0)},${Math.round(r?.top ?? 0)} ${Math.round(r?.width ?? 0)}x${Math.round(r?.height ?? 0)}): drawn again`); this.host.hidden = false; this.render(); }
+    else if (!why && this.unseen) console.info(`bestiary: on screen again (it was: ${this.unseen})`);
+    this.unseen = why;
   }
   // every frame (the app's): a press with no answer given up, the cast bar, another window of the kit over this one
   tick() {
@@ -174,13 +191,14 @@ export class BestiaryWindow {
       this.cast.firstChild.style.width = `${Math.round(bar.part * 100)}%`;
       if (this.cast.lastChild.textContent !== bar.label) this.cast.lastChild.textContent = bar.label;
     }
-    if (this.mode && this.others().some((o) => o !== this && o?.shown)) this.setMode(0);
+    if (this.mode && this.others().some((o) => o !== this && o?.shown)) this.setMode(0, "another window of the kit shows");
+    this.seenCheck(performance.now());
   }
   // a press by its act (the desktop's: tab:<i>, ms, fam:<id>, card:<page>, back, fprev, fnext, pprev, pnext, rot:±1,
   // sk:<i>, d:ok, d:cancel, close) -> the line sent, or null
   press(act) {
-    if (act === "close") { this.setMode(0); return null; }
-    if (act === "d:cancel") { this.L.diaryOpen = false; this.setMode(0); return null; }   // (Cancel sends nothing: the Diary stays in the bag)
+    if (act === "close") { this.setMode(0, "the window's X"); return null; }
+    if (act === "d:cancel") { this.L.diaryOpen = false; this.setMode(0, "the Diary's Cancel or X"); return null; }   // (Cancel sends nothing: the Diary stays in the bag)
     const view = this.L.view, line = this.L.press(act, this.now());
     if (line) this.send(line);
     if (act === "ms" || act.startsWith("tab:") || (act === "back" && view !== this.L.view)) this.scrollTop = 0;
