@@ -204,15 +204,19 @@ export function createTorches(doc, parent, k = 1) {
   }
   const _m = new THREE.Matrix4();
   const chunks = new Map();   // key -> [{light: [x,y,z] | null, kind, emitters: [{at, row}]}]
-  function addChunk(key) {
-    if (chunks.has(key)) return;
+  // a chunk's placements as entries (only: a filter on the kinds)
+  function entriesOf(key, only = null) {
     const list = (doc.torches.at && doc.torches.at[key]) || [];
-    chunks.set(key, list.map((inst) => {
+    return list.filter((inst) => !only || only(kinds[inst[0]])).map((inst) => {
       const k = kinds[inst[0]] || {};
       return { kind: inst[0], light: k.light ? placePoint(inst, k.light.at) : null, l: k.light, rootY: inst[2], on: k.on, always: kindShare(k, 0) === 1,
         k, key,
         emitters: (k.emitters || []).map((e, ei) => ({ at: placePoint(inst, e.at), row: rowOf.get(`${inst[0]}/${ei}`) })) };
-    }));
+    });
+  }
+  function addChunk(key) {
+    if (chunks.has(key)) return;
+    chunks.set(key, entriesOf(key));
     dirty = true;
   }
   function dropChunk(key) { if (chunks.delete(key)) dirty = true; }
@@ -261,15 +265,31 @@ void main() {
 
   let dirty = true, near = [], at = [Infinity, 0, Infinity], nearAlways = false;
   const limited = kinds.some((k) => k.chunks);   // (kinds drawn only in the chunks round the character: the fog)
+  // (those kinds' entries in the chunks round the character the page has not streamed: the open sea's chunks hold
+  // nothing else, so the page never adds them, but the desktop draws their fog)
+  const reachN = Math.max(0, ...kinds.map((k) => k.chunks || 0));
+  const unstreamed = new Map();
   let atChunk = "";
   function rebuild(px, pz) {
     near = [];
-    for (const list of chunks.values()) for (const t of list) {
+    const cx = chunkAt(px), cz = chunkAt(pz);
+    atChunk = `${cx}_${cz}`;
+    const lists = [...chunks.values()];
+    if (limited) {
+      const want = new Set();
+      for (let dz = -reachN; dz <= reachN; dz++) for (let dx = -reachN; dx <= reachN; dx++) {
+        const key = `${cx + dx}_${cz + dz}`;
+        if (chunks.has(key)) continue;
+        want.add(key);
+        if (!unstreamed.has(key)) unstreamed.set(key, entriesOf(key, (k) => !!(k && k.chunks)));
+        lists.push(unstreamed.get(key));
+      }
+      for (const key of unstreamed.keys()) if (!want.has(key)) unstreamed.delete(key);
+    }
+    for (const list of lists) for (const t of list) {
       const p = t.light || t.emitters[0]?.at;
       if (p && Math.abs(p[0] - px) < NEAR && Math.abs(p[2] - pz) < NEAR) near.push(t);
     }
-    const cx = chunkAt(px), cz = chunkAt(pz);
-    atChunk = `${cx}_${cz}`;
     const drawn = near.filter((t) => t.emitters.length && inReach(t.k, t.key, cx, cz));
     nearAlways = drawn.some((t) => t.always);
     // (the slots first counted, then written into arrays of their size: the fog's tens of thousands without growing lists)
