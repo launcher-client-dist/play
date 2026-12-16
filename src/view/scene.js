@@ -48,6 +48,7 @@ import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
 import { createSnow, SNOW } from "./snow.js";
 import { createSnowCover, snowHere } from "./snowcover.js";
 import { createCaps, HEAD_SLOT } from "./outfitcaps.js";
+import { isInvisible, makeGhostMaterial, setGhost, ghostShare } from "./ghost.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
 // The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
@@ -1562,7 +1563,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const body = new THREE.Mesh(capsuleGeo, new THREE.MeshLambertMaterial({ color: col }));
       body.position.y = 0.75;
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04;
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.userData.noGhost = true;
       const lab = label(e.name || "?", plateColor(e, col));
       lab.position.y = 2.2;
       grp.add(body, ring, lab);
@@ -1802,8 +1803,18 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
   const carriedNow = () => carried.filter((c) => c.id == null || ents.get(c.id)?.grp.visible !== false).map((c) => ({ key: c.key, type: c.type, stage: c.stage, pos: (c.id != null && ents.get(c.id)?.shown) || c.pos }));
   function syncEntities(list) {   // list: [{id, name, kind, actorType, pos, dir}]
     const keep = new Set();
-    for (const e of list) { upsert(e.id, e); keep.add(e.id); }
+    for (const e of list) { ghostLook(upsert(e.id, e)); keep.add(e.id); }
     for (const id of [...ents.keys()]) if (!keep.has(id)) remove(id);
+  }
+  // an invisible player (its outfit's flags bit 0) see-through, everything under its actor (view/ghost.js); asked every
+  // sync while it lasts (a weapon, a piece or a mount drawn later takes it too), once more when it ends (its own back)
+  const ghostMat = makeGhostMaterial(THREE);
+  function ghostLook(it) {
+    if (!it) return;
+    const on = isInvisible(it.handFlags);
+    if (!on && !it.ghost) return;
+    setGhost(it.grp, on, ghostMat);
+    it.ghost = on;
   }
 
   // ---- camera, cut, frame ------------------------------------------------------------------------------------------
@@ -2898,7 +2909,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null, pulse: a ? a.pulses : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
         timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null,
-        pieces: a ? piecesOn(a.root) : [] } : null;   // (pieces: the head pieces drawn on it, view/outfitcaps.js)
+        pieces: a ? piecesOn(a.root) : [], ghost: ghostShare(it.grp) } : null;   // (pieces: the head pieces drawn on it, view/outfitcaps.js; ghost: view/ghost.js)
     },
     // the actor whose drawn cart is under a page point (CSS pixels), or null
     cartAt(x, y) {
