@@ -105,7 +105,7 @@ export class OutfitWindow {
   // the look the page draws for this character now: the pick while open (closed: the worn one, the server's)
   preview() {
     const p = this.pick;
-    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors } : this.classic.preview();
+    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors, worn: [...(p.slots?.values() || [])].filter(Boolean) } : this.classic.preview();
   }
   // the list the window shows: the server's, else the one made from today's rules
   pieces() { return this.list && !this.list.local ? this.list : OP.localList(this.ctx(), this.lang); }
@@ -232,6 +232,8 @@ export class OutfitWindow {
   draw() {
     if (!this.el || !this.pick) return;
     const p = this.pick, ctx = this.ctx(), list = this.pieces(), P = this.P, f = this.female ? "f" : "";
+    // a piece that doesn't fit the picked body comes off (the server refuses a wear on it)
+    for (const [s, id] of [...(p.slots || [])]) if (OP.blockedOn(id, p.actorType, this.female, p.level)) p.slots.delete(s);
     // the outfits: the picked one marked; one the character may not wear greyed with how to get it
     const team = OW.isStaff(ctx);
     this.listEl.replaceChildren(...OW.ORDER.map((a) => {
@@ -250,7 +252,8 @@ export class OutfitWindow {
     }));
     // the preview: the picked look, whole, from the front or the back
     this.nameEl.textContent = OP.corpoName(p.actorType, p.level, this.lang);
-    this.picture(this.previewEl, `p:${p.actorType}${f}_${p.level - 1}:${this.colorKey(p.colors)}:w${this.back ? "b" : ""}`, true);
+    const hd = [...(p.slots?.values() || [])].filter((id) => OP.DRAWN.has(id)).join(".");   // (the pieces picked, drawn on the preview when this client has their models)
+    this.picture(this.previewEl, `p:${p.actorType}${f}_${p.level - 1}:${this.colorKey(p.colors)}:w${this.back ? "b" : ""}${hd ? `:h${hd}` : ""}`, true);
     this.frontBtn.classList.toggle("on", !this.back);
     this.backBtn.classList.toggle("on", this.back);
     // the tabs and the slot's cards
@@ -260,9 +263,21 @@ export class OutfitWindow {
     const cards = OP.cards(list, this.tab, p.actorType, this.female, list.team);
     const chosen = this.tab === 0 ? OP.corpoId(p.actorType, p.level) : (p.slots.get(this.tab) || 0);
     const items = [];
+    // an addon slot a page at a time (None and OP.PAGE cards; the chosen card's page when the tab opens)
+    if (this.pageTab !== this.tab) { this.pageTab = this.tab; this.page = null; }
+    const pg = this.tab > 0 ? OP.pageOf(cards, this.page, chosen) : { page: 0, pages: 1, cards };
+    this.page = pg.page;
     if (this.tab > 0 && cards.length) items.push(this.card({ id: 0, name: P.none, state: 0, owned: true }, chosen === 0, list.team));
-    for (const c of cards) items.push(this.card(c, c.id === chosen, list.team));
+    for (const c of pg.cards) items.push(this.card(c, c.id === chosen, list.team));
     if (!cards.length) items.push(el("div", "of-empty", P.empty));
+    if (pg.pages > 1) {
+      const pager = el("div", "of-pager");
+      const prev = btn("og-btn og-btn-small of-prev", "◄", () => { this.page = Math.max(0, pg.page - 1); this.draw(); });
+      const next = btn("og-btn og-btn-small of-next", "►", () => { this.page = Math.min(pg.pages - 1, pg.page + 1); this.draw(); });
+      prev.disabled = pg.page === 0; next.disabled = pg.page === pg.pages - 1;
+      pager.append(prev, el("span", "of-pages", `${pg.page + 1}/${pg.pages}`), next);
+      items.push(pager);
+    }
     this.gridEl.replaceChildren(...items);
     const fo = this.focus && (list.pieces || []).find((x) => x.id === this.focus);
     let line = "";
@@ -304,17 +319,19 @@ export class OutfitWindow {
     if (!this.waiting.has(key)) this.waiting.set(key, new Set());
     this.waiting.get(key).add(box);
   }
-  // a card's picture: the piece on the character (a Corpo level's own model; an addon on the outfit level it was cut from),
+  // a card's picture: the piece on the character (a Corpo level's own model; a head piece on the look the window shows),
   // in the colours the window opened with -> its key, or null (None: an empty slot)
   cardKey(c, slot = this.tab) {
     const f = this.female ? "f" : "";
     if (slot === 0 && c.level) return `p:${c.actor || this.pick.actorType}${f}_${c.level - 1}:${this.cardColors}`;
-    const from = OP.PICTURE_FROM[c.id];
-    return from ? `p:${from[0]}${f}_${from[1] - 1}:${this.cardColors}` : null;
+    // a general piece: on the look the window shows (its outfit and level), in the colours it opened with
+    if (OP.DRAWN.has(c.id)) return `p:${this.pick.actorType}${f}_${this.pick.level - 1}:${this.cardColors}:h${c.id}`;
+    return c.id === OP.MAGE_HAT ? `p:10${f}_1:${this.cardColors}` : null;   // (the Mage's Pointed Hat: the Mage level 2 wears it)
   }
   // a piece's card: its picture, its name under it, its state (a padlock: locked; "oculto": the team's), the chosen one ticked
   card(c, chosen, team) {
-    const st = c.id === 0 ? "free" : OP.cardState(c), ok = c.id === 0 || OP.pickable(c, team);
+    const nofit = !!c.id && OP.blockedOn(c.id, this.pick.actorType, this.female, this.pick.level);   // (greyed out: not on this body)
+    const st = c.id === 0 ? "free" : nofit ? "locked" : OP.cardState(c), ok = c.id === 0 || (!nofit && OP.pickable(c, team));
     const b = btn(`of-card of-${st}${chosen ? " on" : ""}`);
     b.dataset.piece = String(c.id);
     b.dataset.state = st;
@@ -325,7 +342,8 @@ export class OutfitWindow {
     if (st === "hidden") b.append(el("span", "of-tag", "oculto"));
     if (st === "locked") b.append(el("span", "of-lock", "🔒"));
     b.append(el("span", "of-name", c.name));
-    b.title = st === "locked" ? `${this.P.how} ${c.how || "—"}` : st === "hidden" ? this.P.hidden : c.name;
+    if (nofit) b.dataset.nofit = "1";
+    b.title = nofit ? this.P.noFit : st === "locked" ? `${this.P.how} ${c.how || "—"}` : st === "hidden" ? this.P.hidden : c.name;
     b.onpointerenter = () => { if (this.focus !== (c.id || null)) { this.focus = c.id || null; this.drawLine(); } };
     b.onclick = () => {
       if (!ok) { this.focus = c.id; this.drawLine(); return; }
@@ -337,7 +355,8 @@ export class OutfitWindow {
   }
   drawLine() {   // (a pointed card: only its line, so the grid under the pointer is not rebuilt)
     const list = this.pieces(), P = this.P, fo = this.focus && (list.pieces || []).find((x) => x.id === this.focus);
-    if (fo && OP.cardState(fo) === "locked") this.lineEl.textContent = `${P.locked}. ${P.how} ${fo.how || "—"}`;
+    if (fo && OP.blockedOn(fo.id, this.pick.actorType, this.female, this.pick.level)) this.lineEl.textContent = P.noFit;
+    else if (fo && OP.cardState(fo) === "locked") this.lineEl.textContent = `${P.locked}. ${P.how} ${fo.how || "—"}`;
     else if (fo && OP.cardState(fo) === "hidden") this.lineEl.textContent = `${P.hidden}${fo.how ? ` · ${fo.how}` : ""}`;
   }
   face(back) { this.back = back; this.draw(); }

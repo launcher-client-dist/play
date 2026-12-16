@@ -46,6 +46,7 @@ import { seatedInCart } from "../world/cartseat.js";
 // the game's camera: FOV 25 degrees, pitched 57 degrees down, the eye 30.8 cells from the feet (26.1 up, 16.3 back)
 import { FOV, PITCH, EYE_UP, EYE_BACK, eyeAt, tOf } from "./deskzoom.js";
 import { createSnow, SNOW } from "./snow.js";
+import { createCaps, HEAD_SLOT } from "./outfitcaps.js";
 export { FOV, PITCH, EYE_UP, EYE_BACK };
 export const STAND = 0.8;   // a position's y is the feet's ground + this
 // The sun's shadow map: a square of 2 x SHADOW_HALF cells round the character (the view at the game's zoom spans ~25 x
@@ -406,6 +407,13 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     })();
     return gltf;
   }
+  // the general head pieces (view/outfitcaps.js: the assets site's "pieces" folder; none: no piece is drawn)
+  const caps = createCaps({ THREE, base: look.pieces || null, loader, paint: (src, colors) => {   // (stage 3: a piece in the wearer's colours)
+    const out = new THREE.MeshLambertMaterial({ map: src.map || null, side: THREE.DoubleSide });
+    if (src.aoMap) { out.aoMap = src.aoMap; tinted(out, (colors && colors.length === 5 ? colors : [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]])); }
+    return out;
+  } });
+
   // tex: the texture's name in the chunk (the shading table's key)
   function fullMaterial(m, hasColor, tex = null) {
     if (m.map) {
@@ -963,24 +971,31 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     return m.get(size);
   }
+  // (tests) the pieces drawn on a body: their ids
+  const piecesOn = (root) => { const out = []; root?.traverse?.((n) => { if (n.userData?.piece) out.push(n.userData.piece); }); return out; };
   // ---- the Task panel's monster portraits (view/portraits.js): a type's own model file (as actorKey finds a type's),
   // drawn once by this renderer into a picture of its own; none without the actors' files (the atlas's head then)
   let portraits = null;
-  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>]" (the Outfit window's pictures):
+  // A player's outfit level asks with "p:<type>[f]_<level 0-2>:<15 colour numbers>[:<flags>][:h<piece>]" (the Outfit window's pictures):
   // that level's model, tinted with those colours as a player's body is (its mask in the occlusion slot); flags "w" the whole
-  // body (the preview: no head crop, a bigger picture), "b" seen from its back
+  // body (the preview: no head crop, a bigger picture), "b" seen from its back, "s" from its left side (the team's pictures)
   function portrait(type, done, opts) {   // (opts: view/portraits.js get's, the whole body turned for the Bestiary)
     if (!look.actors || type == null || (typeof type === "number" && type < 0)) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
-        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wb]*))?$/.exec(t);
+        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wbs]*))?(?::h([0-9.]+))?$/.exec(t);
         const k = pm ? (look.actors?.has(pm[1]) ? pm[1] : null) : [String(t), `${t}_0`].find((x) => look.actors?.has(x));
         if (!k) return null;
         const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
         if (!f) return null;
         const out = { scene: f.scene, animations: f.animations, clone };
+        if (pm && pm[4]) {   // (a head piece on it: view/outfitcaps.js, put on the posed copy)
+          const list = pm[4].split(".").map(Number), mdls = await Promise.all(list.map((x) => caps.prepare(x)));
+          const n = pm[2].split(",").map(Number), pcols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
+          out.decorate = (root) => list.forEach((x, i) => caps.apply(root, k, x, mdls[i], pcols));
+        }
         if (pm) {
-          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); if (out.whole) out.px = 384;
+          out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); out.side = /s/.test(pm[3] || ""); if (out.whole) out.px = 384;
           const n = pm[2].split(",").map(Number), cols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
           out.dress = (mat, src) => {
             if (src.name !== "tint" || !src.aoMap) return;
@@ -1500,13 +1515,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = parkedGearKey(e) || actorKey(e);
-    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}`;
+    const worn = e.worn || (e.head ? [e.head] : []);   // (the addon pieces worn: drawn on the body when this client has them)
+    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}|${worn.join(".")}`;
     if (look !== it.look) {
       it.look = look;
       it.actorType = e.actorType;
       const want = look;
       if (key) {
-        actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null)).then((inst) => {
+        actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null))
+          .then(async (inst) => { if (inst) for (const pc of worn) await caps.dress(inst.root, key, pc, e.colors); return inst; }).then((inst) => {
           if (!inst || it.look !== want || !ents.has(id)) return;
           it.grp.remove(it.body);
           it.body = inst.root;
@@ -2768,7 +2785,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       return it ? { look: it.look, state: a ? (a.dead ? "death" : a.once ? a.once.name : a.state) : null, animated: !!a, speed: lagOf(it.shown, it.target) * GLIDE_RATE,
         clips: a ? Object.keys(a.acts) : [], dying: !!it.dying, glow: a ? a.glows : null, pulse: a ? a.pulses : null,
         rot: it.grp.rotation.y, shown: { x: it.shown.x, y: it.shown.y, z: it.shown.z },
-        timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null } : null;
+        timeScale: a && a.acts[a.state] ? a.acts[a.state].timeScale : null, toes: a ? toesOf(it) : null, rest: a?.rest || null, forwards: a ? forwardsNow(it) : null,
+        pieces: a ? piecesOn(a.root) : [] } : null;   // (pieces: the head pieces drawn on it, view/outfitcaps.js)
     },
     // the actor whose drawn cart is under a page point (CSS pixels), or null
     cartAt(x, y) {

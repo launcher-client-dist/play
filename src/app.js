@@ -1235,12 +1235,12 @@ async function play(cfg, ch) {
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         ...bodyLook(c),   // (its type, one of the server's own creatures' fields, an NPC's template body: world/state.js)
         mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
-        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id), carry: w.carries.of(c.id),
+        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id), carry: w.carries.of(c.id), worn: [...w.wornPieces.of(c.id, c.actorType).values()].filter(Boolean),
         staff: staffRole(w.staff, c) }));   // (a staff plate: the role's colour, no bar: world/staffplates.js)
     // (our own body in one of the server's own creatures' looks, Papai Noel: its fields too, as every other creature's)
     list.push({ id: w.meId, name: w.me.name, kind: "me", ...bodyLook(w.me), actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,
       female: w.me.female, health: w.me.health, maxHealth: w.me.maxHealth, mana: w.me.mana, maxMana: w.me.maxMana, dir: s.walker.dir[0] || s.walker.dir[1] ? s.walker.dir : null, slow: s.walker.sprint, moveSpeed: w.me.skills?.moveSpeed,
-      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), carry: w.carries.of(w.meId), staff: staffRole(w.staff, { kind: "me", name: w.me.name }), ...outfitWin?.preview() });
+      turn: w.me.turn, hands: [w.me.outfit?.leftHand | 0, w.me.outfit?.rightHand | 0], handFlags: w.me.outfit?.flags | 0, mount: w.mounts.mountOf(w.meId), cart: w.mounts.cartOf(w.meId), carry: w.carries.of(w.meId), worn: [...w.wornPieces.of(w.meId, w.me.actorType).values()].filter(Boolean), staff: staffRole(w.staff, { kind: "me", name: w.me.name }), ...outfitWin?.preview() });
     view.syncEntities(list);
     plateIcons.tick(list);
     // the lights carried (a lit torch in hand, a light spell...) and the lit items on the ground (view/carried.js)
@@ -1352,8 +1352,10 @@ async function worldView(cfg, root) {
   // (what the players hold: opened when the first player is drawn; a site without it stays quiet)
   const weapons = () => new AssetStore(assetsBase, "weapons").init().catch(() => null);
   const actions = () => new AssetStore(assetsBase, "actions").init().catch(() => null);   // (the search and fishing clips; a site without them: none play)
+  // (the general head pieces' folder: view/outfitcaps.js; a site without it draws none)
+  const pieces = latest?.pieces ? new URL(latest.pieces, assetsBase).href : null;
   const look = { mode: "full", store, actors, shading, render: renderDoc, weapons, actions, grass: grassDoc, lids: lidsDoc, doors: doorsDoc, carts: cartsDoc,
-    xmasdecor: xmasDecorDoc };
+    xmasdecor: xmasDecorDoc, pieces };
   const view = createView(root.querySelector(".stage"), { mapBase, look, render: renderOptions(), shadows: !slowDevice(),
     snowCount: snowBudget({ phone: PHONE, slow: slowDevice() }) });   // (the sun's shadows: on, phones and tablets too; off on a slow device: ~2 ms a frame)
   look.xmasgen = await xmasGenDoc;   // (before the first chunk: its stock tree is hidden as the chunk comes in)
