@@ -407,7 +407,11 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     return gltf;
   }
   // the general head pieces (view/outfitcaps.js: the assets site's "pieces" folder; none: no piece is drawn)
-  const caps = createCaps({ THREE, base: look.pieces || null, loader });
+  const caps = createCaps({ THREE, base: look.pieces || null, loader, paint: (src, colors) => {   // (stage 3: a piece in the wearer's colours)
+    const out = new THREE.MeshLambertMaterial({ map: src.map || null, side: THREE.DoubleSide });
+    if (src.aoMap) { out.aoMap = src.aoMap; tinted(out, (colors && colors.length === 5 ? colors : [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]])); }
+    return out;
+  } });
 
   // tex: the texture's name in the chunk (the shading table's key)
   function fullMaterial(m, hasColor, tex = null) {
@@ -984,7 +988,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
         const out = { scene: f.scene, animations: f.animations, clone };
         if (pm && pm[4]) {   // (a head piece on it: view/outfitcaps.js, put on the posed copy)
           const piece = Number(pm[4]), mdl = await caps.prepare(piece);
-          out.decorate = (root) => caps.apply(root, k, piece, mdl);
+          const n = pm[2].split(",").map(Number), pcols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
+          out.decorate = (root) => caps.apply(root, k, piece, mdl, pcols);
         }
         if (pm) {
           out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); out.side = /s/.test(pm[3] || ""); if (out.whole) out.px = 384;
@@ -1490,7 +1495,7 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       const want = look;
       if (key) {
         actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null))
-          .then(async (inst) => { if (inst && headPiece) await caps.dress(inst.root, key, headPiece); return inst; }).then((inst) => {
+          .then(async (inst) => { if (inst && headPiece) await caps.dress(inst.root, key, headPiece, e.colors); return inst; }).then((inst) => {
           if (!inst || it.look !== want || !ents.has(id)) return;
           it.grp.remove(it.body);
           it.body = inst.root;

@@ -63,7 +63,9 @@ export const drawnPieces = (doc) => new Set(Object.keys(doc?.pieces || {}).map(N
 
 // The page's side: `base` the folder's URL (null: no pieces on this site). dress(root, key, piece) puts the piece on a
 // clone of a player's body (view/scene.js actorInstance's root; a portrait's) and returns true when it drew it.
-export function createCaps({ THREE, base, loader }) {
+// paint(srcMaterial, colours) -> a material in the wearer's colours, for a piece the index marks `tint` (stage 3's outfit pieces: the
+// outfit's own grey texture and tint mask, as a player body's; view/scene.js `tinted`)
+export function createCaps({ THREE, base, loader, paint = null }) {
   let doc = null, docP = null;
   const models = new Map();
   const table = () => (docP ||= (base ? fetch(new URL("caps.json", base).href).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
@@ -75,14 +77,21 @@ export function createCaps({ THREE, base, loader }) {
         if (!p) return null;
         if (!p.bodies && p.rows) p.bodies = (await fetch(new URL(p.rows, base).href).then((r) => (r.ok ? r.json() : null)))?.bodies || {};   // (version 2: its rows apart)
         const l = await loader();
-        const buf = await fetch(new URL(p.file, base).href).then((r) => r.arrayBuffer());
-        const g = await new Promise((ok, bad) => l.parse(buf, base, ok, bad));
-        let mesh = null;
-        g.scene.traverse((n) => { if (n.isMesh && !mesh) mesh = n; });
-        if (!mesh) return null;
-        const m = mesh.material;
-        if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; }
-        return { geo: mesh.geometry, mat: new THREE.MeshLambertMaterial({ map: m.map || null, side: THREE.DoubleSide }) };
+        const one = async (file) => {
+          const buf = await fetch(new URL(file, base).href).then((r) => r.arrayBuffer());
+          const g = await new Promise((ok, bad) => l.parse(buf, base, ok, bad));
+          let mesh = null;
+          g.scene.traverse((n) => { if (n.isMesh && !mesh) mesh = n; });
+          if (!mesh) return null;
+          const m = mesh.material;
+          for (const t of [m.map, m.aoMap]) if (t) { t.colorSpace = THREE.NoColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; }
+          return { geo: mesh.geometry, src: m, mat: new THREE.MeshLambertMaterial({ map: m.map || null, side: THREE.DoubleSide }) };
+        };
+        // (stage 3: a model per sex, `files`; stage 2: one, `file`)
+        const parts = {};
+        if (p.files) for (const [sex, f] of Object.entries(p.files)) parts[sex] = await one(f);
+        else parts["*"] = await one(p.file);
+        return { parts, tint: !!p.tint };
       }).catch((e) => { console.warn("piece", piece, e.message); return null; }));
     }
     return models.get(piece);
@@ -109,9 +118,10 @@ export function createCaps({ THREE, base, loader }) {
     return model(piece);
   }
   // the piece on a body now (prepare()'s model in hand) -> true when drawn
-  function apply(root, key, piece, mdl) {
+  function apply(root, key, piece, mdl, colors = null) {
     const row = capRow(doc, piece, key);
-    if (!row || !mdl) return false;
+    const part = mdl && (mdl.parts[row?.sex] || mdl.parts["*"]);
+    if (!row || !part) return false;
     const { body, rest } = meshes(root);
     if (!body) return false;
     const bone = THREE.PropertyBinding.sanitizeNodeName(doc.bone);   // (the loader's names: "DEF-spine.006" is "DEF-spine006")
@@ -134,7 +144,8 @@ export function createCaps({ THREE, base, loader }) {
       if (hits.missed) console.warn(`piece ${piece} on ${key}: ${hits.missed} of ${row.move.length} points not found`);
     }
     if (row.cloth_off?.length) for (const m of rest) if (onBone(m, m.skeleton.bones.indexOf(head))) m.visible = false;
-    const cap = new THREE.Mesh(mdl.geo, mdl.mat);
+    const mat = mdl.tint && paint ? paint(part.src, colors) : part.mat;   // (an outfit piece: in the wearer's colours)
+    const cap = new THREE.Mesh(part.geo, mat);
     cap.name = `piece_${piece}`;
     cap.matrixAutoUpdate = false;
     cap.matrix.set(...row.local);
@@ -144,9 +155,9 @@ export function createCaps({ THREE, base, loader }) {
     root.updateMatrixWorld(true);
     return true;
   }
-  async function dress(root, key, piece) {
+  async function dress(root, key, piece, colors = null) {
     const mdl = await prepare(piece);
-    return apply(root, key, piece, mdl);
+    return apply(root, key, piece, mdl, colors);
   }
   return { dress, prepare, apply, table, drawn: () => drawnPieces(doc), ready: () => !!doc };
 }
