@@ -89,7 +89,7 @@ export function createCaps({ THREE, base, loader, paint = null }) {
         };
         // (stage 3: a model per sex, `files`; stage 2: one, `file`)
         const parts = {};
-        if (p.files) for (const [sex, f] of Object.entries(p.files)) parts[sex] = await one(f);
+        if (p.files) for (const [sex, f] of Object.entries(p.files)) parts[sex] = Array.isArray(f) ? await Promise.all(f.map(one)) : await one(f);
         else parts["*"] = await one(p.file);
         return { parts, tint: !!p.tint };
       }).catch((e) => { console.warn("piece", piece, e.message); return null; }));
@@ -122,6 +122,7 @@ export function createCaps({ THREE, base, loader, paint = null }) {
     const row = capRow(doc, piece, key);
     const part = mdl && (mdl.parts[row?.sex] || mdl.parts["*"]);
     if (!row || !part) return false;
+    if (Array.isArray(part)) return applyParts(root, piece, mdl, part, doc.pieces[String(piece)].parts?.[row.sex] || [], row, colors);
     const { body, rest } = meshes(root);
     if (!body) return false;
     const bone = THREE.PropertyBinding.sanitizeNodeName(doc.bone);   // (the loader's names: "DEF-spine.006" is "DEF-spine006")
@@ -154,6 +155,28 @@ export function createCaps({ THREE, base, loader, paint = null }) {
     head.add(cap);
     root.updateMatrixWorld(true);
     return true;
+  }
+  // a piece in parts (stage 3's capes and shoulders): each part's model rigidly on its own bone of the wearer, at the source's bind
+  // (all player bodies share the skeleton); a cape hides the wearer's own cape (its cloth meshes not on the head)
+  function applyParts(root, piece, mdl, models, metas, row, colors) {
+    const { body, rest } = meshes(root);
+    if (!body) return false;
+    const byName = new Map(body.skeleton.bones.map((b) => [b.name, b]));
+    let n = 0;
+    models.forEach((m, i) => {
+      const meta = metas[i]; if (!m || !meta) return;
+      const bone = byName.get(THREE.PropertyBinding.sanitizeNodeName(meta.bone)) || byName.get(meta.bone);
+      if (!bone) return;
+      const mesh = new THREE.Mesh(m.geo, mdl.tint && paint ? paint(m.src, colors) : m.mat);
+      mesh.name = `piece_${piece}_${i}`; mesh.matrixAutoUpdate = false; mesh.matrix.set(...meta.local); mesh.frustumCulled = false;
+      mesh.userData.piece = piece; bone.add(mesh); n++;
+    });
+    if (row.cloth_off?.length) {
+      const head = byName.get(THREE.PropertyBinding.sanitizeNodeName(doc.bone));
+      for (const r of rest) if (!onBone(r, r.skeleton.bones.indexOf(head))) r.visible = false;
+    }
+    root.updateMatrixWorld(true);
+    return n > 0;
   }
   async function dress(root, key, piece, colors = null) {
     const mdl = await prepare(piece);

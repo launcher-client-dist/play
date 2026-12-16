@@ -980,16 +980,16 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     if (!look.actors || type == null || (typeof type === "number" && type < 0)) return null;
     portraits ||= createPortraits({ THREE, renderer, yawFor,
       file: async (t) => {
-        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wbs]*))?(?::h([0-9]+))?$/.exec(t);
+        const pm = typeof t === "string" && /^p:([0-9]+f?_[0-2]):([0-9.,]+)(?::([wbs]*))?(?::h([0-9.]+))?$/.exec(t);
         const k = pm ? (look.actors?.has(pm[1]) ? pm[1] : null) : [String(t), `${t}_0`].find((x) => look.actors?.has(x));
         if (!k) return null;
         const [f, { clone }] = await Promise.all([actorFile(k), SkeletonUtils()]);
         if (!f) return null;
         const out = { scene: f.scene, animations: f.animations, clone };
         if (pm && pm[4]) {   // (a head piece on it: view/outfitcaps.js, put on the posed copy)
-          const piece = Number(pm[4]), mdl = await caps.prepare(piece);
+          const list = pm[4].split(".").map(Number), mdls = await Promise.all(list.map((x) => caps.prepare(x)));
           const n = pm[2].split(",").map(Number), pcols = [0, 1, 2, 3, 4].map((i) => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]);
-          out.decorate = (root) => caps.apply(root, k, piece, mdl, pcols);
+          out.decorate = (root) => list.forEach((x, i) => caps.apply(root, k, x, mdls[i], pcols));
         }
         if (pm) {
           out.whole = /w/.test(pm[3] || ""); out.back = /b/.test(pm[3] || ""); out.side = /s/.test(pm[3] || ""); if (out.whole) out.px = 384;
@@ -1487,15 +1487,15 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.cart = e.cart || null;   // (the cart it pulls: CartState)
     const key = parkedGearKey(e) || actorKey(e);
-    const headPiece = e.head | 0;   // (the head slot's piece: drawn on the body when this client has it)
-    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}|${headPiece}`;
+    const worn = e.worn || (e.head ? [e.head] : []);   // (the addon pieces worn: drawn on the body when this client has them)
+    const look = `${e.actorType}|${key}|${(e.colors || []).flat().join(",")}|${worn.join(".")}`;
     if (look !== it.look) {
       it.look = look;
       it.actorType = e.actorType;
       const want = look;
       if (key) {
         actorFile(key).then((file) => (file ? actorInstance(file, e, key) : null))
-          .then(async (inst) => { if (inst && headPiece) await caps.dress(inst.root, key, headPiece, e.colors); return inst; }).then((inst) => {
+          .then(async (inst) => { if (inst) for (const pc of worn) await caps.dress(inst.root, key, pc, e.colors); return inst; }).then((inst) => {
           if (!inst || it.look !== want || !ents.has(id)) return;
           it.grp.remove(it.body);
           it.body = inst.root;

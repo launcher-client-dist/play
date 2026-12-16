@@ -105,7 +105,7 @@ export class OutfitWindow {
   // the look the page draws for this character now: the pick while open (closed: the worn one, the server's)
   preview() {
     const p = this.pick;
-    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors, head: p.slots?.get(1) | 0 } : this.classic.preview();
+    return p ? { actorType: p.actorType, variant: p.level - 1, colors: p.colors, worn: [...(p.slots?.values() || [])].filter(Boolean) } : this.classic.preview();
   }
   // the list the window shows: the server's, else the one made from today's rules
   pieces() { return this.list && !this.list.local ? this.list : OP.localList(this.ctx(), this.lang); }
@@ -252,8 +252,8 @@ export class OutfitWindow {
     }));
     // the preview: the picked look, whole, from the front or the back
     this.nameEl.textContent = OP.corpoName(p.actorType, p.level, this.lang);
-    const hd = p.slots?.get(1) | 0;   // (the head piece picked, drawn on the preview when this client has its model)
-    this.picture(this.previewEl, `p:${p.actorType}${f}_${p.level - 1}:${this.colorKey(p.colors)}:w${this.back ? "b" : ""}${OP.DRAWN.has(hd) ? `:h${hd}` : ""}`, true);
+    const hd = [...(p.slots?.values() || [])].filter((id) => OP.DRAWN.has(id)).join(".");   // (the pieces picked, drawn on the preview when this client has their models)
+    this.picture(this.previewEl, `p:${p.actorType}${f}_${p.level - 1}:${this.colorKey(p.colors)}:w${this.back ? "b" : ""}${hd ? `:h${hd}` : ""}`, true);
     this.frontBtn.classList.toggle("on", !this.back);
     this.backBtn.classList.toggle("on", this.back);
     // the tabs and the slot's cards
