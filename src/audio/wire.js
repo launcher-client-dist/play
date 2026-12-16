@@ -1,7 +1,7 @@
 // The sound effects wired into the page: the sound table from the assets site, an AudioContext opened on the first
 // click, key or touch (browsers hold audio until then), every server record turned into its sounds
 // (audio/triggers.js), the Audio Volume bar. window.__og_sound is its state for the tests and the console.
-import { SoundPlayer, ClipCache, loadSoundTable, DEFAULT_VOLUME } from "./sound.js";
+import { SoundPlayer, ClipCache, loadSoundTable, DEFAULT_VOLUME, soundOf } from "./sound.js";
 import { SoundTriggers } from "./triggers.js";
 import { wireMusic, loginMusic } from "./musicwire.js";
 import { Sight, eyeOf } from "./hearing.js";
@@ -62,6 +62,8 @@ export function wireSound(world, options, o = {}) {
     if (st.table.ui?.volume != null) st.player.play(st.table.ui.volume);
   });
   st.play = (id, p = {}) => (st.closed ? false : st.player?.play(id, p));
+  // these sounds' clips fetched and decoded ahead (a screen that plays them on its first use has them at once)
+  st.preload = (ids) => st.ready.then(() => { if (!st.table || !st.clips) return; for (const id of ids) for (const f of soundOf(st.table, id)?.files || []) st.clips.get(f).catch(() => {}); });
   // the player's state for the music and the ambience, and the map for what the player can see (audio/hearing.js):
   // {me(), pz(p), covered(p), hour(), cellAt(x, z), viewState() (the view's S: the camera)}
   st.attach = (hooks) => {
