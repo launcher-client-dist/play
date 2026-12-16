@@ -1,9 +1,11 @@
 // The desktop's torches and lamps (the render file's "torches"): each one's point light and its flame's particles,
 // switched on and off together by the desktop's rule (view/light.js torchOn: night, a cover over the character, heavy
 // rain), as each torch's own activator does; the lit props with no activator (campfires, braziers, cave torches, lamps:
-// a kind "on": "always") stay lit day and night, as the desktop keeps a light nothing switches. The flames: the desktop's particle emitters (rate, life, start size and
-// colour, size / colour / speed over the particle's life, the radial push, the noise) drawn as the desktop's untextured
-// opaque squares (an alpha clip; the lit ones take the scene's light). Their paths and colours are sampled from the
+// a kind "on": "always") stay lit day and night, as the desktop keeps a light nothing switches, and so does the fog bank
+// (the Mist tile's puffs: no light, drawn only in the 3 x 3 chunks round the character, "chunks": 1). The flames: the
+// desktop's particle emitters (rate, life, start size and colour, size / colour / speed over the particle's life, the
+// radial push, the noise) drawn as the desktop's opaque squares (an alpha clip; the lit ones take the scene's light;
+// the fog's shaped by its puff texture). Their paths and colours are sampled from the
 // emitters' curves into a small table once, and every particle runs on the GPU from its slot and the time (no work a
 // frame but a few uniforms). The lights: the lit torches near the character in one small texture every material of the
 // world reads (never three's own lights: their count would rebuild every material). Each piece of the world lights
