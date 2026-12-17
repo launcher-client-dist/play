@@ -30,10 +30,10 @@ export function kindOf(id, masterId = 0) {
 }
 
 // The ids the server makes an NPC of, the only ones a talk may start with: stock and world NPCs 50000..59999, event actors 60000..69999 (the
-// travelling trader talks only while his shop is open: the click still goes, the server decides), the world-NPC spawns 930000..939999. A player
-// who wears an NPC body, a monster or a summon is none: the server drops a Start for them ("no such NPC out").
-export const TALK_EVENT_LAST = 69999, TALK_WORLD_FIRST = 930000, TALK_WORLD_LAST = 939999;
-export const talkable = (id) => (id >= NPC_ID_BASE && id <= TALK_EVENT_LAST) || (id >= TALK_WORLD_FIRST && id <= TALK_WORLD_LAST);
+// travelling trader talks only while his shop is open: the click still goes, the server decides). A player who wears an NPC body, a monster
+// (930000+ included: map placements spawned as monsters) or a summon is none: the server drops a Start for them ("no such NPC out").
+export const TALK_EVENT_LAST = 69999;
+export const talkable = (id) => id >= NPC_ID_BASE && id <= TALK_EVENT_LAST;
 
 const copy = (p) => ({ x: p.x, y: p.y, z: p.z });
 
