@@ -25,9 +25,9 @@ export const SKILLS_CHANNEL = 204, SKILLS_HELLO = 5;
 // spell: world/spells.js), the line colours (records the page leaves alone) and the Seal window, which the page lacks:
 // so right after it the page says SEALS_OFF (below), and the server keeps the seal lines in the fishing NPCs' talk.
 export const COOK_HELLO = 11;
-// the page has no Seal window: "seals 0" on the mounts' speak type, right after a hello of 8 or more (a per-connection
+// the page has no Seal window: "seals 0" on the skills' speak type, right after a hello of 8 or more (a per-connection
 // opt-out of the Seal window). When the page gets a Seal window, SEAL_WINDOW goes true and the line is no longer said.
-export const SEAL_WINDOW = false, SEALS_SPEAK = 201, SEALS_OFF = "seals 0";
+export const SEAL_WINDOW = false, SEALS_SPEAK = SKILLS_CHANNEL, SEALS_OFF = "seals 0";
 export const sealsOff = () => speakRequest(SEALS_SPEAK, SEALS_OFF);
 // the page's hello lines: the hello, then (only when it says 8 or more without a Seal window) the seals opt-out
 export const helloLines = (cooking = true) => {
