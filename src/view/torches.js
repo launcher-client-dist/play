@@ -1,8 +1,11 @@
 // The desktop's torches and lamps (the render file's "torches"): each one's point light and its flame's particles,
 // switched on and off together by the desktop's rule (view/light.js torchOn: night, a cover over the character, heavy
-// rain), as each torch's own activator does. The flames: the desktop's particle emitters (rate, life, start size and
-// colour, size / colour / speed over the particle's life, the radial push, the noise) drawn as the desktop's untextured
-// opaque squares (an alpha clip; the lit ones take the scene's light). Their paths and colours are sampled from the
+// rain), as each torch's own activator does; the lit props with no activator (campfires, braziers, cave torches, lamps:
+// a kind "on": "always") stay lit day and night, as the desktop keeps a light nothing switches, and so does the fog bank
+// (the Mist tile's puffs: no light, drawn only in the 3 x 3 chunks round the character, "chunks": 1). The flames: the
+// desktop's particle emitters (rate, life, start size and colour, size / colour / speed over the particle's life, the
+// radial push, the noise) drawn as the desktop's opaque squares (an alpha clip; the lit ones take the scene's light;
+// the fog's shaped by its puff texture). Their paths and colours are sampled from the
 // emitters' curves into a small table once, and every particle runs on the GPU from its slot and the time (no work a
 // frame but a few uniforms). The lights: the lit torches near the character in one small texture every material of the
 // world reads (never three's own lights: their count would rebuild every material). Each piece of the world lights
@@ -16,7 +19,8 @@
 import * as THREE from "three";
 import { torchOn } from "./light.js";
 import { CARRY_UP, lightOf, createStages } from "./carried.js";
-import { MAX_LIGHTS, TABLE_N, NEAR, PIXEL_LIGHTS, PIECE_ROWS, PIECE_W, LIGHT_UP, cutLines, placePoint, emitterTable, lightLinear, lightSetBox, foldRest, foldTexels } from "./torchmath.js";
+import { MAX_LIGHTS, TABLE_N, NEAR, PIXEL_LIGHTS, PIECE_ROWS, PIECE_W, LIGHT_UP, cutLines, placePoint, emitterTable, lightLinear, lightSetBox, foldRest, foldTexels, kindShare, litNow, foldShare, inReach, chunkOf as chunkAt } from "./torchmath.js";
+import { renderTexture } from "./water.js";
 
 const GROUND_R = 4;            // the chunks round the character's whose ground and underground are picked for: +-4
 const SLOT_W = 32;             // a chunk's slot: its x and z modulo 32 (two chunks that far apart are never both near)
@@ -37,8 +41,15 @@ export function createTorches(doc, parent, k = 1) {
   rows.forEach((r, i) => { texData.set(r.t.geo, (2 * i) * TABLE_N * 4); texData.set(r.t.col, (2 * i + 1) * TABLE_N * 4); });
   const table = new THREE.DataTexture(texData, TABLE_N, Math.max(1, rows.length) * 2, THREE.RGBAFormat, THREE.FloatType);
   table.magFilter = table.minFilter = THREE.NearestFilter; table.needsUpdate = true;
+  // the particles' texture (the fog's puff: its alpha shapes each square as the desktop's textured particle material
+  // does); the flames are untextured. One texture: the first emitter's that has one (an emitter with another draws plain)
+  const puffSha = (rows.find((r) => r.t.tex) || {}).t?.tex || null;
+  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  white.needsUpdate = true;
+  const puff = puffSha && doc.base ? renderTexture(doc.base, puffSha) : white;
 
   const uniforms = {
+    uTPuff: { value: puff },
     uTTime: { value: 0 }, uTOn: { value: 0 }, uTTable: { value: table }, uTRows: { value: Math.max(1, rows.length) * 2 },
     uTRight: { value: new THREE.Vector3(1, 0, 0) }, uTUp: { value: new THREE.Vector3(0, 1, 0) },
     uTLight: { value: new THREE.Color(1, 1, 1) },   // (the scene's light for the lit particles: view/scene.js sets it)
@@ -193,14 +204,19 @@ export function createTorches(doc, parent, k = 1) {
   }
   const _m = new THREE.Matrix4();
   const chunks = new Map();   // key -> [{light: [x,y,z] | null, kind, emitters: [{at, row}]}]
+  // a chunk's placements as entries (only: a filter on the kinds)
+  function entriesOf(key, only = null) {
+    const list = (doc.torches.at && doc.torches.at[key]) || [];
+    return list.filter((inst) => !only || only(kinds[inst[0]])).map((inst) => {
+      const k = kinds[inst[0]] || {};
+      return { kind: inst[0], light: k.light ? placePoint(inst, k.light.at) : null, l: k.light, rootY: inst[2], on: k.on, always: kindShare(k, 0) === 1,
+        k, key,
+        emitters: (k.emitters || []).map((e, ei) => ({ at: placePoint(inst, e.at), row: rowOf.get(`${inst[0]}/${ei}`) })) };
+    });
+  }
   function addChunk(key) {
     if (chunks.has(key)) return;
-    const list = (doc.torches.at && doc.torches.at[key]) || [];
-    chunks.set(key, list.map((inst) => {
-      const k = kinds[inst[0]] || {};
-      return { kind: inst[0], light: k.light ? placePoint(inst, k.light.at) : null, l: k.light, rootY: inst[2],
-        emitters: (k.emitters || []).map((e, ei) => ({ at: placePoint(inst, e.at), row: rowOf.get(`${inst[0]}/${ei}`) })) };
-    }));
+    chunks.set(key, entriesOf(key));
     dirty = true;
   }
   function dropChunk(key) { if (chunks.delete(key)) dirty = true; }
@@ -214,9 +230,11 @@ export function createTorches(doc, parent, k = 1) {
     uniforms, transparent: false, depthWrite: true,
     vertexShader: `uniform float uTTime; uniform float uTOn; uniform sampler2D uTTable; uniform float uTRows; uniform vec3 uTRight; uniform vec3 uTUp;
 uniform vec3 uTLight; uniform float uTCutY;
-attribute vec3 aAt; attribute vec4 aSlot; attribute vec4 aEm; attribute float aRoot;   // aSlot: phase (s), period (s), seed, row; aEm: life, radius, noise, lit + 2 x clip
-varying vec4 vCol; varying float vClip;
-float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+attribute vec3 aAt; attribute vec4 aSlot; attribute vec4 aEm; attribute vec3 aRoot;   // aSlot: phase (s), period (s), seed, row; aEm: life, radius, noise, lit + 2 x clip; aRoot: the torch's root height, 1 for an always-lit prop, 1 for a textured particle
+varying vec4 vCol; varying float vClip; varying vec2 vUv; varying float vTx;
+// (the hash's input kept small: past a few thousand the GPU's sin loses its precision and the particles of every place
+// fall on the same few offsets, the fog's tens of thousands of puffs as a lattice; the clock's cycles grow it too)
+float h1(float n) { n = mod(n, 4096.0); return fract(sin(n * 12.9898 + 78.233) * 43758.5453); }
 void main() {
   float life = aEm.x, age = mod(uTTime + aSlot.x, aSlot.y);
   float cyc = floor((uTTime + aSlot.x) / aSlot.y), seed = aSlot.z + cyc * 7.13;
@@ -224,8 +242,9 @@ void main() {
   float row = aSlot.w;
   vec4 g = texture2D(uTTable, vec2((u * ${TABLE_N - 1}.0 + 0.5) / ${TABLE_N}.0, (2.0 * row + 0.5) / uTRows));
   vCol = texture2D(uTTable, vec2((u * ${TABLE_N - 1}.0 + 0.5) / ${TABLE_N}.0, (2.0 * row + 1.5) / uTRows));
-  float alive = age < life && aRoot <= uTCutY ? uTOn : 0.0;
+  float alive = age < life && aRoot.x <= uTCutY ? max(uTOn, aRoot.y) : 0.0;
   float lit = mod(aEm.w, 2.0); vClip = floor(aEm.w / 2.0) / 1e4;
+  vUv = position.xy + 0.5; vTx = aRoot.z;
   if (lit > 0.5) vCol.rgb *= uTLight;
   // its start in the emitter's shape (a sphere or half one of the radius), pushed out along that way by the radial speed
   vec3 dir = normalize(vec3(h1(seed) - 0.5, h1(seed + 1.7) * 0.5, h1(seed + 3.1) - 0.5) + 1e-4);
@@ -234,40 +253,71 @@ void main() {
   vec3 world = vec3(p.x, p.y, -p.z) + (uTRight * position.x + uTUp * position.y) * g.z * alive;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`,
-    fragmentShader: `varying vec4 vCol; varying float vClip;
-void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.rgb, 1.0); }`,
+    fragmentShader: `uniform sampler2D uTPuff; varying vec4 vCol; varying float vClip; varying vec2 vUv; varying float vTx;
+void main() {
+  vec4 tx = vTx > 0.5 ? texture2D(uTPuff, vUv) : vec4(1.0);
+  if (vCol.a * tx.a < max(vClip, 1e-4)) discard;
+  gl_FragColor = vec4(vCol.rgb * tx.rgb, 1.0);
+}`,
   });
   const mesh = new THREE.Mesh(quad, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   parent.add(mesh);
 
-  let dirty = true, near = [], at = [Infinity, 0, Infinity];
+  let dirty = true, near = [], at = [Infinity, 0, Infinity], nearAlways = false;
+  const limited = kinds.some((k) => k.chunks);   // (kinds drawn only in the chunks round the character: the fog)
+  // (those kinds' entries in the chunks round the character the page has not streamed: the open sea's chunks hold
+  // nothing else, so the page never adds them, but the desktop draws their fog)
+  const reachN = Math.max(0, ...kinds.map((k) => k.chunks || 0));
+  const unstreamed = new Map();
+  let atChunk = "";
   function rebuild(px, pz) {
     near = [];
-    for (const list of chunks.values()) for (const t of list) {
+    const cx = chunkAt(px), cz = chunkAt(pz);
+    atChunk = `${cx}_${cz}`;
+    const lists = [...chunks.values()];
+    if (limited) {
+      const want = new Set();
+      for (let dz = -reachN; dz <= reachN; dz++) for (let dx = -reachN; dx <= reachN; dx++) {
+        const key = `${cx + dx}_${cz + dz}`;
+        if (chunks.has(key)) continue;
+        want.add(key);
+        if (!unstreamed.has(key)) unstreamed.set(key, entriesOf(key, (k) => !!(k && k.chunks)));
+        lists.push(unstreamed.get(key));
+      }
+      for (const key of unstreamed.keys()) if (!want.has(key)) unstreamed.delete(key);
+    }
+    for (const list of lists) for (const t of list) {
       const p = t.light || t.emitters[0]?.at;
       if (p && Math.abs(p[0] - px) < NEAR && Math.abs(p[2] - pz) < NEAR) near.push(t);
     }
-    const A = [], SL = [], EM = [], RT = [];
-    let seed = 0;
-    for (const t of near) for (const e of t.emitters) {
+    const drawn = near.filter((t) => t.emitters.length && inReach(t.k, t.key, cx, cz));
+    nearAlways = drawn.some((t) => t.always);
+    // (the slots first counted, then written into arrays of their size: the fog's tens of thousands without growing lists)
+    let n = 0;
+    for (const t of drawn) for (const e of t.emitters) { const r = rows[e.row]; if (r) n += r.t.slots + r.t.burst; }
+    const A = new Float32Array(3 * n), SL = new Float32Array(4 * n), EM = new Float32Array(4 * n), RT = new Float32Array(3 * n);
+    let seed = 0, j = 0;
+    for (const t of drawn) for (const e of t.emitters) {
       const r = rows[e.row];
       if (!r) continue;
-      const tb = r.t, period = tb.slots / Math.max(1e-3, tb.rate);
-      for (let i = 0; i < tb.slots + tb.burst; i++) {
-        A.push(...e.at); RT.push(t.rootY);
+      const tb = r.t, period = tb.slots / Math.max(1e-3, tb.rate), tx = tb.tex && tb.tex === puffSha ? 1 : 0;
+      const em3 = tb.lit + 2 * Math.round(tb.clip * 1e4);
+      for (let i = 0; i < tb.slots + tb.burst; i++, j++) {
+        A[3 * j] = e.at[0]; A[3 * j + 1] = e.at[1]; A[3 * j + 2] = e.at[2];
+        RT[3 * j] = t.rootY; RT[3 * j + 1] = t.always ? 1 : 0; RT[3 * j + 2] = tx;
         // (the bursts' particles: born together at each cycle's start, spread over a few hundredths)
         const phase = i < tb.slots ? (i / Math.max(1e-3, tb.rate)) : ((i - tb.slots) * 0.01);
-        SL.push(phase + (seed % 97) * 0.013, i < tb.slots ? period : tb.duration, seed++ * 1.37, e.row);
-        EM.push(tb.life, tb.radius, tb.noise, tb.lit + 2 * Math.round(tb.clip * 1e4));
+        SL[4 * j] = phase + (seed % 97) * 0.013; SL[4 * j + 1] = i < tb.slots ? period : tb.duration; SL[4 * j + 2] = seed++ * 1.37; SL[4 * j + 3] = e.row;
+        EM[4 * j] = tb.life; EM[4 * j + 1] = tb.radius; EM[4 * j + 2] = tb.noise; EM[4 * j + 3] = em3;
       }
     }
-    quad.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(A), 3));
-    quad.setAttribute("aSlot", new THREE.InstancedBufferAttribute(new Float32Array(SL), 4));
-    quad.setAttribute("aEm", new THREE.InstancedBufferAttribute(new Float32Array(EM), 4));
-    quad.setAttribute("aRoot", new THREE.InstancedBufferAttribute(new Float32Array(RT), 1));
-    quad.instanceCount = SL.length / 4;
+    quad.setAttribute("aAt", new THREE.InstancedBufferAttribute(A, 3));
+    quad.setAttribute("aSlot", new THREE.InstancedBufferAttribute(SL, 4));
+    quad.setAttribute("aEm", new THREE.InstancedBufferAttribute(EM, 4));
+    quad.setAttribute("aRoot", new THREE.InstancedBufferAttribute(RT, 3));
+    quad.instanceCount = j;
     at = [px, 0, pz];
     dirty = false;
   }
@@ -279,7 +329,11 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
   // flames: drawn (the full look) or not (the light look: no torch models); carried: the lights creatures carry and the
   // lit items on the ground ([{key, pos: feet (game axes), type, stage}], view/carried.js)
   function frame(dt, me, hour, cave, camera, force = null, flames = true, carried = null) {
-    if (dirty || Math.abs(me.x - at[0]) > 8 || Math.abs(me.z - at[2]) > 8) rebuild(me.x, me.z);
+    if (dirty || Math.abs(me.x - at[0]) > 8 || Math.abs(me.z - at[2]) > 8 || (limited && `${chunkAt(me.x)}_${chunkAt(me.z)}` !== atChunk)) {
+      const t0 = performance.now();
+      rebuild(me.x, me.z);
+      stats.rebuildMs = Math.round((performance.now() - t0) * 100) / 100;
+    }
     const on = force == null ? torchOn(rule, hour, cave) : force;
     // (the activator fades its light toward its intensity, and back to off)
     level = Math.max(0, Math.min(1, level + (on ? 1 : -1) * dt * 2));
@@ -288,7 +342,7 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     uniforms.uTOn.value = level > 0.5 ? 1 : 0;
     uniforms.uTRight.value.setFromMatrixColumn(camera.matrixWorld, 0);
     uniforms.uTUp.value.setFromMatrixColumn(camera.matrixWorld, 1);
-    mesh.visible = flames && level > 0 && quad.instanceCount > 0;
+    mesh.visible = flames && (level > 0 || nearAlways) && quad.instanceCount > 0;
     // the lights: the nearest lit torches on the floors drawn (the desktop ranks a torch over the roof or on the floor
     // below for an object its range reaches, as any other), in view space (three's lights are in view space)
     // (in the near list's own order, so the set and its key change only when a torch comes or goes, not as the
@@ -296,7 +350,8 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
     // a torch on a level the cut hides shows no flame; its light reaches one level higher (cutLines)
     const { flameY, lightY: cutY } = cutLines(me.hidden, { hideCut, lightUp, cutEps });
     uniforms.uTCutY.value = Number.isFinite(flameY) ? flameY : 1e9;
-    let lit = level > 0 ? near.filter((t) => t.light && t.rootY <= cutY).map((t) => ({ t })) : [];
+    // (a torch while its rule has it on; an always-lit prop whatever the hour)
+    let lit = litNow(near, level, cutY).map((t) => ({ t }));
     // the carried lights: on whatever the hour (their own light, not the activator's), 1.5 over the carrier's feet;
     // first in the list, so the nearest torches give way to them when there are too many
     const held = [], keys = new Set();
@@ -339,13 +394,16 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
       _v.set(t.light[0], t.light[1], -t.light[2]).applyMatrix4(camera.matrixWorldInverse);
       // (its colour x intensity in linear as the desktop takes it, the intensity faded as its activator fades it)
       // (a carried light: its own, never faded with the torches)
-      const c = 4 * (MAX_LIGHTS + i), col = t.carried || level >= 1 ? (t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity))) : lightLinear(t.l.color, t.l.intensity * level);
+      // (an always-lit prop: never faded)
+      const share = t.carried ? 1 : kindShare(t, level);
+      const c = 4 * (MAX_LIGHTS + i), col = share >= 1 ? (t.lin || (t.lin = lightLinear(t.l.color, t.l.intensity))) : lightLinear(t.l.color, t.l.intensity * share);
       lightData.set([_v.x, _v.y, _v.z, t.l.range], 4 * i);
       lightData.set([col[0], col[1], col[2], 1], c);
     }
     if (lit.length || lights.uTLN.value) lightTex.needsUpdate = true;
     lights.uTLN.value = lit.length;
-    lights.uTLLevel.value = level;
+    // (the folded rest's share: the torches' fade, whole with an always-lit prop among them)
+    lights.uTLLevel.value = foldShare(lit.map((x) => x.t), level);
     if (lit.length) {
       const t0 = performance.now();
       piecesFrame(me, flames);
@@ -353,6 +411,7 @@ void main() { if (vCol.a < max(vClip, 1e-4)) discard; gl_FragColor = vec4(vCol.r
       if (ms > 0.05) stats.pickMs = Math.round(ms * 100) / 100;
     }
     stats.torches = near.length; stats.particles = quad.instanceCount; stats.lights = lit.length; stats.on = lastOn; stats.carried = held.length;
+    stats.always = lit.filter((x) => x.t.always).length;
     stats.level = level; stats.visible = mesh.visible; stats.pieces = !!pieces; stats.pix = npix; stats.k = lights.uTLK.value;
   }
   // (tests: the pixel lights an object takes, 0 to 4; the page's share of the light; each part's scale, the vertex

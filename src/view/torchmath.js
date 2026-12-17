@@ -29,6 +29,23 @@ export function placePoint(inst, local) {
   return [x + px, y + py, z + pz];
 }
 
+// How much of a kind's light and flame is on (0..1): a torch follows its activator (level: the night rule's fade, 0 by
+// day, 1 by night); a lit prop with no activator (a campfire, a brazier, a cave torch, a lamp: "on": "always") keeps its
+// light on whatever the hour, as the desktop does with a light nothing switches
+export function kindShare(kind, level) {
+  return kind && kind.on === "always" ? 1 : Math.max(0, Math.min(1, level));
+}
+// The placed torches that light now ([{light, rootY, on}]): each with a light, on a level the cut keeps lit (cutY), and
+// either always lit or while the torches' rule has them on (level > 0)
+export function litNow(near, level, cutY = Infinity) {
+  return near.filter((t) => t.light && t.rootY <= cutY && (kindShare(t, 0) === 1 || level > 0));
+}
+// The folded rest's share (the lights past an object's 8, summed whole into its ambient): the torches' fade; whole when an
+// always-lit prop is among them (a torch's far share then shows whole during its half-second fade)
+export function foldShare(lit, level) {
+  return lit.some((t) => kindShare(t, 0) === 1) ? 1 : level;
+}
+
 // a gradient ({c: [[t, r, g, b]], a: [[t, a]]}) at u
 export function gradientAt(g, u) {
   const lin = (keys, n) => {
@@ -60,8 +77,9 @@ export function emitterTable(e) {
         radial += (e.velocity ? mmc(e.velocity.radial, um) : 0) * mod * du * life;
       }
     }
+    // (the desktop's max particle size is a share of the screen, which no flame nor fog puff reaches: not applied)
     const size = e.size.k * (e.sizeOverLife ? mmc(e.sizeOverLife, u) : 1);
-    geo.set([rise, radial, Math.min(size, 0.5), 0], i * 4);
+    geo.set([rise, radial, size, 0], i * 4);
     const c0 = gradientAt(e.color, 0), c = e.colorOverLife ? gradientAt(e.colorOverLife, u) : [1, 1, 1, 1];
     col.set([c0[0] * c[0], c0[1] * c[1], c0[2] * c[2], c0[3] * c[3]], i * 4);
   }
@@ -69,8 +87,19 @@ export function emitterTable(e) {
   const burst = (e.bursts || []).reduce((n, b) => n + b[1], 0);
   return { geo, col, life, rate, slots, burst: Math.round(burst), duration: e.duration || 1, radius: e.shape?.radius || 0,
     noise: e.noise ? mmc(e.noise.strength, 0) / Math.max(1, e.noise.frequency) : 0, lit: e.render?.shader === "lit" ? 1 : 0,
-    clip: e.render?.clip ?? 0.001 };
+    clip: e.render?.clip ?? 0.001, tex: e.render?.tex || null };
 }
+
+// Whether a placed prop's particles are drawn with the character at (cx, cz) (chunks): a kind with "chunks": n only in
+// the chunks within n of the character's (the desktop draws a placed effect only in the 3 x 3 chunks it loads round
+// the character: the fog bank's edge moves with it), any other always (the page's own reach, NEAR)
+export function inReach(kind, key, cx, cz) {
+  const n = kind && kind.chunks;
+  if (!n) return true;
+  const [a, b] = key.split("_").map(Number);
+  return Math.abs(a - cx) <= n && Math.abs(b - cz) <= n;
+}
+export const chunkOf = (x) => Math.floor((x + 8) / 16);
 
 // A torch over the level the cut hides: its flame shows only up to 15.5 over the hidden level; its light reaches one level
 // higher (a torch there still lights the walls under it, as the desktop's do: a gate's torches over a bridge), and above

@@ -13,6 +13,7 @@ import { speakRequest } from "../net/records.js";
 import { StockDialog, KIND } from "./stockdialog.js";
 import { ERR_OK, itemsKey } from "./npcscript.js";
 import { npcShopOf, START_LINK_MS } from "../world/shop.js";
+import { talkable } from "../world/state.js";
 
 export const GREETING = "hi", FAREWELL = "bye", TRADE = "trade";
 // a trade word: with no tree (the live server sends a stock NPC's tree to the page only from its NPC-dialogs branch) the
@@ -112,6 +113,7 @@ export class NpcTalk {
 
   // greet the NPC `id`: Start (a talk with another ends first), then the greeting word
   start(id) {
+    if (!talkable(id)) return false;   // (a player in an NPC's body, a monster: no talk, nothing sent)
     if (this.npcId === id) return false;
     if (this.npcId != null) this.stop(false);
     this._end();

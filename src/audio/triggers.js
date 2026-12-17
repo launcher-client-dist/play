@@ -26,6 +26,7 @@
 
 import { MSG_SHOW } from "../world/messages.data.js";
 import { stayOpen, STAY_SOUND } from "../world/lids.js";
+import { voiceSound, hurtSound, HURT_GAP_S } from "./voices.js";
 export const ANIM_NAMES = { 10: "Attack", 11: "Special", 12: "Special", 13: "Damage", 14: "Attack", 19: "Block", 21: "Dash" };
 // the animation each record sets (its own name: a spell is "Spell", a dig "Dig")
 export const ANIM_SET = { 10: "Attack", 11: "Special", 12: "Spell", 13: "Damage", 14: "Dig", 15: "Run", 19: "Block", 20: "Action", 21: "Dash" };
@@ -43,10 +44,11 @@ const LETS = new Set(["Block", "Drink", "Action"]);                    // ...or 
 const MY_HOLDS = new Set([10, 11, 13, 14, 15]);                        // the player's own records that hold
 
 // the sound id of an actor's animation, or null. who: {actorType, female, creatureType}. One of the server's own
-// creatures (world/state.js creatureLook) has none, as on the desktop: its animation, death and voice sounds go by the
-// type it appears in, which has no sounds of its own (its rows actor gives it only the hit sound)
+// creatures (world/state.js creatureLook) has only the death and damage sounds of audio/voices.js, as on the desktop: its
+// other animation and voice sounds go by the type it appears in, which has none (its rows actor gives it only the hit sound)
 export function animSound(manifest, who, anim) {
-  if (!who || who.actorType == null || who.creatureType != null) return null;
+  if (who && who.creatureType != null) return voiceSound(who.creatureType, anim);
+  if (!who || who.actorType == null) return null;
   const row = manifest?.anims?.[`${who.actorType}${who.female ? "f" : ""}`];
   return row?.[anim] ?? null;
 }
@@ -174,6 +176,12 @@ export class SoundTriggers {
           const a = rec.anim === ANIM_ATTACK ? this.who(rec.attackerId) : null;
           const delay = a && a.attackSpeed > 0 ? 2 / a.attackSpeed : 0;
           at(M.hit?.[t.actorType], t.pos, delay ? { delay } : {});
+        }
+        // a creature with a cry for every hit that leaves it alive: once for the records of one hit
+        const cry = rec.health > 0 && rec.damage > 0 && t.creatureType != null ? hurtSound(t.creatureType) : null;
+        if (cry != null && !this.hidden(t)) {
+          const now = this.now(), s = this.st(rec.targetId);
+          if (!(s.cryAt != null && now >= s.cryAt && now - s.cryAt < HURT_GAP_S * 1000)) { s.cryAt = now; at(cry, t.pos); }
         }
         break;
       }
