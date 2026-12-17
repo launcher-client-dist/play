@@ -3218,6 +3218,11 @@ html.touch .stop-button.free { right: 24px; bottom: 50%; }   /* (no attack butto
 .ck-method { min-width: 0; height: 40px; padding: 0 10px; }
 .ck-tryrow .ck-go { width: 150px; flex: none; margin-left: auto; }
 .ck-larder { height: 62px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 6px; }
+.ck-strip { display: flex; gap: 8px; flex: none; }
+.ck-strip > .ck-larder { flex: 1 1 0; min-width: 0; }
+.ck-pan { text-align: left; cursor: pointer; font: inherit; color: inherit; border: 0; }
+.ck-pan:not(:disabled):hover { filter: brightness(1.15); }
+.ck-pan:disabled { cursor: default; }
 .ck-stripe { width: 3px; align-self: stretch; margin: 5px 0; flex: none; }
 .ck-ltitle { font-size: 18px; line-height: 22px; }
 .ck-lline { font-size: 15px; }

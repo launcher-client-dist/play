@@ -20,7 +20,7 @@
 //   - Details and a slot's alternatives over the window (Back, Escape).
 // A phone (the compact screens): the same board, the list above the dish (its rows two a line), scaled to the screen.
 // Only the server's CookOpen opens it; the X, Escape and another window of the kit opening say "close <win>".
-import { COOK_COLORS, ROW, PAGE_KIND, PAGE_FLAG, SLOT_FLAG, RESULT, LARDER } from "../net/cookrecs.js";
+import { COOK_COLORS, ROW, PAGE_KIND, PAGE_FLAG, SLOT_FLAG, RESULT, LARDER, PAN } from "../net/cookrecs.js";
 import { FIT, COMPACT_QUERY } from "./market.js";
 
 export const CK_W = 880, CK_H = 600, CK_LARDER_H = 68;          // the desktop's board (the mock's size), and what the Larder bar adds
@@ -107,8 +107,8 @@ export class CookWindow {
   screen() { return { w: this.root.clientWidth || innerWidth, h: this.root.clientHeight || innerHeight }; }
   get tall() { const { w, h } = this.screen(); return this.compact && h > w; }
   size() {
-    if (this.tall) return { W: CK_TALL_W, H: CK_TALL_H + (this.c.larder ? CK_LARDER_H : 0) };
-    return { W: CK_W, H: CK_H + (this.c.larder ? CK_LARDER_H : 0) };
+    if (this.tall) return { W: CK_TALL_W, H: CK_TALL_H + (this.c.larder || this.c.pan ? CK_LARDER_H : 0) };
+    return { W: CK_W, H: CK_H + (this.c.larder || this.c.pan ? CK_LARDER_H : 0) };
   }
   fit(W, H) {
     const { w, h } = this.screen();
@@ -175,7 +175,12 @@ export class CookWindow {
     const body = el("div", "ck-body");
     body.append(this.listPane(), this.pagePane());
     this.board.append(title, tabs, body);
-    if (c.larder) this.board.append(this.larderBar());
+    if (c.larder || c.pan) {                                    // the Larder card and the pan slot share the strip under both panes
+      const strip = el("div", "ck-strip");
+      if (c.larder) strip.append(this.larderBar());
+      if (c.pan) strip.append(this.panCard());
+      this.board.append(strip);
+    }
     if (c.details) this.board.append(this.detailsBox());
     else if (c.alts) this.board.append(this.altsBox());
   }
@@ -289,6 +294,17 @@ export class CookWindow {
     txt.append(this.t("ck-ltitle", l.title, color), this.t("ck-lline", l.line, COLOR_VAR.dim));
     bar.append(stripe, this.ibox(l.icon, 50, l.state === LARDER.none), txt);
     return bar;
+  }
+
+  // the pan slot (hello 11): the Stove's own place for a pan; the whole card is the button (`pan <win>`)
+  panCard() {
+    const c = this.c, p = c.pan, on = p.state === PAN.on;
+    const b = this.btn(`ck-larder ck-pan ck-well s${p.state}`, "pan", [], !c.busy);
+    const stripe = el("span", "ck-stripe"); stripe.style.background = on ? COLOR_VAR.good : "var(--mk-mid)";
+    const txt = el("span", "ck-txt");
+    txt.append(this.t("ck-ltitle", p.title, on ? COLOR_VAR.good : COLOR_VAR.text), this.t("ck-lline", p.line, on ? COLOR_VAR.good : COLOR_VAR.dim));
+    b.append(stripe, this.ibox(p.icon, 50, !on), txt);
+    return b;
   }
 
   veil(box) { const v = el("div", "ck-veil"); v.addEventListener("click", (ev) => ev.stopPropagation()); v.append(box); return v; }

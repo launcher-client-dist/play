@@ -21,6 +21,7 @@
 //   CookDetails 0x4F67  u16 win | u16 no | s8 title | u8 n_sections (1..4) | n x (s8 title | u8 n_rows (<= 16) |
 //                       rows x (u8 n_cells (1..3) | cells x (s8 text | u8 colour)))
 //   CookLarder  0x4F68  u16 win | u8 state (0 the house's Larders read, 1 none in the house, 2 one in the bag) | icon | s8 title | s16 line
+//   CookPan     0x4F69  u16 win | u8 state (0 a pan on the house's Stove, 1 none) | icon | s8 title | s16 line (only to hello 11)
 // Read strictly, as the desktop: a record one byte short or long, a count or a string over its cap, an index past its
 // list, an unknown icon kind, colour, state or flag is refused whole: {type, refused: true, why} (the window ignores it).
 // Control bytes in a text become spaces.
@@ -28,7 +29,7 @@
 // details, stop, close (the cookLine helpers below; null when the line would not be one the server reads).
 import { registerServer, speakRequest } from "./records.js";
 
-export const COOK_TAG = { OPEN: 0x4f60, LIST: 0x4f61, PAGE: 0x4f62, RESULT: 0x4f64, QUEUE: 0x4f65, CLOSE: 0x4f66, DETAILS: 0x4f67, LARDER: 0x4f68 };
+export const COOK_TAG = { OPEN: 0x4f60, LIST: 0x4f61, PAGE: 0x4f62, RESULT: 0x4f64, QUEUE: 0x4f65, CLOSE: 0x4f66, DETAILS: 0x4f67, LARDER: 0x4f68, PAN: 0x4f69 };
 export const COOK_CHANNEL = 206, COOK_LINE_MOST = 48;
 export const COOK = { S8: 255, S16: 1024, TABS: 8, LABELS: 32, ROWS: 8, SLOTS: 5, TOOLS: 3, SECTIONS: 4, SROWS: 16, CELLS: 3, MOST: 30, ALTS: 255, NONE: 0xffff };
 export const COOK_COLORS = ["text", "dim", "good", "gold", "blue", "orange", "red"];
@@ -40,6 +41,7 @@ export const RESULT = { made: 0, burned: 1, failure: 2, refused: 3 };
 export const RESULT_FLAG = { learned: 0x01, first: 0x02 };
 export const QUEUE = { running: 0, finished: 1, stopped: 2 };
 export const LARDER = { on: 0, none: 1, bag: 2 };
+export const PAN = { on: 0, none: 1 };
 
 class Refused extends Error {}
 const bad = (why) => { throw new Refused(why); };
@@ -185,9 +187,16 @@ export const readCookLarder = strict("CookLarder", (c) => {
   return { win, state, icon, title, line };
 });
 
+// CookPan: the Stove's pan slot, CookLarder's layout with a state of at most 1
+export const readCookPan = strict("CookPan", (c) => {
+  const win = c.u16(), state = c.u8(), icon = c.icon(), title = c.s8(), line = c.s16();
+  if (state > PAN.none) bad(`pan state ${state}`);
+  return { win, state, icon, title, line };
+});
+
 const T = COOK_TAG;
 for (const [tag, read] of [[T.OPEN, readCookOpen], [T.LIST, readCookList], [T.PAGE, readCookPage], [T.RESULT, readCookResult],
-  [T.QUEUE, readCookQueue], [T.CLOSE, readCookClose], [T.DETAILS, readCookDetails], [T.LARDER, readCookLarder]]) registerServer(tag, read);
+  [T.QUEUE, readCookQueue], [T.CLOSE, readCookClose], [T.DETAILS, readCookDetails], [T.LARDER, readCookLarder], [T.PAN, readCookPan]]) registerServer(tag, read);
 
 // ---- the labels: the server's (CookOpen), else the page's own word in its language (as the desktop's own table)
 export const COOK_LABELS = {
@@ -234,5 +243,7 @@ export const cookLine = {
   try: (win, key) => (nat(win) && keyOk(key) && key !== "try" ? fit(`try ${win} ${key}`) : null),
   details: (win, no) => (nat(win) && nat(no) ? fit(`details ${win} ${no}`) : null),
   stop: (win) => (nat(win) ? fit(`stop ${win}`) : null),
+  // the pan slot: sets the best carried pan on the Stove, or takes the set one back (the server decides)
+  pan: (win) => (nat(win) ? fit(`pan ${win}`) : null),
   close: (win) => (nat(win) ? fit(`close ${win}`) : null),
 };

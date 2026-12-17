@@ -30,7 +30,7 @@ export class Cooking {
   emit(what) { for (const fn of this.listeners) fn(what); }
   forget() {
     this.open = null;        // CookOpen: the window shown (null: none)
-    this.list = null; this.page = null; this.alts = null; this.details = null; this.queue = null; this.larder = null;
+    this.list = null; this.page = null; this.alts = null; this.details = null; this.queue = null; this.larder = null; this.pan = null;
     this.result = null;      // {text, kind, at}
     this.tab = 0; this.count = 1; this.tryMethod = -1;
     this.busy = false; this.busySince = 0;
@@ -87,6 +87,7 @@ export class Cooking {
         if (rec.state === QUEUE.running) { this.busy = true; this.busySince = now; } else this.busy = false;
         break;
       case "CookLarder": this.larder = rec; break;
+      case "CookPan": this.pan = rec; break;
       case "CookDetails": this.details = rec; break;
       case "CookClose": {
         const text = rec.text;
@@ -155,6 +156,7 @@ export class Cooking {
     switch (verb) {
       case "put": return this.say(cookLine.put(win, arg));
       case "take": return this.say(cookLine.take(win, arg));
+      case "pan": return this.pan ? this.say(cookLine.pan(win)) : false;
       case "cook": {
         const p = this.page;
         if (!p || p.kind !== PAGE_KIND.dish || !(p.flags & PAGE_FLAG.live)) return false;
