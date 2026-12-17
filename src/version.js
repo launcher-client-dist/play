@@ -4,7 +4,7 @@
 // tools/write_config.mjs). A server whose min_client is above it refuses the page at start-up, so it moves with the
 // desktop releases (README: "Version"): bump it with each desktop release, after `npm run check-server` passes on that
 // release's server.
-export const CLIENT_VERSION = "0.3.22";   // desktop v0.3.22
+export const CLIENT_VERSION = "0.3.23";   // desktop v0.3.23
 
 // The floor: the live server's min_client when this was last checked (0.3.15 from the 2026-12-14 16:00 UTC release). A test fails when
 // CLIENT_VERSION is below it (the page would be refused on live). Raise it when the live min_client is raised.
