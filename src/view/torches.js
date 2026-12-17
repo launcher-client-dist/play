@@ -221,15 +221,14 @@ export function createTorches(doc, parent, k = 1) {
   }
   function dropChunk(key) { if (chunks.delete(key)) dirty = true; }
 
-  // the particles: one instanced square a slot; the flames in one geometry, the fog's puffs in another
-  const makeQuad = () => {
-    const q = new THREE.InstancedBufferGeometry();
-    q.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-    q.setIndex([0, 1, 2, 0, 2, 3]);
-    return q;
-  };
-  const quad = makeQuad(), fogQuad = makeQuad();
-  const vertexShader = `uniform float uTTime; uniform float uTOn; uniform sampler2D uTTable; uniform float uTRows; uniform vec3 uTRight; uniform vec3 uTUp;
+  // the particles: one instanced square a slot
+  const quad = new THREE.InstancedBufferGeometry();
+  quad.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+  quad.setIndex([0, 1, 2, 0, 2, 3]);
+  const mat = new THREE.ShaderMaterial({
+    // (the desktop's particle materials are opaque with an alpha clip: squares sorted by depth, no blending)
+    uniforms, transparent: false, depthWrite: true,
+    vertexShader: `uniform float uTTime; uniform float uTOn; uniform sampler2D uTTable; uniform float uTRows; uniform vec3 uTRight; uniform vec3 uTUp;
 uniform vec3 uTLight; uniform float uTCutY;
 attribute vec3 aAt; attribute vec4 aSlot; attribute vec4 aEm; attribute vec3 aRoot;   // aSlot: phase (s), period (s), seed, row; aEm: life, radius, noise, lit + 2 x clip; aRoot: the torch's root height, 1 for an always-lit prop, 1 for a textured particle
 varying vec4 vCol; varying float vClip; varying vec2 vUv; varying float vTx;
@@ -253,29 +252,18 @@ void main() {
   p += aEm.z * vec3(sin(uTTime * 3.1 + seed * 6.0), 0.0, cos(uTTime * 2.7 + seed * 4.0)) * u;
   vec3 world = vec3(p.x, p.y, -p.z) + (uTRight * position.x + uTUp * position.y) * g.z * alive;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-}`;
-  const fragmentShader = `uniform sampler2D uTPuff; varying vec4 vCol; varying float vClip; varying vec2 vUv; varying float vTx;
+}`,
+    fragmentShader: `uniform sampler2D uTPuff; varying vec4 vCol; varying float vClip; varying vec2 vUv; varying float vTx;
 void main() {
   vec4 tx = vTx > 0.5 ? texture2D(uTPuff, vUv) : vec4(1.0);
-  float a = vCol.a * tx.a;
-  if (a < max(vClip, 1e-4)) discard;
-#ifdef FOG
-  gl_FragColor = vec4(vCol.rgb * tx.rgb, a);
-#else
+  if (vCol.a * tx.a < max(vClip, 1e-4)) discard;
   gl_FragColor = vec4(vCol.rgb * tx.rgb, 1.0);
-#endif
-}`;
-  // (the flames: the desktop's opaque squares with an alpha clip, sorted by depth, no blending)
-  const mat = new THREE.ShaderMaterial({ uniforms, transparent: false, depthWrite: true, vertexShader, fragmentShader });
-  // (the fog's puffs: the desktop's bank is many faint puffs laid over each other, the sea showing through where they
-  // are thin (its pictures: soft blue-grey patches, no dither): blended by each puff's alpha x its texture's, no depth
-  // written; one colour for every puff, so their order does not matter)
-  const fogMat = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, defines: { FOG: 1 },
-    vertexShader, fragmentShader });
-  const mesh = new THREE.Mesh(quad, mat), fogMesh = new THREE.Mesh(fogQuad, fogMat);
-  mesh.frustumCulled = fogMesh.frustumCulled = false;
-  mesh.renderOrder = 4; fogMesh.renderOrder = 5;
-  parent.add(mesh); parent.add(fogMesh);
+}`,
+  });
+  const mesh = new THREE.Mesh(quad, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  parent.add(mesh);
 
   let dirty = true, near = [], at = [Infinity, 0, Infinity], nearAlways = false;
   const limited = kinds.some((k) => k.chunks);   // (kinds drawn only in the chunks round the character: the fog)
@@ -306,38 +294,30 @@ void main() {
     }
     const drawn = near.filter((t) => t.emitters.length && inReach(t.k, t.key, cx, cz));
     nearAlways = drawn.some((t) => t.always);
-    // (the puffs, textured: the fog's own geometry, blended; the rest: the flames)
-    const isFog = (e) => { const r = rows[e.row]; return !!(r && r.t.tex && r.t.tex === puffSha); };
-    let seed = 0;
-    // one geometry's slots: first counted, then written into arrays of their size (the fog's tens of thousands
-    // without growing lists)
-    function fill(geo, pick) {
-      let n = 0;
-      for (const t of drawn) for (const e of t.emitters) { const r = rows[e.row]; if (r && pick(e)) n += r.t.slots + r.t.burst; }
-      const A = new Float32Array(3 * n), SL = new Float32Array(4 * n), EM = new Float32Array(4 * n), RT = new Float32Array(3 * n);
-      let j = 0;
-      for (const t of drawn) for (const e of t.emitters) {
-        const r = rows[e.row];
-        if (!r || !pick(e)) continue;
-        const tb = r.t, period = tb.slots / Math.max(1e-3, tb.rate), tx = tb.tex && tb.tex === puffSha ? 1 : 0;
-        const em3 = tb.lit + 2 * Math.round(tb.clip * 1e4);
-        for (let i = 0; i < tb.slots + tb.burst; i++, j++) {
-          A[3 * j] = e.at[0]; A[3 * j + 1] = e.at[1]; A[3 * j + 2] = e.at[2];
-          RT[3 * j] = t.rootY; RT[3 * j + 1] = t.always ? 1 : 0; RT[3 * j + 2] = tx;
-          // (the bursts' particles: born together at each cycle's start, spread over a few hundredths)
-          const phase = i < tb.slots ? (i / Math.max(1e-3, tb.rate)) : ((i - tb.slots) * 0.01);
-          SL[4 * j] = phase + (seed % 97) * 0.013; SL[4 * j + 1] = i < tb.slots ? period : tb.duration; SL[4 * j + 2] = seed++ * 1.37; SL[4 * j + 3] = e.row;
-          EM[4 * j] = tb.life; EM[4 * j + 1] = tb.radius; EM[4 * j + 2] = tb.noise; EM[4 * j + 3] = em3;
-        }
+    // (the slots first counted, then written into arrays of their size: the fog's tens of thousands without growing lists)
+    let n = 0;
+    for (const t of drawn) for (const e of t.emitters) { const r = rows[e.row]; if (r) n += r.t.slots + r.t.burst; }
+    const A = new Float32Array(3 * n), SL = new Float32Array(4 * n), EM = new Float32Array(4 * n), RT = new Float32Array(3 * n);
+    let seed = 0, j = 0;
+    for (const t of drawn) for (const e of t.emitters) {
+      const r = rows[e.row];
+      if (!r) continue;
+      const tb = r.t, period = tb.slots / Math.max(1e-3, tb.rate), tx = tb.tex && tb.tex === puffSha ? 1 : 0;
+      const em3 = tb.lit + 2 * Math.round(tb.clip * 1e4);
+      for (let i = 0; i < tb.slots + tb.burst; i++, j++) {
+        A[3 * j] = e.at[0]; A[3 * j + 1] = e.at[1]; A[3 * j + 2] = e.at[2];
+        RT[3 * j] = t.rootY; RT[3 * j + 1] = t.always ? 1 : 0; RT[3 * j + 2] = tx;
+        // (the bursts' particles: born together at each cycle's start, spread over a few hundredths)
+        const phase = i < tb.slots ? (i / Math.max(1e-3, tb.rate)) : ((i - tb.slots) * 0.01);
+        SL[4 * j] = phase + (seed % 97) * 0.013; SL[4 * j + 1] = i < tb.slots ? period : tb.duration; SL[4 * j + 2] = seed++ * 1.37; SL[4 * j + 3] = e.row;
+        EM[4 * j] = tb.life; EM[4 * j + 1] = tb.radius; EM[4 * j + 2] = tb.noise; EM[4 * j + 3] = em3;
       }
-      geo.setAttribute("aAt", new THREE.InstancedBufferAttribute(A, 3));
-      geo.setAttribute("aSlot", new THREE.InstancedBufferAttribute(SL, 4));
-      geo.setAttribute("aEm", new THREE.InstancedBufferAttribute(EM, 4));
-      geo.setAttribute("aRoot", new THREE.InstancedBufferAttribute(RT, 3));
-      geo.instanceCount = j;
     }
-    fill(quad, (e) => !isFog(e));
-    fill(fogQuad, isFog);
+    quad.setAttribute("aAt", new THREE.InstancedBufferAttribute(A, 3));
+    quad.setAttribute("aSlot", new THREE.InstancedBufferAttribute(SL, 4));
+    quad.setAttribute("aEm", new THREE.InstancedBufferAttribute(EM, 4));
+    quad.setAttribute("aRoot", new THREE.InstancedBufferAttribute(RT, 3));
+    quad.instanceCount = j;
     at = [px, 0, pz];
     dirty = false;
   }
@@ -363,7 +343,6 @@ void main() {
     uniforms.uTRight.value.setFromMatrixColumn(camera.matrixWorld, 0);
     uniforms.uTUp.value.setFromMatrixColumn(camera.matrixWorld, 1);
     mesh.visible = flames && (level > 0 || nearAlways) && quad.instanceCount > 0;
-    fogMesh.visible = flames && fogQuad.instanceCount > 0;   // (the fog: always on)
     // the lights: the nearest lit torches on the floors drawn (the desktop ranks a torch over the roof or on the floor
     // below for an object its range reaches, as any other), in view space (three's lights are in view space)
     // (in the near list's own order, so the set and its key change only when a torch comes or goes, not as the
@@ -431,7 +410,7 @@ void main() {
       const ms = performance.now() - t0;
       if (ms > 0.05) stats.pickMs = Math.round(ms * 100) / 100;
     }
-    stats.torches = near.length; stats.particles = quad.instanceCount + fogQuad.instanceCount; stats.fog = fogQuad.instanceCount; stats.lights = lit.length; stats.on = lastOn; stats.carried = held.length;
+    stats.torches = near.length; stats.particles = quad.instanceCount; stats.lights = lit.length; stats.on = lastOn; stats.carried = held.length;
     stats.always = lit.filter((x) => x.t.always).length;
     stats.level = level; stats.visible = mesh.visible; stats.pieces = !!pieces; stats.pix = npix; stats.k = lights.uTLK.value;
   }
@@ -448,7 +427,7 @@ void main() {
     if (r.cellGround != null) { cellGround = !!r.cellGround; piecesVer = -1; }   // (false: the ground takes only its chunk's pick)
     if (r.cutEps != null) cutEps = r.cutEps;   // (tests: a torch exactly at the cut's line left out)
   }
-  return { addChunk, dropChunk, frame, lights, stats, mesh, fogMesh, onBefore, setPiece, setRule };
+  return { addChunk, dropChunk, frame, lights, stats, mesh, onBefore, setPiece, setRule };
 }
 
 
