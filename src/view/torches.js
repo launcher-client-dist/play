@@ -233,7 +233,9 @@ export function createTorches(doc, parent, k = 1) {
 uniform vec3 uTLight; uniform float uTCutY;
 attribute vec3 aAt; attribute vec4 aSlot; attribute vec4 aEm; attribute vec3 aRoot;   // aSlot: phase (s), period (s), seed, row; aEm: life, radius, noise, lit + 2 x clip; aRoot: the torch's root height, 1 for an always-lit prop, 1 for a textured particle
 varying vec4 vCol; varying float vClip; varying vec2 vUv; varying float vTx;
-float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+// (the hash's input kept small: past a few thousand the GPU's sin loses its precision and the particles of every place
+// fall on the same few offsets, the fog's tens of thousands of puffs as a lattice; the clock's cycles grow it too)
+float h1(float n) { n = mod(n, 4096.0); return fract(sin(n * 12.9898 + 78.233) * 43758.5453); }
 void main() {
   float life = aEm.x, age = mod(uTTime + aSlot.x, aSlot.y);
   float cyc = floor((uTTime + aSlot.x) / aSlot.y), seed = aSlot.z + cyc * 7.13;
