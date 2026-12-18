@@ -74,9 +74,10 @@ export function cookShopRows(actor, { on = false, skills = null, items = null } 
 }
 
 // Our items stock NPCs sell always, as the desktop adds them after their own goods (the server's monsters LOOT_ADD rows, sold
-// always): Hester (89) and Joan (184) the Traveler's Belt, never bought back. [actor, item type, sell, buy, stock]: a price the
+// always): Hester (89) and Joan (184) the Traveler's Belt, never bought back; Seymour (49) the Evil Spellbook: Summon Skeleton,
+// bought back at 35. [actor, item type, sell, buy, stock]: a price the
 // two sides disagree on refuses the buy, so a change here is a change there.
-export const ALWAYS_SHOP_ADDS = [[89, 61910, 800, 0, 5], [184, 61910, 800, 0, 5]];
+export const ALWAYS_SHOP_ADDS = [[89, 61910, 800, 0, 5], [184, 61910, 800, 0, 5], [49, 62001, 400, 35, 10]];
 // -> the rows to add to `actor`'s table: [[item type, {sell, buy, stock}]]
 export function alwaysShopRows(actor, { items = null } = {}) {
   return ALWAYS_SHOP_ADDS.filter(([a, type]) => a === actor && items && items[String(type)]).map(([, type, sell, buy, stock]) => [type, { sell, buy, stock }]);
