@@ -73,6 +73,15 @@ export function cookShopRows(actor, { on = false, skills = null, items = null } 
   return COOK_SHOP_ADDS.filter(([a, type]) => a === actor && items && items[String(type)]).map(([, type, sell]) => [type, { sell, buy: 0, stock: 0 }]);
 }
 
+// Our items stock NPCs sell always, as the desktop adds them after their own goods (the server's monsters LOOT_ADD rows, sold
+// always): Hester (89) and Joan (184) the Traveler's Belt, never bought back. [actor, item type, sell, buy, stock]: a price the
+// two sides disagree on refuses the buy, so a change here is a change there.
+export const ALWAYS_SHOP_ADDS = [[89, 61910, 800, 0, 5], [184, 61910, 800, 0, 5]];
+// -> the rows to add to `actor`'s table: [[item type, {sell, buy, stock}]]
+export function alwaysShopRows(actor, { items = null } = {}) {
+  return ALWAYS_SHOP_ADDS.filter(([a, type]) => a === actor && items && items[String(type)]).map(([, type, sell, buy, stock]) => [type, { sell, buy, stock }]);
+}
+
 // ---- the server's own NPCs' shops (NpcShop, net/npcshoprec.js: the travelling trader)
 // The shop of the NPC `npcId`: the one of its own actor type (a page shown his type of ours), else the one the server
 // answered our Start with him by (a page shown him as his body: the World's shopLinks, ui/talk.js); null: none

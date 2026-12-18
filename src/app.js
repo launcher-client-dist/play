@@ -129,7 +129,7 @@ import { pointRequest, pointAt, isPointClick } from "./ui/point.js";
 import { BossBar } from "./ui/bossbar.js";
 import { LootUi } from "./ui/loot.js"; import { ItemMenu } from "./ui/itemmenu.js";
 import { wireOptions } from "./ui/options.js"; import { settings } from "./world/options.js"; import { keys } from "./world/hotkeys.js"; import { codeOfEvent } from "./world/keynames.js";
-import { isTrader, cookShopRows } from "./world/shop.js";
+import { isTrader, cookShopRows, alwaysShopRows } from "./world/shop.js";
 import { wheelZoom, clampZoom } from "./view/deskzoom.js";
 import { GameClock } from "./net/clockrec.js";
 import { BloodMoon } from "./ui/bloodmoon.js";
@@ -715,7 +715,7 @@ async function play(cfg, ch) {
     tips.propTip = (x, y) => window.__og.depot?.tipAt?.(x, y, L) || window.__og.craft?.tipAt?.(x, y, L) || window.__og.props?.tipAt?.(x, y) || null;
     shop = window.__og.shop = new ShopWindow(root, s, inventory, talk, { lang: itemLang, touch: TOUCH,
       // (Margery's cooking furniture and tools, as the desktop adds them: only while the page draws the Cooking window)
-      adds: (actor) => cookShopRows(actor, { on: s.cooking, skills, items: ui.items || null }) });
+      adds: (actor) => [...cookShopRows(actor, { on: s.cooking, skills, items: ui.items || null }), ...alwaysShopRows(actor, { items: ui.items || null })] });
     // a touch screen's thumb controls: the potion slots by the left thumb (ui/potionslots.js: the desktop's item hotkey,
     // kept per character), the spell bar in an arc round the camera stick when held sideways (ui/skillarc.js: the
     // Options' "Skills in an arc"), the big attack button (ui/attackbutton.js: the Auto Target key's choice; held: Cancel Attack)
