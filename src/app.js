@@ -1252,7 +1252,7 @@ async function play(cfg, ch) {
         variant: c.variant, female: c.female, health: c.health, maxHealth: c.maxHealth, moveSpeed: c.moveSpeed, turn: c.turn,
         ...bodyLook(c),   // (its type, one of the server's own creatures' fields, an NPC's template body: world/state.js)
         mark: w.deathMarks.stacks(c.id),   // (its Morte Certa stacks: world/deathmark.js)
-        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id), carry: w.carries.of(c.id), plea: w.pleas.has(c.id), worn: [...w.wornPieces.of(c.id, c.actorType).values()].filter(Boolean),
+        hands: [c.leftHand | 0, c.rightHand | 0], handFlags: c.outfitFlags | 0, mount: w.mounts.mountOf(c.id), cart: w.mounts.cartOf(c.id), carry: w.carries.of(c.id), plea: w.pleas.has(c.id), summonScale: c.summonScale | 0, worn: [...w.wornPieces.of(c.id, c.actorType).values()].filter(Boolean),
         staff: staffRole(w.staff, c) }));   // (a staff plate: the role's colour, no bar: world/staffplates.js)
     // (our own body in one of the server's own creatures' looks, Papai Noel: its fields too, as every other creature's)
     list.push({ id: w.meId, name: w.me.name, kind: "me", ...bodyLook(w.me), actorType: w.me.actorType, pos: me, colors: w.me.colors, variant: w.me.variant,

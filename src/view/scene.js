@@ -1603,6 +1603,10 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
       it.turnSeq = e.turn.seq;
     }
     it.moveSpeed = e.moveSpeed || 0;
+    if (it.body) {   // a summon grown by its owner's Magic is drawn at its size (SummonScale), on top of its model's own scale
+      const base = (it.body.userData.baseScale ??= it.body.scale.x), want = base * ((e.summonScale | 0) || 100) / 100;
+      if (it.body.scale.x !== want) it.body.scale.setScalar(want);
+    }
     riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)
     it.carryType = e.carry | 0; it.plea = !!e.plea;   // (its line besides the attack's: view/targetmark.js highlightOf)

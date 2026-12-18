@@ -7,6 +7,7 @@ import { DeathMarks } from "./deathmark.js";
 import { Mounts } from "../net/mountrecs.js";
 import { Carries } from "../net/carryrec.js";
 import { PleasOwned } from "../net/pleaownedrec.js";
+import "../net/summonscalerec.js";   // (how big a grown summon is drawn: reading the record)
 import { WornPieces } from "../net/piecerecs.js";
 import { generatorOn } from "../net/worldfxrec.js";
 
@@ -304,6 +305,10 @@ export class World {
   // ---- the mounts and carts (net/mountrecs.js): what each rider shows, our own roster and the catalog
   // ---- what each player carries in both hands (net/carryrec.js)
   _CarryState(r) { this.carries.apply(r); }
+  _SummonScale(r) {   // (net/summonscalerec.js: a refused record changes nothing; 100 is the normal size)
+    if (r.unknown) return;
+    for (const { id, pct } of r.sizes) { const c = this.creatures.get(id) || this.unseen.get(id); if (c) c.summonScale = pct; }
+  }
   _PleaOwned(r) { this.pleas.apply(r); }   // (the whole list each time: net/pleaownedrec.js)
   _OutfitPieces(r) { this.wornPieces.apply(r); }
   _MountState(r) { this.mounts.apply(r); }
