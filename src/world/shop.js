@@ -77,7 +77,16 @@ export function cookShopRows(actor, { on = false, skills = null, items = null } 
 // always): Hester (89) and Joan (184) the Traveler's Belt, never bought back; Seymour (49) the Evil Spellbook: Summon Skeleton,
 // bought back at 35. [actor, item type, sell, buy, stock]: a price the
 // two sides disagree on refuses the buy, so a change here is a change there.
-export const ALWAYS_SHOP_ADDS = [[89, 61910, 800, 0, 5], [184, 61910, 800, 0, 5], [49, 62001, 400, 35, 10]];
+export const ALWAYS_SHOP_ADDS = [[89, 61910, 800, 0, 5], [184, 61910, 800, 0, 5], [49, 62001, 400, 35, 10],
+  // NPCs that pay for our items (buy only: no sell price, no stock; the server pays its own price, these rows make the item offerable and show it)
+  [56, 61407, 0, 1100, 0],
+  [114, 61407, 0, 550, 0], [114, 61417, 0, 400, 0], [114, 61416, 0, 450, 0],
+  [51, 61417, 0, 400, 0],
+  [298, 61404, 0, 300, 0],
+  [229, 61416, 0, 450, 0],
+  [120, 61406, 0, 450, 0], [120, 61421, 0, 150, 0],
+  [78, 61406, 0, 450, 0],
+  [49, 61421, 0, 100, 0]];
 // -> the rows to add to `actor`'s table: [[item type, {sell, buy, stock}]]
 export function alwaysShopRows(actor, { items = null } = {}) {
   return ALWAYS_SHOP_ADDS.filter(([a, type]) => a === actor && items && items[String(type)]).map(([, type, sell, buy, stock]) => [type, { sell, buy, stock }]);
