@@ -1604,8 +1604,8 @@ export function createView(host, { mapBase, look = { mode: "simplified", full: n
     }
     it.moveSpeed = e.moveSpeed || 0;
     if (it.body) {   // a summon grown by its owner's Magic is drawn at its size (SummonScale), on top of its model's own scale
-      const base = (it.body.userData.baseScale ??= it.body.scale.x), want = base * ((e.summonScale | 0) || 100) / 100;
-      if (it.body.scale.x !== want) it.body.scale.setScalar(want);
+      const base = (it.body.userData.baseScale ??= it.body.scale.clone()), f = ((e.summonScale | 0) || 100) / 100;
+      if (it.body.userData.sizeF !== f) { it.body.userData.sizeF = f; it.body.scale.copy(base).multiplyScalar(f); }
     }
     riding.sync(it, e.mount | 0);   // (the mount it shows: MountState)
     carrying.sync(it, e.carry | 0);   // (what it carries in both hands: CarryState; never on a mount)

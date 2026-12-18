@@ -15,6 +15,8 @@ export const SUMMON_SCALE_MIN = 100;
 export const SUMMON_SCALE_MAX = 200;
 export const SUMMON_SPEAK = 201;   // the mounts' speak type (never shown, never relayed)
 export const SUMMON_SPELL = 191;   // the Skeleton spell: the hello is said only when the spell table has it
+// the spell whose picture the Skeleton spell borrows when the atlas has none of its own: Summon Rat's (its base row)
+export const SUMMON_ICON_BASE = 117;
 export const SUMMON_HELLO = "summon hello 1";
 
 // -> {type: "SummonScale", sizes: [{id, pct}...]}, or {type: "SummonScale", unknown: true} for a refused record
@@ -31,3 +33,7 @@ export function readSummonScale(r) {
 registerServer(TAG_SUMMON_SCALE, readSummonScale);
 
 export const summonHello = () => speakRequest(SUMMON_SPEAK, SUMMON_HELLO);
+// the hello's line(s) for a login: only when this page's spell table has the Skeleton spell, else none
+export const summonHelloLines = (spells) => (spells && spells[SUMMON_SPELL] ? [summonHello()] : []);
+// the icon key a spell is drawn with: the Skeleton spell's own, or Summon Rat's when the atlas has none for it
+export const spellIconKey = (type, hasIcon) => (type === SUMMON_SPELL && !hasIcon(type) ? SUMMON_ICON_BASE : type);

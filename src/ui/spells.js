@@ -17,6 +17,7 @@
 // answers with the spell learned (the window shows it at once, the chat says "Learned spell: X.") or its own refusal
 // line (already known, not skilled enough), shown here too.
 import { SPELLS, TABS, TAB_KEYS, OWN_TAB, SLOTS, COLOR, textsFor, tabGroups, tabOf, rowView, groupLine, casterOf, itemOf, learnQuiet } from "../world/spells.js";
+import { spellIconKey } from "../net/summonscalerec.js";
 import { messageText } from "./chat.js";
 import { setBadge } from "./menu.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
@@ -290,7 +291,7 @@ export class SpellWindow {
     return box;
   }
   icon(type, name) {
-    const ic = this.ui?.icon?.("spells", type);
+    const ic = this.ui?.icon?.("spells", spellIconKey(type, (t) => !!this.ui?.icon?.("spells", t)));
     const w = el("span", "sp-icon");
     if (ic) w.append(ic); else w.append(el("span", "sp-icon-name", name.slice(0, 2)));
     return w;

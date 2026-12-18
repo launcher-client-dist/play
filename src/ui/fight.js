@@ -11,6 +11,7 @@ import { ANIM, CLIP_OF, DAMAGE_OUTLINE, HEAL_RGB, QUIET_EFFECTS, attackRequest, 
 import { LONG_MS } from "./touchwalk.js";
 import { nineSlice } from "./hud.js";
 import { SPELLS, SpellBar, SLOTS, textsFor } from "../world/spells.js";
+import { spellIconKey } from "../net/summonscalerec.js";
 import { itemUse, iconOf } from "./potionslots.js";
 import { itemName } from "../world/items.js";
 import { keys as hotkeys } from "../world/hotkeys.js";
@@ -557,7 +558,7 @@ Fight.prototype.spellFace = function (sp) {
     nm.append(this.ui.font.text(abbrev(this.itemLabel(sp.item)), { font: "ApogeaLong", scale: 1, color: [255, 255, 255] }));
     return nm;
   }
-  const ic = this.ui.icon?.("spells", sp.type);
+  const ic = this.ui.icon?.("spells", spellIconKey(sp.type, (t) => !!this.ui.icon?.("spells", t)));
   if (ic) { ic.classList.add("hot-icon"); return ic; }
   const nm = document.createElement("span");
   nm.className = "hot-name";
