@@ -26,9 +26,9 @@ export const BIT_PARTY = 1 << 3, BIT_LEADER = 1 << 4, BIT_PVP = 1 << 5;
 
 export const SORT_OFF = 0, SORT_UP = 1, SORT_DOWN = 2;
 export const DEFAULT_OPTIONS = Object.freeze({ sync: true, players: false, monsters: true, npcs: false, pvp: false, party: false,
-  sortHealth: SORT_OFF, sortDistance: SORT_DOWN });
+  summons: true, playerSummons: true, sortHealth: SORT_OFF, sortDistance: SORT_DOWN });
 // the options window's rows, top to bottom (the desktop's): [key, the sort it sets or null]
-export const OPTION_ROWS = [["sync", null], ["players", null], ["monsters", null], ["npcs", null], ["pvp", null], ["party", null],
+export const OPTION_ROWS = [["sync", null], ["players", null], ["monsters", null], ["npcs", null], ["pvp", null], ["party", null], ["summons", null], ["playerSummons", null],
   ["sortHealth", SORT_UP], ["sortHealth", SORT_DOWN], ["sortDistance", SORT_UP], ["sortDistance", SORT_DOWN]];
 
 export const TRIED_EXPIRE_MS = 2000;   // the oldest tried creature leaves the list this often
@@ -47,7 +47,7 @@ const has = (c, bit) => !!((c.conditions ?? 0) & bit);
 export function readOptions(stored) {
   const o = { ...DEFAULT_OPTIONS };
   if (!stored || typeof stored !== "object") return o;
-  for (const k of ["sync", "players", "monsters", "npcs", "pvp", "party"]) if (typeof stored[k] === "boolean") o[k] = stored[k];
+  for (const k of ["sync", "players", "monsters", "npcs", "pvp", "party", "summons", "playerSummons"]) if (typeof stored[k] === "boolean") o[k] = stored[k];
   for (const k of ["sortHealth", "sortDistance"]) if ([SORT_OFF, SORT_UP, SORT_DOWN].includes(stored[k])) o[k] = stored[k];
   return o;
 }
@@ -56,6 +56,16 @@ export function readOptions(stored) {
 export function toggleOption(opts, key, sort = null) {
   if (sort == null) return { ...opts, [key]: !opts[key] };
   return { ...opts, [key]: opts[key] === sort ? SORT_OFF : sort };
+}
+
+// Show Summons / Show Summons (player), the desktop's two rows (both on by default): a creature the server marked as a summon
+// (net/summonrec.js: kind 1 a player's, 2 a monster's) of a kind whose row is cleared is in neither the list nor the key's picks.
+// An unmarked creature (kind 0) is never hidden by them.
+export const summonHidden = (kind, opts) => (kind === 2 && !opts.summons) || (kind === 1 && !opts.playerSummons);
+// the creatures without those the summon rows hide (marks: a SummonMark table; the same array back when none is hidden)
+export function withoutHiddenSummons(creatures, marks, opts) {
+  if (opts.summons && opts.playerSummons) return creatures;
+  return creatures.filter((c) => !summonHidden(marks?.kind?.(c.id) ?? 0, opts));
 }
 
 // whether creature c may be in the list at all (kind, alive, the show options)

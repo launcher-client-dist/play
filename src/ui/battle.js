@@ -8,7 +8,7 @@
 // window; Space attacks the next creature (Shift + Space: the nearest again). A phone: a tap on a row attacks, and the
 // side column's target button is the Space key.
 import { portraitEl } from "./portrait.js";
-import { AutoTarget, battleRows, nearbyOrder, readOptions, toggleOption, DEFAULT_OPTIONS, OPTION_ROWS, SORT_UP } from "../world/battle.js";
+import { AutoTarget, summonHidden, battleRows, nearbyOrder, readOptions, toggleOption, DEFAULT_OPTIONS, OPTION_ROWS, SORT_UP } from "../world/battle.js";
 import { healthBarColor } from "../world/fight.js";
 import { markFraction } from "../world/deathmark.js";
 import { wordsFor } from "./words.js";
@@ -21,22 +21,22 @@ export const WORDS = {
   pt: { button: "Batalha", title: "Lista de Batalha", options: "Opções da Lista de Batalha", none: "Nenhum alvo encontrado.",
     target: "Alvo", targetName: "Alvo Automático", close: "Fechar", minimize: "Minimizar",
     sync: "Sincronizar Alvo Automático:", players: "Mostrar Jogadores:", monsters: "Mostrar Monstros:", npcs: "Mostrar NPCs:",
-    pvp: "Mostrar PVP:", party: "Mostrar Grupo:", sortHealthUp: "Ordenar Vida Crescente:", sortHealthDown: "Ordenar Vida Decrescente:",
+    pvp: "Mostrar PVP:", party: "Mostrar Grupo:", summons: "Mostrar Invocações:", playerSummons: "Invocações (jogador):", sortHealthUp: "Ordenar Vida Crescente:", sortHealthDown: "Ordenar Vida Decrescente:",
     sortDistanceUp: "Ordenar Distância Crescente:", sortDistanceDown: "Ordenar Distância Decrescente:" },
   en: { button: "Battle", title: "Battle List", options: "Battle List Options", none: "No target found.",
     target: "Target", targetName: "Auto Target", close: "Close", minimize: "Minimize",
     sync: "Sync Auto-Target:", players: "Show Players:", monsters: "Show Monsters:", npcs: "Show NPCs:",
-    pvp: "Show PVP:", party: "Show Party:", sortHealthUp: "Sort Health Up:", sortHealthDown: "Sort Health Down:",
+    pvp: "Show PVP:", party: "Show Party:", summons: "Show Summons:", playerSummons: "Show Summons (player):", sortHealthUp: "Sort Health Up:", sortHealthDown: "Sort Health Down:",
     sortDistanceUp: "Sort Distance Up:", sortDistanceDown: "Sort Distance Down:" },
   es: { button: "Batalla", title: "Lista de Batalla", options: "Opciones de la Lista de Batalla", none: "No se encontró ningún objetivo.",
     target: "Objetivo", targetName: "Objetivo automático", close: "Cerrar", minimize: "Minimizar",
     sync: "Sincronizar objetivo automático:", players: "Mostrar jugadores:", monsters: "Mostrar monstruos:", npcs: "Mostrar NPCs:",
-    pvp: "Mostrar PVP:", party: "Mostrar grupo:", sortHealthUp: "Ordenar vida ascendente:", sortHealthDown: "Ordenar vida descendente:",
+    pvp: "Mostrar PVP:", party: "Mostrar grupo:", summons: "Mostrar Invocaciones:", playerSummons: "Invocaciones (jugador):", sortHealthUp: "Ordenar vida ascendente:", sortHealthDown: "Ordenar vida descendente:",
     sortDistanceUp: "Ordenar distancia ascendente:", sortDistanceDown: "Ordenar distancia descendente:" },
   zh: { button: "战斗", title: "战斗列表", options: "战斗列表选项", none: "未找到目标。",
     target: "目标", targetName: "自动目标", close: "关闭", minimize: "最小化",
     sync: "同步自动目标：", players: "显示玩家：", monsters: "显示怪物：", npcs: "显示NPC：",
-    pvp: "显示PvP：", party: "显示队伍：", sortHealthUp: "按血量升序：", sortHealthDown: "按血量降序：",
+    pvp: "显示PvP：", party: "显示队伍：", summons: "显示召唤物：", playerSummons: "显示召唤物（玩家）：", sortHealthUp: "按血量升序：", sortHealthDown: "按血量降序：",
     sortDistanceUp: "按距离升序：", sortDistanceDown: "按距离降序：" },
 };
 const OPTION_WORD = (key, sort) => (sort == null ? key : `${key}${sort === SORT_UP ? "Up" : "Down"}`);
@@ -61,7 +61,7 @@ export class BattleList {
   // attack(id): the page's attack (with the walk into reach); talk(id): an NPC's talk; playerMenu({id, name, x, y}) or null
   constructor(root, s, fight, { ui, lang = "pt", toolbar = null, touch = false, attack, talk = null, playerMenu = null, say = null, store, hidden = null } = {}) {
     Object.assign(this, { root, s, fight, ui, lang, touch, attack, talk, playerMenu });
-    this.hidden = hidden;   // hidden(creature) -> true for one the page does not draw (another floor's, behind walls)
+    this.hidden = (c) => !!hidden?.(c) || summonHidden(this.s.world.summonMarks?.kind(c.id) ?? 0, this.opts);   // hidden(creature) -> true for one the page does not draw (another floor's, behind walls)
     this.W = wordsFor(WORDS, lang);
     this.say = say || ((t) => fight?.toast?.(t));
     try { this.store = store === undefined ? globalThis.localStorage ?? null : store; } catch { this.store = null; }
@@ -108,7 +108,7 @@ export class BattleList {
       new ResizeObserver(() => root.style?.setProperty?.("--battle-h", `${Math.ceil(this.panel.getBoundingClientRect().height)}px`)).observe(this.panel);
     }
 
-    // the options: the desktop's ten rows, each a name and its box
+    // the options: the desktop's twelve rows (Show Summons and Show Summons (player) after Show Party), each a name and its box
     this.optsEl = mk("div", "battle-options og-panel");
     this.optsEl.hidden = true;
     root.append(this.optsEl);

@@ -9,6 +9,7 @@ import { OPEN_LINE as TASK_OPEN } from "./world/tasks.js";
 import "./net/dialogrecs.js";   // (the NPC dialog and chat-tab records join the table)
 import { SHOP_LINE } from "./net/npcshoprec.js";   // (the server's own NPCs' shops join the table; the line that asks for them)
 import { summonHelloLines } from "./net/summonscalerec.js";
+import { summonsHello } from "./net/summonrec.js";
 import { SPELLS } from "./world/spells.data.js";   // (a summon grown by its owner's Magic: its size record, and the hello that asks for it)
 import { pleaHello } from "./net/pleaownedrec.js";   // (the Pleas that are ours while we carry the present: the record, and its hello)
 import { carryHello } from "./net/carryrec.js";   // (what players carry in both hands: the record, and the hello that asks for it)
@@ -158,7 +159,7 @@ export class GameSession {
     // Christmas Pleas are its own (view/targetmark.js highlightOf)
     // the summon hello (net/summonscalerec.js) last, after the skills hello, and only when this page's spell table has the Skeleton
     // spell: the server then teaches the Skeleton spell and tells this page how big a grown summon is
-    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), ...helloLines(this.cooking), carryHello(), giftsHello(), faithHello(), pleaHello(), ...summonHelloLines(SPELLS), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
+    if (this.web) this.conn.send([speakRequest(OWN_CHANNEL, `${WEB_WORD} ${this.lang}`), speakRequest(OWN_CHANNEL, CREATURES_LINE), speakRequest(OWN_CHANNEL, SHOP_LINE), ...helloLines(this.cooking), carryHello(), giftsHello(), faithHello(), pleaHello(), ...summonHelloLines(SPELLS), summonsHello(), ...(this.taskHello ? [taskLine(TASK_OPEN)] : [])]);
     this.readyLeave().catch(() => {});   // (the Logout made ahead, for the page going away)
     return rec;
   }

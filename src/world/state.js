@@ -7,6 +7,7 @@ import { DeathMarks } from "./deathmark.js";
 import { Mounts } from "../net/mountrecs.js";
 import { Carries } from "../net/carryrec.js";
 import { PleasOwned } from "../net/pleaownedrec.js";
+import { SummonMarks } from "../net/summonrec.js";   // (which creatures are summons, for the Battle List: reading the record)
 import "../net/summonscalerec.js";   // (how big a grown summon is drawn: reading the record)
 import { WornPieces } from "../net/piecerecs.js";
 import { generatorOn } from "../net/worldfxrec.js";
@@ -116,6 +117,7 @@ export class World {
     this.xmasDecor = false;     // Basile's Christmas decoration shows: its bit 4 (view/xmasdecor.js; none came: none)
     this.faithReserve = 0;      // the Faith kept above 120 (net/faithrec.js, after our faith hello; none came: 0, the slot as before)
     this.mounts = new Mounts();  // every rider's shown mount and cart, our roster and the catalog (net/mountrecs.js)
+    this.summonMarks = new SummonMarks();   // which creatures are summons, by id (net/summonrec.js; after our summons hello)
     this.carries = new Carries();   // what each player carries in both hands (net/carryrec.js; after our carry hello)
     this.pleas = new PleasOwned();   // the Christmas Pleas that are ours while we carry the present (net/pleaownedrec.js; after our plea hello)
     this.wornPieces = new WornPieces();   // each player's addon pieces (net/piecerecs.js; after our pieces hello)
@@ -160,6 +162,7 @@ export class World {
     this.partyBonus = null;
     this.xpBonus = null;
     this.deathMarks.clear();
+    this.summonMarks.clear();
     this.snow = false;   // (a new connection: no snow until the server says so again)
     this.snowCover = false; this.snowCity = false;
     this.xmasDecor = false;   // (nor the decoration)
@@ -300,7 +303,7 @@ export class World {
   _ItemAppear(r) { this.items.set(r.itemId, { id: r.itemId, itemType: r.itemType, pos: copy(r.pos), count: r.count, rarity: r.rarity || 0, enchant: r.enchant || 0, light: lightPair(r.light), solid: !!r.solid }); }
   _EntityDisappear(r) {
     (r.creature ? this.creatures : this.items).delete(r.entityId);
-    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); if (r.entityId !== this.meId) { this.mounts.forget(r.entityId); this.carries.forget(r.entityId); this.wornPieces.forget(r.entityId); } }
+    if (r.creature) { this.unseen.delete(r.entityId); this.deathMarks.forget(r.entityId); this.summonMarks.forget(r.entityId); if (r.entityId !== this.meId) { this.mounts.forget(r.entityId); this.carries.forget(r.entityId); this.wornPieces.forget(r.entityId); } }
   }
   // ---- the mounts and carts (net/mountrecs.js): what each rider shows, our own roster and the catalog
   // ---- what each player carries in both hands (net/carryrec.js)
@@ -309,6 +312,7 @@ export class World {
     if (r.unknown) return;
     for (const { id, pct } of r.sizes) { const c = this.creatures.get(id) || this.unseen.get(id); if (c) c.summonScale = pct; }
   }
+  _SummonMark(r) { this.summonMarks.apply(r); }   // (net/summonrec.js: a refused record changes nothing)
   _PleaOwned(r) { this.pleas.apply(r); }   // (the whole list each time: net/pleaownedrec.js)
   _OutfitPieces(r) { this.wornPieces.apply(r); }
   _MountState(r) { this.mounts.apply(r); }
