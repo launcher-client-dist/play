@@ -171,11 +171,22 @@ export function areaOf(type, sp, c) {
   const plus = (sp.element === EL.FIRE && t.has(131)) || (sp.element === EL.HOLY && t.has(144)) || (type === 70 && t.has(226)) || (type === 49 && t.has(225));
   return sp.area + (plus ? 1 : 0) + runeBonus("area", sp, c);
 }
+// Spells the Season puts in a cooldown group of their own on the server (the desktop writes the matching client group into
+// the spell's asset). The page times each spell by itself (world/fight.js Cooldowns: the spell's own seconds plus the global
+// cooldown, no shared group), so a spell in its own group never greys another and is never greyed by one; what is left to
+// follow is the group's seconds: Water Pillar of a Vortex holder (trait 355: server group 105) 12 s instead of its stock
+// group 5's 20 s, Mana Shield of every caster (server group 106) 15 s, its stock group 4's own length. The cuts
+// (Natural Economy, the runes) apply to these seconds as to any group's.
+export const SEASON_OWN_GROUP = { 5: { trait: 355, cd: 12 }, 61: { trait: 0, cd: 15 } };
+export function groupSeconds(type, sp, c) {
+  const own = SEASON_OWN_GROUP[type];
+  return own && c?.season && (!own.trait || c.traits?.has(own.trait)) ? own.cd : sp.cd;
+}
 // the spell's group cooldown in seconds for this caster: the group's seconds less Natural Economy's %, then the cooldown
 // runes' %, each in float32 as the server cuts it
-export function cooldownSeconds(sp, c) {
+export function cooldownSeconds(sp, c, type = sp.type) {
   const cut = (cd, v) => f32(cd - f32(f32(f32(v) * cd) * f32(0.01)));
-  let cd = f32(sp.cd);
+  let cd = f32(groupSeconds(type, sp, c));
   const economy = economyPct(sp, c);
   if (economy) cd = cut(cd, economy);
   const pct = runeBonus("cd", sp, c);
@@ -183,8 +194,8 @@ export function cooldownSeconds(sp, c) {
   return cd;
 }
 // the cooldown the row shows: cooldownSeconds to a tenth (half to even, as the desktop)
-export function cooldownOf(sp, c) {
-  return roundHalfEven(cooldownSeconds(sp, c) * 10) / 10;
+export function cooldownOf(sp, c, type = sp.type) {
+  return roundHalfEven(cooldownSeconds(sp, c, type) * 10) / 10;
 }
 export function roundHalfEven(x) {
   const r = Math.round(x);
@@ -199,7 +210,7 @@ export function rowView(type, c, lang = "pt", { table = SPELLS, ownDesc = null }
   const sp = table[type];
   if (!sp) return null;
   const T = textsFor(lang);
-  const cost = manaCost(type, sp, c), cd = cooldownOf(sp, c);
+  const cost = manaCost(type, sp, c), cd = cooldownOf(sp, c, type);
   // the desktop's "{name} ({cost} mana, {cd}s cooldown):" (the cost in orange when the player has less mana)
   const head = fill(T.SkillCooldownSeconds, "", sp.name, "\u0001", num(cd));
   const [before, after] = head.split("\u0001");
